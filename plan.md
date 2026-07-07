@@ -115,7 +115,8 @@ polis/
         weather.ts               # Open-Meteo + NASA POWER climate/wind/solar history (no key)
         vegetation.ts            # ESA WorldCover land cover + Sentinel-2 NDVI + OSM greenspace
         traffic.ts               # TomTom/HERE traffic flow (keyed)
-        transit.ts               # OSM public transport: bus/train/tram stops & routes (§5)
+        transit.ts               # FR public transport (transport.data.gouv.fr): GTFS stops/routes; OSM fallback (§5)
+        transitRealtime.ts       # LIVE GTFS-RT / SIRI: vehicle positions, arrivals, alerts — polled (§4.1)
         pois.ts                  # OSM Overpass amenities/land-use (no key)
         buildings.ts             # OSM/3D-tiles neighbor footprints: heights, uses, sightlines (§5)
         access.ts                # OSM roads/paths: vehicle + pedestrian access & circulation (§5)
@@ -161,6 +162,7 @@ polis/
         useCameraTracks.ts       # camera presets + Catmull-Rom spline
         useSolarStudy.ts         # clock-driven sun path + shadow toggle (§4)
         useContextLayers.ts      # render AQI/traffic/POI/NDVI/land-cover overlays as primitives
+        useLiveTransit.ts        # animate real-time vehicles (deck.gl over Cesium) + live arrivals (§4.1)
       massing/                   # Stage 3 — draft building volumes (M8)
         useMassingDraw.ts        # sketch footprint on terrain → extrude to height
         MassingVolume.ts         # editable extruded-polygon primitive + transform gizmo
@@ -191,7 +193,7 @@ polis/
 
 **Reused / standard building blocks (adopt, don't hand-roll):**
 - Cesium built-ins: `Rectangle`, `Cartographic`, `Cartesian2/3`, `ScreenSpaceEventHandler`, `scene.morphTo3D`, `ClippingPolygonCollection`, `Cesium3DTileset`, `Model`, `scene.pickPosition`, `viewer.resize`, `scene.globe.tilesLoaded`, `CatmullRomSpline`, `Quaternion`/`HeadingPitchRoll`.
-- Libraries: `better-sqlite3` (+ `sqlite-vec` for RAG), `fluent-ffmpeg` + `ffmpeg-static` (bundled binary), `electron-vite`, `electron-builder`, `zustand`, `openai` (SDK pointed at the local Ollama OpenAI-compatible endpoint).
+- Libraries: `better-sqlite3` (+ `sqlite-vec` for RAG), `fluent-ffmpeg` + `ffmpeg-static` (bundled binary), `electron-vite`, `electron-builder`, `zustand`, `openai` (SDK pointed at the local Ollama OpenAI-compatible endpoint), `gtfs-realtime-bindings` (decode GTFS-RT protobuf), `deck.gl` (animated real-time overlays over Cesium).
 - Local inference: **Ollama** managed as a sidecar (OpenAI-compatible API on `127.0.0.1:11434`); default open-weights model **Gemma 4 26B A4B** (vision + native function calling, Apache 2.0).
 
 ---
@@ -249,6 +251,10 @@ ecology/protected areas, zoning & legal constraints, views (viewshed)**. Each be
 the global vector backbone; **IGN** (`ign.ts` — Géoplateforme + API Carto) is the France-preferred
 authority and ships as the **first regional adapter** (zoning via GPU, elevation via RGE ALTI/LiDAR
 HD, buildings/roads via BD TOPO, land cover via OCS GE/BD Forêt, cadastre, orthophoto base). See §5.
+- **6.5-RT — Real-time transit (§4.1):** wire **transport.data.gouv.fr** GTFS (static stops/routes) +
+  the **live GTFS-RT/SIRI** feed → `transitRealtime.ts` (protobuf decode + poll) and `useLiveTransit.ts`
+  (animated vehicles via deck.gl over Cesium, live arrivals board, service-alert banners). Online-only,
+  with a graceful "scheduled service" fallback offline.
 
 ### Milestone 7 — Local Agentic Intelligence Layer (§6)
 The deep-analysis brain. Delivered after the providers exist so the agent has real tools to call.
@@ -398,6 +404,40 @@ A `renderer/diagrams/` module (SVG-first): **sun-path** (SunCalc + D3), **wind r
 ### Solar study — first-class Cesium feature
 Enable shadows, drive `viewer.clock` through a day/season; SunCalc azimuth/elevation → shadow-study animation, daily solar-exposure hours per asset/surface, seasonal comparison. Reuses the M5 clock/spline machinery.
 
+### 4.1 Real-time public transport (France) + live dataviz
+
+**Source — the authoritative one:** **transport.data.gouv.fr**, France's **National Access Point (PAN)**
+for mobility open data (part of the data.gouv.fr ecosystem). It aggregates, per network, **GTFS**
+(static: stops, routes, schedules) and **real-time** feeds — **GTFS-RT** (vehicle positions, trip
+updates, service alerts) and **SIRI / SIRI-Lite** — for urban, suburban, and rail networks nationwide,
+and runs a **proxy** (`proxy.transport.data.gouv.fr`) that re-serves real-time as GTFS-RT. Static
+GTFS caches like every other layer (§4); real-time is a **live poll** (see below). Licensing is the
+*Licence mobilités* / Open License — attribution required.
+
+| Feed | What you get | Format | Cache? |
+|---|---|---|---|
+| **GTFS** (static) | stops, routes, trip shapes, timetables | zip / CSV | ✅ Phase-3 cache like tiles |
+| **GTFS-RT** (real-time) | **vehicle positions** (lat/lon, bearing, speed), trip updates (delays), service alerts | Protocol Buffers | ❌ live poll, short TTL |
+| **SIRI-Lite** (real-time) | same, European standard some FR networks use | JSON/XML | ❌ live poll |
+
+**Pipeline (real-time is online-only, distinct from the offline-first model):**
+- `main/context/transitRealtime.ts` polls the network's GTFS-RT endpoint (refresh varies ~10–60 s),
+  **decodes the protobuf** with `gtfs-realtime-bindings`, normalizes to `{ vehicleId, tripId, routeId,
+  lat, lon, bearing, speed, delay }`, and pushes deltas to the renderer over IPC. (SIRI-Lite via a
+  small adapter to the same shape.) No caching beyond a brief in-memory TTL; when offline, the layer
+  shows "live data unavailable — showing scheduled service from GTFS."
+- `renderer/cesium/useLiveTransit.ts` renders the **live dataviz**: vehicles as moving markers
+  (**deck.gl `IconLayer`/`ScatterplotLayer` over Cesium**, or Cesium billboards) **interpolated between
+  polls** along the route shape so motion is smooth, colored by route/mode (bus/tram/train), oriented
+  by bearing; click a vehicle → route + next-stop + live delay; **deck.gl `TripsLayer`** optionally
+  draws motion trails. A **live arrivals board** per selected stop (from TripUpdates) counts down, and
+  **service alerts** surface as banners. This is a real-time layer in the dock's Site Analysis section
+  with a play/pause + "follow live" toggle.
+
+**Why it matters for site analysis:** real service frequency and live reliability at the site (factor 9)
+are stronger signals than static schedules alone — the agent (§6) can summarize "N lines within 400 m,
+live headways, current disruptions" from the same normalized feed.
+
 ---
 
 ## 5. Deep Site Analysis Framework (architect's method)
@@ -419,7 +459,7 @@ Two tiers per factor: a **global** source (anywhere) and, in **France**, a highe
 | 6 | **Views** (out & in) | Cesium viewshed from sample points | (+ RGE ALTI for accuracy) | viewshed fans |
 | 7 | **Sun paths** (solar gain, shading) | computed (SunCalc) + Cesium shadows | — | sun-path chart + shadow study |
 | 8 | **Wind** (prevailing direction, shelter, exposure) | Open-Meteo / NASA POWER history | — | wind rose |
-| 9 | **Public transport** (bus/train/tram) | OSM transit stops & routes | (+ BD TOPO) | transit map |
+| 9 | **Public transport** (bus/train/tram) | **transport.data.gouv.fr** GTFS + **live GTFS-RT/SIRI** (§4.1); OSM fallback | (+ BD TOPO) | transit map + **live vehicles** |
 | 10 | **Trees & vegetation** (cover, protected, root zones) | ESA WorldCover + Sentinel-2 NDVI + OSM | **OCS GE / BD Forêt** | land-cover + NDVI |
 | 11 | **Ecology** (protected species/zones, impact) | Protected Planet (WDPA) | INPN/ZNIEFF (FR) via adapter | ecology overlay |
 | 12 | **Climate & air** (temp, precip, pollution/AQI) | Open-Meteo (+ Air Quality) / NASA POWER | — | climate bands + AQI series |
@@ -528,7 +568,7 @@ zero per-token cost. No site data leaves the machine.
 - **Security posture:** avoid global `webSecurity:false`. Prefer the custom `protocol.handle` scheme + `webUtils.getPathForFile` for drop paths; if `file://` model loading forces a relaxation, scope it and document the tradeoff. Secrets follow §3 — no key in source/bundle.
 - **State:** Zustand store is the boundary between UI and the Cesium render loop — never drive Cesium from React re-renders; use imperative refs + effects.
 - **Performance:** per-asset Max SSE + the deterministic frame loop are the levers; keep the render loop free of allocations during capture.
-- **Context providers reuse the cache:** all §4 fetches route through the Phase-3 SQLite/disk cache so they are billed once and work offline like tiles.
+- **Context providers reuse the cache:** all §4 fetches route through the Phase-3 SQLite/disk cache so they are billed once and work offline like tiles. **Exception — real-time transit (§4.1):** live GTFS-RT/SIRI is polled, not cached (short in-memory TTL only); it is online-only and degrades to scheduled GTFS when offline. Keep the live loop off the render thread; interpolate positions between polls.
 - **Agent = orchestration, providers = truth:** the model (§6) never invents numbers; measured facts always come from a `ContextProvider`. Keep this boundary explicit in `agent/tools.ts`.
 - **Local-first AI:** the sidecar binds to `127.0.0.1` only; no telemetry, no cloud fallback. The agentic layer must degrade gracefully (feature-flag off) if no model is installed.
 
@@ -551,6 +591,7 @@ zero per-token cost. No site data leaves the machine.
 14. **Project state model** — massing edits, dossier, and two report passes make `Project` complex state; version the saved schema from M10 to avoid breaking older projects.
 15. **PLU legal trust (highest-stakes, §5.1/M7.5)** — hallucinated planning rules are unacceptable. Mitigations are structural: single trusted source (GPU), the validator forcing unsourced fields to `'undetermined'`, retrieval-only extraction with mandatory citations, human confirmation before downstream use, version pinning, explicit "no document/RNU" handling, and a "not legal advice" disclaimer. **Never** let model prior-knowledge become a stated rule.
 16. **PLU PDF parsing variability** — règlements vary wildly (scanned, multi-column, tables); extraction must fail *safe* (return `undetermined` + surface passage/link) rather than guess. OCR may be needed for scanned docs; flag low-confidence extractions.
+17. **Real-time transit feeds (§4.1)** — GTFS-RT is protobuf and feed reliability/refresh varies by network; some publish SIRI only. Decode defensively, handle stale/missing feeds, throttle polling per feed TOS, and always fall back to scheduled GTFS. Animating many vehicles must not stall the WebGL loop — cap on-screen vehicles, interpolate, and run decode/poll in main.
 
 ---
 
@@ -591,6 +632,7 @@ Run each milestone via `npm run dev` (electron-vite HMR) and a packaged `electro
 - **Agentic layer (§6/M7):** confirmed — Gemma 4 26B A4B via managed Ollama, NVIDIA 16GB+ default, both autonomous + chat modes. Remaining: fallback sizes to ship (12B/4B?); whether to expose a Qwen option.
 - **IGN / regional adapter:** confirmed first regional adapter (France). Remaining: which IGN products first (recommend GPU zoning + RGE ALTI + BD TOPO + orthophoto), then OCS GE/BD Forêt + Géorisques/INPN; France-only default vs global-with-FR-boost.
 - **OSM usage:** self-hosted Overpass / a tile provider vs public endpoints for production.
+- **Real-time transit (§4.1):** confirmed source = **transport.data.gouv.fr** GTFS + GTFS-RT/SIRI with **live dataviz**. Remaining: (a) national coverage (auto-pick the feed(s) for the zone's networks) vs a curated set of major networks (Île-de-France Mobilités / SNCF / metropoles) first; (b) prefer GTFS-RT via the transport.data.gouv.fr proxy, with SIRI-Lite adapter as fallback; (c) whether to also surface **journey planning** (e.g. Navitia API) or keep it to positions/arrivals/alerts; (d) map render target — deck.gl over Cesium (recommended) vs pure Cesium billboards.
 - **Workflow (M8–M10):** confirmed — draw+extrude massing, advisory envelope, guided stepper with free revisit, all four impact dimensions. Remaining: envelope behavior when zoning is partial; whether massing converts to an editable building base later; units (metric for FR).
 - **PLU Rule Engine (§5.1/M7.5):** confirmed — grounded extraction with mandatory citations, human-confirms each Tier-B rule. Remaining: which règlement topics first (implantation/setbacks, hauteur, emprise/CES, espaces verts, stationnement, aspect); OCR for scanned docs now vs defer; whether to parse OAP; **confirm the "not legal advice" disclaimer wording with a professional before ship.**
 - **3D reconstruction from site photos** — optional future: photogrammetry/3DGS from dropped photos.
