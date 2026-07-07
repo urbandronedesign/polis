@@ -116,6 +116,7 @@ polis/
         vegetation.ts            # ESA WorldCover land cover + Sentinel-2 NDVI + OSM greenspace
         traffic.ts               # TomTom/HERE traffic flow (keyed)
         transit.ts               # FR public transport (transport.data.gouv.fr): GTFS stops/routes; OSM fallback (§5)
+        transitFeeds.ts          # auto-pick: catalog API -> feeds whose coverage intersects the zone (§4.1)
         transitRealtime.ts       # LIVE GTFS-RT / SIRI: vehicle positions, arrivals, alerts — polled (§4.1)
         pois.ts                  # OSM Overpass amenities/land-use (no key)
         buildings.ts             # OSM/3D-tiles neighbor footprints: heights, uses, sightlines (§5)
@@ -251,10 +252,10 @@ ecology/protected areas, zoning & legal constraints, views (viewshed)**. Each be
 the global vector backbone; **IGN** (`ign.ts` — Géoplateforme + API Carto) is the France-preferred
 authority and ships as the **first regional adapter** (zoning via GPU, elevation via RGE ALTI/LiDAR
 HD, buildings/roads via BD TOPO, land cover via OCS GE/BD Forêt, cadastre, orthophoto base). See §5.
-- **6.5-RT — Real-time transit (§4.1):** wire **transport.data.gouv.fr** GTFS (static stops/routes) +
-  the **live GTFS-RT/SIRI** feed → `transitRealtime.ts` (protobuf decode + poll) and `useLiveTransit.ts`
-  (animated vehicles via deck.gl over Cesium, live arrivals board, service-alert banners). Online-only,
-  with a graceful "scheduled service" fallback offline.
+- **6.5-RT — Real-time transit (§4.1):** `transitFeeds.ts` **auto-picks** every transport.data.gouv.fr
+  network covering the drawn zone → wire static **GTFS** + **live GTFS-RT/SIRI** into `transitRealtime.ts`
+  (protobuf decode + poll) and `useLiveTransit.ts` (animated vehicles via deck.gl over Cesium, live
+  arrivals board, service-alert banners). Online-only, with a graceful "scheduled service" fallback offline.
 
 ### Milestone 7 — Local Agentic Intelligence Layer (§6)
 The deep-analysis brain. Delivered after the providers exist so the agent has real tools to call.
@@ -420,8 +421,17 @@ GTFS caches like every other layer (§4); real-time is a **live poll** (see belo
 | **GTFS-RT** (real-time) | **vehicle positions** (lat/lon, bearing, speed), trip updates (delays), service alerts | Protocol Buffers | ❌ live poll, short TTL |
 | **SIRI-Lite** (real-time) | same, European standard some FR networks use | JSON/XML | ❌ live poll |
 
+**Feed discovery — auto-pick for the drawn zone (confirmed):**
+- `main/context/transitFeeds.ts` queries the **transport.data.gouv.fr catalog API** (`/api/datasets`)
+  and selects **every dataset whose geographic coverage (AOM / region / bbox) intersects the drawn
+  zone** — so all networks serving the site are picked automatically (e.g. a Paris zone resolves
+  Île-de-France Mobilités + SNCF + RATP feeds together). It collects each dataset's **GTFS-RT**
+  resource (preferring the transport.data.gouv.fr **proxy** URL) and its static **GTFS**, dedupes
+  overlapping networks, and caches the catalog match (refreshed periodically). Networks that publish
+  only **SIRI-Lite** go through the SIRI adapter; networks with no real-time fall back to scheduled GTFS.
+
 **Pipeline (real-time is online-only, distinct from the offline-first model):**
-- `main/context/transitRealtime.ts` polls the network's GTFS-RT endpoint (refresh varies ~10–60 s),
+- `main/context/transitRealtime.ts` polls each discovered GTFS-RT endpoint (refresh varies ~10–60 s),
   **decodes the protobuf** with `gtfs-realtime-bindings`, normalizes to `{ vehicleId, tripId, routeId,
   lat, lon, bearing, speed, delay }`, and pushes deltas to the renderer over IPC. (SIRI-Lite via a
   small adapter to the same shape.) No caching beyond a brief in-memory TTL; when offline, the layer
@@ -632,7 +642,7 @@ Run each milestone via `npm run dev` (electron-vite HMR) and a packaged `electro
 - **Agentic layer (§6/M7):** confirmed — Gemma 4 26B A4B via managed Ollama, NVIDIA 16GB+ default, both autonomous + chat modes. Remaining: fallback sizes to ship (12B/4B?); whether to expose a Qwen option.
 - **IGN / regional adapter:** confirmed first regional adapter (France). Remaining: which IGN products first (recommend GPU zoning + RGE ALTI + BD TOPO + orthophoto), then OCS GE/BD Forêt + Géorisques/INPN; France-only default vs global-with-FR-boost.
 - **OSM usage:** self-hosted Overpass / a tile provider vs public endpoints for production.
-- **Real-time transit (§4.1):** confirmed source = **transport.data.gouv.fr** GTFS + GTFS-RT/SIRI with **live dataviz**. Remaining: (a) national coverage (auto-pick the feed(s) for the zone's networks) vs a curated set of major networks (Île-de-France Mobilités / SNCF / metropoles) first; (b) prefer GTFS-RT via the transport.data.gouv.fr proxy, with SIRI-Lite adapter as fallback; (c) whether to also surface **journey planning** (e.g. Navitia API) or keep it to positions/arrivals/alerts; (d) map render target — deck.gl over Cesium (recommended) vs pure Cesium billboards.
+- **Real-time transit (§4.1):** confirmed — source = **transport.data.gouv.fr** GTFS + GTFS-RT/SIRI with **live dataviz**, and **auto-pick every network covering the drawn zone** (catalog-API coverage match, `transitFeeds.ts`). Remaining: (a) prefer GTFS-RT via the transport.data.gouv.fr **proxy**, with SIRI-Lite adapter as fallback (recommended); (b) whether to also surface **journey planning** (e.g. Navitia API) or keep it to positions/arrivals/alerts; (c) map render target — deck.gl over Cesium (recommended) vs pure Cesium billboards; (d) cap on-screen vehicles for very dense zones (e.g. central Paris) — max count + viewport cull.
 - **Workflow (M8–M10):** confirmed — draw+extrude massing, advisory envelope, guided stepper with free revisit, all four impact dimensions. Remaining: envelope behavior when zoning is partial; whether massing converts to an editable building base later; units (metric for FR).
 - **PLU Rule Engine (§5.1/M7.5):** confirmed — grounded extraction with mandatory citations, human-confirms each Tier-B rule. Remaining: which règlement topics first (implantation/setbacks, hauteur, emprise/CES, espaces verts, stationnement, aspect); OCR for scanned docs now vs defer; whether to parse OAP; **confirm the "not legal advice" disclaimer wording with a professional before ship.**
 - **3D reconstruction from site photos** — optional future: photogrammetry/3DGS from dropped photos.
