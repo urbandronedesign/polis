@@ -1,187 +1,596 @@
-# Polis — Project Plan
+# Polis — Project Plan (Desktop 3D Spatial Studio · Electron + CesiumJS)
 
-Desktop 3D Spatial Studio (Electron + CesiumJS). This document is the source-of-truth
-architecture and roadmap. Stack decisions: **TypeScript + electron-vite**, **MVP-first**,
-**Windows-first** (cross-platform-ready).
+## Context
+
+Greenfield build. The design brief (`Cesium 3d tile app.docx`, kept locally) specifies a
+**desktop 3D spatial workspace** that lets a user:
+1. Draw a geographic project zone in a lightweight 2D map.
+2. Morph into a 3D globe view with Google Photorealistic 3D Tiles, masked to that zone via a clipping polygon.
+3. Cache all tile/asset network traffic locally through an Electron network interceptor, so the app runs offline and avoids repeat API billing.
+4. Drag-and-drop local 3D Gaussian Splatting (`.ply`) / glTF models onto the tileset surface via raycasting.
+5. Compose camera view presets and render **4K stills** and **deterministic frame-by-frame 4K cinematic video** (FFmpeg), waiting for tiles to fully load per frame so no blurry/un-cached geometry ships.
+
+The intended outcome is a **build roadmap**: how to scaffold the app and deliver the subsystems as
+shippable milestones, on a **TypeScript + electron-vite** stack, **Windows-first**, cross-platform-ready.
+
+**Scope expansion:** beyond visualization, the app is a **deep site-analysis tool** structured
+around the professional architect's workflow (per archisoup's site-analysis framework: desktop study
+→ field work → synthesis, across ~14 factor categories — see §5). A **local agentic intelligence
+layer** (§6) drives this: an **open-weights vision model (Gemma 4, Apache 2.0) served locally via
+Ollama** — no cloud, no per-token cost, fully private and offline — orchestrates the data providers,
+reasons over multimodal evidence (maps, satellite, site photos, 3D captures), and produces an
+**Opportunities & Constraints** report with annotated diagrams. A **PLU Rule Engine** (§5.1) extracts
+authoritative French planning rules under a hard legal-trust contract.
+
+This plan is an implementation roadmap, not code. Every file below is **new**.
 
 ---
 
-## 1. Architecture
+## Project Workflow — the guided stepper (the app's spine)
 
-Three decoupled layers:
+Everything below serves one end-to-end design journey. The UI presents it as a persistent
+**stage stepper**; the order is guided, but any completed stage stays revisitable so the user can
+**iterate** (the core loop is Massing ⟲ 3D ⟲ Impact). A **Project** is the saved unit that carries
+the zone, dossier, massing, and reports across stages.
 
-- **Renderer (UI + 3D):** React 18 + TypeScript, CesiumJS (ESM), Tailwind CSS, Zustand for
-  app state (keeps camera/asset/track state out of the WebGL render loop). Vite + HMR.
-- **Main (native shell):** Electron main process — owns the window, the `protocol.handle`
-  tile-cache interceptor, SQLite index, secrets vault, file dialogs, and FFmpeg.
-- **Preload bridge:** a typed `contextBridge` API (`window.studio.*`) exposing a minimal,
-  explicit IPC surface. Security is scoped deliberately — no blanket `webSecurity:false`.
+```
+ ┌── 1. LOCATE & ZONE ─────────────────────────────────────────────────────┐
+ │   Draw the zone → morph to context → run the PLU Rule Engine (§5.1) →    │
+ │   derive the BUILDABLE ENVELOPE (setbacks, max height, FAR/coverage).    │
+ └───────────────┬─────────────────────────────────────────────────────────┘
+                 ▼
+ ┌── 2. SITE ANALYSIS ─────────────────────────────────────────────────────┐
+ │   Agent runs the 14-factor desktop study → SiteDossier + Opportunities   │
+ │   & Constraints (baseline, no building yet).                             │
+ └───────────────┬─────────────────────────────────────────────────────────┘
+                 ▼
+ ┌── 3. MASSING DRAFT ◀─────────────────────────────┐  (draw footprint →    │
+ │   Sketch footprints, extrude to height; snaps to │   extrude; advisory   │
+ │   the envelope; live coverage/FAR/height check.  │   envelope warnings)  │
+ └───────────────┬──────────────────────────────────┘                       │
+                 ▼                                                            │
+ ┌── 4. 3D CONTEXT ─────────────────────────────────┐   iterate loop        │
+ │   See massing in full 3D with Photorealistic     │   (refine massing,    │
+ │   tiles + placed assets; walk/orbit.             │    re-check impact)    │
+ └───────────────┬──────────────────────────────────┘                       │
+                 ▼                                                            │
+ ┌── 5. IMPACT ANALYSIS (design-aware re-run) ──────┐                        │
+ │   Same engine, now WITH the massing: shadow/     │────────────────────────┘
+ │   right-to-light, views & overlooking, zoning    │
+ │   compliance, solar/energy & wind → ImpactReport.│
+ └───────────────┬──────────────────────────────────┘
+                 ▼
+ ┌── 6. PRESENTATION ──────────────────────────────────────────────────────┐
+ │   Camera presets → 4K stills + cinematic video (M4/M5) + final combined  │
+ │   Site + Design report (dossier + massing + impact).                     │
+ └─────────────────────────────────────────────────────────────────────────┘
+```
+
+| Stage | User does | Powered by | Produces |
+|---|---|---|---|
+| **1 Locate & Zone** | draw zone, confirm; run the PLU Rule Engine | M1 + PLU engine (§5.1, M7.5) | `BoundingBox`, cited PLU rules, `ZoningEnvelope` |
+| **2 Site Analysis** | one-click "Analyze Site" | agent (§6) + providers (§4/§5) | `SiteDossier`, Opportunities/Constraints |
+| **3 Massing Draft** | sketch footprint → extrude | Massing tool (M8) | `MassingVolume[]` + live compliance |
+| **4 3D Context** | orbit/inspect in 3D | M1 tiles + M3 assets | design-in-context view |
+| **5 Impact Analysis** | run design-aware analysis | Impact engine (M9) + agent | `ImpactReport` (4 dimensions) |
+| **6 Presentation** | set views, render, export | M4 stills + M5 video + report | images, video, combined PDF |
+
+**Build order ≠ runtime order.** The milestones (§2) build capabilities bottom-up; the stepper
+(assembled in **M10**) wires the finished stages into this journey. Stage 5 feeds back into Stage 3.
+
+---
+
+## 1. Target Architecture & Tech Stack
+
+Three decoupled layers (per the blueprint):
+
+- **Renderer (UI + 3D):** React 18 + TypeScript, CesiumJS (ESM), Tailwind CSS, Zustand for app state (keeps camera/asset/track state out of the WebGL render loop). Vite dev server with HMR.
+- **Main (native shell):** Electron main process (TypeScript). Owns the window, the `protocol.handle` cache interceptor, SQLite index, file dialogs, and FFmpeg invocation.
+- **Preload bridge:** A typed `contextBridge` API (`window.studio.*`) exposing a *minimal, explicit* IPC surface. **Do not** blanket-disable security; scope `webSecurity` and file access deliberately (see §7).
+
+### Proposed repository layout
 
 ```
 polis/
-  electron.vite.config.ts        # main / preload / renderer targets
+  package.json
+  electron.vite.config.ts        # electron-vite: main / preload / renderer targets
+  tsconfig.json (+ per-target)
+  tailwind.config.ts
   electron-builder.yml           # packaging (Windows NSIS first)
-  resources/                     # bundled ffmpeg, offline NaturalEarthII imagery
+  resources/                     # bundled ffmpeg binary, offline NaturalEarthII assets
   src/
     main/
       index.ts                   # app lifecycle, BrowserWindow
-      secrets/{vault,keys}.ts    # safeStorage (DPAPI) + dev .env loader
-      cache/{interceptor,store,hash}.ts   # protocol.handle reverse-proxy + SQLite/disk
-      context/                   # site-analysis providers (§4)
-        provider.ts solar.ts airQuality.ts weather.ts vegetation.ts
-        traffic.ts pois.ts elevation.ts report.ts
-      render/{stillExport,videoPipeline}.ts   # 4K stills + FFmpeg video
-      ipc/handlers.ts
-    preload/index.ts             # contextBridge: window.studio API
+      secrets/
+        vault.ts                 # safeStorage (Windows DPAPI) encrypt/decrypt of keys
+        keys.ts                  # dev .env loader + prod vault; single source for tokens
+      cache/
+        interceptor.ts           # protocol.handle reverse-proxy (Phase 3)
+        store.ts                 # better-sqlite3 index + disk chunk store
+        hash.ts                  # URL -> md5 signature
+      context/                   # Deep Site Analysis providers (§4, §5)
+        provider.ts              # ContextProvider interface + registry
+        solar.ts                 # computed sun path / shadows / exposure (no key)
+        airQuality.ts            # Open-Meteo Air Quality / OpenAQ (pollution, AQI)
+        weather.ts               # Open-Meteo + NASA POWER climate/wind/solar history (no key)
+        vegetation.ts            # ESA WorldCover land cover + Sentinel-2 NDVI + OSM greenspace
+        traffic.ts               # TomTom/HERE traffic flow (keyed)
+        transit.ts               # OSM public transport: bus/train/tram stops & routes (§5)
+        pois.ts                  # OSM Overpass amenities/land-use (no key)
+        buildings.ts             # OSM/3D-tiles neighbor footprints: heights, uses, sightlines (§5)
+        access.ts                # OSM roads/paths: vehicle + pedestrian access & circulation (§5)
+        elevation.ts             # Cesium sampleTerrain / OpenTopography / IGN RGE ALTI + LiDAR HD
+        hydrology.ts             # OSM water + flood/hazard layers (§5)
+        ecology.ts               # Protected Planet (WDPA) protected areas / designations (§5)
+        zoning.ts                # pluggable zoning adapter; FR adapter = IGN API Carto GPU (§5)
+        viewshed.ts             # Cesium-based visibility: views out / views in (§5)
+        osm.ts                   # shared OSM backbone: Overpass client + optional OSM raster base map
+        ign.ts                   # IGN Géoplateforme (data.geopf.fr) + API Carto — FR authoritative data
+        report.ts                # aggregate -> Site Report (markdown/PDF)
+      plu/                       # PLU Rule Engine & Legal-Trust Contract (§5.1, FR-first)
+        fetch.ts                 # API Carto GPU: zone-urba, prescriptions, SUP, document ref @ parcel
+        documents.ts             # locate + download the official règlement (SRU XML or PDF) from GPU
+        sru.ts                   # parse machine-readable règlement XML (reglementPLU.xsd) — Tier A
+        extract.ts               # grounded extraction from règlement PDF via local model — Tier B
+        rules.ts                 # PluRule schema + validator: NO source quote ⇒ value = 'undetermined'
+        envelope.ts              # confirmed rules -> ZoningEnvelope (feeds massing M8)
+        trust.ts                 # tier tagging, provenance, disclaimers, version pinning
+      agent/                     # Local Agentic Intelligence Layer (§6)
+        orchestrator.ts          # plans + runs the site-analysis workflow (autonomous + chat)
+        client.ts                # OpenAI-compatible client -> local Ollama endpoint
+        tools.ts                 # tool schemas exposing context providers + Cesium capture to the model
+        vision.ts                # feed site photos / 4K captures / satellite tiles to the VLM
+        rag/                     # local retrieval over the assembled site dossier
+          index.ts               # embed + store dossier chunks (SQLite vector)
+        prompts/                 # system prompts: desktop-study, synthesis, opportunities/constraints
+      sidecar/                   # managed local model server (§6)
+        ollama.ts                # detect/install/start Ollama, pull Gemma 4, health checks
+      render/
+        stillExport.ts           # 4K framebuffer -> fs (Phase 4)
+        videoPipeline.ts         # frame receiver + fluent-ffmpeg compile (Phase 5)
+      ipc/handlers.ts            # typed ipcMain.handle registrations
+    preload/
+      index.ts                   # contextBridge: window.studio API
     renderer/
-      cesium/                    # Viewer + hooks (bbox, morph, drop, tracks, solar, layers)
-      diagrams/                  # SVG generators: sunPath windRose ndviSeries landCover ...
-      ui/{Dock, panels/*}        # collapsible accordion dock
-      state/store.ts             # Zustand
-    shared/{ipc-contract,types}.ts   # single source of truth for IPC + domain types
+      main.tsx / App.tsx
+      cesium/
+        Viewer.tsx               # Cesium Viewer lifecycle, canvas
+        useBoundingBox.ts        # Phase 1 shift+drag rectangle draw
+        useSceneMorph.ts         # Phase 2 morphTo3D + clipping polygon
+        useDropImport.ts         # Phase 4 drag/drop + raycast placement
+        useCameraTracks.ts       # camera presets + Catmull-Rom spline
+        useSolarStudy.ts         # clock-driven sun path + shadow toggle (§4)
+        useContextLayers.ts      # render AQI/traffic/POI/NDVI/land-cover overlays as primitives
+      massing/                   # Stage 3 — draft building volumes (M8)
+        useMassingDraw.ts        # sketch footprint on terrain → extrude to height
+        MassingVolume.ts         # editable extruded-polygon primitive + transform gizmo
+        envelope.ts              # buildable envelope from ZoningEnvelope (setbacks/height/FAR)
+        compliance.ts            # live coverage/FAR/height checks -> advisory warnings
+      impact/                    # Stage 5 — design-aware analysis (M9)
+        useImpactStudy.ts        # shadow/right-to-light + viewshed/overlooking on massing (Cesium)
+        solarWind.ts             # solar gain on facades/roof + wind exposure around massing
+      diagrams/                  # SVG diagram generators (D3/Plotly) for dock + report (§4, §5)
+        {sunPath,windRose,ndviSeries,landCover,elevationProfile,climate}.tsx
+        {accessCirculation,viewshed,transit,hazards,constraintsMap}.tsx  # §5 categories
+        {complianceGauge,shadowImpact,overlooking}.tsx                    # Stage 5 impact
+      ui/
+        Dock.tsx                 # collapsible accordion sidebar
+        Stepper.tsx              # persistent stage stepper (Zone→…→Present), free revisit (M10)
+        panels/{ApiConfig,Location,AssetInspector,CameraManager,Sequencer,SiteAnalysis}.tsx
+        panels/{AgentConsole,SiteChat,ModelSettings}.tsx   # §6 agentic layer UI
+        panels/{MassingPanel,ImpactPanel}.tsx              # Stage 3 & 5 UI
+      state/store.ts             # Zustand: project, stage, zone, envelope, massing, assets,
+                                 #   tracks, mode, cache, dossier, impact, agent status
+    shared/
+      ipc-contract.ts            # shared TS types for every IPC channel
+      types.ts                   # BoundingBox, Asset, CameraPreset, RenderJob, ContextLayer,
+                                 #   SiteFactor, SiteDossier, SiteReport, AgentTask, ModelConfig,
+                                 #   Project, ProjectStage, ZoningEnvelope, MassingVolume, ImpactReport,
+                                 #   PluDocumentRef, PluRule (value|'undetermined' + source), LegalTier, Servitude
 ```
 
-**Reuse Cesium built-ins** (don't hand-roll): `Rectangle`, `Cartographic`, `Cartesian2/3`,
-`ScreenSpaceEventHandler`, `scene.morphTo3D`, `ClippingPolygonCollection`, `Cesium3DTileset`,
-`Model`, `scene.pickPosition`, `viewer.resize`, `scene.globe.tilesLoaded`, `CatmullRomSpline`,
-`HeadingPitchRoll`/`Quaternion`, `SunLight`, `sampleTerrainMostDetailed`.
-Libraries: `better-sqlite3`, `fluent-ffmpeg` + `ffmpeg-static`, `zustand`, `electron-vite`,
-`electron-builder`, `suncalc`, `d3`.
+**Reused / standard building blocks (adopt, don't hand-roll):**
+- Cesium built-ins: `Rectangle`, `Cartographic`, `Cartesian2/3`, `ScreenSpaceEventHandler`, `scene.morphTo3D`, `ClippingPolygonCollection`, `Cesium3DTileset`, `Model`, `scene.pickPosition`, `viewer.resize`, `scene.globe.tilesLoaded`, `CatmullRomSpline`, `Quaternion`/`HeadingPitchRoll`.
+- Libraries: `better-sqlite3` (+ `sqlite-vec` for RAG), `fluent-ffmpeg` + `ffmpeg-static` (bundled binary), `electron-vite`, `electron-builder`, `zustand`, `openai` (SDK pointed at the local Ollama OpenAI-compatible endpoint).
+- Local inference: **Ollama** managed as a sidecar (OpenAI-compatible API on `127.0.0.1:11434`); default open-weights model **Gemma 4 26B A4B** (vision + native function calling, Apache 2.0).
 
 ---
 
-## 2. Roadmap (MVP-first milestones)
+## 2. Delivery Roadmap (MVP-first milestones)
 
-Each milestone is independently demoable; gate on the verification in §6.
+Each milestone is independently demoable. Gate progression on the verification in §10.
 
-- **M0 — Scaffold & shell.** electron-vite + TS + Tailwind; Cesium `Viewer` in `SCENE2D` with
-  bundled offline NaturalEarthII (no startup network calls); typed preload bridge + IPC ping;
-  secrets layer (§3); electron-builder Windows smoke test.
-- **M1 — 2D planner → 3D masked swap.** `Shift`+drag bounding box → Confirm freezes `{W,S,E,N}`;
-  `morphTo3D` + fly-to; Google Photorealistic 3D Tiles clipped via `ClippingPolygonCollection`;
-  API-config panel validates the ion token (amber→green, auto-collapse).
-- **M2 — Native cache gatekeeper (core differentiator).** `protocol.handle` interceptor; URL→md5
-  hash; SQLite metadata index + flat binary chunks under `userData`. Cache hit → stream from disk;
-  miss → Online-Seeding downloads+persists, Offline drops a controlled 404.
-- **M3 — Drag-and-drop local assets.** HTML5 drop + overlay; `webUtils.getPathForFile`;
-  `scene.pickPosition` → `Cartesian3`; mount `Model` from local path; Asset Inspector
-  (X/Y/Z, Heading/Pitch/Roll, per-asset Max SSE).
-- **M4 — 4K still export.** `preserveDrawingBuffer:true`; resize to 3840×2160 → `viewer.resize()`
-  (forces high-LOD reload from cache) → read framebuffer → IPC → `fs.writeFile` via Save dialog →
-  restore UI. Presets 1080p/1440p/4K.
-- **M5 — Cinematic video pipeline.** Camera presets → timeline keyframes; `CatmullRomSpline`
-  positions + quaternion slerp; deterministic per-frame loop **awaiting `scene.globe.tilesLoaded`**
-  → capture → `frame_%04d.png` → `fluent-ffmpeg` compile
-  (`-c:v libx264 -crf 15 -pix_fmt yuv420p`) → scrub temp.
-- **M6 — Location Context Intelligence (Site Analysis).**
-  6a solar study · 6b environment (air/weather) · 6c traffic/POIs · 6d vegetation/terrain ·
-  6e diagrams engine · 6f Site Report. See §4.
+### Milestone 0 — Scaffold & shell
+- `npm create @electron-vite`-style scaffold; wire TypeScript, Tailwind, ESLint.
+- Boot a Cesium `Viewer` in `SCENE2D` with bundled offline `NaturalEarthII` imagery (no commercial network calls at startup).
+- Establish the typed preload bridge + one round-trip IPC ping to prove main↔renderer wiring.
+- Packaging smoke test with electron-builder (Windows NSIS).
+
+### Milestone 1 — Phase 1+2: 2D planner → 3D masked swap
+- `useBoundingBox`: `Shift`+drag on canvas maps `Cartesian2`→`Cartographic`, live-updates a rectangle entity; "Confirm Zone" freezes `{west,south,east,north}` into Zustand.
+- Location panel shows live W/S/E/N readout; Reset Boundary returns to Phase 1.
+- `useSceneMorph`: `morphTo3D`, fly camera into the zone, instance Google Photorealistic 3D Tiles, apply `ClippingPolygonCollection` from the drawn coords (GPU-culls everything outside).
+- API Config panel: masked Cesium ion token field + Offline toggle; amber state disables map until token validates, then auto-collapses.
+
+### Milestone 2 — Phase 3: Native cache gatekeeper (the core differentiator)
+- `protocol.handle` interceptor over Cesium/Google tile requests.
+- `hash.ts`: normalize URL → md5. `store.ts`: SQLite metadata index + flat binary chunks (`.glb/.b3dm/.gltf/.ply`) under `app.getPath('userData')`.
+- **Cache hit** → stream file from disk as array buffer (no network). **Cache miss**: *Online Seeding* → download, persist, resolve; *Offline* → controlled 404 to prevent unbudgeted API hits.
+
+### Milestone 3 — Phase 4: Drag-and-drop local asset placement
+- `useDropImport`: HTML5 drag events + full-window drop overlay; extract absolute OS path from the Electron `File` (`webUtils.getPathForFile`).
+- Raycast: `scene.pickPosition` at drop pixel → `Cartesian3` world position on the tileset.
+- Mount `Model` from `file://…` at that position. Asset Inspector: translation (X/Y/Z), Heading/Pitch/Roll sliders, per-asset Max SSE slider.
+
+### Milestone 4 — Phase 4 (§4 of doc): 4K still export
+- Init WebGL with `preserveDrawingBuffer: true`.
+- On export: freeze UI → resize canvas/container to 3840×2160 → `viewer.resize()` (forces high-LOD SSE reload from cache) → read framebuffer → send base64 over IPC → main writes PNG via Save dialog + `fs.writeFile` → restore UI. Resolution presets 1080p/1440p/4K.
+
+### Milestone 5 — Phase 5: Deterministic cinematic video pipeline
+- Camera Manager: `[+ Add View]` captures position + HPR into a presets array.
+- Sequencer: bind presets to timeline keyframes; `CatmullRomSpline` for positions, quaternion slerp for orientation; compute total frames (e.g. 8s @ 60fps = 480).
+- Non-realtime loop per frame: move camera to spline time-slice → **await `while(!scene.globe.tilesLoaded)`** → capture 4K buffer → stream `frame_%04d.png` to disk via IPC → GC flush.
+- `videoPipeline.ts`: `fluent-ffmpeg` compiles frames — `ffmpeg -r 60 -i frame_%04d.png -c:v libx264 -crf 15 -pix_fmt yuv420p out.mp4` — then scrub temp folder. FPS (24/30/60), bitrate, MP4 (ProRes deferred to macOS milestone).
+
+### Milestone 6 — Location Context Intelligence (Site Analysis)
+Delivers the "understand my location — sun, traffic, pollution, etc." capability (full design in §4).
+- **6a — Solar study (no external key, do first):** clock-driven sun path, real-time shadows, per-surface/per-asset solar exposure. Slots naturally beside M1/M4 since it's pure Cesium.
+- **6b — Environmental data:** air quality/pollution (Open-Meteo Air Quality / OpenAQ), weather & wind (Open-Meteo). Free, no key.
+- **6c — Traffic & POIs:** traffic flow (TomTom/HERE, keyed) + OSM Overpass amenities/land-use (no key).
+- **6d — Vegetation & terrain:** ESA WorldCover land cover, Sentinel-2 NDVI, OSM greenspace, DEM slope/aspect (all free — see §4).
+- **6e — Diagrams engine:** generate sun-path, wind rose, NDVI/land-cover charts, elevation profile, climate normals as SVG/PNG for the report (see §4).
+- **6f — Site Report:** aggregate all layers + diagrams into an exportable markdown/PDF report for the chosen zone.
+
+### Milestone 6.5 — Full architect factor coverage (§5)
+Extend the provider set to cover the remaining archisoup site-analysis categories: **access &
+circulation, public transport, neighboring buildings & sightlines, hydrology/flood & hazards,
+ecology/protected areas, zoning & legal constraints, views (viewshed)**. Each becomes a
+`ContextProvider` + diagram, feeding the same dossier and report. **OpenStreetMap** (`osm.ts`) is
+the global vector backbone; **IGN** (`ign.ts` — Géoplateforme + API Carto) is the France-preferred
+authority and ships as the **first regional adapter** (zoning via GPU, elevation via RGE ALTI/LiDAR
+HD, buildings/roads via BD TOPO, land cover via OCS GE/BD Forêt, cadastre, orthophoto base). See §5.
+
+### Milestone 7 — Local Agentic Intelligence Layer (§6)
+The deep-analysis brain. Delivered after the providers exist so the agent has real tools to call.
+- **7a — Sidecar & model:** managed Ollama lifecycle (detect/install/start), first-run pull of
+  **Gemma 4 26B A4B** (vision), health checks, OpenAI-compatible client. Adaptive fallback to a
+  smaller Gemma 4 size if VRAM is short.
+- **7b — Tools & orchestrator:** expose every `ContextProvider` + Cesium capture as model tools
+  (native function calling); orchestrator plans and runs the desktop-study workflow.
+- **7c — Vision analysis:** feed site photos, 4K scene captures, and satellite/NDVI tiles to the
+  VLM for contextual reading (features, character, sightlines, obstructions).
+- **7d — Synthesis:** generate the **Opportunities & Constraints** narrative + per-factor findings;
+  compose the annotated Site Report (reuses the §5 diagrams and 4K exporter).
+- **7e — Dossier RAG + chat:** embed the assembled dossier locally (SQLite vector) for an
+  interactive **Site Chat** grounded in the collected evidence.
+- **Two modes:** one-click **"Analyze Site"** (autonomous) and interactive **Site Chat** copilot.
+
+### Milestone 7.5 — PLU Rule Engine & Legal-Trust Contract (§5.1, FR-first, safety-critical)
+The authoritative zoning brain. Depends on the agent (M7) for Tier-B extraction.
+- **7.5a — Authoritative fetch (Tier A):** API Carto GPU at the parcel → zone code, applicable
+  document + approval date, prescriptions, SUP/servitudes; render as cited facts.
+- **7.5b — Règlement retrieval:** locate + download the official document from GPU; detect **SRU XML**
+  (parse directly, Tier A) vs **PDF** (→ 7.5c).
+- **7.5c — Grounded extraction (Tier B):** RAG over the official PDF; the local model extracts each
+  rule **with verbatim quote + article + page**; the `rules.ts` validator forces any unsourced field
+  to `'undetermined'`.
+- **7.5d — Confirmation gate + envelope:** user confirms/corrects each Tier-B rule (Tier A auto-flows)
+  → builds the `ZoningEnvelope` for M8 and a cited **PLU Rules & Liabilities sheet**; mandatory
+  "not legal advice" disclaimer + source links everywhere.
+
+### Milestone 8 — Massing tool (Stage 3 of the workflow)
+Draft building volumes on the site. See the **Project Workflow** section (Stage 3) for the loop context.
+- **8a — Buildable envelope:** consume the `ZoningEnvelope` from the PLU engine (M7.5) — confirmed
+  setbacks, max height, FAR/coverage (or manual fields where "not determined"); render it as a
+  translucent guide volume.
+- **8b — Draw + extrude:** sketch a footprint polygon on the terrain/tileset surface (reuse
+  `pickPosition`), extrude to a height → an editable `MassingVolume`; move/edit vertices + height.
+- **8c — Live compliance (advisory):** `compliance.ts` computes coverage %, FAR, height vs the
+  envelope and flags violations without blocking (advisory). Multiple volumes per project.
+
+### Milestone 9 — Impact analysis (Stage 5 — design-aware re-run)
+Re-run the analysis engine **with the massing present**, across the four confirmed dimensions:
+- **9a — Shadow / right-to-light:** Cesium shadows from the massing over a day/season onto
+  neighbors; overshadowing + solar-access metrics (reuses the M6a solar clock machinery).
+- **9b — Views & overlooking:** viewshed from/around the massing — new view blockage and
+  overlooking/privacy onto neighbors (reuses the §5 `viewshed`).
+- **9c — Zoning compliance:** pass/fail summary vs the envelope (from 8c) as a design gate.
+- **9d — Solar/energy & wind:** solar gain on proposed facades/roof (PV potential, NASA POWER
+  irradiance) + wind exposure/shelter around the massing.
+- Output: an **`ImpactReport`**; the agent (§6) narrates it and suggests refinements → **loop to M8**.
+
+### Milestone 10 — Guided workflow stepper + Project persistence
+Assemble the finished stages into the journey (see Project Workflow): the persistent **Stepper**
+(guided order, free revisit), a saved **`Project`** (zone, envelope, dossier, massing, impact,
+presets) under `userData`, and the **combined Site + Design report** (baseline analysis + massing +
+impact) exported via the M4/M5 pipeline. This is the last milestone — it wires everything into the product.
+
+> Sequencing note: the secrets layer (§3) is a prerequisite for M0/M1 (Cesium ion) and for 6b/6c
+> (provider keys). Build it in M0. The agentic layer (M7) is **fully local** — it needs no keys.
+> Massing (M8) needs Stage-1 zoning; Impact (M9) needs M8 + the solar/viewshed pieces from M6.
 
 ---
 
-## 3. Secrets & API key management
+## 3. Secrets & API Key Management
 
-An Electron renderer bundle is **not** a secret. Strategy keeps every key out of source control
-and out of the renderer wherever possible.
+**Problem:** an Electron renderer bundle is not a secret — anything shipped to the renderer (including a hardcoded token) is trivially extractable. CesiumJS needs the ion token client-side, and the context providers (§4) need their own keys. The strategy keeps every key out of source control and out of the renderer wherever possible.
 
-- **Dev:** git-ignored `.env` loaded **only in main**; committed `.env.example` documents every var.
-- **Prod:** keys entered in-app → encrypted with Electron **`safeStorage`** (Windows **DPAPI**),
-  persisted under `userData`. Never logged, never in the bundle, never in the cache.
-- **Keys stay in main:** context providers (§4) run in main — renderer asks over IPC, main injects
-  the key, calls the API, caches the result. **Exception:** the Cesium ion token (CesiumJS needs it
-  client-side) is injected at runtime into renderer memory, never hardcoded; and since tiles route
-  through the offline cache, a seeded zone no longer needs it.
+**Design:**
+- **Dev:** a git-ignored **`.env`** at repo root loaded **only in the main process** (via electron-vite's env handling / `dotenv`). Ship a committed **`.env.example`** documenting every variable. Add `.env` to `.gitignore` from commit 1.
+- **Production:** on first run, prompt for keys in **Section A** of the dock; encrypt with Electron **`safeStorage`** (Windows **DPAPI**-backed) and persist the ciphertext under `userData`. `secrets/vault.ts` handles encrypt/decrypt; `secrets/keys.ts` is the single accessor (`.env` in dev → vault in prod). Keys are **never** written to logs, the renderer bundle, or the SQLite cache.
+- **Key never reaches the renderer, with one exception:**
+  - **Context providers (§4)** run entirely in the **main process** — the renderer asks over IPC, main injects the key, calls the API, caches the *result*, and returns normalized data. Provider keys never leave main.
+  - **Cesium ion token** is the exception (CesiumJS sets `Ion.defaultAccessToken` client-side). It is injected at runtime via IPC into renderer memory — never hardcoded in source/bundle. Because tiles route through the offline cache (Phase 3), once a zone is seeded the token isn't needed again.
+- **Validation:** Section A validates the ion token before enabling map interaction (amber → green state already in M1). Optional provider keys degrade gracefully — their layers show "key required" instead of blocking the app.
 
 ---
 
 ## 4. Location Context Intelligence (Site Analysis)
 
-For the chosen zone, gather and visualize real-world context and roll it into an exportable
-**Site Report**. Every source implements one `ContextProvider` interface and reuses the Phase-3
-cache (billed once, works offline).
+**Goal:** for the chosen zone, gather and visualize everything that describes the site's real-world context — **sun/shadows, air quality & pollution, weather & wind, traffic, points of interest & land use, terrain/slope** — and roll it into an exportable **Site Report**.
 
-### Free data provider catalog (researched 2026)
-✅ no key · 🔑 free key · 🔑↕ free key + rate limit
+### Architecture — a provider pattern reusing the existing cache
+Every data source implements one `ContextProvider` interface (`context/provider.ts`):
+```ts
+analyze(zone: BoundingBox, center: LatLng, when: JulianDate) => Promise<ContextLayer>
+```
+All HTTP providers run in **main** (keys stay server-side, §3) and reuse the **Phase-3 cache** (SQLite + disk) keyed by `(provider, geohash(center), dateBucket)` — so context queries are also billed once and available offline, exactly like tiles. The renderer toggles layers on/off and requests a report; providers return normalized `ContextLayer`s the renderer draws as Cesium primitives.
 
-**Weather / climate / historical**
-- **Open-Meteo** — temp/wind/precip/cloud; ERA5 history **from 1940**; ✅ ~10k req/day.
-- **NASA POWER** — 300+ solar-irradiance + meteorology params; meteo from 1981, solar from 1984; ✅ no restrictions (best for solar-PV & climate normals).
-- **NOAA/NWS** — deep US climatology; ✅ US-only fallback.
+### Free data provider catalog (researched July 2026)
+**✅ = no key / no signup**, **🔑 = free key**, **🔑↕ = free key + rate limit**. All cached through the Phase-3 layer.
 
-**Air quality / pollution**
-- **Open-Meteo Air Quality** — PM2.5/PM10/NO₂/SO₂/O₃/CO + AQI, real-time & historical; ✅ no key.
-- **OpenAQ** — measured ground-station data; 🔑↕.
+**Weather, climate & historical**
+| Provider | What you get | History depth | Access |
+|---|---|---|---|
+| **Open-Meteo Forecast/Historical** | Temp, wind, precip, cloud, humidity; ERA5 reanalysis | **1940→present** | ✅ ~10k req/day, non-commercial |
+| **NASA POWER** | 300+ solar irradiance + meteorology params, analysis-ready | meteo **1981→**, solar **1984→** | ✅ no restrictions, ideal for solar-PV & climate normals |
+| **Open-Meteo Air Quality** | PM2.5, PM10, NO₂, SO₂, O₃, CO + AQI, real-time & historical | multi-year | ✅ no key |
+| **OpenAQ** | Ground-station measured pollutants, global | historical | 🔑↕ ~300 req/5min |
+| **NOAA / NWS** | US gov weather + climatology (US only) | deep | ✅ US-only fallback |
 
-**Vegetation / land cover / satellite**
-- **ESA WorldCover** — 11-class global land cover @ **10 m** (Tree cover, Grassland, Built-up, Water…); ✅ CC-BY-4.0.
-- **Copernicus / Sentinel Hub** — Sentinel-2 **NDVI** time series via Statistical API; 🔑 free tier. (Or compute NDVI from **free Sentinel-2 on AWS**.)
-- **OSM Overpass** — greenspace/land-use polygons (parks, woods, grass); ✅ no key.
+**Vegetation, land cover & satellite**
+| Provider | What you get | Resolution | Access |
+|---|---|---|---|
+| **ESA WorldCover** | 11-class global land cover (Tree cover, Grassland, Built-up, Water, Wetland…) 2020 & 2021 | **10 m** | ✅ CC-BY-4.0; download tiles or via GEE |
+| **Copernicus Data Space / Sentinel Hub** | Sentinel-2 imagery + **NDVI** (Statistical API gives NDVI time series for a polygon) | 10 m | 🔑 free tier |
+| **Sentinel-2 on AWS Open Data** | Raw Sentinel-2 tiles (compute NDVI yourself) | 10 m | ✅ open data |
+| **OSM Overpass** | Greenspace/land-use polygons (`leisure=park`, `landuse=forest/grass`, `natural=wood`) | vector | ✅ no key |
 
-**Elevation / terrain**
-- **Cesium World Terrain** (ion token) — in-app slope/aspect/shadows via `sampleTerrainMostDetailed`.
-- **OpenTopography** — Copernicus GLO-30 / SRTM / ALOS DEM export; 🔑↕ 250/day.
+**Elevation & terrain**
+| Provider | What you get | Resolution | Access |
+|---|---|---|---|
+| **Cesium World Terrain (ion)** | In-app terrain for slope/aspect/shadows via `sampleTerrainMostDetailed` | — | 🔑 ion token |
+| **OpenTopography** | Copernicus GLO-30 (default), SRTM, ALOS, NASADEM as GeoTIFF | 30 m | 🔑↕ 250/day academic · 50/day non-academic |
+| **Copernicus GLO-30 DEM** | Global DSM | 30 m | ✅ open |
 
 **Traffic (only keyed layer)**
-- **TomTom Traffic Flow** / **HERE** — congestion/speed; 🔑 free tier.
+| Provider | What you get | Access |
+|---|---|---|
+| **TomTom Traffic Flow** | Real-time congestion/speed segments | 🔑 generous free tier |
+| **HERE Traffic** | Flow + incidents | 🔑 free tier |
 
-### Solar study (highest value, no external dependency)
-Cesium `SunLight` + `viewer.clock` + **SunCalc** → shadow study animation, daily solar-exposure
-hours per placed asset/surface, seasonal comparison. Reuses the M5 clock/spline machinery.
+**OpenStreetMap — the open vector backbone (first-class, used across many factors)**
+| Service | What you get | Access |
+|---|---|---|
+| **Overpass API** | Buildings, roads/paths, transit stops & routes, water, land-use, amenities, `power`/`man_made` hazards, greenspace — source behind factors 2, 4, 9, 10, 13, 14 | ✅ no key (respect usage policy; self-host for heavy use) |
+| **OSM base tiles** | Optional base map for the 2D planner (alongside offline NaturalEarthII) | ✅ tile-usage-policy applies; or MapTiler/own tileserver |
+| **Nominatim** | Geocoding the Location panel address bar | ✅ no key (usage policy) |
 
-### Vegetation strategy
-1. **Categorical:** clip ESA WorldCover to the zone → % tree/grass/built-up/water; drape as overlay.
-2. **Quantitative:** Sentinel-2 NDVI value + seasonal time series; cross-check OSM greenspace.
+**IGN — France authoritative national data (`data.geopf.fr` Géoplateforme + `apicarto.ign.fr` API Carto)**
+| Product / API | What you get | Access |
+|---|---|---|
+| **API Carto — GPU module** | Applicable urban-planning doc (PLU/PLUi/CC/RNU) + **zoning**, prescriptions, SUP for a geometry — authoritative **zoning/legal** (factor 3); powers the **PLU Rule Engine (§5.1)** | ✅ REST GeoJSON, WGS84 |
+| **API Carto — Cadastre** | Parcels/cadastral boundaries — site boundary & ownership context (factor 1) | ✅ REST GeoJSON |
+| **RGE ALTI / LiDAR HD** | **1 m** DEM (and LiDAR-HD point cloud) — vastly better topography than global 30 m (factor 5) | ✅ WMS/WMTS/WFS + downloads |
+| **BD ORTHO** | High-res orthophotography — base imagery & visual context | ✅ WMTS `ORTHOIMAGERY.ORTHOPHOTOS` |
+| **BD TOPO** | Buildings (heights/uses), roads, hydro, networks — factors 2, 4, 13, 14 | ✅ WFS/WMS |
+| **OCS GE / BD Forêt** | Detailed land cover + forest types — richer than global 10 m (factor 10) | ✅ WFS/WMS |
 
-### Diagrams toolkit (`renderer/diagrams/`, SVG-first)
-Sun-path chart, wind rose, NDVI/green-cover time series, land-cover pie/bar, elevation profile +
-slope, climate normals, AQI/pollutant series. Built with **D3 / Plotly** following the project's
-dataviz conventions; embedded in dock **Section F** and baked into the Site Report; dense map
-overlays via **deck.gl** over Cesium when needed.
+> When a site is in France, **prefer IGN** for zoning, elevation, buildings, land cover, and orthophoto; fall back to the global/OSM sources elsewhere. GPU WFS is paginated (5 000 objects/req).
 
-### Site Report
-`context/report.ts` aggregates active layers + diagrams into an exportable **markdown/PDF**
-(dominant wind, mean AQI, peak-hour congestion, sunlight hours, land-cover breakdown, terrain
-summary, nearby amenities), via the same Save-dialog + `fs` path as still export.
+### Vegetation analysis strategy
+1. **Categorical (fast):** clip **ESA WorldCover 10 m** to the zone → % tree cover / grassland / built-up / water; drape the class raster over the terrain and summarize.
+2. **Quantitative (time-aware):** **Sentinel-2 NDVI** (Sentinel Hub or AWS bands) → NDVI value + seasonal time series; cross-check **OSM greenspace** for named parks/woods.
 
----
+### Diagrams & visualization toolkit
+A `renderer/diagrams/` module (SVG-first): **sun-path** (SunCalc + D3), **wind rose** (Open-Meteo/NASA POWER + D3/Plotly), **NDVI/green-cover series**, **land-cover** pie/bar, **elevation profile + slope**, **climate normals**, **AQI/pollutant** series. Follows the dataviz conventions for a consistent light/dark system; embedded in the dock + baked into the Site Report; **deck.gl** over Cesium for dense map overlays.
 
-## 5. Key risks & mitigations
-
-1. **`protocol.handle` vs Cesium's request pipeline** — verify the interceptor catches all tile
-   transports (fetch/XHR/workers); fallback = Cesium `Resource` proxy hooks. *(Spike in M2.)*
-2. **3D Gaussian Splatting** — vanilla CesiumJS has no native 3DGS renderer; `.ply` splats likely
-   need a splat layer or conversion. **Confirm scope before M3.**
-3. **`pickPosition` accuracy** — requires depth-test against tiles enabled; validate on real Google tiles.
-4. **4K offscreen capture** — memory/GPU limits on low-end Windows; test resize→capture→restore early.
-5. **FFmpeg packaging** — bundle `ffmpeg-static` and resolve its path in the packaged app.
-6. **Secret leakage** — audit that no key appears in the renderer bundle/logs/SQLite; check
-   `safeStorage.isEncryptionAvailable()` on target Windows.
-7. **Provider rate limits / TOS** — respect free-tier limits + attribution; cache mitigates, add backoff.
+### Solar study — first-class Cesium feature
+Enable shadows, drive `viewer.clock` through a day/season; SunCalc azimuth/elevation → shadow-study animation, daily solar-exposure hours per asset/surface, seasonal comparison. Reuses the M5 clock/spline machinery.
 
 ---
 
-## 6. Verification (end-to-end, per milestone)
+## 5. Deep Site Analysis Framework (architect's method)
 
-- **M0** — `npm run dev` opens the window; 2D globe renders offline with zero commercial network
-  requests (DevTools Network); IPC ping round-trips.
-- **M1** — Shift+drag draws a live box; Confirm morphs to 3D and Google tiles render only inside the clip polygon.
-- **M2** — seed a zone online, enable Offline, restart → same zone renders fully from disk with no
-  outbound tile requests; inspect SQLite index + `userData` chunks.
-- **M3** — drag a local `.glb`/`.ply` → mounts at cursor ground position; transform + SSE sliders work live.
-- **M4** — export → a true 3840×2160 PNG lands via Save dialog; UI restores cleanly.
-- **M5** — 8s @ 60fps clip → 480 sharp frames compile to a playable MP4; temp frames cleaned up.
-- **M6** — scrub the clock and watch shadows track the sun; toggle Air/Weather/Traffic/Vegetation
-  layers; export a Site Report with populated data + diagrams; re-run offline from cache.
-- **Secrets** — grep the built renderer bundle for token strings → zero hits.
+Model the app on the professional workflow (per archisoup): **① desktop study → ② field work →
+③ synthesis**. The app automates ① and ③ and *structures* ② (checklists + photo intake). Each factor
+is one `ContextProvider` producing a `SiteFactor` (data + diagram + agent notes), merged into one
+**`SiteDossier`** that feeds the report and the agent.
 
-Run each milestone via `npm run dev` and a packaged `electron-builder` build before calling it done.
+### The ~14 factor categories → data source → diagram
+Two tiers per factor: a **global** source (anywhere) and, in **France**, a higher-fidelity **IGN** source preferred automatically.
+| # | Factor | Global source | France (IGN, preferred) | Overlay / diagram |
+|---|---|---|---|---|
+| 1 | **General** (location, boundary, entrances, existing structures) | user zone + OSM | API Carto **Cadastre** parcels | annotated site plan |
+| 2 | **Neighboring buildings** (heights, uses, sightlines, right-to-light) | OSM footprints + Google 3D Tiles heights | **BD TOPO** buildings | massing/sightline diagram |
+| 3 | **Legal & zoning** (conservation, easements, TPOs, planning history) | pluggable adapter + OSM boundaries; manual fields | **PLU Rule Engine §5.1** (API Carto GPU + cited règlement) | constraints map + PLU sheet |
+| 4 | **Access & circulation** (vehicle/pedestrian, public/private) | OSM roads/paths/footways | **BD TOPO** roads | access-circulation diagram |
+| 5 | **Topography** (levels, gradients, exposure) | Cesium terrain / OpenTopography 30 m | **RGE ALTI 1 m / LiDAR HD** | contour + slope/aspect |
+| 6 | **Views** (out & in) | Cesium viewshed from sample points | (+ RGE ALTI for accuracy) | viewshed fans |
+| 7 | **Sun paths** (solar gain, shading) | computed (SunCalc) + Cesium shadows | — | sun-path chart + shadow study |
+| 8 | **Wind** (prevailing direction, shelter, exposure) | Open-Meteo / NASA POWER history | — | wind rose |
+| 9 | **Public transport** (bus/train/tram) | OSM transit stops & routes | (+ BD TOPO) | transit map |
+| 10 | **Trees & vegetation** (cover, protected, root zones) | ESA WorldCover + Sentinel-2 NDVI + OSM | **OCS GE / BD Forêt** | land-cover + NDVI |
+| 11 | **Ecology** (protected species/zones, impact) | Protected Planet (WDPA) | INPN/ZNIEFF (FR) via adapter | ecology overlay |
+| 12 | **Climate & air** (temp, precip, pollution/AQI) | Open-Meteo (+ Air Quality) / NASA POWER | — | climate bands + AQI series |
+| 13 | **Hydrology & hazards** (water, flood, landslide, pollution) | OSM water + flood/hazard; DEM flow | **BD TOPO hydro** + Géorisques (FR) | hazard map |
+| 14 | **Utilities & hazards** (power lines, drainage, substations, derelict) | OSM `power`/`man_made` tags; manual fields | **BD TOPO** networks | services overlay |
+
+**OSM is the global vector backbone** (factors 1,2,4,9,10,13,14) and **IGN is the France authority**
+(1,2,3,4,5,10,13,14 + orthophoto base). Global-free coverage is strong for 1,2,4,5,6,7,8,9,10,12;
+**partial/regional** for 3 (authoritative in FR via IGN GPU), 11 (WDPA global; INPN richer in FR),
+13/14 (OSM + national datasets like Géorisques in FR). Gaps are surfaced honestly in the report as
+"desktop-study input required," never silently blank.
+
+### Two analysis passes
+- **Baseline (Stage 2)** — site as-is, no building; produces the `SiteDossier` + Opportunities/Constraints.
+- **Impact (Stage 5)** — re-run **with the massing present** (M9): shadow/right-to-light, views &
+  overlooking, zoning compliance, solar/energy & wind → an `ImpactReport`. The agent compares the two
+  passes and recommends refinements, feeding the Massing ⟲ 3D ⟲ Impact loop.
+
+### Outputs
+- **SiteDossier** — the structured union of all `SiteFactor`s (data + diagrams + notes), cached.
+- **Opportunities & Constraints** — the core architectural synthesis (§6 agent writes it).
+- **ImpactReport** — design-aware findings across the four impact dimensions (Stage 5).
+- **Site + Design Report** — annotated markdown/PDF (baseline + massing + impact); **Site Visit Checklist** auto-generated from gaps.
+
+### 5.1 PLU Rule Engine & Legal-Trust Contract (FR-first)
+
+**Goal:** for the chosen parcel, automatically determine the applicable urban-planning document and
+extract the **design rules** (setbacks, height, footprint/emprise, aspect, parking, green space) and
+**liabilities** (servitudes, prescriptions, protected perimeters) — with a **hard trust guarantee:
+never state a rule unless it is backed by a trusted legal source; if unknown, say "not determined."**
+
+**Sole trusted source = the official French cadastral/planning platform** (IGN **API Carto GPU** +
+the **Géoportail de l'Urbanisme**, where communes are legally obliged since 1 Jan 2020 to publish
+enforceable documents). No third-party or model "knowledge" is ever treated as legal fact.
+
+#### Two trust tiers (never blurred)
+- **Tier A — Authoritative structured data** (stated as fact, always with source):
+  - `zone-urba` → exact zone code + applicable document (PLU/PLUi/CC/RNU) and its **approval date**.
+  - `prescription-surf/lin/pct` → EBC, emplacements réservés, protected elements (L151-19/23), etc.
+  - SUP (`assiette-/acte-/generateur-sup-*`) → **servitudes d'utilité publique** = the liabilities.
+  - If a commune publishes the **SRU** machine-readable règlement (`reglementPLU.xsd` XML), its
+    written rules are parsed directly and treated as Tier A.
+- **Tier B — Grounded extraction from the official règlement PDF** (common case, no SRU XML):
+  the **local model** (§6) extracts each rule **only** from the retrieved official document. **Every
+  extracted rule carries a verbatim quote + article reference + page + document id & date**; it is
+  shown with the quote and a **"verify against source"** badge and a link to the PDF.
+
+#### The trust contract (enforced in code, not just prompts)
+- **`PluRule` schema:** `{ topic, value | 'undetermined', unit, sourceQuote, articleRef, page,
+  documentId, documentDate, sourceUrl, tier, confidence }`. The **validator rejects any rule that has
+  a value but no `sourceQuote` + `sourceUrl`**, forcing it to `'undetermined'`. "Never assert without
+  a trusted source" is a structural invariant, not a hope.
+- **Retrieval-only extraction:** the model sees only the retrieved official passages (RAG over the
+  downloaded règlement) and is instructed to quote, not infer; unanswered fields return `undetermined` —
+  no cross-document or prior-knowledge fill-in.
+- **Version pinning:** every result records `idurba` + `datappro`; the UI shows the document and date and warns that PLUs are revised.
+- **No document ⇒ say so:** if GPU has no enforceable document (e.g. **RNU** applies, or not yet published), state that explicitly — never substitute generic rules.
+- **Human confirmation gate:** Tier-A data flows automatically, but each **Tier-B extracted rule must
+  be confirmed (or corrected) by the user** before it feeds the massing `ZoningEnvelope` (M8) or the
+  compliance gate (M9). Unconfirmed rules are reference-only.
+- **Mandatory disclaimer:** output is decision-support, **not legal advice / not a certificat
+  d'urbanisme**; the architect must verify against the official documents (links provided).
+
+#### Flow
+parcel → API Carto GPU (zone + document + prescriptions + SUP) → locate official règlement (GPU) →
+SRU XML? parse (Tier A) : RAG-extract from PDF with citations (Tier B) → validate/tier-tag → **user
+confirms Tier B** → `ZoningEnvelope` + a cited **PLU Rules & Liabilities sheet**. Feeds Stage 1
+(zoning), Stage 3 (massing envelope), Stage 5 (compliance).
+
+> **Scope:** FR-first via GPU; the engine only activates where an authoritative source exists.
+> Outside France it degrades to "no trusted PLU source — desktop-study input required" (the pluggable
+> adapter pattern lets other jurisdictions be added later, each with its own trusted source).
 
 ---
 
-## 7. Open items
+## 6. Local Agentic Intelligence Layer
 
+**Constraint:** the agent runs on a **local server with open-weights models** — private, offline,
+zero per-token cost. No site data leaves the machine.
+
+### Runtime
+- **Server:** **Ollama** managed as a sidecar (`sidecar/ollama.ts`) — detects an existing install or
+  provisions one, starts it, pulls the model on first run. Exposes an **OpenAI-compatible** API at
+  `127.0.0.1:11434`, so `agent/client.ts` uses the standard `openai` SDK with a swapped base URL.
+  A user can point at a **vLLM** endpoint instead (same URL swap) for GPU throughput — deferred.
+- **Model:** default **Gemma 4 26B A4B** — multimodal (vision), **native function calling**, 256K
+  context, Apache 2.0; MoE (~3.8B active) so it's fast on a 16GB+ NVIDIA GPU. **Adaptive fallback**
+  to Gemma 4 12B/4B when VRAM is short. Qwen 3.5/3.6 is a drop-in alternative via the same client.
+
+### How the agent works
+1. **Tools = the providers.** `agent/tools.ts` exposes each `ContextProvider` (§5) and Cesium capture as a function-calling tool. The model requests data per factor; the orchestrator runs the provider (hitting the §4 cache), returns structured results.
+2. **Vision.** `agent/vision.ts` sends imagery — site photos, 4K captures, satellite/NDVI tiles — to the VLM to read context it can't get from numbers.
+3. **Reasoning → synthesis.** Using the prompts in `agent/prompts/`, the model walks the factor list, writes per-factor notes, then the **Opportunities & Constraints** narrative and design implications.
+4. **Grounded chat (RAG).** `agent/rag/` embeds the `SiteDossier` into a local SQLite vector store (`sqlite-vec`) so **Site Chat** answers cite collected evidence rather than hallucinate.
+5. **Two modes.** One-click **"Analyze Site"** (autonomous, with review before export) and **Site Chat** copilot.
+
+### Guardrails
+- **Provenance:** every agent claim links back to the provider/data point or image it used; the report separates *measured data* from *model interpretation*.
+- **Determinism where it matters:** numeric facts (sun angles, slope, AQI, distances) come from the providers, not the model.
+- **Fully offline:** once the model is pulled and a zone is cached, analysis needs no network.
+
+---
+
+## 7. Cross-cutting concerns
+- **Shared IPC contract** (`src/shared/ipc-contract.ts`) is the single source of truth for every channel's request/response types — build it before Milestone 2.
+- **Security posture:** avoid global `webSecurity:false`. Prefer the custom `protocol.handle` scheme + `webUtils.getPathForFile` for drop paths; if `file://` model loading forces a relaxation, scope it and document the tradeoff. Secrets follow §3 — no key in source/bundle.
+- **State:** Zustand store is the boundary between UI and the Cesium render loop — never drive Cesium from React re-renders; use imperative refs + effects.
+- **Performance:** per-asset Max SSE + the deterministic frame loop are the levers; keep the render loop free of allocations during capture.
+- **Context providers reuse the cache:** all §4 fetches route through the Phase-3 SQLite/disk cache so they are billed once and work offline like tiles.
+- **Agent = orchestration, providers = truth:** the model (§6) never invents numbers; measured facts always come from a `ContextProvider`. Keep this boundary explicit in `agent/tools.ts`.
+- **Local-first AI:** the sidecar binds to `127.0.0.1` only; no telemetry, no cloud fallback. The agentic layer must degrade gracefully (feature-flag off) if no model is installed.
+
+---
+
+## 8. Key risks & mitigations
+1. **`protocol.handle` vs Cesium's request pipeline** — Cesium may use `fetch`/`XHR`/workers; verify the interceptor catches all tile transports early (spike in Milestone 2). Fallback: Cesium `Resource` proxy hooks.
+2. **3D Gaussian Splatting rendering** — vanilla CesiumJS has no native 3DGS renderer; `.ply` splats likely need a splat rendering layer or conversion. Confirm whether 3DGS is true splat rendering or glTF/point-cloud stand-ins (affects M3 scope).
+3. **`pickPosition` accuracy** requires depth-testing against tiles enabled; validate on real Google tiles.
+4. **4K offscreen capture** memory/GPU limits on lower-end Windows hardware — test the resize→capture→restore cycle early.
+5. **FFmpeg packaging** — bundle `ffmpeg-static` and resolve its path correctly in the packaged app.
+6. **Secret leakage** — audit that no key appears in the renderer bundle, logs, or SQLite; verify `safeStorage.isEncryptionAvailable()` on target Windows.
+7. **Provider rate limits / TOS** — respect free-tier limits (Open-Meteo, Overpass, TomTom); cache mitigates, but add polite backoff and honor attribution.
+8. **Model footprint & first-run** — Gemma 4 26B A4B is a multi-GB pull; do it as a visible, resumable first-run step, verify VRAM/disk, adaptively fall back. Never block app startup on it.
+9. **Ollama provisioning across machines** — detect an existing install before provisioning; handle the sidecar not being present/running with a clear setup path; treat the agentic layer as optional.
+10. **Agent hallucination / provenance** — enforce the "providers = truth" boundary, require citations, separate measured data from interpretation.
+11. **Zoning/legal coverage gaps** — global zoning has no single free API; ship a pluggable regional adapter + manual fields, and label uncovered factors honestly rather than fabricating.
+12. **Massing geometry on tilesets** — footprint drawing depends on accurate `pickPosition`; extruded volumes must depth-test correctly against Photorealistic tiles. Validate placement + z-fighting early (M8).
+13. **Impact-metric fidelity** — shadow/right-to-light and viewshed are *design-grade indicators*, not certified daylight/BREEAM analyses; state this in the report. FAR/coverage math must match the local definition used by the zoning source.
+14. **Project state model** — massing edits, dossier, and two report passes make `Project` complex state; version the saved schema from M10 to avoid breaking older projects.
+15. **PLU legal trust (highest-stakes, §5.1/M7.5)** — hallucinated planning rules are unacceptable. Mitigations are structural: single trusted source (GPU), the validator forcing unsourced fields to `'undetermined'`, retrieval-only extraction with mandatory citations, human confirmation before downstream use, version pinning, explicit "no document/RNU" handling, and a "not legal advice" disclaimer. **Never** let model prior-knowledge become a stated rule.
+16. **PLU PDF parsing variability** — règlements vary wildly (scanned, multi-column, tables); extraction must fail *safe* (return `undetermined` + surface passage/link) rather than guess. OCR may be needed for scanned docs; flag low-confidence extractions.
+
+---
+
+## 9. Critical new files to create first
+- `electron.vite.config.ts`, `tsconfig*.json`, `tailwind.config.ts` — scaffold.
+- `.gitignore` (+ `.env.example`), `src/main/secrets/{vault,keys}.ts` — secrets from commit 1.
+- `src/shared/ipc-contract.ts`, `src/shared/types.ts` — contracts.
+- `src/main/index.ts`, `src/preload/index.ts` — shell + bridge.
+- `src/renderer/cesium/Viewer.tsx` — the viewport all phases build on.
+
+---
+
+## 10. Verification (end-to-end, per milestone)
+- **M0:** `npm run dev` launches the window; 2D globe renders offline with zero commercial network requests (DevTools Network); IPC ping round-trips.
+- **M1:** Shift+drag draws a live box; Confirm → morphs to 3D, camera flies to zone, Google tiles render *only inside* the clip polygon.
+- **M2:** Seed a zone online, enable Offline, restart — same zone renders fully from disk with no outbound tile requests; inspect SQLite index + `userData` chunks.
+- **M3:** Drag a local `.glb`/`.ply` → mounts at the cursor's ground position; transform + SSE sliders move/reorient it live.
+- **M4:** Export → a true 3840×2160 PNG lands via the Save dialog; UI restores cleanly.
+- **M5:** Add ≥2 views, render an 8s @ 60fps clip → 480 sharp frames compile to a playable MP4; temp frames cleaned up.
+- **M6:** For a real zone — scrub the clock and watch shadows track the sun; toggle Air/Weather/Traffic/POI layers; export a Site Report with populated data. Re-run offline from cache.
+- **M6.5:** All 14 factor categories produce a `SiteFactor` + diagram (or explicit "input required"); the dossier assembles without gaps crashing the report.
+- **M7:** Network **disabled** → "Analyze Site" runs the sidecar model, calls providers as tools, reads a dropped site photo, produces an Opportunities & Constraints report whose numeric claims trace to providers. Site Chat cites dossier evidence. Sidecar bound only to `127.0.0.1`.
+- **M7.5:** For a real French parcel, the engine returns the correct zone + document + date (verify vs geoportail-urbanisme.gouv.fr), lists SUP/prescriptions, extracts règlement rules **each with a verbatim quote + article + link**; a rule absent from the document shows **"not determined"**, never a guess. RNU-only parcel → it says so. No rule reaches the envelope without user confirmation. Attempt to make it assert an unsourced rule → it refuses (validator forces `undetermined`).
+- **M8:** Draw a footprint and extrude → an editable massing volume snapped to the (M7.5-confirmed) envelope; exceeding max height/FAR raises an advisory warning (not a block); coverage/FAR readout updates live.
+- **M9:** With a massing in place, run Impact → shadows fall on neighbors and animate over the day; a blocked view and an overlooking case are flagged; the compliance gate shows pass/fail; the `ImpactReport` lists all four dimensions and the agent suggests a refinement.
+- **M10:** Full journey on a real site: Zone → Analysis → Massing → 3D → Impact → refine (jump back) → Presentation exports images + video + a combined Site + Design PDF. Reopen the saved `Project` and every stage restores.
+- **Secrets:** grep the built renderer bundle for the token strings → zero hits; keys resolve from `.env` in dev and the DPAPI vault in prod.
+
+Run each milestone via `npm run dev` (electron-vite HMR) and a packaged `electron-builder` build before calling a milestone done.
+
+---
+
+## 11. Open items
 - **3DGS scope** (risk #2): native splat rendering vs glTF/point-cloud proxies.
 - **`file://` relaxation** vs routing local assets through the custom protocol scheme (preferred).
-- **Keyed layers:** confirm TomTom traffic, Sentinel Hub NDVI (vs free AWS compute), OpenTopography
-  (vs Cesium terrain). Free/keyless core = Open-Meteo, NASA POWER, ESA WorldCover, OSM, computed solar.
-- **Extra domains?** noise, flood/hazard, demographics, solar-PV yield (NASA POWER already supplies irradiance).
+- **Context providers (§4):** which keyed layers to enable — free core (Open-Meteo, NASA POWER, ESA WorldCover, OSM, computed solar) vs keyed add-ons (TomTom, Sentinel Hub NDVI, OpenTopography).
+- **Vegetation depth:** categorical land-cover only vs also quantitative NDVI time series.
+- **Agentic layer (§6/M7):** confirmed — Gemma 4 26B A4B via managed Ollama, NVIDIA 16GB+ default, both autonomous + chat modes. Remaining: fallback sizes to ship (12B/4B?); whether to expose a Qwen option.
+- **IGN / regional adapter:** confirmed first regional adapter (France). Remaining: which IGN products first (recommend GPU zoning + RGE ALTI + BD TOPO + orthophoto), then OCS GE/BD Forêt + Géorisques/INPN; France-only default vs global-with-FR-boost.
+- **OSM usage:** self-hosted Overpass / a tile provider vs public endpoints for production.
+- **Workflow (M8–M10):** confirmed — draw+extrude massing, advisory envelope, guided stepper with free revisit, all four impact dimensions. Remaining: envelope behavior when zoning is partial; whether massing converts to an editable building base later; units (metric for FR).
+- **PLU Rule Engine (§5.1/M7.5):** confirmed — grounded extraction with mandatory citations, human-confirms each Tier-B rule. Remaining: which règlement topics first (implantation/setbacks, hauteur, emprise/CES, espaces verts, stationnement, aspect); OCR for scanned docs now vs defer; whether to parse OAP; **confirm the "not legal advice" disclaimer wording with a professional before ship.**
+- **3D reconstruction from site photos** — optional future: photogrammetry/3DGS from dropped photos.
