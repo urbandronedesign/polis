@@ -44,9 +44,10 @@ the zone, dossier, massing, and reports across stages.
  │   & Constraints (baseline, no building yet).                             │
  └───────────────┬─────────────────────────────────────────────────────────┘
                  ▼
- ┌── 3. MASSING DRAFT ◀─────────────────────────────┐  (draw footprint →    │
- │   Sketch footprints, extrude to height; snaps to │   extrude; advisory   │
- │   the envelope; live coverage/FAR/height check.  │   envelope warnings)  │
+ ┌── 3. MASSING / DESIGN ◀──────────────────────────┐  (draw footprint →    │
+ │   Draw+extrude massing, OR import a real building │   extrude; OR import  │
+ │   (Rhino .3dm / Revit-via-IFC) auto-geolocated;   │   .3dm/.ifc, auto-    │
+ │   live coverage/FAR/height vs envelope. (§8.5)    │   georeference)       │
  └───────────────┬──────────────────────────────────┘                       │
                  ▼                                                            │
  ┌── 4. 3D CONTEXT ─────────────────────────────────┐   iterate loop        │
@@ -70,7 +71,7 @@ the zone, dossier, massing, and reports across stages.
 |---|---|---|---|
 | **1 Locate & Zone** | draw zone, confirm; run the PLU Rule Engine | M1 + PLU engine (§5.1, M7.5) | `BoundingBox`, cited PLU rules, `ZoningEnvelope` |
 | **2 Site Analysis** | one-click "Analyze Site" | agent (§6) + providers (§4/§5) | `SiteDossier`, Opportunities/Constraints |
-| **3 Massing Draft** | sketch footprint → extrude | Massing tool (M8) | `MassingVolume[]` + live compliance |
+| **3 Massing / Design** | draw+extrude **or** import a real building | Massing tool (M8) · CAD/BIM import (M8.5) | `MassingVolume[]` / `ImportedModel` + live compliance |
 | **4 3D Context** | orbit/inspect in 3D | M1 tiles + M3 assets | design-in-context view |
 | **5 Impact Analysis** | run design-aware analysis | Impact engine (M9) + agent | `ImpactReport` (4 dimensions) |
 | **6 Presentation** | set views, render, export | M4 stills + M5 video + report | images, video, combined PDF |
@@ -147,6 +148,12 @@ polis/
         prompts/                 # system prompts: desktop-study, synthesis, opportunities/constraints
       sidecar/                   # managed local model server (§6)
         ollama.ts                # detect/install/start Ollama, pull Gemma 4, health checks
+      import/                    # CAD/BIM import & georeferencing (§8.5) — runs in a worker
+        rhino.ts                 # parse .3dm via rhino3dm: meshes, layers, units, EarthAnchorPoint
+        ifc.ts                   # parse .ifc via web-ifc: geometry + BIM (levels, spaces/areas, elements)
+        georef.ts                # embedded georef (Rhino anchor / IFC IfcSite+IfcMapConversion+CRS) -> ENU/ECEF
+        bim.ts                   # normalize BIM metadata -> BimModel (levels, spaces, elements, materials)
+        toGltf.ts                # meshes -> Cesium Model/glTF; decimate / 3D-Tiles for heavy models
       render/
         stillExport.ts           # 4K framebuffer -> fs (Phase 4)
         videoPipeline.ts         # frame receiver + fluent-ffmpeg compile (Phase 5)
@@ -172,6 +179,9 @@ polis/
       impact/                    # Stage 5 — design-aware analysis (M9)
         useImpactStudy.ts        # shadow/right-to-light + viewshed/overlooking on massing (Cesium)
         solarWind.ts             # solar gain on facades/roof + wind exposure around massing
+      import/                    # Stage 3 alt — import & place real buildings (§8.5)
+        useModelImport.ts        # open/drop .3dm/.ifc → parse (worker) → georef or interactive place
+        ImportInspector.tsx      # georef status, base point/rotation/elevation/units + BIM tree browser
       diagrams/                  # SVG diagram generators (D3/Plotly) for dock + report (§4, §5)
         {sunPath,windRose,ndviSeries,landCover,elevationProfile,climate}.tsx
         {accessCirculation,viewshed,transit,hazards,constraintsMap}.tsx  # §5 categories
@@ -189,12 +199,13 @@ polis/
       types.ts                   # BoundingBox, Asset, CameraPreset, RenderJob, ContextLayer,
                                  #   SiteFactor, SiteDossier, SiteReport, AgentTask, ModelConfig,
                                  #   Project, ProjectStage, ZoningEnvelope, MassingVolume, ImpactReport,
-                                 #   PluDocumentRef, PluRule (value|'undetermined' + source), LegalTier, Servitude
+                                 #   PluDocumentRef, PluRule (value|'undetermined' + source), LegalTier, Servitude,
+                                 #   ImportedModel, GeoAnchor, CrsRef, Units, BimModel/BimLevel/BimSpace/BimElement
 ```
 
 **Reused / standard building blocks (adopt, don't hand-roll):**
 - Cesium built-ins: `Rectangle`, `Cartographic`, `Cartesian2/3`, `ScreenSpaceEventHandler`, `scene.morphTo3D`, `ClippingPolygonCollection`, `Cesium3DTileset`, `Model`, `scene.pickPosition`, `viewer.resize`, `scene.globe.tilesLoaded`, `CatmullRomSpline`, `Quaternion`/`HeadingPitchRoll`.
-- Libraries: `better-sqlite3` (+ `sqlite-vec` for RAG), `fluent-ffmpeg` + `ffmpeg-static` (bundled binary), `electron-vite`, `electron-builder`, `zustand`, `openai` (SDK pointed at the local Ollama OpenAI-compatible endpoint), `gtfs-realtime-bindings` (decode GTFS-RT protobuf), `deck.gl` (animated real-time overlays over Cesium).
+- Libraries: `better-sqlite3` (+ `sqlite-vec` for RAG), `fluent-ffmpeg` + `ffmpeg-static` (bundled binary), `electron-vite`, `electron-builder`, `zustand`, `openai` (SDK pointed at the local Ollama OpenAI-compatible endpoint), `gtfs-realtime-bindings` (decode GTFS-RT protobuf), `deck.gl` (animated real-time overlays over Cesium), `rhino3dm` (.3dm parse + EarthAnchorPoint), `web-ifc` (.ifc parse + georef + BIM), `proj4` (CRS transforms, e.g. Lambert-93 EPSG:2154 → WGS84).
 - Local inference: **Ollama** managed as a sidecar (OpenAI-compatible API on `127.0.0.1:11434`); default open-weights model **Gemma 4 26B A4B** (vision + native function calling, Apache 2.0).
 
 ---
@@ -295,8 +306,31 @@ Draft building volumes on the site. See the **Project Workflow** section (Stage 
 - **8c — Live compliance (advisory):** `compliance.ts` computes coverage %, FAR, height vs the
   envelope and flags violations without blocking (advisory). Multiple volumes per project.
 
+### Milestone 8.5 — CAD/BIM Import & Georeferencing (Rhino + Revit-via-IFC)
+An alternative to hand-drawn massing at Stage 3: bring in a **real building model** and streamline its
+**implantation + geolocation** on the site. Reuses M3's placement/transform machinery; feeds M9 impact
+and compliance. All local/offline — no cloud.
+- **8.5a — Rhino `.3dm`:** parse with **`rhino3dm`** (render meshes, layers, units); read the
+  **`EarthAnchorPoint`** for automatic georeferencing.
+- **8.5b — Revit via `.ifc`:** user exports RVT→IFC in Revit; parse locally with **`web-ifc`** —
+  geometry **plus BIM metadata** (`IfcBuildingStorey` levels, `IfcSpace` areas, element types,
+  materials). (Direct `.rvt` is proprietary; IFC is the offline path — confirmed.)
+- **8.5c — Auto-georeference (implantation):** `georef.ts` reads embedded geodata — Rhino
+  EarthAnchorPoint, or IFC `IfcSite` lat/lon + **`IfcMapConversion`** (Eastings/Northings/rotation) +
+  **`IfcProjectedCRS`** — and transforms via **`proj4`** (e.g. Lambert-93 **EPSG:2154** → WGS84) into a
+  Cesium ENU→ECEF frame. Units (mm/m/ft) normalized to metres. The model lands at the right place,
+  scale, and orientation with no manual work when the file carries georef.
+- **8.5d — Interactive placement fallback:** when no embedded georef exists (or to override), drop the
+  base point on the site (M3 raycast), rotate/align to a parcel edge, set elevation, or type WGS84
+  lat/lon or Lambert-93 E/N. Always show the detected CRS/anchor for **user confirmation** before commit.
+- **8.5e — BIM-aware compliance:** feed real **floor areas** from the IFC (`IfcSpace`/storeys) into the
+  FAR/coverage compliance (8c) and the `ImpactReport` — more accurate than extruded massing. A BIM tree
+  (levels/spaces/elements) is browsable in the `ImportInspector`.
+- **Perf:** parse in a worker; decimate or convert heavy models to **3D Tiles** for smooth rendering.
+
 ### Milestone 9 — Impact analysis (Stage 5 — design-aware re-run)
-Re-run the analysis engine **with the massing present**, across the four confirmed dimensions:
+Re-run the analysis engine **with the design present** (hand-drawn massing **or** an imported
+Rhino/IFC building, M8.5), across the four confirmed dimensions:
 - **9a — Shadow / right-to-light:** Cesium shadows from the massing over a day/season onto
   neighbors; overshadowing + solar-access metrics (reuses the M6a solar clock machinery).
 - **9b — Views & overlooking:** viewshed from/around the massing — new view blockage and
@@ -602,6 +636,9 @@ zero per-token cost. No site data leaves the machine.
 15. **PLU legal trust (highest-stakes, §5.1/M7.5)** — hallucinated planning rules are unacceptable. Mitigations are structural: single trusted source (GPU), the validator forcing unsourced fields to `'undetermined'`, retrieval-only extraction with mandatory citations, human confirmation before downstream use, version pinning, explicit "no document/RNU" handling, and a "not legal advice" disclaimer. **Never** let model prior-knowledge become a stated rule.
 16. **PLU PDF parsing variability** — règlements vary wildly (scanned, multi-column, tables); extraction must fail *safe* (return `undetermined` + surface passage/link) rather than guess. OCR may be needed for scanned docs; flag low-confidence extractions.
 17. **Real-time transit feeds (§4.1)** — GTFS-RT is protobuf and feed reliability/refresh varies by network; some publish SIRI only. Decode defensively, handle stale/missing feeds, throttle polling per feed TOS, and always fall back to scheduled GTFS. Animating many vehicles must not stall the WebGL loop — cap on-screen vehicles, interpolate, and run decode/poll in main.
+18. **CAD/BIM georeferencing correctness (§8.5)** — a wrong CRS/unit puts the building in the wrong place or scale. IFC georef quality depends on Revit export settings (Revit's `IfcMapConversion` support has historically been partial). Always parse the declared CRS/units, **show the detected anchor on the map for user confirmation**, and offer manual override. Validate proj4 EPSG availability (bundle Lambert-93 EPSG:2154).
+19. **Heavy CAD/BIM models** — Rhino/IFC files can be large; parse in a worker (WASM memory limits), decimate or convert to 3D Tiles, and stream. Rhino polysurfaces without render meshes may need meshing — prefer files saved with render meshes; note compute.rhino3d as an optional fallback (breaks offline, so opt-in).
+20. **`.rvt` expectation** — users may expect to drop raw `.rvt`; it's proprietary and unsupported locally. Surface a clear "export to IFC in Revit" prompt (with steps) rather than failing silently.
 
 ---
 
@@ -626,6 +663,7 @@ zero per-token cost. No site data leaves the machine.
 - **M7:** Network **disabled** → "Analyze Site" runs the sidecar model, calls providers as tools, reads a dropped site photo, produces an Opportunities & Constraints report whose numeric claims trace to providers. Site Chat cites dossier evidence. Sidecar bound only to `127.0.0.1`.
 - **M7.5:** For a real French parcel, the engine returns the correct zone + document + date (verify vs geoportail-urbanisme.gouv.fr), lists SUP/prescriptions, extracts règlement rules **each with a verbatim quote + article + link**; a rule absent from the document shows **"not determined"**, never a guess. RNU-only parcel → it says so. No rule reaches the envelope without user confirmation. Attempt to make it assert an unsourced rule → it refuses (validator forces `undetermined`).
 - **M8:** Draw a footprint and extrude → an editable massing volume snapped to the (M7.5-confirmed) envelope; exceeding max height/FAR raises an advisory warning (not a block); coverage/FAR readout updates live.
+- **M8.5:** Import a georeferenced Rhino `.3dm` (with EarthAnchorPoint) → it lands at the correct location/scale/orientation automatically; import a Revit-exported `.ifc` → same, plus a browsable BIM tree (levels/spaces) whose floor areas feed FAR compliance. Import a non-georeferenced file → interactive placement works and the detected/absent CRS is shown for confirmation. Drop a raw `.rvt` → a clear "export to IFC" prompt appears.
 - **M9:** With a massing in place, run Impact → shadows fall on neighbors and animate over the day; a blocked view and an overlooking case are flagged; the compliance gate shows pass/fail; the `ImpactReport` lists all four dimensions and the agent suggests a refinement.
 - **M10:** Full journey on a real site: Zone → Analysis → Massing → 3D → Impact → refine (jump back) → Presentation exports images + video + a combined Site + Design PDF. Reopen the saved `Project` and every stage restores.
 - **Secrets:** grep the built renderer bundle for the token strings → zero hits; keys resolve from `.env` in dev and the DPAPI vault in prod.
@@ -646,3 +684,4 @@ Run each milestone via `npm run dev` (electron-vite HMR) and a packaged `electro
 - **Workflow (M8–M10):** confirmed — draw+extrude massing, advisory envelope, guided stepper with free revisit, all four impact dimensions. Remaining: envelope behavior when zoning is partial; whether massing converts to an editable building base later; units (metric for FR).
 - **PLU Rule Engine (§5.1/M7.5):** confirmed — grounded extraction with mandatory citations, human-confirms each Tier-B rule. Remaining: which règlement topics first (implantation/setbacks, hauteur, emprise/CES, espaces verts, stationnement, aspect); OCR for scanned docs now vs defer; whether to parse OAP; **confirm the "not legal advice" disclaimer wording with a professional before ship.**
 - **3D reconstruction from site photos** — optional future: photogrammetry/3DGS from dropped photos.
+- **CAD/BIM import (§8.5):** confirmed — Rhino `.3dm` + **Revit via IFC** (local/offline, web-ifc), **with BIM metadata**. Remaining: (a) which CRSes to bundle in proj4 beyond Lambert-93 (other RGF93 zones, overseas territories?); (b) heavy-model threshold for auto 3D-Tiles conversion; (c) whether to also accept direct glTF/OBJ (already partly via M3) and SketchUp; (d) how much BIM detail to surface (levels/areas for compliance now; full element schedules later?); (e) optional opt-in APS cloud path for raw `.rvt` if ever needed (breaks offline).
