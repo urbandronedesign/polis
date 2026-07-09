@@ -115,7 +115,7 @@ polis/
         airQuality.ts            # Open-Meteo Air Quality / OpenAQ (pollution, AQI)
         weather.ts               # Open-Meteo + NASA POWER climate/wind/solar history (no key)
         vegetation.ts            # ESA WorldCover land cover + Sentinel-2 NDVI + OSM greenspace
-        traffic.ts               # TomTom/HERE traffic flow (keyed)
+        traffic.ts               # "Traffic by time": TomTom Traffic Stats typical congestion by hour×day (§12)
         transit.ts               # FR public transport (transport.data.gouv.fr): GTFS stops/routes; OSM fallback (§5)
         transitFeeds.ts          # auto-pick: catalog API -> feeds whose coverage intersects the zone (§4.1)
         transitRealtime.ts       # LIVE GTFS-RT / SIRI: vehicle positions, arrivals, alerts — polled (§4.1)
@@ -250,7 +250,7 @@ Each milestone is independently demoable. Gate progression on the verification i
 Delivers the "understand my location — sun, traffic, pollution, etc." capability (full design in §4).
 - **6a — Solar study (no external key, do first):** clock-driven sun path, real-time shadows, per-surface/per-asset solar exposure. Slots naturally beside M1/M4 since it's pure Cesium.
 - **6b — Environmental data:** air quality/pollution (Open-Meteo Air Quality / OpenAQ), weather & wind (Open-Meteo). Free, no key.
-- **6c — Traffic & POIs:** traffic flow (TomTom/HERE, keyed) + OSM Overpass amenities/land-use (no key).
+- **6c — Traffic-by-time & POIs:** typical congestion **by hour×weekday** (TomTom Traffic Stats, §12 — no live feed) + OSM Overpass amenities/land-use (no key).
 - **6d — Vegetation & terrain:** ESA WorldCover land cover, Sentinel-2 NDVI, OSM greenspace, DEM slope/aspect (all free — see §4).
 - **6e — Diagrams engine:** generate sun-path, wind rose, NDVI/land-cover charts, elevation profile, climate normals as SVG/PNG for the report (see §4).
 - **6f — Site Report:** aggregate all layers + diagrams into an exportable markdown/PDF report for the chosen zone.
@@ -404,11 +404,12 @@ All HTTP providers run in **main** (keys stay server-side, §3) and reuse the **
 | **OpenTopography** | Copernicus GLO-30 (default), SRTM, ALOS, NASADEM as GeoTIFF | 30 m | 🔑↕ 250/day academic · 50/day non-academic |
 | **Copernicus GLO-30 DEM** | Global DSM | 30 m | ✅ open |
 
-**Traffic (only keyed layer)**
+**Traffic by time (typical/historical profile — not live; see §12)**
 | Provider | What you get | Access |
 |---|---|---|
-| **TomTom Traffic Flow** | Real-time congestion/speed segments | 🔑 generous free tier |
-| **HERE Traffic** | Flow + incidents | 🔑 free tier |
+| **TomTom Traffic Stats / Historical Traffic Volumes** | Typical congestion & speed **by hour-of-day and weekday/weekend** (distance-weighted annual average) | 🔑 30-day free trial, then paid |
+
+Rendered as a **time scrubber** recoloring roads by typical congestion at the selected hour + a clock/heatmap chart (hour × day). The live road-traffic-flow layer was dropped per request; real-time **public transport** (§4.1) stays.
 
 **OpenStreetMap — the open vector backbone (first-class, used across many factors)**
 | Service | What you get | Access |
@@ -677,7 +678,8 @@ Run each milestone via `npm run dev` (electron-vite HMR) and a packaged `electro
 - **`file://` relaxation** vs routing local assets through the custom protocol scheme (preferred).
 - **Context providers (§4):** which keyed layers to enable — free core (Open-Meteo, NASA POWER, ESA WorldCover, OSM, computed solar) vs keyed add-ons (TomTom, Sentinel Hub NDVI, OpenTopography).
 - **Vegetation depth:** categorical land-cover only vs also quantitative NDVI time series.
-- **Agentic layer (§6/M7):** confirmed — Gemma 4 26B A4B via managed Ollama, NVIDIA 16GB+ default, both autonomous + chat modes. Remaining: fallback sizes to ship (12B/4B?); whether to expose a Qwen option.
+- **Agentic layer (§6/M7):** confirmed — Gemma 4 26B A4B (dev: managed Ollama; prod: **vLLM** per §12), NVIDIA 16GB+ default, both autonomous + chat modes. Remaining: fallback sizes to ship (12B/4B?); whether to expose a Qwen option.
+- **Agent runtime — decided:** custom **thin orchestrator** over the OpenAI-compatible endpoint (vLLM prod, Ollama dev), with tool schemas / structured outputs / provenance / trust contracts in our own code. **OpenClaw evaluated and rejected for the core** — messaging-assistant UX, open-ended "does things" autonomy vs. our determinism/trust guarantees, single-user orientation, code-execution security surface. Revisit only for peripheral, non-authoritative automation (never the legal/measured-fact paths).
 - **IGN / regional adapter:** confirmed first regional adapter (France). Remaining: which IGN products first (recommend GPU zoning + RGE ALTI + BD TOPO + orthophoto), then OCS GE/BD Forêt + Géorisques/INPN; France-only default vs global-with-FR-boost.
 - **OSM usage:** self-hosted Overpass / a tile provider vs public endpoints for production.
 - **Real-time transit (§4.1):** confirmed — source = **transport.data.gouv.fr** GTFS + GTFS-RT/SIRI with **live dataviz**, and **auto-pick every network covering the drawn zone** (catalog-API coverage match, `transitFeeds.ts`). Remaining: (a) prefer GTFS-RT via the transport.data.gouv.fr **proxy**, with SIRI-Lite adapter as fallback (recommended); (b) whether to also surface **journey planning** (e.g. Navitia API) or keep it to positions/arrivals/alerts; (c) map render target — deck.gl over Cesium (recommended) vs pure Cesium billboards; (d) cap on-screen vehicles for very dense zones (e.g. central Paris) — max count + viewport cull.
@@ -685,3 +687,206 @@ Run each milestone via `npm run dev` (electron-vite HMR) and a packaged `electro
 - **PLU Rule Engine (§5.1/M7.5):** confirmed — grounded extraction with mandatory citations, human-confirms each Tier-B rule. Remaining: which règlement topics first (implantation/setbacks, hauteur, emprise/CES, espaces verts, stationnement, aspect); OCR for scanned docs now vs defer; whether to parse OAP; **confirm the "not legal advice" disclaimer wording with a professional before ship.**
 - **3D reconstruction from site photos** — optional future: photogrammetry/3DGS from dropped photos.
 - **CAD/BIM import (§8.5):** confirmed — Rhino `.3dm` + **Revit via IFC** (local/offline, web-ifc), **with BIM metadata**. Remaining: (a) which CRSes to bundle in proj4 beyond Lambert-93 (other RGF93 zones, overseas territories?); (b) heavy-model threshold for auto 3D-Tiles conversion; (c) whether to also accept direct glTF/OBJ (already partly via M3) and SketchUp; (d) how much BIM detail to surface (levels/areas for compliance now; full element schedules later?); (e) optional opt-in APS cloud path for raw `.rvt` if ever needed (breaks offline).
+
+---
+
+## 12. Distributed Client-Server Architecture (multi-user, collaborative)
+
+**This supersedes the single-process desktop assumption in §1.** The product becomes a
+**self-hosted client-server system**: a **server** owns compute, inference, agents, external data,
+and the *authoritative* project state; **clients** render and issue requests. This matches the real
+engagement and lets a **team work live on one project**.
+
+### Why — the real workflow
+1. The **client** provides a **site localization + a brief** (program, budget, goals).
+2. The **architects gather all site info** (providers + agents, server-side).
+3. A **feasibility simulation** assesses whether the brief is achievable on this site under its constraints.
+4. The team **iterates together** (massing/import → impact → refine) until feasible.
+
+### Topology
+```
+   ┌──────────────── CLIENTS (render + request) ────────────────┐
+   │ Electron desktop (architects): Cesium 3D, dataviz, massing/ │
+   │   import UI, local L2 cache + offline sync                  │
+   │ Web viewer (client/reviewers): view, comment, set brief     │
+   └──────────▲───────────────────────────────────▲─────────────┘
+      WebSocket (CRDT + presence + job stream)     │ HTTPS REST
+   ┌──────────┴───────────────────────────────────┴─────────────┐
+   │                    SELF-HOSTED SERVER                        │
+   │ API gateway + auth (roles: client / architect / admin)       │
+   │ Collab service (Yjs CRDT docs, presence) ── Redis pub/sub     │
+   │ Agent orchestrator ── job queue (Redis/BullMQ) ── workers     │
+   │ Inference: vLLM serving Gemma 4 (OpenAI-compat, batched)      │
+   │ Compute/sim workers (feasibility, shadow, solar, wind)        │
+   │ Providers service (Open-Meteo/NASA/IGN/OSM/GTFS…) + keys      │
+   │ Shared tile cache/proxy (was Phase-3, now team-wide)          │
+   │ PLU engine (agent + extraction)                               │
+   │ Data: PostgreSQL + PostGIS + pgvector · Object store (MinIO)  │
+   │ Render/export workers (headless 4K stills + video)            │
+   └──────────────────────────────────────────────────────────────┘
+```
+
+### What moves where (vs the old local design)
+| Subsystem | Old (single desktop) | New (client-server) |
+|---|---|---|
+| Inference | local Ollama per user | **vLLM** on the server (multi-user continuous batching, ~16–20× throughput), OpenAI-compatible — Gemma 4 open weights |
+| Agents | Electron main process | **distributed agent workers** on a job queue; many run in parallel per/across projects |
+| Providers + keys | main process | **providers service** on server; keys centralized (never on clients) |
+| Tile/asset cache | per-user `userData` | **shared server cache/proxy** (Postgres + object store); one download serves the whole team; clients keep an **L2 cache** for offline |
+| PLU engine | local | server (agent + extraction); results shared |
+| Simulation / impact compute | client Cesium | **compute workers** (headless) for heavy runs; client keeps interactive preview |
+| Rendering (3D + dataviz) | client | **client** (unchanged — each user's own viewport) |
+| CAD/BIM import parse | client worker | **upload → server worker** parses/georeferences/converts → shared model in object store |
+| 4K stills / video | client | **render/export workers** on server (offload, consistent) or client |
+| Project state | local file | **server DB**, authoritative; CRDT doc for live edit; client caches a snapshot |
+
+> Reconciliation with earlier "local-first / fully offline" framing: the ethos is **preserved** — still
+> private, still open-weights, still no per-token cost — but centralized on **one self-hosted server**
+> the firm controls instead of per-desktop. "Offline" becomes the client **L2 cache + sync** (below).
+
+### Real-time collaboration
+- **Transport:** WebSocket; **Redis pub/sub** fans out to all clients.
+- **Shared state:** **Yjs (CRDT)** documents per project — massing volumes, annotations, camera
+  bookmarks, settings, the brief — conflict-free concurrent editing; server persists CRDT + periodic
+  snapshots to Postgres. Large binaries (meshes, tiles, renders) live in object storage; the CRDT doc
+  holds only **metadata/refs**, not raw geometry.
+- **Presence/awareness:** live teammate cursors, camera frusta, current selection, "who's editing what."
+- **Live job feed:** agent / simulation / render status streamed to everyone; results appear for all when done.
+- **Comments:** threads pinned to the site, a factor, a massing element, or a report line (the web viewer's primary tool for the client role).
+
+### The Brief + Feasibility Simulation (new first-class concepts)
+- **`Brief`** — structured program the client sets: required GFA / unit mix, target height/storeys,
+  budget, use, sustainability/energy goals, key constraints.
+- **Feasibility Simulation** — a server compute job scoring the current design (massing **or** imported
+  model) against the **Brief** under the **site constraints** (PLU envelope + zoning §5.1, sun /
+  right-to-light, wind, access, hazards): *can the buildable envelope + zoning deliver the required GFA?
+  are overshadowing/solar within targets? does it comply?* → a **Feasibility Report** with per-goal
+  pass/fail + the *binding* constraint. This is the "assess if it's possible to meet the brief" step;
+  it ties PLU, impact (M9), and the brief together, and the agent narrates the trade-offs.
+
+### Offline cache + sync (clients)
+- The **desktop** client keeps an **L2 cache** (tiles, a project snapshot, last dossier/report) for
+  field visits / flaky networks; **read-only offline**, and edits queue as CRDT updates that **merge on
+  reconnect** (CRDT makes this clean). Server stays authoritative. The **web viewer is online-only**.
+
+### Best-solution tech stack (self-hosted, containerized)
+- **Backend:** Node.js + TypeScript (shared types with the client in a monorepo) for gateway / collab /
+  orchestration; workers in TS (reuse turf/geometry), Python only where a library demands it.
+- **Inference:** **vLLM** serving **Gemma 4** (open weights, Apache-2.0), OpenAI-compatible, continuous
+  batching for the team; GPU server sized to team. **Ollama** remains the single-user/dev fallback.
+- **Data:** **PostgreSQL + PostGIS** (geospatial) + **pgvector** (RAG embeddings; replaces sqlite-vec)
+  + **MinIO/S3** object storage (models, tiles, frames, renders).
+- **Queue / realtime:** **Redis** (BullMQ job queue + pub/sub + presence).
+- **Collab:** **Yjs** CRDT + a `y-websocket`-style provider.
+- **Deploy:** **Docker Compose** for a single-box self-host (`docker compose up` on the firm's GPU box);
+  Kubernetes when scaling out.
+- **Clients:** Electron + React + Cesium (working client) + a slimmer React **web viewer** sharing the
+  same component library and CRDT client.
+- **Auth:** accounts + **roles** (client / architect / admin) + per-project membership; OIDC-ready.
+
+### Traffic layer change (per request)
+- **Removed** the real-time road-traffic layer (live TomTom/HERE flow).
+- **Added "Traffic by time" dataviz** — typical congestion/speed **by hour-of-day and weekday/weekend**
+  from **TomTom Traffic Stats / Historical Traffic Volumes** (hourly, distance-weighted annual average;
+  30-day free trial key), cached server-side. Rendered as a **time scrubber** that recolors roads by
+  typical congestion at the selected hour (deck.gl/Cesium overlay) **+ a clock/heatmap chart**
+  (hour × day) in the Site Analysis panel. Static/historical profile — **no live feed**.
+  *(Real-time **public transport** GTFS-RT (§4.1) stays — that's transit, not road traffic.)*
+
+### Roadmap impact (re-sequencing)
+- **New Milestone S0 — Server Foundation:** API gateway + auth + roles, PostgreSQL/PostGIS + object
+  store, Redis job queue, **vLLM** inference, shared tile cache/proxy. Most existing milestones' *logic*
+  moves behind this largely unchanged — the client calls the server instead of doing it in-process.
+- **Port** providers / agent / PLU / cache to server services (they were already main-process — a modest move).
+- **New Milestone S1 — Collaboration:** Yjs CRDT project doc, presence, comments, live job feed.
+- **New Milestone S2 — Brief + Feasibility Simulation.**
+- **New Milestone S3 — Web viewer** (client/reviewer role).
+- Suggested order: **S0 → port subsystems → S1 → S2 → S3**, interleaved with the feature milestones
+  (M1–M10) which now target the client+server split.
+
+### Key risks
+- **Distributed complexity / ops** — many services; mitigate with Docker Compose, health checks, and a single-box default before K8s.
+- **Shared GPU capacity** — team inference + sims contend for the GPU; vLLM batching + a **priority job queue**; size the GPU box to the team.
+- **CRDT for 3D** — model massing/import edits as **structured ops** (not raw meshes); keep binaries in object storage, refs in the doc; define rules for semantic conflicts (deleted-then-edited).
+- **Offline ↔ online merge** — clear conflict UX for queued offline edits.
+- **Self-host burden** — the firm runs infra; ship a turnkey installer, backups (Postgres + object store), and an upgrade path.
+- **Traffic-by-time licensing** — TomTom Traffic Stats is free-trial then paid; cache aggressively and label the profile as *indicative*.
+
+---
+
+## 13. Studio Knowledge Agent ("Studio Brain")
+
+The firm's **institutional memory + expert judgment** as an agent. Distinct from the other two brains
+and composes with them:
+- **Site-analysis agent (§6)** = external facts about *this* site.
+- **PLU engine (§5.1)** = *legal* rules (authoritative).
+- **Studio Knowledge Agent (§13)** = the studio's *own* past projects, methodology, in-house standards,
+  and **judgment** — **advisory**, never overriding legal facts or measured data.
+
+Runs **server-side** (§12) on the shared **vLLM/Gemma 4** as a distributed agent with its **own private
+RAG index**, isolated **per firm** — the studio's IP never leaves the self-hosted server.
+
+### Knowledge base — intake & indexing (per decisions)
+- **Intake = manual curated upload only.** Nothing enters the KB unless the studio deliberately uploads
+  it (no auto-connectors pulling from Drive/SharePoint) — maximum control + confidentiality. An admin
+  **Studio Knowledge** UI handles drag-drop / bulk upload of past projects, methodology docs, standards,
+  detail libraries, specs, briefs, post-occupancy notes, competition entries, lessons learned.
+- **Indexing = hybrid.** Everything uploaded is **auto-parsed + embedded** (pgvector) for broad recall;
+  the studio marks **canonical** items (approved details, methodology, exemplar projects) that the agent
+  **weights highest and cites preferentially**.
+- **Parsing:** PDF/docx/text, images (VLM captioning), CAD/BIM metadata (Rhino/IFC), spreadsheets (cost).
+  Per-chunk metadata: project, phase, program type, **location**, date, author, `canonical` flag.
+
+### Capabilities
+1. **Brief analysis & red-flag pre-check — BEFORE any simulation (the core ask):** given the client's
+   **brief + site location**, the agent reviews the brief for **gaps, inconsistencies, unrealistic or
+   missing goals, and risks**, grounded in (a) **studio precedent** ("similar program we did — what
+   worked / what bit us") and (b) a **lightweight early site read** (quick PLU zone/envelope §5.1 +
+   obvious constraints: flood/heritage/slope/access — *not* a full simulation). Output = **flagged
+   problems in the brief + questions to put back to the client**. This is a cheap, fast **Stage-0 gate**
+   that runs before the heavy analysis/feasibility work.
+2. **Always-on studio copilot (any stage):** across Zone → Analysis → Massing → Impact → Presentation,
+   answers "how does the studio usually handle this," surfaces relevant past projects, suggests
+   methodology / standards / details, and reviews the current design against firm conventions.
+3. **Precedent retrieval:** "our past projects with similar program/site/constraints" → retrieves,
+   compares, and summarizes with links to the source projects.
+4. **Methodology / process guidance:** applies the studio's own checklists/process to the current stage.
+5. **Knowledge capture:** on project completion, offer to add it (curated) to the KB — the brain grows.
+
+### Grounding & trust
+- Every suggestion **cites its source** (which past project / doc / canonical reference); canonical
+  items rank first.
+- **Authority separation (enforced in prompts + UI):** studio agent output is **advisory
+  precedent/judgment** — it must **never** override the PLU legal-trust contract (§5.1) or measured site
+  data (§4). The UI labels it as advisory.
+- **Cold start:** works with an empty KB (falls back to general architectural reasoning) and gets
+  sharper as the studio uploads more.
+
+### Workflow placement
+- New **Stage 0 — Brief Intake & Studio Review** (entry before Stage 1): the client's brief + site
+  location go in; the studio agent returns its red-flag review. Then Stage 1+ proceed.
+- The **Studio Copilot** panel is available in **every** stage; ties to the `Brief` and the Feasibility
+  Simulation (§12) — the studio pre-check is the *qualitative* early read, the feasibility sim the
+  *quantitative* validation.
+
+### Components (server + client)
+- `server/studio/`: `ingest.ts` (upload → parse → chunk → embed), `kb.ts` (pgvector index + canonical
+  weighting + metadata + per-firm isolation), `agent.ts` (brief-analysis + copilot + retrieval
+  orchestration), `precedent.ts` (similar-project search), `prompts/` (brief-critique, advisory, methodology).
+- Client: **Studio Knowledge** admin UI (upload, tag canonical, browse KB) + **Studio Copilot** panel
+  (all stages) + **Brief Review** panel (Stage 0).
+- Types: `StudioDoc`, `StudioProject`, `KbChunk`, `CanonicalRef`, `BriefReview`, `Precedent`.
+
+### Roadmap
+- New milestone **S4 — Studio Knowledge Agent** (after S2 Brief + Feasibility, since it references the
+  brief; KB **ingestion/admin UI can land earlier** so the studio starts uploading during S0–S2).
+
+### Risks
+- **KB quality / hallucination** — cite sources, weight canonical, label advisory; never present
+  precedent as fact.
+- **IP confidentiality** — private, self-hosted, per-firm isolation + access control; **manual-only
+  intake** means no accidental ingestion of unrelated cloud content.
+- **Stale precedent** — date metadata + periodic canonical re-review; flag old regulatory/code
+  references as possibly outdated (defer to the PLU engine for anything legal).
+- **Authority confusion** — hard rule: studio opinion never overrides PLU legal facts or measured site
+  data; enforce in prompts + UI.
