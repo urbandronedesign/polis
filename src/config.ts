@@ -23,6 +23,12 @@ export interface Settings {
   ollamaModel: string;
   /** Ollama server base URL (proxied in dev via /api/ollama). */
   ollamaUrl: string;
+  /**
+   * Model context window (tokens) for extraction. Window size scales with this:
+   * 4096 (CPU-safe, small windows) → 32768 on a GPU (24 GB) to process a whole
+   * zone chapter in one pass with a larger, more accurate model.
+   */
+  ollamaNumCtx: number;
   basemapPlan: string;
   basemapOrtho: string;
   basemapOsm: string;
@@ -33,6 +39,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   ollamaModel: 'gemma3:4b',
   ollamaUrl: '/api/ollama',
+  ollamaNumCtx: 4096,
   basemapPlan: IGN_PLAN_DEFAULT,
   basemapOrtho: IGN_ORTHO_DEFAULT,
   basemapOsm: OSM_DEFAULT,

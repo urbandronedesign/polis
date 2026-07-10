@@ -15,6 +15,17 @@
 import { RULE_CATALOG, blankRuleSet } from './catalog';
 import { validateRules, type Citation, type PluRule, type RuleKey } from './rules';
 import { ollamaGenerateJson, type OllamaOptions } from '../llm/ollama';
+import { getSettings } from '../config';
+
+/**
+ * Chars of règlement text a window may hold for a given context size. Reserves
+ * ~1200 tokens for the prompt + output; ~3.5 chars/token (French). So a big
+ * GPU context (32768) yields ~110k-char windows — a whole zone chapter at once —
+ * while the CPU-safe 4096 stays modest.
+ */
+export function windowCharsForCtx(numCtx: number): number {
+  return Math.max(3000, Math.round((numCtx - 1200) * 3.5));
+}
 
 /** One rule as the model returns it (key is raw text, normalised on ingest). */
 export interface ExtractedRule {
@@ -214,8 +225,11 @@ export async function extractRules(
   opts: ExtractOptions = {},
 ): Promise<PluRule[]> {
   const { onProgress, maxWindows = 16, ...ollama } = opts;
-  // Smaller windows keep each call within a modest context (faster + less RAM).
-  const all = extractionWindows(reglementText, 3500, 350);
+  // Window size scales with the context: small on CPU (4096), a whole chapter
+  // on a GPU (32768). Reserve a little for output room in the model context.
+  const numCtx = ollama.num_ctx ?? getSettings().ollamaNumCtx ?? 4096;
+  const winChars = windowCharsForCtx(numCtx);
+  const all = extractionWindows(reglementText, winChars, Math.min(500, Math.round(winChars * 0.08)));
   // Only extract from windows that actually carry a rule (a number + a rule
   // keyword) — skips prose that can't contain a value, cutting time sharply.
   const withRules = all.filter((w) => /\d/.test(w) && RULE_KEYWORDS.test(w));
@@ -227,7 +241,7 @@ export async function extractRules(
     try {
       const out = await ollamaGenerateJson<{ rules?: ExtractedRule[] }>(
         buildExtractionPrompt(windows[w]),
-        { num_ctx: 3072, schema: EXTRACTION_SCHEMA, ...ollama },
+        { schema: EXTRACTION_SCHEMA, ...ollama, num_ctx: numCtx },
       );
       for (const r of out.rules ?? []) collected.push(r);
     } catch {

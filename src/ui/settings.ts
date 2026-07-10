@@ -17,7 +17,23 @@ function field(label: string, value: string, hint: string, key: keyof Settings, 
     type: 'text',
     value,
     oninput: (e) => {
-      store[key] = (e.target as HTMLInputElement).value;
+      store[key] = (e.target as HTMLInputElement).value as never;
+    },
+  });
+  return el('div', { class: 'field' },
+    el('label', {}, label),
+    input,
+    hint ? el('div', { class: 'srcline' }, hint) : null);
+}
+
+function numField(label: string, value: number, hint: string, key: keyof Settings, store: Partial<Settings>): HTMLElement {
+  const input = el('input', {
+    class: 'inp',
+    type: 'number',
+    value: String(value),
+    oninput: (e) => {
+      const v = Number((e.target as HTMLInputElement).value);
+      if (Number.isFinite(v)) store[key] = v as never;
     },
   });
   return el('div', { class: 'field' },
@@ -112,6 +128,10 @@ export function openSettings(): void {
     el('p', { class: 'eyebrow' }, 'Modèle LLM (Ollama)'),
     modelField(current, draft),
     field('URL Ollama', current.ollamaUrl, 'Par défaut proxy /api/ollama (→ http://127.0.0.1:11434).', 'ollamaUrl', draft),
+    numField('Contexte (num_ctx)', current.ollamaNumCtx,
+      'Tokens de contexte. 4096 = CPU/faible RAM (petites fenêtres). Sur GPU (ex. RTX 6000, 24 Go) : ' +
+      '32768 pour traiter un chapitre entier d’un coup — et choisissez un modèle plus grand (gemma3:12b ou gemma3:27b).',
+      'ollamaNumCtx', draft),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Fonds de carte'),
     field('Plan (WMTS/XYZ)', current.basemapPlan, 'Gabarit avec {z}/{x}/{y}. Défaut : IGN Plan.', 'basemapPlan', draft),

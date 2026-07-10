@@ -179,8 +179,8 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
       }, 'Extraire les règles (Ollama)')),
     el('p', { class: 'srcline', style: 'margin-top:6px' },
       'Extraction locale (Ollama), une seule fois par zone (mise en cache). ' +
-      'gemma3:4b (défaut) est plus précis mais lent si la RAM est faible — ' +
-      'fermez les autres applications ; gemma3:1b est plus rapide. Modèle : ⚙ Réglages. ' +
+      'Sur GPU (ex. RTX 6000) : modèle plus grand (gemma3:12b/27b) + contexte 32768 dans ⚙ Réglages ' +
+      '→ le chapitre entier traité en un passage. Sur CPU/faible RAM, l’extraction est lente et partielle. ' +
       'Vous confirmez chaque règle ; l’IA n’est qu’une aide.'),
   );
   return wrap;

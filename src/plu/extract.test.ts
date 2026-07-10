@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { quoteIsGrounded, rulesFromExtraction, type ExtractedRule } from './extract';
+import { quoteIsGrounded, rulesFromExtraction, windowCharsForCtx, extractionWindows, type ExtractedRule } from './extract';
 
 const REGLEMENT = `
 ARTICLE UA 9 - EMPRISE AU SOL
@@ -27,6 +27,21 @@ describe('quote grounding', () => {
 
   it('rejects a too-short quote', () => {
     expect(quoteIsGrounded('12 m', REGLEMENT)).toBe(false);
+  });
+});
+
+describe('adaptive windowing by context size', () => {
+  it('CPU context (4096) → modest windows', () => {
+    expect(windowCharsForCtx(4096)).toBeGreaterThan(8000);
+    expect(windowCharsForCtx(4096)).toBeLessThan(12000);
+  });
+  it('GPU context (32768) → whole-chapter windows', () => {
+    expect(windowCharsForCtx(32768)).toBeGreaterThan(100000);
+  });
+  it('a 93k chapter fits one window at 32768 ctx, many at 4096', () => {
+    const chapter = 'x'.repeat(93000);
+    expect(extractionWindows(chapter, windowCharsForCtx(32768)).length).toBe(1);
+    expect(extractionWindows(chapter, windowCharsForCtx(4096)).length).toBeGreaterThan(8);
   });
 });
 
