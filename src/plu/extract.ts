@@ -16,9 +16,9 @@ import { RULE_CATALOG, blankRuleSet } from './catalog';
 import { validateRules, type Citation, type PluRule, type RuleKey } from './rules';
 import { ollamaGenerateJson, type OllamaOptions } from '../llm/ollama';
 
-/** One rule as the model is asked to return it. */
+/** One rule as the model returns it (key is raw text, normalised on ingest). */
 export interface ExtractedRule {
-  key: RuleKey;
+  key: string;
   value: number | string | string[] | null;
   quote: string;
   article?: string;
@@ -47,6 +47,29 @@ export function quoteIsGrounded(quote: string, sourceText: string): boolean {
   return normalize(sourceText).includes(q);
 }
 
+// JSON schema that constrains the model to the exact rule shape (Ollama
+// structured output). Small models don't reliably follow a described schema;
+// this forces {key, value, quote, article} instead of ad-hoc fields.
+const EXTRACTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    rules: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          key: { type: 'string' },
+          value: { type: ['string', 'number'] },
+          quote: { type: 'string' },
+          article: { type: 'string' },
+        },
+        required: ['key', 'value', 'quote'],
+      },
+    },
+  },
+  required: ['rules'],
+};
+
 export function buildExtractionPrompt(reglementText: string): string {
   const keys = RULE_CATALOG.map((s) => `- ${s.key} (${s.label})`).join('\n');
   return [
@@ -74,6 +97,48 @@ export function buildExtractionPrompt(reglementText: string): string {
  * grounded in `reglementText`, or that fails the validator, becomes
  * `not determined`. Rules the model didn't return stay undetermined too.
  */
+// Tolerate the key variants a small model emits for the same rule.
+const KEY_ALIASES: Record<string, RuleKey> = {
+  hauteur: 'hauteur_max_m',
+  hauteur_max: 'hauteur_max_m',
+  hauteur_maximale: 'hauteur_max_m',
+  hauteur_m: 'hauteur_max_m',
+  niveaux: 'niveaux_max',
+  niveaux_maximum: 'niveaux_max',
+  recul: 'recul_voie_m',
+  retrait: 'retrait_limites_m',
+  pleine_terre: 'pleine_terre_pct',
+  espaces_verts: 'pleine_terre_pct',
+  stationnement: 'stationnement_per_logement',
+  destinations: 'destinations_autorisees',
+};
+
+function normalizeKey(raw: string, known: Set<RuleKey>): RuleKey | null {
+  const k = String(raw).trim();
+  if (known.has(k as RuleKey)) return k as RuleKey;
+  const low = k.toLowerCase().replace(/[\s-]+/g, '_');
+  if (known.has(low as RuleKey)) return low as RuleKey;
+  return KEY_ALIASES[low] ?? null;
+}
+
+const NUMERIC_KEYS = new Set<RuleKey>([
+  'ces', 'emprise_max_m2', 'hauteur_max_m', 'niveaux_max', 'recul_voie_m',
+  'retrait_limites_m', 'sdp_max_m2', 'pleine_terre_pct',
+  'stationnement_per_logement', 'stationnement_per_100m2_sdp',
+]);
+
+/** Coerce a model value to a number for numeric keys ("25 mètres" → 25, "0,5" → 0.5). */
+function coerceValue(key: RuleKey, value: string | number | string[] | null): typeof value {
+  if (!NUMERIC_KEYS.has(key) || typeof value === 'number' || value == null) return value;
+  const s = String(value).replace(/\s/g, '').replace(',', '.');
+  const m = s.match(/-?\d+(?:\.\d+)?/);
+  if (!m) return null; // placeholder like "nombre" → no value
+  let n = parseFloat(m[0]);
+  // "20 %" for a fraction rule → 0.20
+  if (key === 'pleine_terre_pct' && n > 1) n = n / 100;
+  return n;
+}
+
 export function rulesFromExtraction(
   extracted: ExtractedRule[],
   reglementText: string,
@@ -81,12 +146,18 @@ export function rulesFromExtraction(
 ): PluRule[] {
   const base = blankRuleSet();
   const byKey = new Map(base.map((r) => [r.key, r] as const));
+  const known = new Set(base.map((r) => r.key));
+  const determined = new Set<RuleKey>();
 
   for (const e of extracted) {
-    const target = byKey.get(e.key);
-    if (!target) continue; // unknown key from the model — ignore
+    const key = normalizeKey(e.key, known);
+    if (!key) continue; // unknown key from the model — ignore
+    if (determined.has(key)) continue; // first grounded value wins (across windows)
+    const target = byKey.get(key)!;
     if (e.value === null || e.value === undefined) continue;
     if (!quoteIsGrounded(e.quote ?? '', reglementText)) continue; // ungrounded → skip
+    const value = coerceValue(key, e.value);
+    if (value === null) continue; // placeholder / non-numeric for a numeric rule
 
     const citation: Citation = {
       quote: e.quote,
@@ -95,26 +166,67 @@ export function rulesFromExtraction(
       documentTitle: meta.documentTitle,
       url: meta.url,
     };
-    byKey.set(e.key, {
+    byKey.set(key, {
       ...target,
-      value: e.value,
+      value,
       provenance: 'confirmed', // validator re-checks below
       citation,
       confirmed: false, // user must still confirm each Tier-B rule
     });
+    determined.add(key);
   }
 
   // The validator has the final say — unsourced/invalid → not determined.
   return validateRules(Array.from(byKey.values()));
 }
 
-/** Full pipeline: prompt Gemma, ground + validate. Needs a running Ollama. */
+/** Split text into overlapping windows small enough for a local model's context. */
+export function extractionWindows(text: string, size = 5000, overlap = 400): string[] {
+  if (text.length <= size) return [text];
+  const step = size - overlap;
+  const out: string[] = [];
+  for (let i = 0; i < text.length; i += step) {
+    out.push(text.slice(i, i + size));
+    if (i + size >= text.length) break;
+  }
+  return out;
+}
+
+export interface ExtractOptions extends OllamaOptions {
+  /** Progress callback: (windowIndex, windowCount). */
+  onProgress?: (done: number, total: number) => void;
+  /** Cap the number of windows (bounds time on CPU). Default 24. */
+  maxWindows?: number;
+}
+
+/**
+ * Full pipeline: window the text, prompt Gemma per window (bounded context),
+ * merge + ground + validate. A whole zone chapter is far bigger than a 4B
+ * model's context, so we extract window-by-window. Needs a running Ollama.
+ */
 export async function extractRules(
   reglementText: string,
   meta: ExtractionDocMeta = {},
-  opts: OllamaOptions = {},
+  opts: ExtractOptions = {},
 ): Promise<PluRule[]> {
-  const prompt = buildExtractionPrompt(reglementText);
-  const out = await ollamaGenerateJson<{ rules?: ExtractedRule[] }>(prompt, opts);
-  return rulesFromExtraction(out.rules ?? [], reglementText, meta);
+  const { onProgress, maxWindows = 16, ...ollama } = opts;
+  // Smaller windows keep each call within a modest context (faster + less RAM).
+  const windows = extractionWindows(reglementText, 3500, 350).slice(0, maxWindows);
+  const collected: ExtractedRule[] = [];
+
+  for (let w = 0; w < windows.length; w++) {
+    onProgress?.(w + 1, windows.length);
+    try {
+      const out = await ollamaGenerateJson<{ rules?: ExtractedRule[] }>(
+        buildExtractionPrompt(windows[w]),
+        { num_ctx: 3072, schema: EXTRACTION_SCHEMA, ...ollama },
+      );
+      for (const r of out.rules ?? []) collected.push(r);
+    } catch {
+      /* skip a failed window and continue */
+    }
+  }
+  // Ground every extracted quote against the FULL text (a quote from window w is
+  // still present in the whole chapter), then validate.
+  return rulesFromExtraction(collected, reglementText, meta);
 }

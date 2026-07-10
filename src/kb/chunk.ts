@@ -12,22 +12,27 @@
  * reviews every extracted rule regardless (the trust gate).
  */
 
-// Zone-chapter heading patterns. The capture group is the zone code.
+// Zone-chapter heading patterns (capture group = zone code). The CNIG-standard
+// "Dispositions/Règles applicables à la zone X" is primary; a line-start "ZONE X"
+// covers simpler documents. Loose body mentions ("en zone UM") are NOT matched.
 const HEADING =
-  /(?:DISPOSITIONS\s+APPLICABLES\s+(?:À|A)\s+LA\s+ZONE|R[ÈE]GLES\s+APPLICABLES\s+(?:À|A)\s+LA\s+ZONE|CHAPITRE[^\n]{0,40}?\bZONE|TITRE[^\n]{0,40}?\bZONE|^\s*ZONE)\s+([A-Z][A-Za-z0-9]{0,7})\b/gim;
+  /(?:dispositions\s+applicables\s+(?:à|a)\s+la\s+zone|r[èe]gles\s+applicables\s+(?:à|a)\s+la\s+zone|(?:^|\n)\s*zone)\s+([A-Z][A-Za-z0-9]{0,7})\b/gim;
 
 export interface Heading {
   code: string;
   index: number;
+  /** True when this is a table-of-contents entry (dot leaders follow), not a chapter. */
+  isToc: boolean;
 }
 
-/** All zone-chapter headings in document order. */
+/** All zone-chapter headings in document order (TOC entries flagged). */
 export function scanHeadings(text: string): Heading[] {
   const out: Heading[] = [];
   HEADING.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = HEADING.exec(text)) !== null) {
-    out.push({ code: m[1], index: m.index });
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);
+    out.push({ code: m[1], index: m.index, isToc: /\.{4,}/.test(after) });
   }
   return out;
 }
@@ -60,45 +65,40 @@ function cap(text: string, maxChars: number): string {
  * (capped) text when no heading matches. Sub-zone headings under the matched
  * chapter (e.g. UCe1b inside a UC chapter) are kept, not treated as the end.
  */
-export function findZoneChapter(text: string, zoneCode: string, maxChars = 40_000): ZoneChapter {
-  const headings = scanHeadings(text);
+export function findZoneChapter(text: string, zoneCode: string, maxChars = 150_000): ZoneChapter {
+  // Real chapters only (drop table-of-contents entries with dot leaders).
+  const headings = scanHeadings(text).filter((h) => !h.isToc);
   if (!headings.length || !zoneCode) {
-    return { text: cap(text, maxChars), matchedCode: null, whole: true };
+    return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
   }
 
   const cands = zoneCandidates(zoneCode).map((c) => c.toLowerCase());
-  let hi = -1;
+  let start: Heading | null = null;
   let matched: string | null = null;
   for (const cand of cands) {
-    // most specific candidate first
-    const idx = headings.findIndex((h) => h.code.toLowerCase() === cand);
-    if (idx >= 0) {
-      hi = idx;
-      matched = headings[idx].code;
+    // First real chapter for the most specific candidate that appears.
+    const h = headings.find((x) => x.code.toLowerCase() === cand);
+    if (h) {
+      start = h;
+      matched = h.code;
       break;
     }
   }
-  if (hi < 0 || matched === null) {
-    return { text: cap(text, maxChars), matchedCode: null, whole: true };
+  if (!start || matched === null) {
+    return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
   }
 
-  const start = headings[hi].index;
-  // Chapter ends at the next heading whose code is NOT the matched code or a
-  // sub-zone of it (so UC chapter keeps its UCe1b sub-sections).
+  // Chapter ends at the next real heading whose code is NOT the matched code or a
+  // sub-zone of it (so a UM chapter keeps its UMa/UMb sub-sections).
   const m = matched.toLowerCase();
-  let end = text.length;
-  for (let j = hi + 1; j < headings.length; j++) {
-    if (!headings[j].code.toLowerCase().startsWith(m)) {
-      end = headings[j].index;
-      break;
-    }
-  }
-  return { text: cap(text.slice(start, end).trim(), maxChars), matchedCode: matched, whole: false };
+  const next = headings.find((h) => h.index > start!.index && !h.code.toLowerCase().startsWith(m));
+  const end = next ? next.index : text.length;
+  return { text: cap(text.slice(start.index, end).trim(), maxChars), matchedCode: matched, whole: false };
 }
 
 /** Split the whole règlement into { code → chapter text } by heading. */
 export function splitReglementByZone(text: string): Record<string, string> {
-  const headings = scanHeadings(text);
+  const headings = scanHeadings(text).filter((h) => !h.isToc);
   const out: Record<string, string> = {};
   for (let i = 0; i < headings.length; i++) {
     const start = headings[i].index;

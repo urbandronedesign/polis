@@ -210,10 +210,14 @@ async function runExtraction(text: string): Promise<void> {
   }
   renderLoading(dock, 'Extraction des règles (Ollama/Gemma)…');
   try {
-    const rules = await extractRules(text, {
-      documentTitle: state.dossier.tierA.partition,
-      url: state.dossier.tierA.citation.url,
-    });
+    const rules = await extractRules(
+      text,
+      { documentTitle: state.dossier.tierA.partition, url: state.dossier.tierA.citation.url },
+      {
+        onProgress: (done, total) =>
+          renderLoading(dock, `Extraction des règles (Gemma) — fenêtre ${done}/${total}…`),
+      },
+    );
     // Merge: keep already-confirmed rules, take newly extracted determined ones.
     const prev = new Map(state.dossier.rules.map((r) => [r.key, r] as const));
     state.dossier.rules = rules.map((r) => {

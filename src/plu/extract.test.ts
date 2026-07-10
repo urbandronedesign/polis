@@ -51,6 +51,25 @@ describe('rulesFromExtraction', () => {
     expect(byKey.ces.confirmed).toBe(false);
   });
 
+  it('normalises key aliases and coerces numeric string values', () => {
+    const extracted: ExtractedRule[] = [
+      // model used "hauteur" instead of "hauteur_max_m", value as a string with unit
+      { key: 'hauteur', value: '12 mètres', quote: 'La hauteur maximale des constructions est fixée à 12 mètres', article: 'UA 10' },
+    ];
+    const rules = rulesFromExtraction(extracted, REGLEMENT);
+    const h = rules.find((r) => r.key === 'hauteur_max_m')!;
+    expect(h.provenance).toBe('confirmed');
+    expect(h.value).toBe(12);
+  });
+
+  it('drops placeholder values ("nombre") that a constrained model may emit', () => {
+    const extracted: ExtractedRule[] = [
+      { key: 'hauteur_max_m', value: 'nombre', quote: 'La hauteur maximale des constructions est fixée à 12 mètres', article: 'UA 10' },
+    ];
+    const rules = rulesFromExtraction(extracted, REGLEMENT);
+    expect(rules.find((r) => r.key === 'hauteur_max_m')!.provenance).toBe('undetermined');
+  });
+
   it('coerces a grounded quote with no article to not determined (Tier B)', () => {
     const extracted: ExtractedRule[] = [
       { key: 'hauteur_max_m', value: 12, quote: 'La hauteur maximale des constructions est fixée à 12 mètres' },

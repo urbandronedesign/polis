@@ -11,11 +11,19 @@ export const DEFAULT_MODEL = 'gemma3:4b';
 export interface OllamaOptions {
   model?: string;
   temperature?: number;
+  /** Context window (tokens). Bounded so each extraction window fits + stays fast. */
+  num_ctx?: number;
+  /**
+   * JSON schema for structured output. Ollama constrains the model to emit
+   * exactly this shape — far more reliable than "return JSON" for small models.
+   */
+  schema?: object;
   signal?: AbortSignal;
 }
 
 const model = (opts: OllamaOptions) => opts.model ?? getSettings().ollamaModel;
 const base = () => getSettings().ollamaUrl;
+const numCtx = (opts: OllamaOptions) => (opts.num_ctx ? { num_ctx: opts.num_ctx } : {});
 
 interface GenerateResponse {
   response: string;
@@ -49,8 +57,8 @@ export async function ollamaGenerateJson<T>(prompt: string, opts: OllamaOptions 
       model: model(opts),
       prompt,
       stream: false,
-      format: 'json',
-      options: { temperature: opts.temperature ?? 0 },
+      format: opts.schema ?? 'json',
+      options: { temperature: opts.temperature ?? 0, ...numCtx(opts) },
     }),
     signal: opts.signal,
   });
