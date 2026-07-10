@@ -177,6 +177,11 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
         class: 'btn primary',
         onclick: () => handlers.onExtract(ta.value),
       }, 'Extraire les règles (Ollama)')),
+    el('p', { class: 'srcline', style: 'margin-top:6px' },
+      'Extraction locale (Ollama), une seule fois par zone (mise en cache). ' +
+      'gemma3:4b (défaut) est plus précis mais lent si la RAM est faible — ' +
+      'fermez les autres applications ; gemma3:1b est plus rapide. Modèle : ⚙ Réglages. ' +
+      'Vous confirmez chaque règle ; l’IA n’est qu’une aide.'),
   );
   return wrap;
 }
