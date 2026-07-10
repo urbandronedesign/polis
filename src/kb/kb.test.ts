@@ -131,6 +131,16 @@ describe('Kb store (memory)', () => {
     expect((await kb.getDocument('DOC1'))?.communes.sort()).toEqual(['69123', '69381']);
   });
 
+  it('a later upsert with undefined fields does NOT wipe stored url/text', async () => {
+    const kb = new Kb(new MemoryBackend());
+    await kb.saveDocument({ gpuDocId: 'DOC1', communes: ['44109'], reglementUrl: 'https://x/reg.pdf', cachedText: 'texte' });
+    // a subsequent parcel select passes no url/text — must not erase them
+    await kb.saveDocument({ gpuDocId: 'DOC1', communes: ['44109'] });
+    const doc = await kb.getDocument('DOC1');
+    expect(doc?.reglementUrl).toBe('https://x/reg.pdf');
+    expect(doc?.cachedText).toBe('texte');
+  });
+
   it('round-trips through export / import', async () => {
     const a = new Kb(new MemoryBackend());
     await a.saveZone('DOC1', 'UA', confirmed());

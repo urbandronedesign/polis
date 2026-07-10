@@ -133,13 +133,15 @@ export class Kb {
   async saveDocument(doc: Partial<KbDocument> & { gpuDocId: string }): Promise<KbDocument> {
     const prev = await this.getDocument(doc.gpuDocId);
     const communes = new Set([...(prev?.communes ?? []), ...(doc.communes ?? [])]);
+    // Spread `doc` first, then let explicit `?? prev` fallbacks win, so an
+    // undefined field in `doc` does NOT wipe a value already stored.
     const merged: KbDocument = {
+      ...doc,
       partition: doc.partition ?? prev?.partition,
       type: doc.type ?? prev?.type,
       approvalDate: doc.approvalDate ?? prev?.approvalDate,
       reglementUrl: doc.reglementUrl ?? prev?.reglementUrl,
       cachedText: doc.cachedText ?? prev?.cachedText,
-      ...doc,
       communes: [...communes],
       updatedAt: now(),
     };

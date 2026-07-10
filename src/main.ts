@@ -74,21 +74,26 @@ function rerender(): void {
 const handlers: DossierHandlers = {
   async onFetchReglement(url) {
     if (!state.dossier) return;
-    let target = url ?? state.dossier.tierA.citation.url;
-    // Apply the optional PLU document base for relative links (from settings).
-    const base = getSettings().pluDocBase;
-    if (target && base && !/^https?:\/\//i.test(target)) target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
-    if (!target) {
-      alert('Indiquez l’URL du règlement (le GPU n’en fournit pas toujours).');
-      return;
-    }
     const ta = document.getElementById('reglement-text') as HTMLTextAreaElement | null;
     if (ta) ta.value = 'Récupération du document…';
 
-    // Parse the PDF once per document: reuse the KB-cached text if we have it.
+    // Parse the PDF once per document: reuse the KB-cached text if we have it
+    // (so parcel #2+ in the same PLU needs no URL and no re-download).
     const gpuDocId = state.dossier.tierA.gpuDocId;
     let fullText: string | null = gpuDocId ? (await kb.getCachedText(gpuDocId)) ?? null : null;
+
     if (!fullText) {
+      // No cache → we need a URL (the pasted one, the GPU link, or the KB memo).
+      let target = url ?? state.dossier.tierA.citation.url;
+      const base = getSettings().pluDocBase;
+      if (target && base && !/^https?:\/\//i.test(target)) {
+        target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
+      }
+      if (!target) {
+        if (ta) ta.value = '';
+        alert('Indiquez l’URL du règlement (le GPU n’en fournit pas toujours).');
+        return;
+      }
       const src = await fetchReglementText(target);
       if (!src.text) {
         if (ta) ta.value = '';
@@ -96,7 +101,11 @@ const handlers: DossierHandlers = {
         return;
       }
       fullText = src.text;
-      if (gpuDocId) void kb.saveCachedText(gpuDocId, fullText);
+      // Remember the parsed text AND the working URL for this document.
+      if (gpuDocId) {
+        void kb.saveCachedText(gpuDocId, fullText);
+        void kb.saveDocument({ gpuDocId, communes: [state.dossier.parcel.codeInsee], reglementUrl: target });
+      }
     }
 
     // Narrow to this zone's chapter so extraction fits the local model's context.
@@ -246,6 +255,12 @@ async function selectAt(lon: number, lat: number): Promise<void> {
       if (known && known.rules.some((r) => r.provenance === 'confirmed')) {
         dossier.rules = known.rules;
         dossier.kbReused = true;
+      }
+      // Remember the règlement URL the studio found for this document (GPU's
+      // link is often empty) so it prefills on later parcels of the same PLU.
+      const knownDoc = await kb.getDocument(gpuDocId);
+      if (knownDoc?.reglementUrl && !dossier.tierA.citation.url) {
+        dossier.tierA.citation.url = knownDoc.reglementUrl;
       }
       void kb.saveParcel(dossier.parcel.id, gpuDocId, zoneCode);
       void kb.saveDocument({
