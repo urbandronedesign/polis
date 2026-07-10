@@ -72,17 +72,35 @@ const handlers: DossierHandlers = {
     // Apply the optional PLU document base for relative links (from settings).
     const base = getSettings().pluDocBase;
     if (target && base && !/^https?:\/\//i.test(target)) target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
+    if (!target) {
+      alert('Indiquez l’URL du règlement (le GPU n’en fournit pas toujours).');
+      return;
+    }
+    const ta = document.getElementById('reglement-text') as HTMLTextAreaElement | null;
+    if (ta) ta.value = 'Récupération du document…';
     const src = await fetchReglementText(target);
     if (src.text) {
-      renderLoading(dock, 'Règlement récupéré — extraction…');
-      await runExtraction(src.text);
+      // Load the text into the box so the studio can trim to the relevant zone /
+      // article before extracting — a full PLUm règlement is hundreds of pages.
+      if (ta) ta.value = src.text;
+      const pages = Math.round(src.text.length / 3000);
+      alert(`Règlement récupéré (~${src.text.length.toLocaleString('fr-FR')} caractères, ~${pages} p.). ` +
+            'Réduisez au besoin au chapitre de votre zone, puis « Extraire les règles ».');
     } else {
+      if (ta) ta.value = '';
       alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
     }
   },
   async onExtract(text) {
     if (!text.trim()) {
       alert('Collez d’abord le texte de l’article à analyser.');
+      return;
+    }
+    // A local 4B model has a limited context; a whole règlement won't fit.
+    if (text.length > 60_000 &&
+        !confirm(`Le texte est long (${text.length.toLocaleString('fr-FR')} caractères) et peut ` +
+                 'dépasser la fenêtre du modèle local. Extraire quand même ? ' +
+                 '(Conseil : ne garder que le chapitre de votre zone.)')) {
       return;
     }
     await runExtraction(text);

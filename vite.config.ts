@@ -1,8 +1,43 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+// Dev middleware: fetch an arbitrary document URL server-side and stream it back
+// with permissive CORS. Lets the browser pull PLU règlement PDFs/HTML from any
+// commune/GPU host (which don't send CORS headers). Dev-only, single-user.
+function docFetchProxy(): Plugin {
+  return {
+    name: 'polis-doc-fetch',
+    configureServer(server) {
+      server.middlewares.use('/api/fetch', async (req, res) => {
+        try {
+          const full = req.originalUrl ?? req.url ?? '';
+          const target = new URL(full, 'http://localhost').searchParams.get('url');
+          if (!target || !/^https?:\/\//i.test(target)) {
+            res.statusCode = 400;
+            res.end('missing or invalid ?url');
+            return;
+          }
+          const upstream = await fetch(target, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Polis dossier tool)' },
+            redirect: 'follow',
+          });
+          res.statusCode = upstream.status;
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          const ct = upstream.headers.get('content-type');
+          if (ct) res.setHeader('Content-Type', ct);
+          res.end(Buffer.from(await upstream.arrayBuffer()));
+        } catch (e) {
+          res.statusCode = 502;
+          res.end('fetch failed: ' + (e as Error).message);
+        }
+      });
+    },
+  };
+}
 
 // Local single-user app. A tiny dev proxy fronts the free authoritative APIs so
 // the browser never hits CORS walls and we can cache/inspect responses.
 export default defineConfig({
+  plugins: [docFetchProxy()],
   server: {
     port: 5173,
     proxy: {

@@ -1,10 +1,15 @@
 /**
- * Règlement retrieval. The GPU gives a link to the applicable document; many are
- * PDFs whose text we can't reliably parse in the browser (OCR is a later add per
- * plan.md). So this is best-effort: fetch text/HTML when we can, otherwise return
- * null and let the UI ask the architect to paste the article text — which still
- * flows through the same grounded extraction + validator.
+ * Règlement retrieval. PLU documents live on commune / GPU hosts that (a) don't
+ * send CORS headers and (b) are usually PDFs. So we fetch through the dev
+ * `/api/fetch` proxy (bypasses CORS) and extract text with pdf.js for PDFs, or
+ * strip tags for HTML. Scanned/image PDFs yield no text (OCR is out of scope) —
+ * the UI paste-text box remains the reliable fallback.
  */
+
+import * as pdfjs from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export interface ReglementSource {
   text: string | null;
@@ -12,23 +17,19 @@ export interface ReglementSource {
   note?: string;
 }
 
-/** Best-effort fetch of the règlement as plain text. PDFs return null (paste). */
-export async function fetchReglementText(url: string | undefined): Promise<ReglementSource> {
-  if (!url) return { text: null, note: 'Aucun lien de règlement fourni par le GPU.' };
-  try {
-    const res = await fetch(url);
-    const ctype = res.headers.get('content-type') ?? '';
-    if (!res.ok) return { text: null, url, note: `Document inaccessible (${res.status}).` };
-    if (ctype.includes('pdf')) {
-      return { text: null, url, note: 'Document PDF — collez l’article concerné pour l’extraction.' };
-    }
-    const raw = await res.text();
-    // Strip HTML tags if we got a web page.
-    const text = ctype.includes('html') ? stripHtml(raw) : raw;
-    return { text: text.trim() || null, url };
-  } catch {
-    return { text: null, url, note: 'Récupération impossible (CORS/PDF) — collez le texte de l’article.' };
+/** Extract text from a PDF ArrayBuffer, page by page. */
+async function pdfToText(data: ArrayBuffer): Promise<string> {
+  const doc = await pdfjs.getDocument({ data }).promise;
+  const parts: string[] = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    parts.push(
+      content.items.map((it) => ('str' in it ? it.str : '')).join(' '),
+    );
   }
+  void doc.cleanup();
+  return parts.join('\n');
 }
 
 function stripHtml(html: string): string {
@@ -38,4 +39,34 @@ function stripHtml(html: string): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ');
+}
+
+/**
+ * Best-effort fetch of a règlement as plain text (PDF or HTML), via the dev proxy.
+ * Returns text=null with a note when it can't be read (paste the article instead).
+ */
+export async function fetchReglementText(url: string | undefined): Promise<ReglementSource> {
+  if (!url) return { text: null, note: 'Aucun lien de règlement fourni.' };
+  const proxied = `/api/fetch?url=${encodeURIComponent(url)}`;
+  try {
+    const res = await fetch(proxied);
+    if (!res.ok) {
+      return { text: null, url, note: `Document inaccessible (HTTP ${res.status}) — lien périmé ?` };
+    }
+    const ctype = (res.headers.get('content-type') ?? '').toLowerCase();
+    const isPdf = ctype.includes('pdf') || url.toLowerCase().split('?')[0].endsWith('.pdf');
+
+    if (isPdf) {
+      const text = (await pdfToText(await res.arrayBuffer())).trim();
+      return text
+        ? { text, url }
+        : { text: null, url, note: 'PDF sans texte sélectionnable (scanné ?) — collez l’article.' };
+    }
+
+    const raw = await res.text();
+    const text = (ctype.includes('html') ? stripHtml(raw) : raw).trim();
+    return text ? { text, url } : { text: null, url, note: 'Document vide.' };
+  } catch (e) {
+    return { text: null, url, note: `Récupération impossible : ${(e as Error).message}` };
+  }
 }

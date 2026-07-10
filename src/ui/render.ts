@@ -146,6 +146,7 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
     style: 'font-size:12px;margin-bottom:8px',
   }) as HTMLInputElement;
   const ta = el('textarea', {
+    id: 'reglement-text',
     class: 'inp',
     rows: 6,
     placeholder: '…ou collez ici le texte de l’article de règlement à analyser',
