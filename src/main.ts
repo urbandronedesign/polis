@@ -10,6 +10,7 @@ import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
 import { fetchSiteData, type SiteData } from './site/site';
 import { fetchReglementText } from './plu/documents';
+import { reglementFromGpu } from './plu/gpu';
 import { printDossier, downloadDossierMarkdown, downloadJson } from './report/export';
 import { extractRules } from './plu/extract';
 import { confirmRule, markUndetermined } from './plu/rules';
@@ -74,53 +75,54 @@ function rerender(): void {
 const handlers: DossierHandlers = {
   async onFetchReglement(url) {
     if (!state.dossier) return;
-    const ta = document.getElementById('reglement-text') as HTMLTextAreaElement | null;
+    const ta = reglementBox();
     if (ta) ta.value = 'Récupération du document…';
 
-    // Parse the PDF once per document: reuse the KB-cached text if we have it
-    // (so parcel #2+ in the same PLU needs no URL and no re-download).
+    // Parse the PDF once per document: reuse the KB-cached text if we have it.
     const gpuDocId = state.dossier.tierA.gpuDocId;
-    let fullText: string | null = gpuDocId ? (await kb.getCachedText(gpuDocId)) ?? null : null;
+    const cached = gpuDocId ? await kb.getCachedText(gpuDocId) : undefined;
+    if (cached) return presentReglement(cached);
 
-    if (!fullText) {
-      // No cache → we need a URL (the pasted one, the GPU link, or the KB memo).
-      let target = url ?? state.dossier.tierA.citation.url;
-      const base = getSettings().pluDocBase;
-      if (target && base && !/^https?:\/\//i.test(target)) {
-        target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
-      }
-      if (!target) {
-        if (ta) ta.value = '';
-        alert('Indiquez l’URL du règlement (le GPU n’en fournit pas toujours).');
-        return;
-      }
-      const src = await fetchReglementText(target);
-      if (!src.text) {
-        if (ta) ta.value = '';
-        alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
-        return;
-      }
-      fullText = src.text;
-      // Remember the parsed text AND the working URL for this document.
-      if (gpuDocId) {
-        void kb.saveCachedText(gpuDocId, fullText);
-        void kb.saveDocument({ gpuDocId, communes: [state.dossier.parcel.codeInsee], reglementUrl: target });
-      }
+    // No cache → we need a URL (the pasted one, the GPU link, or the KB memo).
+    let target = url ?? state.dossier.tierA.citation.url;
+    const base = getSettings().pluDocBase;
+    if (target && base && !/^https?:\/\//i.test(target)) {
+      target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
     }
-
-    // Narrow to this zone's chapter so extraction fits the local model's context.
-    const zoneCode = state.dossier.tierA.zoneCode;
-    const chapter = zoneCode
-      ? findZoneChapter(fullText, zoneCode)
-      : { text: fullText, matchedCode: null, whole: true };
-    if (ta) ta.value = chapter.text;
-    alert(
-      chapter.whole
-        ? `Document récupéré (~${chapter.text.length.toLocaleString('fr-FR')} car.). Chapitre de zone non ` +
-          'détecté — réduisez au chapitre de votre zone avant d’extraire.'
-        : `Chapitre de la zone ${chapter.matchedCode} isolé (~${chapter.text.length.toLocaleString('fr-FR')} car.). ` +
-          'Vérifiez, puis « Extraire les règles ».',
-    );
+    if (!target) {
+      if (ta) ta.value = '';
+      alert('Indiquez l’URL du règlement, ou utilisez « Récupérer via le GPU ».');
+      return;
+    }
+    const src = await fetchReglementText(target);
+    if (!src.text) {
+      if (ta) ta.value = '';
+      alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
+      return;
+    }
+    if (gpuDocId) {
+      void kb.saveDocument({ gpuDocId, communes: [state.dossier.parcel.codeInsee], reglementUrl: target });
+    }
+    presentReglement(src.text);
+  },
+  async onFetchFromGpu() {
+    if (!state.dossier) return;
+    const gpuDocId = state.dossier.tierA.gpuDocId;
+    if (!gpuDocId) {
+      alert('Aucun identifiant de document GPU pour cette parcelle (RNU ?).');
+      return;
+    }
+    const ta = reglementBox();
+    const cached = await kb.getCachedText(gpuDocId);
+    if (cached) return presentReglement(cached);
+    if (ta) ta.value = 'Récupération depuis le GPU (archive officielle, ≈10–30 s)…';
+    const src = await reglementFromGpu(gpuDocId);
+    if (!src.text) {
+      if (ta) ta.value = '';
+      alert(src.note ?? 'Règlement GPU non récupéré.');
+      return;
+    }
+    presentReglement(src.text);
   },
   async onExtract(text) {
     if (!text.trim()) {
@@ -223,6 +225,35 @@ async function runExtraction(text: string): Promise<void> {
     alert(`Extraction échouée : ${(e as Error).message}`);
   }
   rerender();
+}
+
+function reglementBox(): HTMLTextAreaElement | null {
+  return document.getElementById('reglement-text') as HTMLTextAreaElement | null;
+}
+
+/**
+ * Common post-fetch step: cache the full text per document, narrow it to this
+ * zone's chapter (so it fits the local model), and load it into the paste box.
+ */
+function presentReglement(fullText: string): void {
+  const d = state.dossier;
+  if (!d) return;
+  const gpuDocId = d.tierA.gpuDocId;
+  if (gpuDocId) void kb.saveCachedText(gpuDocId, fullText);
+  const zoneCode = d.tierA.zoneCode;
+  const chapter = zoneCode
+    ? findZoneChapter(fullText, zoneCode)
+    : { text: fullText, matchedCode: null, whole: true };
+  const ta = reglementBox();
+  if (ta) ta.value = chapter.text;
+  const chars = chapter.text.length.toLocaleString('fr-FR');
+  alert(
+    chapter.whole
+      ? `Document récupéré (~${chars} car.). Chapitre de zone non détecté — réduisez au ` +
+        'chapitre de votre zone avant d’extraire.'
+      : `Chapitre de la zone ${chapter.matchedCode} isolé (~${chars} car.). ` +
+        'Vérifiez, puis « Extraire les règles ».',
+  );
 }
 
 /** Persist the current zone's rule snapshot to the KB (process a PLU once). */

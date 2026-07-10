@@ -13,6 +13,7 @@ import { renderSite } from './site';
 
 export interface DossierHandlers {
   onFetchReglement(url?: string): void;
+  onFetchFromGpu(): void;
   onExtract(text: string): void;
   onConfirm(key: string): void;
   onUndetermined(key: string): void;
@@ -152,11 +153,22 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
     placeholder: '…ou collez ici le texte de l’article de règlement à analyser',
     style: 'font-size:12px;resize:vertical;min-height:110px',
   }) as HTMLTextAreaElement;
+  // Preferred systematic path: pull the current règlement straight from the GPU
+  // by document id (always in-force, works for any commune, no URL to find).
+  if (dossier.tierA.gpuDocId) {
+    wrap.append(
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn primary', onclick: () => handlers.onFetchFromGpu() },
+          'Récupérer via le GPU (auto)')),
+      el('p', { class: 'srcline', style: 'margin:4px 0 8px' },
+        'Extrait le règlement en vigueur depuis l’archive officielle (≈10–30 s la 1ʳᵉ fois). Ou par URL :'),
+    );
+  }
   wrap.append(
     urlInput,
     el('div', { class: 'actions' },
       el('button', { class: 'btn', onclick: () => handlers.onFetchReglement(urlInput.value.trim() || undefined) },
-        'Récupérer le règlement'),
+        'Récupérer par URL'),
       dossier.tierA.citation.url &&
         el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')),
     ta,

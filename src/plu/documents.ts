@@ -18,7 +18,7 @@ export interface ReglementSource {
 }
 
 /** Extract text from a PDF ArrayBuffer, page by page. */
-async function pdfToText(data: ArrayBuffer): Promise<string> {
+export async function pdfToText(data: ArrayBuffer): Promise<string> {
   const doc = await pdfjs.getDocument({ data }).promise;
   const parts: string[] = [];
   for (let i = 1; i <= doc.numPages; i++) {

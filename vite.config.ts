@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { getReglementPdf } from './server/gpuArchive';
 
 // Dev middleware: fetch an arbitrary document URL server-side and stream it back
 // with permissive CORS. Lets the browser pull PLU règlement PDFs/HTML from any
@@ -7,6 +8,29 @@ function docFetchProxy(): Plugin {
   return {
     name: 'polis-doc-fetch',
     configureServer(server) {
+      // Extract the règlement PDF from a GPU archive by gpu_doc_id (range-read,
+      // ~24 MB not ~2 GB). The heavy ZIP/range/inflate work stays in Node.
+      server.middlewares.use('/api/gpu-reglement', async (req, res) => {
+        try {
+          const id = new URL(req.originalUrl ?? req.url ?? '', 'http://localhost')
+            .searchParams.get('gpuDocId');
+          if (!id) {
+            res.statusCode = 400;
+            res.end('missing ?gpuDocId');
+            return;
+          }
+          const { pdf, filename } = await getReglementPdf(id);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/pdf');
+          res.setHeader('X-Reglement-Filename', encodeURIComponent(filename));
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.end(pdf);
+        } catch (e) {
+          res.statusCode = 502;
+          res.end('gpu-reglement: ' + (e as Error).message);
+        }
+      });
+
       server.middlewares.use('/api/fetch', async (req, res) => {
         try {
           const full = req.originalUrl ?? req.url ?? '';
