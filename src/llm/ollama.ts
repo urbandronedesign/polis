@@ -68,3 +68,15 @@ export async function ollamaAvailable(): Promise<boolean> {
     return false;
   }
 }
+
+/** Installed model tags (from `ollama list`), so the UI can offer a picker. */
+export async function listModels(): Promise<string[]> {
+  try {
+    const res = await fetch(`${base()}/api/tags`);
+    if (!res.ok) return [];
+    const json = (await res.json()) as { models?: { name: string }[] };
+    return (json.models ?? []).map((m) => m.name).sort();
+  } catch {
+    return [];
+  }
+}

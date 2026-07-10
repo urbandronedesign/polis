@@ -8,6 +8,7 @@ import { el } from './dom';
 import { getSettings, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
 import { kb } from '../kb/store';
 import { downloadJson } from '../report/export';
+import { listModels } from '../llm/ollama';
 import type { KbExport } from '../kb/types';
 
 function field(label: string, value: string, hint: string, key: keyof Settings, store: Partial<Settings>): HTMLElement {
@@ -23,6 +24,45 @@ function field(label: string, value: string, hint: string, key: keyof Settings, 
     el('label', {}, label),
     input,
     hint ? el('div', { class: 'srcline' }, hint) : null);
+}
+
+/**
+ * Model picker — an input backed by a datalist of *installed* Ollama models, so
+ * the studio chooses the model it actually has (e.g. gemma3:4b) rather than
+ * typing a tag. Falls back to free text when Ollama is offline, and shows live
+ * status. Choosing a model that isn't installed yet still works (pull it later).
+ */
+function modelField(current: Settings, draft: Partial<Settings>): HTMLElement {
+  const listId = 'ollama-models';
+  const datalist = el('datalist', { id: listId }) as HTMLDataListElement;
+  const input = el('input', {
+    class: 'inp',
+    type: 'text',
+    value: current.ollamaModel,
+    list: listId,
+    placeholder: 'gemma3:4b',
+    oninput: (e) => {
+      draft.ollamaModel = (e.target as HTMLInputElement).value;
+    },
+  });
+  const status = el('div', { class: 'srcline' }, 'Ollama : vérification…');
+
+  void listModels().then((models) => {
+    if (models.length) {
+      for (const m of models) datalist.append(el('option', { value: m }));
+      status.textContent = `Ollama en ligne — ${models.length} modèle(s) : ${models.join(', ')}. Choisissez-en un.`;
+    } else {
+      status.textContent =
+        'Ollama hors ligne ou aucun modèle. Lancez le serveur puis `ollama pull gemma3:4b` ' +
+        '(Gemma 4B). Vous pouvez saisir le tag ici en attendant.';
+    }
+  });
+
+  return el('div', { class: 'field' },
+    el('label', {}, 'Modèle'),
+    input,
+    datalist,
+    status);
 }
 
 /** Knowledge-base stats + export/import (backup, portability, studio sharing). */
@@ -70,7 +110,7 @@ export function openSettings(): void {
     el('p', { class: 'hint' }, 'Points d’accès et modèle local. Enregistré sur cette machine.'),
 
     el('p', { class: 'eyebrow' }, 'Modèle LLM (Ollama)'),
-    field('Modèle', current.ollamaModel, 'Tag exact affiché par `ollama list` (Gemma 4B = gemma3:4b).', 'ollamaModel', draft),
+    modelField(current, draft),
     field('URL Ollama', current.ollamaUrl, 'Par défaut proxy /api/ollama (→ http://127.0.0.1:11434).', 'ollamaUrl', draft),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Fonds de carte'),
