@@ -13,6 +13,7 @@
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
 import { DISCLAIMER, type PluRule } from '../plu/rules';
+import type { BriefReview } from '../agent/review';
 
 export type Block =
   | { kind: 'kv'; label: string; value: string; source?: string }
@@ -56,6 +57,7 @@ export function buildDossier(
   dossier: ParcelDossier,
   site: SiteData | null,
   now = new Date(),
+  review: BriefReview | null = null,
 ): DossierModel {
   const { parcel, tierA, terrainAreaM2 } = dossier;
   const sections: Section[] = [];
@@ -118,6 +120,9 @@ export function buildDossier(
   // 4–8. Site data
   if (site) sections.push(...siteSections(site));
 
+  // 9. Brief review (Milestone D) — advisory, folds in when present.
+  if (review) sections.push(reviewSection(review));
+
   return {
     title: 'Dossier Site + PLU',
     parcelId: parcel.id,
@@ -126,6 +131,35 @@ export function buildDossier(
     sections,
     disclaimer: DISCLAIMER,
   };
+}
+
+const VERDICT_FR: Record<string, string> = {
+  fits: 'Tient', tight: 'Serré', infeasible: 'Infaisable', indeterminate: 'Indéterminé',
+};
+
+function reviewSection(review: BriefReview): Section {
+  const cap = review.capacity;
+  const blocks: Block[] = [
+    {
+      kind: 'kv',
+      label: 'Capacité (indicative)',
+      value: `${VERDICT_FR[cap.verdict] ?? cap.verdict}${cap.sdpMaxM2 != null ? ` — enveloppe ~${cap.sdpMaxM2} m²${cap.programFit != null ? ` (fit ${cap.programFit})` : ''}` : ''}`,
+    },
+  ];
+  if (review.flags.length) {
+    blocks.push({
+      kind: 'list',
+      items: review.flags.map((f) => `[${f.severity.toUpperCase()}] ${f.title} — ${f.detail}`),
+    });
+  } else {
+    blocks.push({ kind: 'text', text: 'Aucun signal d’alerte détecté.' });
+  }
+  if (review.questions.length) {
+    blocks.push({ kind: 'text', text: 'Questions au client :' });
+    blocks.push({ kind: 'list', items: review.questions });
+  }
+  if (review.narrative) blocks.push({ kind: 'text', text: review.narrative });
+  return { heading: 'Revue du brief (advisory)', blocks };
 }
 
 function siteSections(site: SiteData): Section[] {

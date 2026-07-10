@@ -10,11 +10,16 @@ import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
 import { fetchSiteData, type SiteData } from './site/site';
 import { fetchReglementText } from './plu/documents';
-import { printDossier, downloadDossierMarkdown } from './report/export';
+import { printDossier, downloadDossierMarkdown, downloadJson } from './report/export';
 import { extractRules } from './plu/extract';
 import { confirmRule, markUndetermined } from './plu/rules';
+import { toFeasibilityPluRules } from './plu/trust';
 import { ollamaAvailable } from './llm/ollama';
 import { renderDossier, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
+import { renderBrief, type BriefHandlers } from './ui/brief';
+import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
+import { buildFeasibilityConfig } from './brief/feasibilityConfig';
+import { reviewWithAgent, type BriefReview } from './agent/review';
 
 const dock = document.getElementById('dock') as HTMLElement;
 const mapEl = document.getElementById('map') as HTMLElement;
@@ -23,18 +28,39 @@ const searchInput = document.getElementById('search-input') as HTMLInputElement;
 const searchResults = document.getElementById('search-results') as HTMLUListElement;
 
 const parcelMap = createMap(mapEl);
-let state: { dossier: ParcelDossier | null; site: SiteData | null } = {
-  dossier: null,
-  site: null,
-};
+
+type View = 'dossier' | 'brief';
+interface State {
+  dossier: ParcelDossier | null;
+  site: SiteData | null;
+  view: View;
+  brief: Brief | null;
+  review: BriefReview | null;
+}
+let state: State = { dossier: null, site: null, view: 'dossier', brief: null, review: null };
 
 renderEmpty(dock);
 
 // --- render + handlers -----------------------------------------------------
 
+function setRail(step: 'parcel' | 'dossier' | 'brief' | 'feasibility'): void {
+  document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((b) => {
+    b.classList.toggle('on', b.dataset.step === step);
+  });
+}
+
 function rerender(): void {
-  if (state.dossier) renderDossier(dock, state.dossier, handlers, state.site);
-  else renderEmpty(dock);
+  if (!state.dossier) {
+    renderEmpty(dock);
+    return;
+  }
+  if (state.view === 'brief' && state.brief) {
+    setRail('brief');
+    renderBrief(dock, state.brief, state.review, briefHandlers);
+  } else {
+    setRail('dossier');
+    renderDossier(dock, state.dossier, handlers, state.site);
+  }
 }
 
 const handlers: DossierHandlers = {
@@ -66,10 +92,53 @@ const handlers: DossierHandlers = {
     rerender();
   },
   onPrint() {
-    if (state.dossier) printDossier(state.dossier, state.site);
+    if (state.dossier) printDossier(state.dossier, state.site, state.review);
   },
   onDownloadMd() {
-    if (state.dossier) downloadDossierMarkdown(state.dossier, state.site);
+    if (state.dossier) downloadDossierMarkdown(state.dossier, state.site, state.review);
+  },
+};
+
+// --- brief step (Milestone D) ----------------------------------------------
+
+function openBrief(): void {
+  if (!state.dossier) return;
+  if (!state.brief) {
+    state.brief = loadBrief(state.dossier.parcel.id) ?? blankBrief(state.dossier.parcel.id);
+  }
+  state.view = 'brief';
+  rerender();
+}
+
+const briefHandlers: BriefHandlers = {
+  onChange(patch) {
+    if (!state.brief) return;
+    state.brief = { ...state.brief, ...patch };
+    saveBrief(state.brief);
+    // Don't re-render on every keystroke (would drop focus); state is saved.
+  },
+  async onAnalyze() {
+    if (!state.dossier || !state.brief) return;
+    const rules = toFeasibilityPluRules(state.dossier.rules);
+    renderLoading(dock, 'Analyse du brief (agent local)…');
+    state.review = await reviewWithAgent({
+      brief: state.brief,
+      rules,
+      tierA: state.dossier.tierA,
+      terrainAreaM2: state.dossier.terrainAreaM2,
+      site: state.site,
+    });
+    rerender();
+  },
+  onExportConfig() {
+    if (!state.dossier || !state.brief) return;
+    const rules = toFeasibilityPluRules(state.dossier.rules);
+    const cfg = buildFeasibilityConfig(rules, state.brief, state.dossier.terrainAreaM2);
+    downloadJson(cfg, `feasibility-${state.dossier.parcel.id.replace(/\s+/g, '-')}.json`);
+  },
+  onBack() {
+    state.view = 'dossier';
+    rerender();
   },
 };
 
@@ -111,6 +180,9 @@ async function selectAt(lon: number, lat: number): Promise<void> {
     }
     state.dossier = dossier;
     state.site = null;
+    state.view = 'dossier';
+    state.brief = null;
+    state.review = null;
     parcelMap.showParcel(dossier.parcel.geometry);
     parcelMap.showTransit([]);
     rerender();
@@ -181,5 +253,19 @@ document.querySelectorAll<HTMLButtonElement>('.baselayer .chip').forEach((btn) =
     document.querySelectorAll('.baselayer .chip').forEach((b) => b.classList.remove('on'));
     btn.classList.add('on');
     parcelMap.setBase(btn.dataset.base as BaseLayer);
+  });
+});
+
+// --- stepper navigation ----------------------------------------------------
+
+document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (!state.dossier) return;
+    const step = btn.dataset.step;
+    if (step === 'brief' || step === 'feasibility') openBrief();
+    else {
+      state.view = 'dossier';
+      rerender();
+    }
   });
 });
