@@ -180,6 +180,10 @@ export function rulesFromExtraction(
   return validateRules(Array.from(byKey.values()));
 }
 
+// A window is worth extracting from only if it plausibly states a rule value.
+const RULE_KEYWORDS =
+  /hauteur|m[èe]tre|emprise|\bCES\b|coefficient|recul|retrait|prospect|stationnement|places?\b|pleine\s+terre|espaces?\s+verts|biotope|niveaux|[ée]tages?|\bR\s*\+/i;
+
 /** Split text into overlapping windows small enough for a local model's context. */
 export function extractionWindows(text: string, size = 5000, overlap = 400): string[] {
   if (text.length <= size) return [text];
@@ -211,7 +215,11 @@ export async function extractRules(
 ): Promise<PluRule[]> {
   const { onProgress, maxWindows = 16, ...ollama } = opts;
   // Smaller windows keep each call within a modest context (faster + less RAM).
-  const windows = extractionWindows(reglementText, 3500, 350).slice(0, maxWindows);
+  const all = extractionWindows(reglementText, 3500, 350);
+  // Only extract from windows that actually carry a rule (a number + a rule
+  // keyword) — skips prose that can't contain a value, cutting time sharply.
+  const withRules = all.filter((w) => /\d/.test(w) && RULE_KEYWORDS.test(w));
+  const windows = (withRules.length ? withRules : all).slice(0, maxWindows);
   const collected: ExtractedRule[] = [];
 
   for (let w = 0; w < windows.length; w++) {
