@@ -1,0 +1,69 @@
+/**
+ * User-editable settings — the endpoints and model the studio can input without
+ * touching code. Persisted locally (single-user). Merged over sensible defaults.
+ *
+ *  - Ollama model (the local LLM tag, e.g. Gemma) + base URL
+ *  - Basemap tile URL templates (IGN plan / ortho, or the studio's own WMTS/XYZ)
+ *  - PLU document base — a prefix used when a règlement link is relative / absent
+ */
+
+// IGN Géoplateforme WMTS defaults (keyless). {z}/{x}/{y} are filled by MapLibre.
+export const IGN_PLAN_DEFAULT =
+  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
+  '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM' +
+  '&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+export const IGN_ORTHO_DEFAULT =
+  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
+  '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM' +
+  '&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+export const OSM_DEFAULT = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+export interface Settings {
+  /** Ollama model tag as shown by `ollama list` (Gemma 4B = `gemma3:4b`). */
+  ollamaModel: string;
+  /** Ollama server base URL (proxied in dev via /api/ollama). */
+  ollamaUrl: string;
+  basemapPlan: string;
+  basemapOrtho: string;
+  basemapOsm: string;
+  /** Optional base URL prepended to relative règlement links from the GPU. */
+  pluDocBase: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  ollamaModel: 'gemma3:4b',
+  ollamaUrl: '/api/ollama',
+  basemapPlan: IGN_PLAN_DEFAULT,
+  basemapOrtho: IGN_ORTHO_DEFAULT,
+  basemapOsm: OSM_DEFAULT,
+  pluDocBase: '',
+};
+
+const KEY = 'polis.settings';
+
+export function getSettings(): Settings {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
+    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) } : { ...DEFAULT_SETTINGS };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(patch: Partial<Settings>): Settings {
+  const next = { ...getSettings(), ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    /* storage unavailable — settings apply for this session only */
+  }
+  return next;
+}
+
+export function resetSettings(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}

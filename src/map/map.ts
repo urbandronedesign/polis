@@ -9,6 +9,7 @@
 import maplibregl, { type Map as MlMap, type StyleSpecification } from 'maplibre-gl';
 import type { Geometry } from '../data/apicarto';
 import { bbox } from '../data/geometry';
+import { getSettings } from '../config';
 
 export interface TransitPoint {
   name: string;
@@ -17,24 +18,16 @@ export interface TransitPoint {
   lat: number;
 }
 
-// IGN Géoplateforme WMTS (keyless public layers) + OSM fallback.
-const IGN_PLAN =
-  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
-  '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM' +
-  '&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
-const IGN_ORTHO =
-  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
-  '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM' +
-  '&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
-const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-
+// Basemap tile URLs come from user settings (IGN plan/ortho + OSM by default,
+// or the studio's own WMTS/XYZ). {z}/{x}/{y} are filled by MapLibre.
 function baseStyle(): StyleSpecification {
+  const s = getSettings();
   return {
     version: 8,
     sources: {
-      ign_plan: { type: 'raster', tiles: [IGN_PLAN], tileSize: 256, attribution: '© IGN Géoplateforme', maxzoom: 19 },
-      ign_ortho: { type: 'raster', tiles: [IGN_ORTHO], tileSize: 256, attribution: '© IGN Géoplateforme', maxzoom: 20 },
-      osm: { type: 'raster', tiles: [OSM], tileSize: 256, attribution: '© OpenStreetMap', maxzoom: 19 },
+      ign_plan: { type: 'raster', tiles: [s.basemapPlan], tileSize: 256, attribution: '© IGN Géoplateforme', maxzoom: 19 },
+      ign_ortho: { type: 'raster', tiles: [s.basemapOrtho], tileSize: 256, attribution: '© IGN Géoplateforme', maxzoom: 20 },
+      osm: { type: 'raster', tiles: [s.basemapOsm], tileSize: 256, attribution: '© OpenStreetMap', maxzoom: 19 },
     },
     layers: [
       { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
@@ -69,6 +62,15 @@ export function createMap(container: HTMLElement): ParcelMap {
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+
+  // MapLibre measures the container once at construction; if that happens before
+  // the grid has finalised the row height, the canvas locks to a wrong height
+  // (observed 300px). A ResizeObserver keeps the canvas synced to its container
+  // (fixes initial mis-measure, window resize, and the dock toggle).
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => map.resize());
+    ro.observe(container);
+  }
 
   let ready = false;
   const pending: (() => void)[] = [];
@@ -108,17 +110,22 @@ export function createMap(container: HTMLElement): ParcelMap {
         'circle-stroke-width': 1.5,
       },
     });
-    map.addLayer({
-      id: 'transit-label',
-      type: 'symbol',
-      source: TRANSIT_SOURCE,
-      layout: {
-        'text-field': ['get', 'name'],
-        'text-size': 10,
-        'text-offset': [0, 1.1],
-        'text-anchor': 'top',
-      },
-      paint: { 'text-color': '#615C4D', 'text-halo-color': '#FCFBF8', 'text-halo-width': 1.2 },
+    // Stop names show in the dossier list; a symbol/text layer would need a
+    // `glyphs` font endpoint in the style (which we don't host), so we keep dots
+    // and attach the name to a hover popup instead.
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+    map.on('mouseenter', 'transit-dot', (e) => {
+      map.getCanvas().style.cursor = 'pointer';
+      const f = e.features?.[0];
+      const name = (f?.properties as { name?: string } | undefined)?.name;
+      if (f && name && f.geometry.type === 'Point') {
+        const [x, y] = f.geometry.coordinates as [number, number];
+        popup.setLngLat([x, y]).setText(name).addTo(map);
+      }
+    });
+    map.on('mouseleave', 'transit-dot', () => {
+      map.getCanvas().style.cursor = '';
+      popup.remove();
     });
     ready = true;
     pending.splice(0).forEach((fn) => fn());

@@ -3,6 +3,9 @@
  * Default model: Gemma (configurable). JSON mode is used for structured extraction.
  */
 
+import { getSettings } from '../config';
+
+/** Kept for callers that reference it; the live default comes from settings. */
 export const DEFAULT_MODEL = 'gemma3:4b';
 
 export interface OllamaOptions {
@@ -11,6 +14,9 @@ export interface OllamaOptions {
   signal?: AbortSignal;
 }
 
+const model = (opts: OllamaOptions) => opts.model ?? getSettings().ollamaModel;
+const base = () => getSettings().ollamaUrl;
+
 interface GenerateResponse {
   response: string;
   done: boolean;
@@ -18,11 +24,11 @@ interface GenerateResponse {
 
 /** Raw completion. Grounded prompts + JSON parsing live in the callers. */
 export async function ollamaGenerate(prompt: string, opts: OllamaOptions = {}): Promise<string> {
-  const res = await fetch('/api/ollama/api/generate', {
+  const res = await fetch(`${base()}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: opts.model ?? DEFAULT_MODEL,
+      model: model(opts),
       prompt,
       stream: false,
       options: { temperature: opts.temperature ?? 0 },
@@ -36,11 +42,11 @@ export async function ollamaGenerate(prompt: string, opts: OllamaOptions = {}): 
 
 /** Completion constrained to JSON, parsed. Throws on unparseable output. */
 export async function ollamaGenerateJson<T>(prompt: string, opts: OllamaOptions = {}): Promise<T> {
-  const res = await fetch('/api/ollama/api/generate', {
+  const res = await fetch(`${base()}/api/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: opts.model ?? DEFAULT_MODEL,
+      model: model(opts),
       prompt,
       stream: false,
       format: 'json',
@@ -56,7 +62,7 @@ export async function ollamaGenerateJson<T>(prompt: string, opts: OllamaOptions 
 /** Is a local Ollama reachable? (used to gate the extraction UI). */
 export async function ollamaAvailable(): Promise<boolean> {
   try {
-    const res = await fetch('/api/ollama/api/tags');
+    const res = await fetch(`${base()}/api/tags`);
     return res.ok;
   } catch {
     return false;

@@ -12,7 +12,7 @@ import type { SiteData } from '../site/site';
 import { renderSite } from './site';
 
 export interface DossierHandlers {
-  onFetchReglement(): void;
+  onFetchReglement(url?: string): void;
   onExtract(text: string): void;
   onConfirm(key: string): void;
   onUndetermined(key: string): void;
@@ -136,15 +136,25 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
 
 function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
   const wrap = el('div', { style: 'margin-top:10px' });
+  // URL of the règlement document. Prefilled from the GPU link when present
+  // (often empty), otherwise paste one — geoportail-urbanisme, commune site, etc.
+  const urlInput = el('input', {
+    class: 'inp',
+    type: 'text',
+    value: dossier.tierA.citation.url ?? '',
+    placeholder: 'URL du règlement (PDF/HTML)…',
+    style: 'font-size:12px;margin-bottom:8px',
+  }) as HTMLInputElement;
   const ta = el('textarea', {
     class: 'inp',
     rows: 6,
-    placeholder: 'Collez ici le texte de l’article de règlement à analyser…',
+    placeholder: '…ou collez ici le texte de l’article de règlement à analyser',
     style: 'font-size:12px;resize:vertical;min-height:110px',
   }) as HTMLTextAreaElement;
   wrap.append(
+    urlInput,
     el('div', { class: 'actions' },
-      el('button', { class: 'btn', onclick: () => handlers.onFetchReglement() },
+      el('button', { class: 'btn', onclick: () => handlers.onFetchReglement(urlInput.value.trim() || undefined) },
         'Récupérer le règlement'),
       dossier.tierA.citation.url &&
         el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')),

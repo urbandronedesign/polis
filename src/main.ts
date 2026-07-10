@@ -17,6 +17,8 @@ import { toFeasibilityPluRules } from './plu/trust';
 import { ollamaAvailable } from './llm/ollama';
 import { renderDossier, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
 import { renderBrief, type BriefHandlers } from './ui/brief';
+import { openSettings } from './ui/settings';
+import { getSettings } from './config';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
 import { reviewWithAgent, type BriefReview } from './agent/review';
@@ -64,9 +66,13 @@ function rerender(): void {
 }
 
 const handlers: DossierHandlers = {
-  async onFetchReglement() {
+  async onFetchReglement(url) {
     if (!state.dossier) return;
-    const src = await fetchReglementText(state.dossier.tierA.citation.url);
+    let target = url ?? state.dossier.tierA.citation.url;
+    // Apply the optional PLU document base for relative links (from settings).
+    const base = getSettings().pluDocBase;
+    if (target && base && !/^https?:\/\//i.test(target)) target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
+    const src = await fetchReglementText(target);
     if (src.text) {
       renderLoading(dock, 'Règlement récupéré — extraction…');
       await runExtraction(src.text);
@@ -255,6 +261,8 @@ document.querySelectorAll<HTMLButtonElement>('.baselayer .chip').forEach((btn) =
     parcelMap.setBase(btn.dataset.base as BaseLayer);
   });
 });
+
+document.getElementById('gear')?.addEventListener('click', () => openSettings());
 
 // --- stepper navigation ----------------------------------------------------
 
