@@ -36,6 +36,6 @@ before it feeds capacity/feasibility; **logic uses only confirmed rules**. Every
 ## Working etiquette (this user)
 - **Commit only when asked** ("commit and push"); don't auto-commit. Use the local git identity already
   set; commits use the GitHub **noreply** email (keep the user's Gmail out of history).
-- Repo is **private** at `github.com/urbandronedesign/polis` (default branch `main`).
+- Repo is **public** at `github.com/urbandronedesign/polis` (default branch `main`).
 - The user values **decisive, honest assessments** over agreement — give clear go/no-go calls.
 - `graphify-out/` and the local `Cesium 3d tile app.docx` are not committed; `.env` is git-ignored.

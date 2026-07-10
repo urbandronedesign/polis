@@ -8,6 +8,25 @@ function docFetchProxy(): Plugin {
   return {
     name: 'polis-doc-fetch',
     configureServer(server) {
+      // Non-blocking Ollama presence check on startup — tells the user on THIS
+      // machine whether the local LLM is ready for rule extraction / brief review.
+      void (async () => {
+        try {
+          const r = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(3000) });
+          if (r.ok) {
+            const models = (((await r.json()) as { models?: { name: string }[] }).models ?? []).map((m) => m.name);
+            server.config.logger.info(
+              `  \x1b[36m[Polis]\x1b[0m Ollama: running — ${models.length ? models.join(', ') : 'no models yet (ollama pull gemma3:4b)'}`,
+            );
+          } else throw new Error();
+        } catch {
+          server.config.logger.warn(
+            '  \x1b[33m[Polis]\x1b[0m Ollama not detected — rule extraction is disabled until you install/start it ' +
+              '(https://ollama.com/download). Run `npm run check:ollama` for details.',
+          );
+        }
+      })();
+
       // Extract the règlement PDF from a GPU archive by gpu_doc_id (range-read,
       // ~24 MB not ~2 GB). The heavy ZIP/range/inflate work stays in Node.
       server.middlewares.use('/api/gpu-reglement', async (req, res) => {
