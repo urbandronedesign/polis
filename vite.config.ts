@@ -24,6 +24,35 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/ollama/, ''),
       },
+      // IGN RGE ALTI altimetry (elevation/slope)
+      '/api/alti': {
+        target: 'https://data.geopf.fr',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/alti/, ''),
+      },
+      // Géorisques — natural/technological risks
+      '/api/georisques': {
+        target: 'https://georisques.gouv.fr',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/georisques/, ''),
+      },
+      // OSM Overpass — nearby transit stops
+      '/api/overpass': {
+        target: 'https://overpass-api.de',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/overpass/, ''),
+      },
+      // Open-Meteo — climate archive + air quality
+      '/api/openmeteo-archive': {
+        target: 'https://archive-api.open-meteo.com',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/openmeteo-archive/, ''),
+      },
+      '/api/openmeteo-air': {
+        target: 'https://air-quality-api.open-meteo.com',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/openmeteo-air/, ''),
+      },
     },
   },
   test: {

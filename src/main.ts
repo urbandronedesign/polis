@@ -8,6 +8,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { createMap, type BaseLayer } from './map/map';
 import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
+import { fetchSiteData, type SiteData } from './site/site';
 import { fetchReglementText } from './plu/documents';
 import { extractRules } from './plu/extract';
 import { confirmRule, markUndetermined } from './plu/rules';
@@ -21,14 +22,17 @@ const searchInput = document.getElementById('search-input') as HTMLInputElement;
 const searchResults = document.getElementById('search-results') as HTMLUListElement;
 
 const parcelMap = createMap(mapEl);
-let state: { dossier: ParcelDossier | null } = { dossier: null };
+let state: { dossier: ParcelDossier | null; site: SiteData | null } = {
+  dossier: null,
+  site: null,
+};
 
 renderEmpty(dock);
 
 // --- render + handlers -----------------------------------------------------
 
 function rerender(): void {
-  if (state.dossier) renderDossier(dock, state.dossier, handlers);
+  if (state.dossier) renderDossier(dock, state.dossier, handlers, state.site);
   else renderEmpty(dock);
 }
 
@@ -99,8 +103,21 @@ async function selectAt(lon: number, lat: number): Promise<void> {
       return;
     }
     state.dossier = dossier;
+    state.site = null;
     parcelMap.showParcel(dossier.parcel.geometry);
     rerender();
+    // Site data (Milestone B) loads in the background; sun is instant, the rest
+    // fills in as providers answer. Re-render when ready.
+    void fetchSiteData(dossier.parcel)
+      .then((site) => {
+        if (state.dossier === dossier) {
+          state.site = site;
+          rerender();
+        }
+      })
+      .catch(() => {
+        /* providers already fail soft; leave the "loading" line */
+      });
   } catch (e) {
     renderLoading(dock, `Erreur : ${(e as Error).message}`);
   }

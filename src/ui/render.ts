@@ -8,6 +8,8 @@ import { el, clear } from './dom';
 import type { ParcelDossier } from '../plu/fetch';
 import { DISCLAIMER, type PluRule } from '../plu/rules';
 import { pendingConfirmations, undeterminedRules } from '../plu/trust';
+import type { SiteData } from '../site/site';
+import { renderSite } from './site';
 
 export interface DossierHandlers {
   onFetchReglement(): void;
@@ -173,6 +175,7 @@ export function renderDossier(
   dock: HTMLElement,
   dossier: ParcelDossier,
   handlers: DossierHandlers,
+  site?: SiteData | null,
 ): void {
   clear(dock);
   dock.append(renderTierA(dossier));
@@ -185,6 +188,8 @@ export function renderDossier(
       dock.append(renderReglementControls(dossier, handlers));
     }
   }
+  if (site) dock.append(renderSite(site));
+  else dock.append(el('p', { class: 'srcline', style: 'margin-top:16px' }, 'Chargement des données du site…'));
   dock.append(el('p', { class: 'disclaimer' }, DISCLAIMER));
 
   const _pending = pendingConfirmations(dossier.rules); // surfaced via progress strip
