@@ -18,6 +18,9 @@ release/
 .env.*.local
 *.pem
 
+# ── Generated tooling artifacts ──
+graphify-out/
+
 # ── Local design docs (kept off the repo) ──
 *.docx
 

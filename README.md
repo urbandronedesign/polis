@@ -1,62 +1,37 @@
-# Polis — Desktop 3D Spatial Studio
+# Polis — Site + PLU Dossier & Feasibility (France)
 
-An offline-capable desktop workspace for site analysis and cinematic 3D visualization,
-built on **Electron + CesiumJS**. Draw a geographic zone in 2D, switch to a high-fidelity
-3D view with Google Photorealistic 3D Tiles, analyze the site (sun, air quality, vegetation,
-traffic, terrain), drop in local 3D models, and render 4K stills and cinematic video —
-entirely offline thanks to a local tile-caching layer.
+An **internal tool for architects**: pick a French parcel and get a **cited Site + PLU dossier**
+(zoning, règlement, cadastre, sun/risks/transport/topography/climate), then enter the **client brief**
+and get an early **feasibility read** — before design starts. Local, single-user, private.
 
-> **Status:** 🚧 Pre-development. This is the planning/skeleton commit — see [`plan.md`](./plan.md)
-> for the full architecture and milestone roadmap. Application code lands in Milestone 0.
+> **Status:** 🚧 Pre-development (planning + design done). See [`plan.md`](./plan.md) for the roadmap
+> (Milestones A–D + the Python feasibility engine) and [`design/MASTER.md`](./design/MASTER.md) for the
+> design system. Code begins next.
+
+> **History:** an earlier Desktop 3D Studio (Electron + CesiumJS + distributed platform) was
+> deliberately dropped after a 2026 market review — see `plan.md` context. That plan is preserved in
+> git history at commit `2f064df`.
 
 ## What it does
-
-- **2D zone planner** → `Shift`+drag a bounding box on a lightweight offline map.
-- **3D masked view** → morph to a 3D globe, load Google Photorealistic 3D Tiles clipped to the zone.
-- **Offline tile cache** → an Electron `protocol.handle` interceptor caches all tiles to disk
-  (SQLite index + flat binary chunks), so a seeded zone renders with zero network calls and no repeat API billing.
-- **Local asset drop** → drag `.glb` / `.ply` (3DGS) models onto the scene; raycast places them on the tileset surface.
-- **Site Analysis** → sun/shadow study, air quality & pollution, weather & wind, vegetation
-  (land cover + NDVI), traffic, and terrain — aggregated into an exportable **Site Report** with diagrams.
-- **4K render** → offscreen still export + deterministic frame-by-frame cinematic video (FFmpeg),
-  waiting for every tile to load per frame so nothing ships blurry.
+- **Parcel → PLU** — geocode or click a parcel; fetch zoning + applicable document (IGN **API Carto GPU**), then extract the règlement rules under a strict legal-trust contract.
+- **Legal trust** — every rule shows a **verbatim quote + article + link**, or is honestly marked **not determined**; you confirm each extracted rule; downstream logic uses **only confirmed rules**. Advisory — *not legal advice*.
+- **Site data** — sun/solar, risks (Géorisques), transport, topography (RGE ALTI), climate/air (Open-Meteo / NASA POWER) — assembled into a cited dossier.
+- **Brief review** — enter the client's programme + goal; a **local agent** flags gaps, risks, and unrealistic goals against the dossier, including a rough capacity check.
+- **Feasibility** — the Python engine returns regulatory capacity + **bilan promoteur / residual land value** and **investment DCF/IRR**, with a **GO / MARGINAL / NO-GO** verdict, binding constraint, and sensitivity.
 
 ## Tech stack
-
 | Layer | Choice |
 |---|---|
-| Renderer | React 18 + TypeScript, CesiumJS, Tailwind CSS, Zustand |
-| Desktop shell | Electron (TypeScript main + typed preload bridge) |
-| Build | electron-vite |
-| Cache | better-sqlite3 + disk chunk store under `userData` |
-| Video | fluent-ffmpeg (bundled ffmpeg-static) |
-| Packaging | electron-builder (Windows-first) |
-
-## Getting started
-
-> Application scaffold is not committed yet (Milestone 0). Once it lands:
-
-```bash
-git clone https://github.com/urbandronedesign/polis.git
-cd polis
-cp .env.example .env      # then add your CESIUM_ION_TOKEN
-npm install
-npm run dev
-```
-
-## Configuration
-
-All secrets live in a git-ignored `.env` in development (see [`.env.example`](./.env.example))
-and are stored encrypted via Electron `safeStorage` (Windows DPAPI) in production. **No key is
-ever hardcoded or shipped in the renderer bundle.** Only the Cesium ion token reaches the
-renderer at runtime (CesiumJS requires it client-side); all other provider keys stay in the main process.
-
-Get a Cesium ion token at <https://ion.cesium.com/tokens>.
+| App | TypeScript + **Vite** (local web app) |
+| Map | **MapLibre GL** — IGN Géoplateforme + OSM tiles |
+| LLM | **Ollama + Gemma 4** (local, single-user) |
+| Data | IGN API Carto (GPU + cadastre) · Open-Meteo · NASA POWER · Géorisques · OSM · **DVF** (market comps) |
+| Feasibility engine | **Python 3.11+** (`pydantic`, `numpy-financial`, `pandas`) — `polis_feasibility` |
 
 ## Documentation
-
-- [`plan.md`](./plan.md) — architecture, milestone roadmap, secrets strategy, free-data catalog, site-analysis design.
+- [`plan.md`](./plan.md) — roadmap (A–D) + the feasibility engine spec.
+- [`design/MASTER.md`](./design/MASTER.md) — design system tokens; [`design/polis-design.html`](./design/polis-design.html) — visual reference.
+- [`CLAUDE.md`](./CLAUDE.md) — project instructions & the PLU trust rule.
 
 ## License
-
 Proprietary — © 2026 urbandronedesign. All rights reserved. See [`LICENSE`](./LICENSE).
