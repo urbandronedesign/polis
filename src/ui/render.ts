@@ -16,6 +16,8 @@ export interface DossierHandlers {
   onExtract(text: string): void;
   onConfirm(key: string): void;
   onUndetermined(key: string): void;
+  onPrint(): void;
+  onDownloadMd(): void;
 }
 
 function fmtRuleValue(rule: PluRule): string {
@@ -190,6 +192,13 @@ export function renderDossier(
   }
   if (site) dock.append(renderSite(site));
   else dock.append(el('p', { class: 'srcline', style: 'margin-top:16px' }, 'Chargement des données du site…'));
+
+  // Export bar (Milestone C) — cited dossier → PDF / Markdown.
+  dock.append(
+    el('div', { class: 'actions', style: 'margin-top:18px;border-top:1px solid var(--hairline);padding-top:14px' },
+      el('button', { class: 'btn primary', onclick: () => handlers.onPrint() }, 'Exporter en PDF'),
+      el('button', { class: 'btn', onclick: () => handlers.onDownloadMd() }, 'Markdown')),
+  );
   dock.append(el('p', { class: 'disclaimer' }, DISCLAIMER));
 
   const _pending = pendingConfirmations(dossier.rules); // surfaced via progress strip

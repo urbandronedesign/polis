@@ -10,6 +10,13 @@ import maplibregl, { type Map as MlMap, type StyleSpecification } from 'maplibre
 import type { Geometry } from '../data/apicarto';
 import { bbox } from '../data/geometry';
 
+export interface TransitPoint {
+  name: string;
+  kind: string;
+  lon: number;
+  lat: number;
+}
+
 // IGN Géoplateforme WMTS (keyless public layers) + OSM fallback.
 const IGN_PLAN =
   'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
@@ -43,12 +50,14 @@ export interface ParcelMap {
   map: MlMap;
   showParcel(geom: Geometry): void;
   clearParcel(): void;
+  showTransit(stops: TransitPoint[]): void;
   setBase(layer: BaseLayer): void;
   onPick(cb: (lon: number, lat: number) => void): void;
   flyTo(lon: number, lat: number, zoom?: number): void;
 }
 
 const PARCEL_SOURCE = 'parcel';
+const TRANSIT_SOURCE = 'transit';
 
 export function createMap(container: HTMLElement): ParcelMap {
   const map = new maplibregl.Map({
@@ -83,6 +92,34 @@ export function createMap(container: HTMLElement): ParcelMap {
       source: PARCEL_SOURCE,
       paint: { 'line-color': '#2F5170', 'line-width': 2.2 },
     });
+    // Transit overlay (risk/transport layer per plan.md Milestone C).
+    map.addSource(TRANSIT_SOURCE, {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    });
+    map.addLayer({
+      id: 'transit-dot',
+      type: 'circle',
+      source: TRANSIT_SOURCE,
+      paint: {
+        'circle-radius': 5,
+        'circle-color': '#9C6E23',
+        'circle-stroke-color': '#FCFBF8',
+        'circle-stroke-width': 1.5,
+      },
+    });
+    map.addLayer({
+      id: 'transit-label',
+      type: 'symbol',
+      source: TRANSIT_SOURCE,
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-size': 10,
+        'text-offset': [0, 1.1],
+        'text-anchor': 'top',
+      },
+      paint: { 'text-color': '#615C4D', 'text-halo-color': '#FCFBF8', 'text-halo-width': 1.2 },
+    });
     ready = true;
     pending.splice(0).forEach((fn) => fn());
   });
@@ -103,6 +140,19 @@ export function createMap(container: HTMLElement): ParcelMap {
     },
     clearParcel() {
       whenReady(() => setData([]));
+    },
+    showTransit(stops) {
+      whenReady(() => {
+        const src = map.getSource(TRANSIT_SOURCE) as maplibregl.GeoJSONSource | undefined;
+        src?.setData({
+          type: 'FeatureCollection',
+          features: stops.map((s) => ({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+            properties: { name: s.name, kind: s.kind },
+          })),
+        } as never);
+      });
     },
     setBase(layer) {
       whenReady(() => {

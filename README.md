@@ -5,10 +5,10 @@ An **internal tool for architects**: pick a French parcel and get a **cited Site
 and get an early **feasibility read** — before design starts. Local, single-user, private.
 
 > **Status:** 🚧 In development. **Feasibility engine** ([`polis_feasibility/`](./polis_feasibility)),
-> **Milestone A** (parcel + PLU legal-trust core) and **Milestone B** (site data: sun, risks,
-> transport, topography, climate/air) are implemented and tested (30 Python + 40 TypeScript tests).
-> Milestones C–D remain. See [`plan.md`](./plan.md) for the roadmap and
-> [`design/MASTER.md`](./design/MASTER.md) for the design system.
+> **Milestone A** (parcel + PLU legal-trust core), **Milestone B** (site data: sun, risks, transport,
+> topography, climate/air) and **Milestone C** (cited Markdown→PDF dossier + map overlays + export) are
+> implemented and tested (30 Python + 46 TypeScript tests). Milestone D remains. See
+> [`plan.md`](./plan.md) for the roadmap and [`design/MASTER.md`](./design/MASTER.md) for the design system.
 
 > **History:** an earlier Desktop 3D Studio (Electron + CesiumJS + distributed platform) was
 > deliberately dropped after a 2026 market review — see `plan.md` context. That plan is preserved in

@@ -10,6 +10,7 @@ import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
 import { fetchSiteData, type SiteData } from './site/site';
 import { fetchReglementText } from './plu/documents';
+import { printDossier, downloadDossierMarkdown } from './report/export';
 import { extractRules } from './plu/extract';
 import { confirmRule, markUndetermined } from './plu/rules';
 import { ollamaAvailable } from './llm/ollama';
@@ -64,6 +65,12 @@ const handlers: DossierHandlers = {
     state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? markUndetermined(r) : r));
     rerender();
   },
+  onPrint() {
+    if (state.dossier) printDossier(state.dossier, state.site);
+  },
+  onDownloadMd() {
+    if (state.dossier) downloadDossierMarkdown(state.dossier, state.site);
+  },
 };
 
 async function runExtraction(text: string): Promise<void> {
@@ -105,6 +112,7 @@ async function selectAt(lon: number, lat: number): Promise<void> {
     state.dossier = dossier;
     state.site = null;
     parcelMap.showParcel(dossier.parcel.geometry);
+    parcelMap.showTransit([]);
     rerender();
     // Site data (Milestone B) loads in the background; sun is instant, the rest
     // fills in as providers answer. Re-render when ready.
@@ -112,6 +120,7 @@ async function selectAt(lon: number, lat: number): Promise<void> {
       .then((site) => {
         if (state.dossier === dossier) {
           state.site = site;
+          parcelMap.showTransit(site.transport);
           rerender();
         }
       })
