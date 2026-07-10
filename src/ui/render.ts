@@ -192,6 +192,14 @@ export function renderDossier(
 ): void {
   clear(dock);
   dock.append(renderTierA(dossier));
+  if (dossier.kbReused) {
+    dock.append(
+      el('div', { class: 'banner-kb' },
+        el('strong', {}, '↺ Base studio — '),
+        'règles réutilisées de la base de connaissance (PLU déjà traité pour cette zone). ' +
+        'Citations et confirmations conservées ; revérifiez en cas de doute.'),
+    );
+  }
   if (!dossier.tierA.isRnu) {
     dock.append(renderConfirmGate(dossier, handlers));
     const und = renderUndetermined(dossier);

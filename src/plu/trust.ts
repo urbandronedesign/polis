@@ -21,6 +21,8 @@ export interface TierAFacts {
   /** ISO date of the approved document, when known. */
   approvalDate?: string;
   partition?: string;
+  /** GPU document id — the KB version boundary (changes on PLU revision). */
+  gpuDocId?: string;
   citation: Citation;
   /** Prescriptions surfaciques/linéaires and SUP touching the parcel. */
   prescriptions: string[];

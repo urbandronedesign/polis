@@ -6,6 +6,9 @@
 
 import { el } from './dom';
 import { getSettings, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
+import { kb } from '../kb/store';
+import { downloadJson } from '../report/export';
+import type { KbExport } from '../kb/types';
 
 function field(label: string, value: string, hint: string, key: keyof Settings, store: Partial<Settings>): HTMLElement {
   const input = el('input', {
@@ -20,6 +23,39 @@ function field(label: string, value: string, hint: string, key: keyof Settings, 
     el('label', {}, label),
     input,
     hint ? el('div', { class: 'srcline' }, hint) : null);
+}
+
+/** Knowledge-base stats + export/import (backup, portability, studio sharing). */
+function kbSection(): HTMLElement {
+  const stat = el('div', { class: 'srcline' }, 'Base de connaissance : chargement…');
+  void kb.stats().then((s) => {
+    stat.textContent = `Base de connaissance : ${s.documents} document(s), ${s.confirmedZones}/${s.zones} zone(s) confirmée(s) — chaque PLU traité une seule fois.`;
+  });
+
+  const importInput = el('input', { type: 'file', accept: 'application/json', style: 'display:none' }) as HTMLInputElement;
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text()) as KbExport;
+      await kb.importAll(data);
+      alert('Base importée. Rechargement…');
+      location.reload();
+    } catch (e) {
+      alert('Import impossible : ' + (e as Error).message);
+    }
+  });
+
+  return el('div', { style: 'margin-top:14px' },
+    el('p', { class: 'eyebrow' }, 'Base de connaissance PLU'),
+    stat,
+    el('div', { class: 'actions' },
+      el('button', {
+        class: 'btn',
+        onclick: async () => downloadJson(await kb.exportAll(), `polis-kb-${new Date().toISOString().slice(0, 10)}.json`),
+      }, 'Exporter (JSON)'),
+      el('button', { class: 'btn', onclick: () => importInput.click() }, 'Importer'),
+      importInput));
 }
 
 export function openSettings(): void {
@@ -44,6 +80,8 @@ export function openSettings(): void {
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Documents PLU'),
     field('Base documents', current.pluDocBase, 'Préfixe appliqué aux liens de règlement relatifs / absents (optionnel).', 'pluDocBase', draft),
+
+    kbSection(),
 
     el('div', { class: 'actions', style: 'margin-top:16px' },
       el('button', { class: 'btn primary', onclick: () => { saveSettings(draft); location.reload(); } }, 'Enregistrer & recharger'),

@@ -19,6 +19,8 @@ import { renderDossier, renderEmpty, renderLoading, type DossierHandlers } from 
 import { renderBrief, type BriefHandlers } from './ui/brief';
 import { openSettings } from './ui/settings';
 import { getSettings } from './config';
+import { kb } from './kb/store';
+import { findZoneChapter } from './kb/chunk';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
 import { reviewWithAgent, type BriefReview } from './agent/review';
@@ -30,6 +32,10 @@ const searchInput = document.getElementById('search-input') as HTMLInputElement;
 const searchResults = document.getElementById('search-results') as HTMLUListElement;
 
 const parcelMap = createMap(mapEl);
+
+// Dev affordance: inspect / manage the knowledge base from the console
+// (e.g. `await __kb.stats()`, `await __kb.exportAll()`). Stripped in prod builds.
+if (import.meta.env.DEV) (window as unknown as { __kb: typeof kb }).__kb = kb;
 
 type View = 'dossier' | 'brief';
 interface State {
@@ -78,18 +84,34 @@ const handlers: DossierHandlers = {
     }
     const ta = document.getElementById('reglement-text') as HTMLTextAreaElement | null;
     if (ta) ta.value = 'Récupération du document…';
-    const src = await fetchReglementText(target);
-    if (src.text) {
-      // Load the text into the box so the studio can trim to the relevant zone /
-      // article before extracting — a full PLUm règlement is hundreds of pages.
-      if (ta) ta.value = src.text;
-      const pages = Math.round(src.text.length / 3000);
-      alert(`Règlement récupéré (~${src.text.length.toLocaleString('fr-FR')} caractères, ~${pages} p.). ` +
-            'Réduisez au besoin au chapitre de votre zone, puis « Extraire les règles ».');
-    } else {
-      if (ta) ta.value = '';
-      alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
+
+    // Parse the PDF once per document: reuse the KB-cached text if we have it.
+    const gpuDocId = state.dossier.tierA.gpuDocId;
+    let fullText: string | null = gpuDocId ? (await kb.getCachedText(gpuDocId)) ?? null : null;
+    if (!fullText) {
+      const src = await fetchReglementText(target);
+      if (!src.text) {
+        if (ta) ta.value = '';
+        alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
+        return;
+      }
+      fullText = src.text;
+      if (gpuDocId) void kb.saveCachedText(gpuDocId, fullText);
     }
+
+    // Narrow to this zone's chapter so extraction fits the local model's context.
+    const zoneCode = state.dossier.tierA.zoneCode;
+    const chapter = zoneCode
+      ? findZoneChapter(fullText, zoneCode)
+      : { text: fullText, matchedCode: null, whole: true };
+    if (ta) ta.value = chapter.text;
+    alert(
+      chapter.whole
+        ? `Document récupéré (~${chapter.text.length.toLocaleString('fr-FR')} car.). Chapitre de zone non ` +
+          'détecté — réduisez au chapitre de votre zone avant d’extraire.'
+        : `Chapitre de la zone ${chapter.matchedCode} isolé (~${chapter.text.length.toLocaleString('fr-FR')} car.). ` +
+          'Vérifiez, puis « Extraire les règles ».',
+    );
   },
   async onExtract(text) {
     if (!text.trim()) {
@@ -108,11 +130,13 @@ const handlers: DossierHandlers = {
   onConfirm(key) {
     if (!state.dossier) return;
     state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? confirmRule(r) : r));
+    persistZoneToKb();
     rerender();
   },
   onUndetermined(key) {
     if (!state.dossier) return;
     state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? markUndetermined(r) : r));
+    persistZoneToKb();
     rerender();
   },
   onPrint() {
@@ -185,10 +209,21 @@ async function runExtraction(text: string): Promise<void> {
       const p = prev.get(r.key);
       return p && p.confirmed ? p : r;
     });
+    persistZoneToKb(); // one extraction → shared for every parcel in this zone
   } catch (e) {
     alert(`Extraction échouée : ${(e as Error).message}`);
   }
   rerender();
+}
+
+/** Persist the current zone's rule snapshot to the KB (process a PLU once). */
+function persistZoneToKb(): void {
+  const d = state.dossier;
+  if (!d) return;
+  const { gpuDocId, zoneCode, zoneLabel } = d.tierA;
+  if (gpuDocId && zoneCode) {
+    void kb.saveZone(gpuDocId, zoneCode, d.rules, zoneLabel);
+  }
 }
 
 // --- parcel selection ------------------------------------------------------
@@ -202,6 +237,27 @@ async function selectAt(lon: number, lat: number): Promise<void> {
       renderLoading(dock, 'Aucune parcelle cadastrale à ce point.');
       return;
     }
+
+    // Knowledge base: if this (document, zone) has been extracted before, reuse
+    // those rules — no re-download, no re-extraction (process each PLU once).
+    const { gpuDocId, zoneCode } = dossier.tierA;
+    if (gpuDocId && zoneCode) {
+      const known = await kb.getZone(gpuDocId, zoneCode);
+      if (known && known.rules.some((r) => r.provenance === 'confirmed')) {
+        dossier.rules = known.rules;
+        dossier.kbReused = true;
+      }
+      void kb.saveParcel(dossier.parcel.id, gpuDocId, zoneCode);
+      void kb.saveDocument({
+        gpuDocId,
+        communes: [dossier.parcel.codeInsee],
+        type: dossier.tierA.documentType,
+        partition: dossier.tierA.partition,
+        approvalDate: dossier.tierA.approvalDate,
+        reglementUrl: dossier.tierA.citation.url,
+      });
+    }
+
     state.dossier = dossier;
     state.site = null;
     state.view = 'dossier';

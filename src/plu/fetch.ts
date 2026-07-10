@@ -28,6 +28,8 @@ export interface ParcelDossier {
   tierA: TierAFacts;
   /** Tier-B rule skeleton (all `not determined` until extraction + confirm). */
   rules: PluRule[];
+  /** True when the rules were reused from the knowledge base (no re-extraction). */
+  kbReused?: boolean;
 }
 
 function inferDocumentType(gpuStatus: string | undefined, isRnu: boolean): DocumentType {
@@ -89,6 +91,7 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     zoneLabel: zone?.zoneLabel,
     approvalDate: zone?.approvalDate,
     partition: zone?.partition,
+    gpuDocId: zone?.documentId,
     citation,
     prescriptions,
     servitudes,

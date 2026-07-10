@@ -182,6 +182,7 @@ select.inp { appearance: none; }
 .backlink { background: none; border: none; color: var(--accent-ink); font-size: 12px; padding: 0; margin-bottom: 6px; }
 
 .banner-rnu { background: var(--marginal-tint); border: 1px solid var(--hairline); border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 13px; }
+.banner-kb { background: var(--accent-tint); border: 1px solid var(--hairline); border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 12.5px; color: var(--accent-ink); }
 
 /* Settings gear + modal */
 .gear {
