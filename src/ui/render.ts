@@ -1,0 +1,202 @@
+/**
+ * PLU sheet rendering — Tier-A cited facts + the Tier-B confirm gate.
+ * Follows design/MASTER: one question at a time, provenance always visible,
+ * every value sourced, mandatory "not legal advice" line.
+ */
+
+import { el, clear } from './dom';
+import type { ParcelDossier } from '../plu/fetch';
+import { DISCLAIMER, type PluRule } from '../plu/rules';
+import { pendingConfirmations, undeterminedRules } from '../plu/trust';
+
+export interface DossierHandlers {
+  onFetchReglement(): void;
+  onExtract(text: string): void;
+  onConfirm(key: string): void;
+  onUndetermined(key: string): void;
+}
+
+function fmtRuleValue(rule: PluRule): string {
+  if (rule.value === null) return '— non déterminé';
+  if (Array.isArray(rule.value)) return rule.value.join(', ');
+  if (rule.unit === '%') return `${(Number(rule.value) * 100).toFixed(0)} %`;
+  if (rule.unit) return `${rule.value} ${rule.unit}`;
+  return String(rule.value);
+}
+
+export function renderEmpty(dock: HTMLElement): void {
+  clear(dock);
+  dock.append(
+    el('div', { class: 'dock-empty' },
+      el('p', { class: 'eyebrow' }, 'Parcelle'),
+      el('p', { class: 'muted' },
+        'Cliquez une parcelle sur la carte, ou cherchez une adresse pour lancer le dossier Site + PLU.'),
+    ),
+  );
+}
+
+export function renderLoading(dock: HTMLElement, msg: string): void {
+  clear(dock);
+  dock.append(el('p', { class: 'eyebrow' }, 'Chargement'), el('p', { class: 'muted' }, msg));
+}
+
+/** Tier-A: machine-sourced cited facts (zoning, document, prescriptions, SUP). */
+function renderTierA(dossier: ParcelDossier): HTMLElement {
+  const { parcel, tierA, terrainAreaM2 } = dossier;
+  const box = el('section', {});
+
+  box.append(
+    el('p', { class: 'eyebrow' }, 'Parcelle'),
+    el('h2', {}, parcel.id),
+    kv('Surface (cadastre)', `${terrainAreaM2.toLocaleString('fr-FR')} m²`),
+    kv('Commune (INSEE)', parcel.codeInsee),
+  );
+
+  if (tierA.isRnu) {
+    box.append(
+      el('div', { class: 'banner-rnu' },
+        el('strong', {}, 'RNU — '),
+        'commune au Règlement National d’Urbanisme (aucun document local). Pas de règles PLU à extraire.'),
+    );
+    return box;
+  }
+
+  box.append(
+    el('p', { class: 'eyebrow', style: 'margin-top:16px' }, 'Zonage (Tier A · cité)'),
+    prov('confirmed', 'Zone', tierA.zoneCode ?? '— non déterminé'),
+  );
+  const cite = el('div', { class: 'srcline' },
+    `${tierA.documentType}${tierA.approvalDate ? ` · approuvé ${tierA.approvalDate}` : ''}`);
+  if (tierA.citation.url) cite.append(' · ', el('a', { href: tierA.citation.url, target: '_blank' }, 'document'));
+  box.append(cite);
+
+  if (tierA.prescriptions.length) box.append(kv('Prescriptions', tierA.prescriptions.join(', ')));
+  if (tierA.servitudes.length) box.append(kv('Servitudes (SUP)', tierA.servitudes.join(', ')));
+  return box;
+}
+
+/** The Tier-B confirm gate — one determined rule at a time. */
+function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
+  const box = el('section', { style: 'margin-top:18px' });
+  const determined = dossier.rules.filter((r) => r.tier === 'B' && r.provenance === 'confirmed');
+  const pending = determined.filter((r) => !r.confirmed);
+
+  box.append(el('p', { class: 'eyebrow' }, 'Règlement (Tier B · à confirmer)'));
+
+  if (!determined.length) {
+    box.append(
+      el('p', { class: 'muted' }, 'Aucune règle extraite pour l’instant.'),
+      renderReglementControls(dossier, handlers),
+    );
+    return box;
+  }
+
+  // Progress strip across the determined rules.
+  const strip = el('div', { class: 'progress' });
+  for (const r of determined) {
+    strip.append(el('div', { class: `seg ${r.confirmed ? 'ok' : 'cur'}` }));
+  }
+  box.append(
+    el('div', { class: 'counter' },
+      `${determined.length - pending.length}/${determined.length} confirmées`),
+    strip,
+  );
+
+  const current = pending[0];
+  if (!current) {
+    box.append(el('p', { class: 'muted' }, '✓ Toutes les règles extraites sont confirmées.'));
+    return box;
+  }
+
+  box.append(
+    el('div', { style: 'display:flex;justify-content:space-between;align-items:center' },
+      el('strong', {}, current.label),
+      el('span', { class: 'tier' }, 'Tier B · extrait')),
+    el('div', { class: 'prov confirmed' },
+      el('div', { class: 'plabel' }, 'Valeur extraite'),
+      el('div', { class: 'pval' }, fmtRuleValue(current))),
+    el('div', {},
+      current.citation
+        ? el('blockquote', { class: 'quote' },
+            current.citation.quote,
+            el('span', { class: 'cite' },
+              `${current.citation.article ? `art. ${current.citation.article}` : ''}` +
+              `${current.citation.page ? ` · p. ${current.citation.page}` : ''}`))
+        : null),
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn primary', onclick: () => handlers.onConfirm(current.key) }, 'Confirmer'),
+      el('button', { class: 'btn', onclick: () => handlers.onUndetermined(current.key) }, 'Non déterminé')),
+  );
+  return box;
+}
+
+function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
+  const wrap = el('div', { style: 'margin-top:10px' });
+  const ta = el('textarea', {
+    class: 'inp',
+    rows: 6,
+    placeholder: 'Collez ici le texte de l’article de règlement à analyser…',
+    style: 'font-size:12px;resize:vertical;min-height:110px',
+  }) as HTMLTextAreaElement;
+  wrap.append(
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn', onclick: () => handlers.onFetchReglement() },
+        'Récupérer le règlement'),
+      dossier.tierA.citation.url &&
+        el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')),
+    ta,
+    el('div', { class: 'actions' },
+      el('button', {
+        class: 'btn primary',
+        onclick: () => handlers.onExtract(ta.value),
+      }, 'Extraire les règles (Ollama)')),
+  );
+  return wrap;
+}
+
+function renderUndetermined(dossier: ParcelDossier): HTMLElement | false {
+  const und = undeterminedRules(dossier.rules).filter((r) => r.tier === 'B');
+  if (!und.length) return false;
+  const box = el('section', { style: 'margin-top:18px' });
+  box.append(el('p', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
+  for (const r of und) {
+    box.append(
+      el('div', { class: 'prov undetermined' },
+        el('div', { class: 'plabel' }, r.label),
+        el('div', { class: 'pval' }, '— non déterminé')),
+    );
+  }
+  return box;
+}
+
+export function renderDossier(
+  dock: HTMLElement,
+  dossier: ParcelDossier,
+  handlers: DossierHandlers,
+): void {
+  clear(dock);
+  dock.append(renderTierA(dossier));
+  if (!dossier.tierA.isRnu) {
+    dock.append(renderConfirmGate(dossier, handlers));
+    const und = renderUndetermined(dossier);
+    if (und) dock.append(und);
+    // Once at least one rule is extracted, keep the règlement controls handy.
+    if (dossier.rules.some((r) => r.provenance === 'confirmed')) {
+      dock.append(renderReglementControls(dossier, handlers));
+    }
+  }
+  dock.append(el('p', { class: 'disclaimer' }, DISCLAIMER));
+
+  const _pending = pendingConfirmations(dossier.rules); // surfaced via progress strip
+  void _pending;
+}
+
+// --- small builders ---
+function kv(k: string, v: string): HTMLElement {
+  return el('div', { class: 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
+}
+function prov(kind: 'confirmed' | 'undetermined' | 'assumption', label: string, value: string): HTMLElement {
+  return el('div', { class: `prov ${kind}` },
+    el('div', { class: 'plabel' }, label),
+    el('div', { class: 'pval' }, value));
+}

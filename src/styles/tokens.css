@@ -1,0 +1,85 @@
+/* Polis design tokens — 1:1 with design/MASTER.md §1–3. Light + dark shipped
+   together; the viewer/toggle sets data-theme and must win in both directions. */
+
+:root,
+:root[data-theme='light'] {
+  --paper: #f4f1e9;
+  --surface: #fcfbf8;
+  --surface-2: #ede9de;
+  --sunken: #eae5d8;
+  --ink: #1c1b16;
+  --muted: #615c4d;
+  --faint: #928b79;
+  --hairline: #d9d3c4;
+  --hairline-2: #c8c1ae;
+  --grid: rgba(28, 27, 22, 0.055);
+  --accent: #2f5170;
+  --accent-ink: #274462;
+  --accent-tint: #e3e8ee;
+  --accent-btn-ink: #fcfbf8;
+  --go: #4e7b52;
+  --marginal: #9c6e23;
+  --nogo: #a24a32;
+  --go-tint: #e4ebe1;
+  --marginal-tint: #f0e8d6;
+  --nogo-tint: #f1e1da;
+  --shadow: 0 1px 0 rgba(28, 27, 22, 0.04), 0 8px 28px -18px rgba(28, 27, 22, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #16150f;
+    --surface: #1e1c14;
+    --surface-2: #262318;
+    --sunken: #131209;
+    --ink: #ece8db;
+    --muted: #a79f89;
+    --faint: #7a745f;
+    --hairline: #332f22;
+    --hairline-2: #413c2c;
+    --grid: rgba(236, 232, 219, 0.05);
+    --accent: #8db2d8;
+    --accent-ink: #b7d0e8;
+    --accent-tint: #22303f;
+    --accent-btn-ink: #10161c;
+    --go: #82ac86;
+    --marginal: #cda059;
+    --nogo: #ce8069;
+    --go-tint: #1f2a20;
+    --marginal-tint: #2c2515;
+    --nogo-tint: #2c1b15;
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 12px 34px -20px rgba(0, 0, 0, 0.7);
+  }
+}
+
+:root[data-theme='dark'] {
+  --paper: #16150f;
+  --surface: #1e1c14;
+  --surface-2: #262318;
+  --sunken: #131209;
+  --ink: #ece8db;
+  --muted: #a79f89;
+  --faint: #7a745f;
+  --hairline: #332f22;
+  --hairline-2: #413c2c;
+  --grid: rgba(236, 232, 219, 0.05);
+  --accent: #8db2d8;
+  --accent-ink: #b7d0e8;
+  --accent-tint: #22303f;
+  --accent-btn-ink: #10161c;
+  --go: #82ac86;
+  --marginal: #cda059;
+  --nogo: #ce8069;
+  --go-tint: #1f2a20;
+  --marginal-tint: #2c2515;
+  --nogo-tint: #2c1b15;
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 12px 34px -20px rgba(0, 0, 0, 0.7);
+}
+
+:root {
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  --r-input: 8px;
+  --r-card: 12px;
+  --r-chip: 5px;
+}

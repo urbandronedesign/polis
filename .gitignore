@@ -21,6 +21,13 @@ release/
 # ── Generated tooling artifacts ──
 graphify-out/
 
+# ── Python (polis_feasibility) ──
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+
 # ── Local design docs (kept off the repo) ──
 *.docx
 

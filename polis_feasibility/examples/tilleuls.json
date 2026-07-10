@@ -1,0 +1,40 @@
+{
+  "mode": "sale",
+  "parking_type": "sous_sol",
+  "parcel": { "terrain_area_m2": 1000, "frontage_m": 25, "existing_building_m2": 0 },
+  "plu": {
+    "ces": 0.5,
+    "hauteur_max_m": 12,
+    "gabarit_factor": 1.0,
+    "pleine_terre_pct": 0.20,
+    "stationnement_per_logement": 1.0
+  },
+  "program": {
+    "floor_to_floor_m": 3.0,
+    "products": [
+      { "product_type": "residential_sale", "target_sdp_m2": 1800, "avg_unit_shab_m2": 54, "shab_efficiency": 0.90 }
+    ]
+  },
+  "costs": {
+    "cost_per_m2_by_product": { "residential_sale": 1800 },
+    "parking_cost_sous_sol": 25000,
+    "vrd_cost": 100000,
+    "moe_pct": 0.12, "bureau_controle_pct": 0.01, "assurance_do_pct": 0.015,
+    "autres_fees_pct": 0.005, "contingency_pct": 0.05,
+    "ta_valeur_forfaitaire_m2": 900, "ta_taux_commune": 0.03,
+    "ta_taux_departement": 0.025, "ta_forfait_parking": 3000
+  },
+  "market": {
+    "sale_price_per_m2_by_product": { "residential_sale": 5500 },
+    "parking_sale_price": 15000,
+    "tva_rate": 0.20
+  },
+  "finance": {
+    "land_price_asking": 900000,
+    "debt_ratio": 1.0,
+    "interest_rate": 0.06,
+    "duration_months": 24,
+    "commercialisation_pct": 0.04,
+    "target_margin_pct": 0.10
+  }
+}

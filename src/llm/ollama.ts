@@ -1,0 +1,64 @@
+/**
+ * Local Ollama client (single-user, on-device). Proxied through `/api/ollama`.
+ * Default model: Gemma (configurable). JSON mode is used for structured extraction.
+ */
+
+export const DEFAULT_MODEL = 'gemma3:4b';
+
+export interface OllamaOptions {
+  model?: string;
+  temperature?: number;
+  signal?: AbortSignal;
+}
+
+interface GenerateResponse {
+  response: string;
+  done: boolean;
+}
+
+/** Raw completion. Grounded prompts + JSON parsing live in the callers. */
+export async function ollamaGenerate(prompt: string, opts: OllamaOptions = {}): Promise<string> {
+  const res = await fetch('/api/ollama/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: opts.model ?? DEFAULT_MODEL,
+      prompt,
+      stream: false,
+      options: { temperature: opts.temperature ?? 0 },
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok) throw new Error(`Ollama ${res.status} — is it running? (ollama serve)`);
+  const json = (await res.json()) as GenerateResponse;
+  return json.response;
+}
+
+/** Completion constrained to JSON, parsed. Throws on unparseable output. */
+export async function ollamaGenerateJson<T>(prompt: string, opts: OllamaOptions = {}): Promise<T> {
+  const res = await fetch('/api/ollama/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: opts.model ?? DEFAULT_MODEL,
+      prompt,
+      stream: false,
+      format: 'json',
+      options: { temperature: opts.temperature ?? 0 },
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok) throw new Error(`Ollama ${res.status} — is it running? (ollama serve)`);
+  const json = (await res.json()) as GenerateResponse;
+  return JSON.parse(json.response) as T;
+}
+
+/** Is a local Ollama reachable? (used to gate the extraction UI). */
+export async function ollamaAvailable(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/ollama/api/tags');
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

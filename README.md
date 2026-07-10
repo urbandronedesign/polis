@@ -4,9 +4,10 @@ An **internal tool for architects**: pick a French parcel and get a **cited Site
 (zoning, règlement, cadastre, sun/risks/transport/topography/climate), then enter the **client brief**
 and get an early **feasibility read** — before design starts. Local, single-user, private.
 
-> **Status:** 🚧 Pre-development (planning + design done). See [`plan.md`](./plan.md) for the roadmap
-> (Milestones A–D + the Python feasibility engine) and [`design/MASTER.md`](./design/MASTER.md) for the
-> design system. Code begins next.
+> **Status:** 🚧 In development. **Feasibility engine** ([`polis_feasibility/`](./polis_feasibility))
+> and **Milestone A** (parcel + PLU legal-trust core) are implemented and tested (30 Python + 24
+> TypeScript tests). Milestones B–D remain. See [`plan.md`](./plan.md) for the roadmap and
+> [`design/MASTER.md`](./design/MASTER.md) for the design system.
 
 > **History:** an earlier Desktop 3D Studio (Electron + CesiumJS + distributed platform) was
 > deliberately dropped after a 2026 market review — see `plan.md` context. That plan is preserved in
@@ -26,7 +27,22 @@ and get an early **feasibility read** — before design starts. Local, single-us
 | Map | **MapLibre GL** — IGN Géoplateforme + OSM tiles |
 | LLM | **Ollama + Gemma 4** (local, single-user) |
 | Data | IGN API Carto (GPU + cadastre) · Open-Meteo · NASA POWER · Géorisques · OSM · **DVF** (market comps) |
-| Feasibility engine | **Python 3.11+** (`pydantic`, `numpy-financial`, `pandas`) — `polis_feasibility` |
+| Feasibility engine | **Python 3.11+**, `polis_feasibility` — **pure stdlib, zero dependencies** (dataclasses + hand-rolled IRR/NPV) so a hand-worked bilan reproduces to the euro with nothing installed |
+
+## Run
+
+```bash
+# App (Milestone A) — parcel + PLU core
+npm install
+npm run dev            # http://localhost:5173  (needs internet for IGN/BAN; Ollama for extraction)
+npm run test           # 24 TypeScript tests (legal-trust validator, grounding, geometry)
+
+# Feasibility engine — no install needed
+python -m unittest discover -s polis_feasibility/tests -t .                 # 30 tests, golden to the euro
+python -m polis_feasibility.cli polis_feasibility/examples/tilleuls.json    # sample bilan → GO
+```
+
+For règlement extraction, run a local **Ollama** (`ollama serve`, model `gemma3:4b`).
 
 ## Documentation
 - [`plan.md`](./plan.md) — roadmap (A–D) + the feasibility engine spec.

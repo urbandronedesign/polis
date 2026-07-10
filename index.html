@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Polis — Dossier Site + PLU</title>
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Stepper rail (design/MASTER §6) -->
+      <nav class="rail" aria-label="Étapes">
+        <button class="rail-step on" data-step="parcel" title="Parcelle">◧<span class="rail-n">1</span></button>
+        <button class="rail-step" data-step="dossier" title="Dossier">▤<span class="rail-n">2</span></button>
+        <button class="rail-step" data-step="brief" title="Brief">✎<span class="rail-n">3</span></button>
+        <button class="rail-step" data-step="feasibility" title="Faisabilité">Σ<span class="rail-n">4</span></button>
+      </nav>
+
+      <!-- Map: the constant -->
+      <main class="stage">
+        <div id="map" class="map"></div>
+        <form id="search" class="search" autocomplete="off">
+          <input id="search-input" class="inp" type="text"
+                 placeholder="Adresse ou parcelle…  (⌘K)" aria-label="Rechercher une adresse" />
+          <ul id="search-results" class="search-results" hidden></ul>
+        </form>
+        <div class="baselayer" role="group" aria-label="Fond de carte">
+          <button data-base="plan" class="chip on">Plan</button>
+          <button data-base="ortho" class="chip">Ortho</button>
+          <button data-base="osm" class="chip">OSM</button>
+        </div>
+      </main>
+
+      <!-- Right dock: transient panel for the current step -->
+      <aside id="dock" class="dock" aria-live="polite">
+        <div class="dock-empty">
+          <p class="eyebrow">Parcelle</p>
+          <p class="muted">Cliquez une parcelle sur la carte, ou cherchez une adresse pour lancer le dossier Site + PLU.</p>
+        </div>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
