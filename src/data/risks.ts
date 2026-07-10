@@ -22,32 +22,52 @@ export interface RisksResult {
   clayHazard?: string;
 }
 
-interface GasparRisqueRow {
+// Verified against the live API: each commune row nests its risks under
+// `risques_detail[]`, each carrying `libelle_risque_long` + `num_risque`.
+export interface GasparRiskDetail {
   libelle_risque_long?: string;
-  libelle_risque?: string;
-  code_nature_risque?: string;
+  num_risque?: string;
+  zone_sismicite?: string;
+}
+export interface GasparCommuneRow {
+  code_insee?: string;
   libelle_commune?: string;
+  risques_detail?: GasparRiskDetail[];
+}
+
+/** Pure parse of the GASPAR response (deduped). Unit-tested against live shape. */
+export function parseGasparRisks(
+  json: { data?: GasparCommuneRow[] },
+  codeInsee: string,
+): RisksResult {
+  const out: RisksResult = { codeInsee, risks: [] };
+  const seen = new Set<string>();
+  for (const row of json.data ?? []) {
+    out.commune ??= row.libelle_commune;
+    for (const d of row.risques_detail ?? []) {
+      const label = d.libelle_risque_long;
+      if (label && !seen.has(label)) {
+        seen.add(label);
+        out.risks.push({ label, category: d.num_risque });
+      }
+    }
+  }
+  return out;
 }
 
 /** Risks recorded for a commune (GASPAR). */
 export async function risksForCommune(codeInsee: string): Promise<RisksResult> {
   return cached(`risks:${codeInsee}`, 30 * 24 * 60 * 60 * 1000, async () => {
-    const out: RisksResult = { codeInsee, risks: [] };
     try {
       const url = `${GEORISQUES}/gaspar/risques?code_insee=${encodeURIComponent(codeInsee)}`;
       const res = await fetch(url);
       if (res.ok) {
-        const json = (await res.json()) as { data?: GasparRisqueRow[] };
-        for (const r of json.data ?? []) {
-          out.commune ??= r.libelle_commune;
-          const label = r.libelle_risque_long ?? r.libelle_risque;
-          if (label) out.risks.push({ label, category: r.code_nature_risque });
-        }
+        return parseGasparRisks(await res.json(), codeInsee);
       }
     } catch {
       /* leave risks empty — reported honestly as "none retrieved" */
     }
-    return out;
+    return { codeInsee, risks: [] };
   });
 }
 

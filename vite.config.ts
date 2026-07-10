@@ -36,11 +36,16 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/georisques/, ''),
       },
-      // OSM Overpass — nearby transit stops
+      // OSM Overpass — nearby transit stops (primary + fallback mirror)
       '/api/overpass': {
         target: 'https://overpass-api.de',
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/overpass/, ''),
+      },
+      '/api/overpass-fallback': {
+        target: 'https://overpass.kumi.systems',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/overpass-fallback/, ''),
       },
       // Open-Meteo — climate archive + air quality
       '/api/openmeteo-archive': {

@@ -9,6 +9,16 @@ import type { Geometry, Position } from './apicarto';
 const R = 6378137; // WGS84 mean radius (m)
 const toRad = (d: number) => (d * Math.PI) / 180;
 
+/** Great-circle distance in metres between two lon/lat points. */
+export function haversineM(lon1: number, lat1: number, lon2: number, lat2: number): number {
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(a));
+}
+
 /** Signed area (m²) of a single linear ring of [lon,lat] positions. */
 function ringAreaM2(ring: Position[]): number {
   const n = ring.length;

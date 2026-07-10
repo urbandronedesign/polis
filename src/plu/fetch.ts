@@ -55,10 +55,16 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     servitudesAtPoint(lon, lat),
   ]);
 
-  // No zone polygon here → check whether the commune is RNU (honest reporting).
+  // No zone polygon here → check the commune's status. A commune can be RNU
+  // (no local document), OR have a document (is_rnu=false) yet still return no
+  // zone at this point (a real GPU coverage gap — verified on Bordeaux). We
+  // report each case honestly rather than guessing a zone.
   let isRnu = false;
+  let hasDocumentNoZone = false;
   if (!zone || !zone.zoneCode) {
-    isRnu = (await municipalityIsRnu(parcel.codeInsee)) ?? false;
+    const rnuFlag = await municipalityIsRnu(parcel.codeInsee);
+    isRnu = rnuFlag ?? false;
+    hasDocumentNoZone = rnuFlag === false;
   }
 
   const citation: Citation = zone
@@ -72,7 +78,9 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     : {
         quote: isRnu
           ? "Commune au Règlement National d'Urbanisme (aucun document local)."
-          : 'Aucune zone GPU trouvée à ce point.',
+          : hasDocumentNoZone
+            ? 'Document d’urbanisme présent mais aucun zonage retourné à ce point (GPU incomplet) — essayez un autre point de la parcelle.'
+            : 'Aucune zone GPU trouvée à ce point.',
       };
 
   const tierA: TierAFacts = {

@@ -5,8 +5,17 @@
  */
 
 import { cached } from './cache';
+import { haversineM } from './geometry';
 
-const OVERPASS = '/api/overpass/api/interpreter';
+// haversineM now lives in geometry.ts (shared with the parcel-nearest fallback);
+// re-exported here for callers/tests that import it from this module.
+export { haversineM };
+
+// Primary Overpass instance + a fallback mirror (the main one rate-limits).
+const OVERPASS_ENDPOINTS = [
+  '/api/overpass/api/interpreter',
+  '/api/overpass-fallback/api/interpreter',
+];
 
 export type StopKind = 'bus' | 'tram' | 'rail' | 'subway' | 'stop';
 
@@ -16,18 +25,6 @@ export interface TransitStop {
   distanceM: number;
   lon: number;
   lat: number;
-}
-
-/** Great-circle distance in metres between two lon/lat points. */
-export function haversineM(lon1: number, lat1: number, lon2: number, lat2: number): number {
-  const R = 6_371_000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
 }
 
 interface OverpassElement {
@@ -66,13 +63,23 @@ out body;`;
     7 * 24 * 60 * 60 * 1000,
     async () => {
       try {
-        const res = await fetch(OVERPASS, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: q,
-        });
-        if (!res.ok) return [];
-        const json = (await res.json()) as { elements?: OverpassElement[] };
+        let json: { elements?: OverpassElement[] } | null = null;
+        for (const endpoint of OVERPASS_ENDPOINTS) {
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain' },
+              body: q,
+            });
+            if (res.ok) {
+              json = (await res.json()) as { elements?: OverpassElement[] };
+              break;
+            }
+          } catch {
+            /* try the next mirror */
+          }
+        }
+        if (!json) return [];
         const stops = (json.elements ?? [])
           .filter((e) => e.tags)
           .map((e) => ({

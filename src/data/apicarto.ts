@@ -7,6 +7,7 @@
  */
 
 import { cached } from './cache';
+import { centroid, haversineM } from './geometry';
 
 // --- minimal GeoJSON typing (avoids an extra dependency) ---
 export type Position = [number, number];
@@ -37,6 +38,52 @@ function pointGeom(lon: number, lat: number): string {
   return encodeURIComponent(JSON.stringify({ type: 'Point', coordinates: [lon, lat] }));
 }
 
+/** A small square polygon (~radius m) centred on a point, for the buffer query. */
+function boxGeom(lon: number, lat: number, radiusM: number): string {
+  const dLat = radiusM / 111_320;
+  const dLon = radiusM / (111_320 * Math.cos((lat * Math.PI) / 180));
+  const ring = [
+    [lon - dLon, lat - dLat],
+    [lon + dLon, lat - dLat],
+    [lon + dLon, lat + dLat],
+    [lon - dLon, lat + dLat],
+    [lon - dLon, lat - dLat],
+  ];
+  return encodeURIComponent(JSON.stringify({ type: 'Polygon', coordinates: [ring] }));
+}
+
+/** Pick the parcel whose centroid is nearest a point (pure — unit-tested). */
+export function pickNearest<T extends { geometry: Geometry }>(
+  features: T[],
+  lon: number,
+  lat: number,
+): T | null {
+  let best: T | null = null;
+  let bestD = Infinity;
+  for (const f of features) {
+    const [cx, cy] = centroid(f.geometry);
+    const d = haversineM(lon, lat, cx, cy);
+    if (d < bestD) {
+      bestD = d;
+      best = f;
+    }
+  }
+  return best;
+}
+
+function toParcel(f: Feature<CadastreParcelProps>): ParcelFeature {
+  const p = f.properties;
+  return {
+    id: `${p.code_insee} ${p.section} ${p.numero}`,
+    section: p.section,
+    numero: p.numero,
+    codeInsee: p.code_insee,
+    contenanceM2: p.contenance,
+    geometry: f.geometry,
+    commune: p.nom_com,
+  };
+}
+
 // --------------------------------------------------------------------------- //
 // Cadastre
 // --------------------------------------------------------------------------- //
@@ -48,7 +95,7 @@ export interface CadastreParcelProps {
   code_dep: string;
   code_com: string;
   contenance: number; // m² (surface cadastrale)
-  commune?: string;
+  nom_com?: string;   // commune name (verified against live API Carto)
 }
 
 export interface ParcelFeature {
@@ -61,24 +108,26 @@ export interface ParcelFeature {
   commune?: string;
 }
 
-/** The cadastre parcel containing a clicked point. */
+/**
+ * The cadastre parcel at a point. A map click on a rooftop lands inside a
+ * parcel; but a *geocoded address* lands on the street centreline (domaine
+ * public — no parcel), so if the exact point matches nothing we buffer ~25 m
+ * and take the nearest parcel. (Verified against live API Carto.)
+ */
 export async function parcelAtPoint(lon: number, lat: number): Promise<ParcelFeature | null> {
-  const url = `${APICARTO}/api/cadastre/parcelle?geom=${pointGeom(lon, lat)}`;
-  const fc = await cached(`parcel:${lon.toFixed(6)},${lat.toFixed(6)}`, MONTH, () =>
-    getJson<FeatureCollection<CadastreParcelProps>>(url),
-  );
-  const f = fc.features?.[0];
-  if (!f) return null;
-  const p = f.properties;
-  return {
-    id: `${p.code_insee} ${p.section} ${p.numero}`,
-    section: p.section,
-    numero: p.numero,
-    codeInsee: p.code_insee,
-    contenanceM2: p.contenance,
-    geometry: f.geometry,
-    commune: p.commune,
-  };
+  return cached(`parcel:${lon.toFixed(6)},${lat.toFixed(6)}`, MONTH, async () => {
+    const exact = await getJson<FeatureCollection<CadastreParcelProps>>(
+      `${APICARTO}/api/cadastre/parcelle?geom=${pointGeom(lon, lat)}`,
+    );
+    if (exact.features?.[0]) return toParcel(exact.features[0]);
+
+    // Fallback: point on the road → buffer and pick the nearest parcel.
+    const near = await getJson<FeatureCollection<CadastreParcelProps>>(
+      `${APICARTO}/api/cadastre/parcelle?geom=${boxGeom(lon, lat, 25)}`,
+    );
+    const nearest = pickNearest(near.features ?? [], lon, lat);
+    return nearest ? toParcel(nearest) : null;
+  });
 }
 
 // --------------------------------------------------------------------------- //
