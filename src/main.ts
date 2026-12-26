@@ -8,6 +8,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { createMap, type BaseLayer } from './map/map';
 import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
+import { windAt } from './data/wind';
+import { centroid } from './data/geometry';
 import { fetchSiteData, type SiteData } from './site/site';
 import { fetchReglementText } from './plu/documents';
 import { reglementFromGpu } from './plu/gpu';
@@ -392,12 +394,19 @@ async function selectAt(lon: number, lat: number): Promise<void> {
     rerender();
     // Site data (Milestone B) loads in the background; sun is instant, the rest
     // fills in as providers answer. Re-render when ready.
+    const [lon0, lat0] = centroid(dossier.parcel.geometry);
+    const wind = windAt(dossier.parcel.codeInsee, lon0, lat0).catch(() => null);
     void fetchSiteData(dossier.parcel)
       .then((site) => {
         if (state.dossier === dossier) {
           state.site = site;
           parcelMap.showTransit(site.transport);
           rerender();
+          void wind.then((w) => {
+            if (state.site !== site) return;
+            site.wind = w;
+            rerender();
+          });
         }
       })
       .catch(() => {

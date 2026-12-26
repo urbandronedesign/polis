@@ -10,6 +10,7 @@ import { solarProfile, type SolarProfile } from '../data/sun';
 import { clayHazardAt, risksForCommune, type RisksResult } from '../data/risks';
 import { transitStopsNear, type TransitStop } from '../data/transport';
 import { topographyAt, type Topography } from '../data/topography';
+import type { WindData } from '../data/wind';
 import { environmentAt, type Environment } from '../data/environment';
 
 export interface SiteData {
@@ -18,6 +19,8 @@ export interface SiteData {
   transport: TransitStop[];
   topography: Topography | null;
   environment: Environment | null;
+  /** Arrives after the rest: undefined = still loading, null = unavailable. */
+  wind?: WindData | null;
 }
 
 /** Gather every site section for a parcel. Sun is always present (computed). */

@@ -10,6 +10,7 @@
  * the mandatory "not legal advice" line closes the document.
  */
 
+import { WIND_LIMIT, windFacts } from '../ui/wind';
 import { parisCalculations } from '../plu/parisRules';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
@@ -229,6 +230,16 @@ function siteSections(site: SiteData): Section[] {
           { kind: 'kv', label: 'Indice qualité air (EU)', value: e.air.europeanAqi === null ? '—' : String(e.air.europeanAqi) },
         ]
       : [{ kind: 'text', text: 'Données climat non récupérées.' }],
+  });
+
+  out.push({
+    heading: 'Vent',
+    blocks: site.wind
+      ? [
+          ...windFacts(site.wind).map((x): Block => ({ kind: 'kv', ...x })),
+          { kind: 'text', text: `Secteurs d’où vient le vent. ${site.wind.source}, ${site.wind.period}. ${WIND_LIMIT}` },
+        ]
+      : [{ kind: 'text', text: 'Données de vent non récupérées.' }],
   });
 
   return out;

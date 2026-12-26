@@ -285,3 +285,27 @@ select.inp { appearance: none; }
 .vw-legend td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; padding: 2px 0; }
 .vw-legend :is(th, td):last-child { text-align: right; }
 .vw-swatch { display: inline-block; width: 18px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--hairline-2); }
+
+/* Wind rose: one blue ramp, light to dark in light theme, dark to light in dark theme */
+:root { --wr-0: #8fb0cc; --wr-1: #5f8bb0; --wr-2: #386388; --wr-3: #1b3a58; }
+@media (prefers-color-scheme: dark) { :root { --wr-0: #3f6488; --wr-1: #648fb8; --wr-2: #94b9dc; --wr-3: #d3e5f7; } }
+:root[data-theme='light'] { --wr-0: #8fb0cc; --wr-1: #5f8bb0; --wr-2: #386388; --wr-3: #1b3a58; }
+:root[data-theme='dark'] { --wr-0: #3f6488; --wr-1: #648fb8; --wr-2: #94b9dc; --wr-3: #d3e5f7; }
+.dock .wind { margin-top: 18px; }
+.wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wr { display: block; width: 100%; max-width: 280px; margin: 10px auto 4px; }
+.wr-ring { fill: none; stroke: var(--hairline); }
+.wr path:not(.wr-hit) { stroke: var(--surface); stroke-width: 1; }
+.wr-c0 { fill: var(--wr-0); } .wr-c1 { fill: var(--wr-1); } .wr-c2 { fill: var(--wr-2); } .wr-c3 { fill: var(--wr-3); }
+.wr-b0 { background: var(--wr-0); } .wr-b1 { background: var(--wr-1); } .wr-b2 { background: var(--wr-2); } .wr-b3 { background: var(--wr-3); }
+.wr-hit { fill: transparent; }
+.wr-hit:hover { fill: var(--ink); fill-opacity: 0.08; }
+.wr-dir, .wr-pct { font-family: var(--font-mono); text-anchor: middle; pointer-events: none; }
+.wr-dir { font-size: 12px; fill: var(--ink); }
+.wr-pct { font-size: 9px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.wr-line { min-height: 3.1em; margin: 4px 0; font-size: 12px; text-align: center; }
+.wr-legend { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.wr-key { display: inline-block; width: 14px; height: 10px; margin-right: 6px; }
+.wr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wr-table th { font-weight: 400; text-align: left; color: var(--muted); }
+.wr-table td, .wr-table thead th:not(:first-child) { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }

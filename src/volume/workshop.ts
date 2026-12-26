@@ -3,6 +3,8 @@
 import { el, clear } from '../ui/dom';
 import type { ParcelDossier } from '../plu/fetch';
 import { centroid } from '../data/geometry';
+import { windAt } from '../data/wind';
+import { windSection } from '../ui/wind';
 import { filetText } from '../plu/parisRules';
 import { makeFrame, outerRings, signedArea, type Pt } from './frame';
 import { edge, areaOutside, setWallLength, startOutline, stepWall } from './shape';
@@ -207,7 +209,11 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   }
   const projectBox = el('section', {});
   const siteBox = el('section', {});
-  panel.append(projectBox, sunBox, mapBox, siteBox);
+  const windBox = el('section', {}, el('p', { class: 'srcline' }, 'Vent : chargement…'));
+  void windAt(dossier.parcel.codeInsee, lon, lat)
+    .then((w) => windBox.replaceChildren(windSection(w)))
+    .catch(() => windBox.replaceChildren(el('p', { class: 'srcline' }, 'Vent : données non récupérées.')));
+  panel.append(projectBox, sunBox, mapBox, windBox, siteBox);
 
 
   function draw(): void {

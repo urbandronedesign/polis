@@ -6,6 +6,7 @@
 
 import { el } from './dom';
 import type { SiteData } from '../site/site';
+import { windSection } from './wind';
 import type { StopKind } from '../data/transport';
 
 function kv(k: string, v: string): HTMLElement {
@@ -106,6 +107,7 @@ export function renderSite(site: SiteData): HTMLElement {
     risksSection(site),
     transportSection(site),
     envSection(site),
+    site.wind ? windSection(site.wind) : el('p', { class: 'srcline', style: 'margin-top:18px' }, site.wind === null ? 'Vent : données non récupérées.' : 'Vent : chargement des mesures…'),
   );
   return wrap;
 }
