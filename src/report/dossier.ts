@@ -10,6 +10,7 @@
  * the mandatory "not legal advice" line closes the document.
  */
 
+import { parisCalculations } from '../plu/parisRules';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
 import { DISCLAIMER, type PluRule } from '../plu/rules';
@@ -89,6 +90,14 @@ export function buildDossier(
         source: `${tierA.documentType}${tierA.approvalDate ? ` · approuvé ${tierA.approvalDate}` : ''}${tierA.citation.url ? ` · ${tierA.citation.url}` : ''}`,
       },
     ];
+    if (dossier.warnings?.length)
+      zoneBlocks.push({ kind: 'list', items: dossier.warnings.map((w) => `À vérifier — ${w}`) });
+    for (const p of dossier.planFacts ?? [])
+      zoneBlocks.push({ kind: 'kv', label: p.label, value: p.value, source: `${p.source} · ${p.url} · à vérifier au plan` });
+    if (dossier.paris) {
+      for (const c of parisCalculations(tierA.zoneCode, dossier.terrainAreaM2, dossier.paris, dossier.streetWidthM ?? null))
+        zoneBlocks.push({ kind: 'kv', label: `${c.label} (calcul indicatif)`, value: c.value ?? '— non calculé', source: `${c.detail} · art. ${c.article}` });
+    }
     if (tierA.prescriptions.length)
       zoneBlocks.push({ kind: 'kv', label: 'Prescriptions', value: tierA.prescriptions.join(', ') });
     if (tierA.servitudes.length)
@@ -111,7 +120,12 @@ export function buildDossier(
     if (undetermined.length) {
       ruleBlocks.push({
         kind: 'list',
-        items: undetermined.map((r) => `${r.label} — non déterminé (non deviné)`),
+        items: undetermined.map((r) => {
+          const nr = r.readings?.find((x) => x.kind === 'non_reglemente' && !x.otherSector);
+          return nr
+            ? `${r.label} — le règlement mentionne « non réglementé » (art. ${nr.article}${nr.page ? `, p. ${nr.page}` : ''}), à vérifier`
+            : `${r.label} — non déterminé (non deviné)`;
+        }),
       });
     }
     sections.push({ heading: 'Règlement (Tier B · confirmé)', blocks: ruleBlocks });
@@ -140,11 +154,11 @@ const VERDICT_FR: Record<string, string> = {
 function reviewSection(review: BriefReview): Section {
   const cap = review.capacity;
   const blocks: Block[] = [
-    {
+    cap ? {
       kind: 'kv',
       label: 'Capacité (indicative)',
       value: `${VERDICT_FR[cap.verdict] ?? cap.verdict}${cap.sdpMaxM2 != null ? ` — enveloppe ~${cap.sdpMaxM2} m²${cap.programFit != null ? ` (fit ${cap.programFit})` : ''}` : ''}`,
-    },
+    } : { kind: 'text', text: 'Capacité constructible non évaluée : à étudier par l’architecte.' },
   ];
   if (review.flags.length) {
     blocks.push({

@@ -7,16 +7,22 @@
 import { el, clear } from './dom';
 import type { ParcelDossier } from '../plu/fetch';
 import { DISCLAIMER, type PluRule } from '../plu/rules';
+import type { Reading } from '../plu/readings';
 import { pendingConfirmations, undeterminedRules } from '../plu/trust';
 import type { SiteData } from '../site/site';
 import { renderSite } from './site';
+import { parisCalculations } from '../plu/parisRules';
 
 export interface DossierHandlers {
   onFetchReglement(url?: string): void;
   onFetchFromGpu(): void;
+  onRead(text: string): void;
+  onRetain(key: string, index: number): void;
   onExtract(text: string): void;
   onConfirm(key: string): void;
   onUndetermined(key: string): void;
+  onStreetWidth(m: number | null): void;
+  onVolume(): void;
   onPrint(): void;
   onDownloadMd(): void;
 }
@@ -57,6 +63,10 @@ function renderTierA(dossier: ParcelDossier): HTMLElement {
     kv('Commune (INSEE)', parcel.codeInsee),
   );
 
+  for (const w of dossier.warnings ?? []) {
+    box.append(el('div', { class: 'banner-rnu', role: 'note' }, el('strong', {}, 'À vérifier — '), w));
+  }
+
   if (tierA.isRnu) {
     box.append(
       el('div', { class: 'banner-rnu' },
@@ -75,6 +85,9 @@ function renderTierA(dossier: ParcelDossier): HTMLElement {
   if (tierA.citation.url) cite.append(' · ', el('a', { href: tierA.citation.url, target: '_blank' }, 'document'));
   box.append(cite);
 
+  for (const p of dossier.planFacts ?? []) {
+    box.append(kv(p.label, p.value), el('div', { class: 'srcline' }, 'À vérifier au plan · ', el('a', { href: p.url, target: '_blank' }, p.source)));
+  }
   if (tierA.prescriptions.length) box.append(kv('Prescriptions', tierA.prescriptions.join(', ')));
   if (tierA.servitudes.length) box.append(kv('Servitudes (SUP)', tierA.servitudes.join(', ')));
   return box;
@@ -90,7 +103,9 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
 
   if (!determined.length) {
     box.append(
-      el('p', { class: 'muted' }, 'Aucune règle extraite pour l’instant.'),
+      el('p', { class: 'muted' }, dossier.rules.some((r) => r.readings?.length)
+        ? 'Aucune règle retenue pour l’instant : choisissez ci-dessous.'
+        : 'Aucune règle lue pour l’instant.'),
       renderReglementControls(dossier, handlers),
     );
     return box;
@@ -109,7 +124,7 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
 
   const current = pending[0];
   if (!current) {
-    box.append(el('p', { class: 'muted' }, '✓ Toutes les règles extraites sont confirmées.'));
+    box.append(el('p', { class: 'muted' }, '✓ Valeurs retenues. Vérifiez aussi les autres règles ci-dessous.'));
     return box;
   }
 
@@ -132,6 +147,108 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
       el('button', { class: 'btn primary', onclick: () => handlers.onConfirm(current.key) }, 'Confirmer'),
       el('button', { class: 'btn', onclick: () => handlers.onUndetermined(current.key) }, 'Non déterminé')),
   );
+  return box;
+}
+
+const KIND_FR: Record<Reading['kind'], string> = {
+  value: 'Valeur',
+  formula: 'Formule — à calculer selon le projet',
+  non_reglemente: 'Non réglementé',
+  plan: 'Voir document graphique',
+  renvoi: 'Voir dispositions générales',
+  a_lire: 'À lire',
+};
+
+function renderReading(rule: PluRule, r: Reading, index: number, handlers: DossierHandlers): HTMLElement {
+  const shown = r.kind === 'value' ? fmtRuleValue({ ...rule, value: r.value ?? null }) : KIND_FR[r.kind];
+  return el('div', { class: 'reading' },
+    el('div', { class: 'rval' }, shown),
+    r.scope ? el('div', { class: 'rscope' }, r.scope) : null,
+    el('blockquote', { class: 'quote' }, r.quote,
+      el('span', { class: 'cite' }, `art. ${r.article}${r.page ? ` · p. ${r.page} du PDF` : ''}`)),
+    r.kind === 'value'
+      ? el('button', {
+          class: 'btn',
+          'aria-label': `Retenir ${shown} pour ${rule.label}`,
+          onclick: () => handlers.onRetain(rule.key, index),
+        }, `Retenir ${shown}`)
+      : null);
+}
+
+/** What the règlement says, rule by rule. The user retains what applies to the project. */
+function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement | null {
+  const rules = dossier.rules.filter((r) => r.readings?.length);
+  if (!rules.length) return null;
+  const box = el('section', { style: 'margin-top:18px' },
+    el('p', { class: 'eyebrow' }, 'Lecture du règlement'),
+    el('p', { class: 'srcline' },
+      'Extraits exacts, sans IA. Ouvrez une règle et retenez la valeur qui s’applique à votre projet.'));
+  for (const rule of rules) {
+    const all = rule.readings!.map((r, i) => ({ r, i }));
+    const own = all.filter((x) => !x.r.otherSector);
+    const other = all.filter((x) => x.r.otherSector);
+    const kinds = [...new Set(own.map((x) => x.r.kind))];
+    const values = own.filter((x) => x.r.kind === 'value').length;
+    const status = rule.confirmed
+      ? `✓ ${fmtRuleValue(rule)}`
+      : [
+          kinds.includes('non_reglemente') && 'non réglementé',
+          kinds.includes('plan') && 'plan',
+          kinds.includes('formula') && 'formule',
+          kinds.includes('renvoi') && 'disp. générales',
+          values && `${values} valeur${values > 1 ? 's' : ''}`,
+          kinds.includes('a_lire') && 'à lire',
+        ].filter(Boolean).join(' · ') || 'autres secteurs';
+    const d = el('details', { class: 'rule' },
+      el('summary', {}, el('span', {}, rule.label), el('span', { class: 'rstatus' }, status)));
+    if (rule.confirmed) {
+      d.append(el('div', { class: 'actions' },
+        el('button', { class: 'btn', onclick: () => handlers.onUndetermined(rule.key) }, 'Annuler ce choix')));
+    }
+    for (const x of own) d.append(renderReading(rule, x.r, x.i, handlers));
+    if (other.length) {
+      const o = el('details', { class: 'rule' },
+        el('summary', {}, el('span', {}, `Autres secteurs et cas particuliers (${other.length})`)));
+      for (const x of other) o.append(renderReading(rule, x.r, x.i, handlers));
+      d.append(o);
+    }
+    box.append(d);
+  }
+  return box;
+}
+
+/** Paris UG formulas, with every input visible. Never a confirmed rule. */
+function renderParis(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement | null {
+  if (!dossier.paris) return null;
+  const calcs = parisCalculations(dossier.tierA.zoneCode, dossier.terrainAreaM2, dossier.paris, dossier.streetWidthM ?? null);
+  if (!calcs.length) return null;
+  const input = el('input', {
+    id: 'street-width', class: 'inp mono', type: 'number', min: 1, max: 200, step: 0.1,
+    value: dossier.streetWidthM ?? '',
+    onchange: (e) => {
+      const v = Number((e.target as HTMLInputElement).value);
+      handlers.onStreetWidth(v > 0 && v <= 200 ? v : null);
+    },
+  });
+  const box = el('section', { style: 'margin-top:18px' },
+    el('p', { class: 'eyebrow' }, 'Formules Paris (indicatif)'),
+    el('label', { class: 'srcline', for: 'street-width' }, 'Largeur de voie face au terrain (prospect P), en mètres. À mesurer sur votre plan.'),
+    input);
+  for (const c of calcs) {
+    box.append(kv(c.label, c.value ?? '— non calculé'), el('div', { class: 'srcline' }, `${c.detail} · art. ${c.article}`));
+  }
+  return box;
+}
+
+/** Definitions quoted from the general provisions: they say how each rule is measured. */
+function renderDefinitions(dossier: ParcelDossier): HTMLElement | null {
+  if (!dossier.definitions?.length) return null;
+  const box = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, `Définitions du règlement (${dossier.definitions.length})`)));
+  for (const d of dossier.definitions) {
+    box.append(el('details', { class: 'rule' },
+      el('summary', {}, el('span', {}, d.term), el('span', { class: 'rstatus' }, `p. ${d.page}`)),
+      el('div', { class: 'quote', style: 'white-space:pre-line' }, d.text)));
+  }
   return box;
 }
 
@@ -161,7 +278,7 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
         el('button', { class: 'btn primary', onclick: () => handlers.onFetchFromGpu() },
           'Récupérer via le GPU (auto)')),
       el('p', { class: 'srcline', style: 'margin:4px 0 8px' },
-        'Extrait le règlement en vigueur depuis l’archive officielle (≈10–30 s la 1ʳᵉ fois). Ou par URL :'),
+        'Télécharge le règlement en vigueur (fichier officiel IGN). Ou par URL :'),
     );
   }
   wrap.append(
@@ -174,20 +291,20 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
     ta,
     el('div', { class: 'actions' },
       el('button', {
-        class: 'btn primary',
-        onclick: () => handlers.onExtract(ta.value),
-      }, 'Extraire les règles (Ollama)')),
+        class: 'btn',
+        onclick: () => handlers.onRead(ta.value),
+      }, 'Lire les règles'),
+      el('button', { class: 'btn', onclick: () => handlers.onExtract(ta.value) }, 'Essayer avec l’IA locale (lent)')),
     el('p', { class: 'srcline', style: 'margin-top:6px' },
-      'Extraction locale (Ollama), une seule fois par zone (mise en cache). ' +
-      'Sur GPU (ex. RTX 6000) : modèle plus grand (gemma3:12b/27b) + contexte 32768 dans ⚙ Réglages ' +
-      '→ le chapitre entier traité en un passage. Sur CPU/faible RAM, l’extraction est lente et partielle. ' +
-      'Vous confirmez chaque règle ; l’IA n’est qu’une aide.'),
+      '« Lire les règles » est immédiat et cite le texte exact. L’IA locale prend plusieurs minutes ' +
+      'par zone sur un PC sans carte graphique et peut se tromper. ' +
+      'Vous confirmez chaque règle.'),
   );
   return wrap;
 }
 
 function renderUndetermined(dossier: ParcelDossier): HTMLElement | false {
-  const und = undeterminedRules(dossier.rules).filter((r) => r.tier === 'B');
+  const und = undeterminedRules(dossier.rules).filter((r) => r.tier === 'B' && !r.readings?.length);
   if (!und.length) return false;
   const box = el('section', { style: 'margin-top:18px' });
   box.append(el('p', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
@@ -217,8 +334,15 @@ export function renderDossier(
         'Citations et confirmations conservées ; revérifiez en cas de doute.'),
     );
   }
-  if (!dossier.tierA.isRnu) {
+  // A carte communale has no règlement to read (its file is a rapport de présentation).
+  if (!dossier.tierA.isRnu && dossier.tierA.documentType !== 'CC') {
     dock.append(renderConfirmGate(dossier, handlers));
+    const readings = renderReadings(dossier, handlers);
+    if (readings) dock.append(readings);
+    const defs = renderDefinitions(dossier);
+    if (defs) dock.append(defs);
+    const paris = renderParis(dossier, handlers);
+    if (paris) dock.append(paris);
     const und = renderUndetermined(dossier);
     if (und) dock.append(und);
     // Once at least one rule is extracted, keep the règlement controls handy.
@@ -233,7 +357,8 @@ export function renderDossier(
   dock.append(
     el('div', { class: 'actions', style: 'margin-top:18px;border-top:1px solid var(--hairline);padding-top:14px' },
       el('button', { class: 'btn primary', onclick: () => handlers.onPrint() }, 'Exporter en PDF'),
-      el('button', { class: 'btn', onclick: () => handlers.onDownloadMd() }, 'Markdown')),
+      el('button', { class: 'btn', onclick: () => handlers.onDownloadMd() }, 'Markdown'),
+      el('button', { class: 'btn', onclick: () => handlers.onVolume() }, 'Atelier volume 2D + 3D')),
   );
   dock.append(el('p', { class: 'disclaimer' }, DISCLAIMER));
 

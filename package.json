@@ -14,11 +14,14 @@
     "check:ollama": "node scripts/check-ollama.mjs"
   },
   "dependencies": {
+    "clipper2-ts": "^3.0.1",
     "maplibre-gl": "^4.7.1",
-    "pdfjs-dist": "^6.1.200"
+    "pdfjs-dist": "^6.1.200",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
+    "@types/three": "^0.188.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.10",
     "vitest": "^2.1.4"

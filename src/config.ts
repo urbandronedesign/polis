@@ -7,6 +7,12 @@
  *  - PLU document base — a prefix used when a règlement link is relative / absent
  */
 
+/**
+ * Capacity, programme fit and GO / NO-GO are hidden until they can be trusted: they
+ * need conditional rules, plans and the parcel's shape (see plan-pro.md, phase 3).
+ */
+export const SHOW_CAPACITY: boolean = false;
+
 // IGN Géoplateforme WMTS defaults (keyless). {z}/{x}/{y} are filled by MapLibre.
 export const IGN_PLAN_DEFAULT =
   'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +

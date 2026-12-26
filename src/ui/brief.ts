@@ -7,6 +7,7 @@
 import { el } from './dom';
 import type { Brief, BriefUse } from '../brief/brief';
 import type { BriefReview, RedFlag } from '../agent/review';
+import { SHOW_CAPACITY } from '../config';
 import type { RoughVerdict } from '../brief/capacity';
 
 export interface BriefHandlers {
@@ -78,13 +79,15 @@ function flagCard(f: RedFlag): HTMLElement {
 function renderReview(review: BriefReview): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
   const cap = review.capacity;
-  box.append(
-    el('p', { class: 'eyebrow' }, 'Revue du brief (indicative)'),
+  box.append(el('p', { class: 'eyebrow' }, 'Revue du brief (indicative)'));
+  if (cap) box.append(
     el('div', { style: 'display:flex;align-items:center;gap:10px;margin-bottom:8px' },
       el('span', { class: `verdict-badge ${cap.verdict}` }, VERDICT_LABEL[cap.verdict]),
       el('span', { class: 'mono', style: 'font-size:12px;color:var(--muted)' },
         cap.sdpMaxM2 != null ? `enveloppe ~${cap.sdpMaxM2} m²${cap.programFit != null ? ` · fit ${cap.programFit}` : ''}` : 'capacité non calculable')),
   );
+
+  else box.append(el('p', { class: 'srcline' }, 'Capacité constructible non évaluée : à étudier par l’architecte.'));
 
   if (review.flags.length) {
     for (const f of review.flags) box.append(flagCard(f));
@@ -134,8 +137,9 @@ export function renderBrief(
     textField('Objectif / intention', brief.goal, 3, (v) => handlers.onChange({ goal: v })),
     el('div', { class: 'actions' },
       el('button', { class: 'btn primary', onclick: () => handlers.onAnalyze() }, 'Analyser le brief'),
-      el('button', { class: 'btn', onclick: () => handlers.onExportConfig() }, 'Config faisabilité (JSON)')),
+      SHOW_CAPACITY && el('button', { class: 'btn', onclick: () => handlers.onExportConfig() }, 'Config faisabilité (JSON)')),
     review ? renderReview(review) : el('p', { class: 'srcline', style: 'margin-top:14px' }, 'Renseignez le brief puis lancez l’analyse.'),
-    el('p', { class: 'disclaimer' }, 'Analyse indicative — non juridique. Le bilan économique complet s’obtient via le moteur polis_feasibility (config exportée).'),
+    el('p', { class: 'disclaimer' }, 'Analyse indicative — non juridique.' +
+      (SHOW_CAPACITY ? ' Le bilan économique complet s’obtient via le moteur polis_feasibility (config exportée).' : '')),
   );
 }

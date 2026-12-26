@@ -76,8 +76,12 @@ export function parseCentralDirectory(cd: Uint8Array): CdEntry[] {
  * follow the CNIG layout (`Pieces_ecrites/…/{siren}_reglement_{date}.pdf`); we
  * take a `.pdf` whose name mentions "règlement" but not the graphic plans,
  * prescriptions, annexes, etc., preferring the largest (the main document).
+ * When the GPU names the zone's file (`nomfic`), that exact entry wins.
  */
-export function pickReglementEntry(entries: CdEntry[]): CdEntry | null {
+export function pickReglementEntry(entries: CdEntry[], nomfic?: string): CdEntry | null {
+  const wanted = nomfic?.toLowerCase();
+  const named = wanted && entries.find((e) => e.name.toLowerCase().split('/').pop() === wanted);
+  if (named) return named;
   const candidates = entries.filter((e) => {
     const n = e.name.toLowerCase();
     return (

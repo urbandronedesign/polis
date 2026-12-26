@@ -54,19 +54,16 @@ async function getJson<T>(url: string): Promise<T> {
 export async function topographyAt(lon: number, lat: number, spacingM = 10): Promise<Topography | null> {
   const dLat = spacingM / 111_320;
   const dLon = spacingM / (111_320 * Math.cos((lat * Math.PI) / 180));
-  return cached(`topo:${lon.toFixed(6)},${lat.toFixed(6)}`, 30 * 24 * 60 * 60 * 1000, async () => {
-    try {
-      // order: centre, N, S, E, W
-      const lons = [lon, lon, lon, lon + dLon, lon - dLon];
-      const lats = [lat, lat + dLat, lat - dLat, lat, lat];
-      const [z, zN, zS, zE, zW] = await fetchElevations(lons, lats);
-      if ([z, zN, zS, zE, zW].some((v) => v === undefined || v < -1000)) return null;
-      return {
-        elevationM: Math.round(z * 10) / 10,
-        slope: computeSlope(zN, zS, zE, zW, spacingM),
-      };
-    } catch {
-      return null;
-    }
-  });
+  // Failures are caught outside the cache: a passing outage must not stick for a month.
+  return cached(`topo2:${lon.toFixed(6)},${lat.toFixed(6)}`, 30 * 24 * 60 * 60 * 1000, async () => {
+    // order: centre, N, S, E, W
+    const lons = [lon, lon, lon, lon + dLon, lon - dLon];
+    const lats = [lat, lat + dLat, lat - dLat, lat, lat];
+    const [z, zN, zS, zE, zW] = await fetchElevations(lons, lats);
+    if ([z, zN, zS, zE, zW].some((v) => v === undefined || v < -1000)) return null;
+    return {
+      elevationM: Math.round(z * 10) / 10,
+      slope: computeSlope(zN, zS, zE, zW, spacingM),
+    };
+  }).catch(() => null);
 }

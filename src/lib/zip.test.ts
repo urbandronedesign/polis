@@ -108,3 +108,12 @@ describe('zip parsing', () => {
     expect(pickReglementEntry(entries)).toBeNull();
   });
 });
+
+describe('pickReglementEntry with the name given by the GPU', () => {
+  const entry = (name: string, uncompSize: number) => ({ name, uncompSize, method: 8, compSize: 1, localHeaderOffset: 0 });
+  const entries = [entry('p/3_Reglement/1_reglement_UA.pdf', 10), entry('p/3_Reglement/1_reglement_N.pdf', 99)];
+  it('takes that file, else the largest', () => {
+    expect(pickReglementEntry(entries, '1_reglement_UA.pdf')?.uncompSize).toBe(10);
+    expect(pickReglementEntry(entries, 'other.pdf')?.uncompSize).toBe(99);
+  });
+});

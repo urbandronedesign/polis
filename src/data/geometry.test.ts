@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { polygonAreaM2, centroid, bbox } from './geometry';
+import { polygonAreaM2, centroid, bbox, containsPoint, coveredShare, distanceToM } from './geometry';
 import type { Geometry } from './apicarto';
 
 // A ~small square near the equator: 0.001° ≈ 111.32 m at the equator.
@@ -49,5 +49,34 @@ describe('geometry', () => {
 
   it('computes a bbox', () => {
     expect(bbox(square)).toEqual([0, 0, 0.001, 0.001]);
+  });
+});
+
+describe('overlap helpers', () => {
+  const rect = (x0: number, x1: number): Geometry => ({
+    type: 'Polygon',
+    coordinates: [[[x0, 0], [x1, 0], [x1, 0.001], [x0, 0.001], [x0, 0]]],
+  });
+  const ring: Geometry = {
+    type: 'Polygon',
+    coordinates: [rect(0, 0.001).coordinates as never, rect(0.0004, 0.0006).coordinates as never].flat(1) as never,
+  };
+
+  it('measures the share covered, counting overlapping covers once', () => {
+    expect(coveredShare(square, [rect(0, 0.00025)])).toBeCloseTo(0.25, 6);
+    expect(coveredShare(square, [rect(0, 0.0005), rect(0.00025, 0.00075)])).toBeCloseTo(0.75, 6);
+    expect(coveredShare(square, [rect(0.001, 0.002)])).toBe(0);
+    expect(coveredShare(square, [ring])).toBeCloseTo(0.8, 6);
+  });
+
+  it('knows inside from outside, holes included', () => {
+    expect(containsPoint(ring, 0.0002, 0.0005)).toBe(true);
+    expect(containsPoint(ring, 0.0005, 0.0005)).toBe(false);
+    expect(containsPoint(ring, 0.002, 0.0005)).toBe(false);
+  });
+
+  it('measures the distance to the outline', () => {
+    expect(distanceToM(square, 0.0005, 0.0005)).toBe(0);
+    expect(distanceToM(square, 0.0011, 0.0005)).toBeCloseTo(11.13, 1);
   });
 });

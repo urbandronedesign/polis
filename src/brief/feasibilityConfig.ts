@@ -53,11 +53,15 @@ export function buildFeasibilityConfig(
   const product = USE_TO_PRODUCT[brief.use];
   const mode = engineMode(brief.use);
 
+  // The engine has no setback inputs yet, and its product codes are not French
+  // destinations: passing these confirmed rules would crash it. They stay in the dossier.
+  const { recul_voie_m: _r, retrait_limites_m: _l, destinations_autorisees: _d, ...plu } = rules;
+
   return {
     mode,
     parking_type: 'sous_sol',
     parcel: { terrain_area_m2: terrainAreaM2 },
-    plu: rules,
+    plu,
     program: {
       floor_to_floor_m: 3.0,
       products: [

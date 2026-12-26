@@ -14,6 +14,8 @@ export interface GeocodeHit {
   postcode?: string;
   city?: string;
   context?: string;
+  /** housenumber / street / locality / municipality: only the first is a precise place. */
+  type?: string;
 }
 
 const BASE = '/api/geocode/geocodage/search';
@@ -27,6 +29,7 @@ interface BanFeature {
     postcode?: string;
     city?: string;
     context?: string;
+    type?: string;
   };
 }
 
@@ -34,7 +37,7 @@ export async function geocode(query: string, limit = 6): Promise<GeocodeHit[]> {
   const q = query.trim();
   if (!q) return [];
   const url = `${BASE}?q=${encodeURIComponent(q)}&limit=${limit}&autocomplete=1`;
-  return cached(`geocode:${q}:${limit}`, 7 * 24 * 60 * 60 * 1000, async () => {
+  return cached(`geocode2:${q}:${limit}`, 7 * 24 * 60 * 60 * 1000, async () => {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`geocode failed: ${res.status}`);
     const json = (await res.json()) as { features?: BanFeature[] };
@@ -47,6 +50,7 @@ export async function geocode(query: string, limit = 6): Promise<GeocodeHit[]> {
       postcode: f.properties.postcode,
       city: f.properties.city,
       context: f.properties.context,
+      type: f.properties.type,
     }));
   });
 }

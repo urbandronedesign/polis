@@ -1,11 +1,18 @@
 /**
  * Fetch the règlement straight from the GPU by `gpu_doc_id` — the systematic,
  * always-current source (no per-commune URL hunting). The dev middleware
- * `/api/gpu-reglement` range-extracts the PDF from the PLU archive server-side;
- * here we just run pdf.js on the returned PDF.
+ * `/api/gpu-reglement` gets the PDF server-side: the zone's own file when we know
+ * it, else out of the PLU archive. Here we just run pdf.js on the returned PDF.
  */
 
 import { pdfToText } from './documents';
+import type { ReglementFile } from './fetch';
+
+/**
+ * Some communes upload a one-page "see our website" note as the règlement (Grand
+ * Annecy: 458 characters). No written règlement is anywhere near this short.
+ */
+const MIN_REGLEMENT_CHARS = 3000;
 
 export interface GpuReglement {
   text: string | null;
@@ -13,17 +20,24 @@ export interface GpuReglement {
   note?: string;
 }
 
-export async function reglementFromGpu(gpuDocId: string): Promise<GpuReglement> {
+export async function reglementFromGpu(gpuDocId: string, file?: ReglementFile): Promise<GpuReglement> {
   try {
-    const res = await fetch(`/api/gpu-reglement?gpuDocId=${encodeURIComponent(gpuDocId)}`);
+    const query = new URLSearchParams({ gpuDocId, ...file });
+    const res = await fetch(`/api/gpu-reglement?${query}`);
     if (!res.ok) {
       return { text: null, note: `GPU indisponible : ${(await res.text()).slice(0, 160)}` };
     }
     const filename = decodeURIComponent(res.headers.get('X-Reglement-Filename') ?? '');
     const text = (await pdfToText(await res.arrayBuffer())).trim();
-    return text
-      ? { text, filename }
-      : { text: null, filename, note: 'PDF sans texte sélectionnable (scanné ?).' };
+    if (!text) return { text: null, filename, note: 'PDF sans texte sélectionnable (scanné ?).' };
+    if (text.length < MIN_REGLEMENT_CHARS) {
+      return {
+        text: null,
+        filename,
+        note: `Le fichier déposé au GPU n’est pas le règlement, mais une note de renvoi : « ${text.replace(/\s+/g, ' ').slice(0, 300)} »`,
+      };
+    }
+    return { text, filename };
   } catch (e) {
     return { text: null, note: `Récupération GPU impossible : ${(e as Error).message}` };
   }

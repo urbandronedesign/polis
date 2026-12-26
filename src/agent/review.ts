@@ -13,6 +13,7 @@ import { roughCapacity, type RoughCapacity } from '../brief/capacity';
 import type { FeasibilityPluRules } from '../plu/trust';
 import type { TierAFacts } from '../plu/trust';
 import type { SiteData } from '../site/site';
+import { SHOW_CAPACITY } from '../config';
 import { ollamaGenerate, type OllamaOptions } from '../llm/ollama';
 
 export type Severity = 'high' | 'medium' | 'low';
@@ -26,7 +27,8 @@ export interface RedFlag {
 export interface BriefReview {
   flags: RedFlag[];
   questions: string[];
-  capacity: RoughCapacity;
+  /** Absent while capacity is hidden (SHOW_CAPACITY). */
+  capacity?: RoughCapacity;
   narrative?: string;
 }
 
@@ -47,31 +49,33 @@ const USE_TO_PRODUCT: Record<BriefUse, string> = {
 };
 
 /** Deterministic red-flag review — the tested backbone (no LLM). */
-export function reviewBrief(ctx: ReviewContext): BriefReview {
+export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): BriefReview {
   const { brief, rules, tierA, terrainAreaM2, site } = ctx;
-  const capacity = roughCapacity({ rules, terrainAreaM2, targetGfaM2: brief.targetGfaM2 });
+  const capacity = showCapacity
+    ? roughCapacity({ rules, terrainAreaM2, targetGfaM2: brief.targetGfaM2 })
+    : undefined;
   const flags: RedFlag[] = [];
   const questions: string[] = [];
 
   // 1. Programme not quantified
   if (brief.targetGfaM2 == null || brief.targetGfaM2 <= 0) {
-    flags.push({ severity: 'high', title: 'Programme non chiffré', detail: 'Aucune SdP cible dans le brief — la capacité ne peut être vérifiée.' });
+    flags.push({ severity: 'high', title: 'Programme non chiffré', detail: 'Aucune SdP cible dans le brief.' });
   }
 
   // 2. GFA vs PLU envelope (the killer red-flag)
-  if (capacity.verdict === 'infeasible') {
+  if (capacity?.verdict === 'infeasible') {
     flags.push({
       severity: 'high',
       title: 'Programme > enveloppe PLU',
       detail: `SdP cible ${brief.targetGfaM2} m² dépasse l’enveloppe (~${capacity.sdpMaxM2} m², fit ${capacity.programFit}). Infaisable en l’état.`,
     });
-  } else if (capacity.verdict === 'tight') {
+  } else if (capacity?.verdict === 'tight') {
     flags.push({
       severity: 'medium',
       title: 'Programme proche du plafond',
       detail: `SdP cible ${brief.targetGfaM2} m² ≈ enveloppe ${capacity.sdpMaxM2} m² (fit ${capacity.programFit}). Marge faible.`,
     });
-  } else if (capacity.verdict === 'indeterminate' && capacity.missing.length) {
+  } else if (capacity?.verdict === 'indeterminate' && capacity.missing.length) {
     flags.push({
       severity: 'medium',
       title: 'Enveloppe non calculable',
@@ -89,7 +93,7 @@ export function reviewBrief(ctx: ReviewContext): BriefReview {
   }
 
   // 4. Storeys vs computed levels
-  if (brief.targetStoreys != null && capacity.nLevels != null && brief.targetStoreys > capacity.nLevels) {
+  if (brief.targetStoreys != null && capacity?.nLevels != null && brief.targetStoreys > capacity.nLevels) {
     flags.push({
       severity: 'medium',
       title: 'Niveaux cibles > enveloppe',
@@ -127,9 +131,9 @@ export function reviewBrief(ctx: ReviewContext): BriefReview {
   if (brief.budgetEur == null) questions.push('Quel budget d’opération cible ?');
   if (brief.timelineMonths == null) questions.push('Quel calendrier prévisionnel (durée de l’opération) ?');
   if (!brief.sustainabilityGoals.trim()) questions.push('Objectifs environnementaux / énergie (RE2020, certification) ?');
-  if (capacity.verdict === 'tight' || capacity.verdict === 'infeasible')
+  if (capacity?.verdict === 'tight' || capacity?.verdict === 'infeasible')
     questions.push('Le programme est-il flexible si l’enveloppe PLU le contraint ?');
-  if (capacity.missing.length) questions.push(`Peut-on confirmer les règles manquantes : ${capacity.missing.join(', ')} ?`);
+  if (capacity?.missing.length) questions.push(`Peut-on confirmer les règles manquantes : ${capacity.missing.join(', ')} ?`);
 
   // De-duplicate questions, keep order.
   const seen = new Set<string>();
@@ -148,7 +152,9 @@ export function buildReviewPrompt(ctx: ReviewContext, review: BriefReview): stri
   const facts = [
     `Zone PLU : ${tierA.isRnu ? 'RNU (aucun document local)' : tierA.zoneCode ?? 'non déterminée'}`,
     `SdP cible : ${brief.targetGfaM2 ?? 'non chiffrée'} m²`,
-    `Enveloppe PLU estimée : ${review.capacity.sdpMaxM2 ?? 'non calculable'} m² (fit ${review.capacity.programFit ?? '—'})`,
+    review.capacity
+      ? `Enveloppe PLU estimée : ${review.capacity.sdpMaxM2 ?? 'non calculable'} m² (fit ${review.capacity.programFit ?? '—'})`
+      : 'Capacité constructible : non évaluée — ne donne aucun avis sur la faisabilité ni sur la surface constructible.',
     `Usage : ${brief.use}`,
     `Objectif : ${brief.goal || '(non précisé)'}`,
     `Signaux détectés : ${review.flags.map((f) => f.title).join(' ; ') || 'aucun'}`,

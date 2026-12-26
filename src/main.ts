@@ -22,7 +22,11 @@ import { openSettings } from './ui/settings';
 import { getSettings } from './config';
 import { kb } from './kb/store';
 import { findZoneChapter } from './kb/chunk';
+import { PAGE_BREAK } from './plu/pdfText';
+import { keyDefinitions } from './plu/definitions';
+import { readChapter, retainReading, withReadings } from './plu/readings';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
+import { SHOW_CAPACITY } from './config';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
 import { reviewWithAgent, type BriefReview } from './agent/review';
 
@@ -52,7 +56,9 @@ renderEmpty(dock);
 
 // --- render + handlers -----------------------------------------------------
 
-function setRail(step: 'parcel' | 'dossier' | 'brief' | 'feasibility'): void {
+if (!SHOW_CAPACITY) document.querySelector<HTMLElement>('[data-step="feasibility"]')?.style.setProperty('display', 'none');
+
+function setRail(step: 'parcel' | 'dossier' | 'brief' | 'volume' | 'feasibility'): void {
   document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((b) => {
     b.classList.toggle('on', b.dataset.step === step);
   });
@@ -81,7 +87,7 @@ const handlers: DossierHandlers = {
     // Parse the PDF once per document: reuse the KB-cached text if we have it.
     const gpuDocId = state.dossier.tierA.gpuDocId;
     const cached = gpuDocId ? await kb.getCachedText(gpuDocId) : undefined;
-    if (cached) return presentReglement(cached);
+    if (cached?.includes(PAGE_BREAK)) return presentReglement(cached);
 
     // No cache → we need a URL (the pasted one, the GPU link, or the KB memo).
     let target = url ?? state.dossier.tierA.citation.url;
@@ -100,6 +106,12 @@ const handlers: DossierHandlers = {
       alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
       return;
     }
+    if (src.text.length < 3000) {
+      // A one-page note pointing elsewhere (e.g. Annecy) is not a règlement: don't cache it.
+      if (ta) ta.value = src.text;
+      alert('Ce document est trop court pour être un règlement. Lisez-le : il renvoie sans doute vers un autre site.');
+      return;
+    }
     if (gpuDocId) {
       void kb.saveDocument({ gpuDocId, communes: [state.dossier.parcel.codeInsee], reglementUrl: target });
     }
@@ -114,15 +126,29 @@ const handlers: DossierHandlers = {
     }
     const ta = reglementBox();
     const cached = await kb.getCachedText(gpuDocId);
-    if (cached) return presentReglement(cached);
-    if (ta) ta.value = 'Récupération depuis le GPU (archive officielle, ≈10–30 s)…';
-    const src = await reglementFromGpu(gpuDocId);
+    if (cached?.includes(PAGE_BREAK)) return presentReglement(cached);
+    if (ta) ta.value = 'Récupération depuis le GPU (fichier officiel, quelques secondes)…';
+    const src = await reglementFromGpu(gpuDocId, state.dossier.reglementFile);
     if (!src.text) {
       if (ta) ta.value = '';
       alert(src.note ?? 'Règlement GPU non récupéré.');
       return;
     }
     presentReglement(src.text);
+  },
+  onRead(text) {
+    if (!text.trim()) return alert('Récupérez le règlement, ou collez le texte de l’article.');
+    if (!readRules(text)) {
+      alert('Aucun article numéroté reconnu dans ce texte. Collez l’article avec son titre (ex. « ARTICLE UA 7 … »).');
+    }
+  },
+  onRetain(key, index) {
+    const d = state.dossier;
+    if (!d) return;
+    const source = { documentTitle: d.tierA.partition, url: d.tierA.citation.url };
+    d.rules = d.rules.map((r) => (r.key === key ? retainReading(r, index, source) : r));
+    persistZoneToKb();
+    rerender();
   },
   async onExtract(text) {
     if (!text.trim()) {
@@ -150,6 +176,15 @@ const handlers: DossierHandlers = {
     persistZoneToKb();
     rerender();
   },
+  onStreetWidth(m) {
+    const d = state.dossier;
+    if (!d) return;
+    d.streetWidthM = m ?? undefined;
+    if (m) localStorage.setItem(`polis.voie.${d.parcel.id}`, String(m));
+    else localStorage.removeItem(`polis.voie.${d.parcel.id}`);
+    rerender();
+  },
+  onVolume: () => openVolume(),
   onPrint() {
     if (state.dossier) printDossier(state.dossier, state.site, state.review);
   },
@@ -159,6 +194,17 @@ const handlers: DossierHandlers = {
 };
 
 // --- brief step (Milestone D) ----------------------------------------------
+
+/** three.js is only loaded when the workshop is opened. */
+function openVolume(): void {
+  const d = state.dossier;
+  if (!d) return alert('Choisissez d’abord une parcelle.');
+  if (document.getElementById('workshop')) return;
+  setRail('volume');
+  void import('./volume/workshop')
+    .then((m) => m.openWorkshop(d, rerender))
+    .catch((e: Error) => { alert(`Atelier volume indisponible : ${e.message}`); rerender(); });
+}
 
 function openBrief(): void {
   if (!state.dossier) return;
@@ -222,13 +268,31 @@ async function runExtraction(text: string): Promise<void> {
     const prev = new Map(state.dossier.rules.map((r) => [r.key, r] as const));
     state.dossier.rules = rules.map((r) => {
       const p = prev.get(r.key);
-      return p && p.confirmed ? p : r;
+      return p && p.confirmed ? p : { ...r, readings: p?.readings };
     });
     persistZoneToKb(); // one extraction → shared for every parcel in this zone
   } catch (e) {
     alert(`Extraction échouée : ${(e as Error).message}`);
   }
   rerender();
+}
+
+/** Zone chapter last loaded from a document (gives pasted-back text its page numbers). */
+let loadedChapter: { text: string; firstPage?: number } | null = null;
+
+/** Instant, LLM-free reading of a zone chapter. False when no article was recognised. */
+function readRules(text: string): boolean {
+  const d = state.dossier;
+  if (!d) return false;
+  const firstPage = loadedChapter?.text === text ? loadedChapter.firstPage : undefined;
+  const { readings } = readChapter(text, d.tierA.zoneCode ?? '', firstPage);
+  if (!readings.length) return false;
+  d.rules = withReadings(d.rules, readings);
+  persistZoneToKb();
+  rerender();
+  const ta = reglementBox();
+  if (ta) ta.value = text;
+  return true;
 }
 
 function reglementBox(): HTMLTextAreaElement | null {
@@ -244,20 +308,23 @@ function presentReglement(fullText: string): void {
   if (!d) return;
   const gpuDocId = d.tierA.gpuDocId;
   if (gpuDocId) void kb.saveCachedText(gpuDocId, fullText);
+  d.definitions = keyDefinitions(fullText);
   const zoneCode = d.tierA.zoneCode;
   const chapter = zoneCode
     ? findZoneChapter(fullText, zoneCode)
     : { text: fullText, matchedCode: null, whole: true };
   const ta = reglementBox();
   if (ta) ta.value = chapter.text;
-  const chars = chapter.text.length.toLocaleString('fr-FR');
-  alert(
-    chapter.whole
-      ? `Document récupéré (~${chars} car.). Chapitre de zone non détecté — réduisez au ` +
-        'chapitre de votre zone avant d’extraire.'
-      : `Chapitre de la zone ${chapter.matchedCode} isolé (~${chars} car.). ` +
-        'Vérifiez, puis « Extraire les règles ».',
-  );
+  loadedChapter = { text: chapter.text, firstPage: 'firstPage' in chapter ? chapter.firstPage : undefined };
+  if (chapter.whole) {
+    // Never read rules from the wrong part of the document.
+    alert(
+      `Chapitre de la zone ${zoneCode ?? ''} introuvable dans ce document. Aucune règle lue. ` +
+        'Ouvrez le document et collez le chapitre de votre zone.',
+    );
+  } else if (!readRules(chapter.text)) {
+    alert(`Chapitre de la zone ${chapter.matchedCode} trouvé, mais aucun article numéroté reconnu.`);
+  }
 }
 
 /** Persist the current zone's rule snapshot to the KB (process a PLU once). */
@@ -306,6 +373,12 @@ async function selectAt(lon: number, lat: number): Promise<void> {
         approvalDate: dossier.tierA.approvalDate,
         reglementUrl: dossier.tierA.citation.url,
       });
+    }
+
+    if (dossier.paris) {
+      dossier.streetWidthM = Number(localStorage.getItem(`polis.voie.${dossier.parcel.id}`)) || undefined;
+      const text = dossier.kbReused && gpuDocId ? await kb.getCachedText(gpuDocId) : undefined;
+      if (text) dossier.definitions = keyDefinitions(text);
     }
 
     state.dossier = dossier;
@@ -395,6 +468,7 @@ document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
     if (!state.dossier) return;
     const step = btn.dataset.step;
     if (step === 'brief' || step === 'feasibility') openBrief();
+    else if (step === 'volume') openVolume();
     else {
       state.view = 'dossier';
       rerender();

@@ -11,6 +11,8 @@
  * Pure, dependency-free, unit-tested (rules.test.ts).
  */
 
+import type { Reading } from './readings';
+
 export type Provenance = 'confirmed' | 'undetermined' | 'assumption';
 export type Tier = 'A' | 'B';
 
@@ -57,6 +59,8 @@ export interface PluRule<T extends RuleValue = RuleValue> {
   /** True once the user has confirmed a Tier-B rule (Tier-A facts accepted on load). */
   confirmed: boolean;
   note?: string;
+  /** What the règlement says on this topic (values with conditions, formulas, plan…). */
+  readings?: Reading[];
 }
 
 const NUMERIC_KEYS: ReadonlySet<RuleKey> = new Set<RuleKey>([

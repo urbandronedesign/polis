@@ -90,3 +90,91 @@ export function bbox(geom: Geometry): [number, number, number, number] {
   }
   return [minLon, minLat, maxLon, maxLat];
 }
+
+/** Every ring of a polygonal geometry, holes included (even-odd fill). */
+function ringsOf(geom: Geometry): Position[][] {
+  if (geom.type === 'Polygon') return geom.coordinates as Position[][];
+  if (geom.type === 'MultiPolygon') return (geom.coordinates as Position[][][]).flat();
+  return [];
+}
+
+/** Longitudes where a parallel crosses the polygon, ascending: [in, out, in, out…]. */
+function crossings(rings: Position[][], lat: number): number[] {
+  const xs: number[] = [];
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [x1, y1] = ring[j];
+      const [x2, y2] = ring[i];
+      if (y1 > lat !== y2 > lat) xs.push(x1 + ((lat - y1) / (y2 - y1)) * (x2 - x1));
+    }
+  }
+  return xs.sort((a, b) => a - b);
+}
+
+/** Is the point inside the polygon (holes excluded)? */
+export function containsPoint(geom: Geometry, lon: number, lat: number): boolean {
+  return crossings(ringsOf(geom), lat).filter((x) => x > lon).length % 2 === 1;
+}
+
+/** Distance (m) from a point to a polygon's outline; 0 when the point is inside. */
+export function distanceToM(geom: Geometry, lon: number, lat: number): number {
+  if (containsPoint(geom, lon, lat)) return 0;
+  // Local plane centred on the point: exact enough at parcel scale.
+  const kx = toRad(1) * R * Math.cos(toRad(lat));
+  const ky = toRad(1) * R;
+  let best = Infinity;
+  for (const ring of ringsOf(geom)) {
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, ay] = ring[i];
+      const [bx, by] = ring[(i + 1) % ring.length];
+      const x1 = (ax - lon) * kx;
+      const y1 = (ay - lat) * ky;
+      const dx = (bx - ax) * kx;
+      const dy = (by - ay) * ky;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.min(1, Math.max(0, -(x1 * dx + y1 * dy) / len2)) : 0;
+      best = Math.min(best, Math.hypot(x1 + t * dx, y1 + t * dy));
+    }
+  }
+  return best;
+}
+
+/**
+ * Share (0..1) of `subject` covered by the union of `covers`, measured along
+ * evenly spaced parallels. Tells a zone that really covers part of a parcel from
+ * one that only touches its limit.
+ */
+export function coveredShare(subject: Geometry, covers: Geometry[], rows = 400): number {
+  const [, minLat, , maxLat] = bbox(subject);
+  if (!(maxLat > minLat)) return 0;
+  const subjectRings = ringsOf(subject);
+  const coverRings = covers.map(ringsOf);
+  let total = 0;
+  let covered = 0;
+  for (let r = 0; r < rows; r++) {
+    const lat = minLat + ((r + 0.5) / rows) * (maxLat - minLat);
+    const inside = crossings(subjectRings, lat);
+    if (!inside.length) continue;
+    // Spans of every cover on this parallel, sorted so overlaps count once.
+    const spans: [number, number][] = [];
+    for (const rings of coverRings) {
+      const xs = crossings(rings, lat);
+      for (let i = 0; i + 1 < xs.length; i += 2) spans.push([xs[i], xs[i + 1]]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i + 1 < inside.length; i += 2) {
+      const end = inside[i + 1];
+      total += end - inside[i];
+      let from = inside[i];
+      for (const [a, b] of spans) {
+        const lo = Math.max(from, a);
+        const hi = Math.min(end, b);
+        if (hi > lo) {
+          covered += hi - lo;
+          from = hi;
+        }
+      }
+    }
+  }
+  return total > 0 ? covered / total : 0;
+}

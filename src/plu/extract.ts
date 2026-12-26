@@ -138,16 +138,31 @@ const NUMERIC_KEYS = new Set<RuleKey>([
   'stationnement_per_logement', 'stationnement_per_100m2_sdp',
 ]);
 
-/** Coerce a model value to a number for numeric keys ("25 mètres" → 25, "0,5" → 0.5). */
-function coerceValue(key: RuleKey, value: string | number | string[] | null): typeof value {
-  if (!NUMERIC_KEYS.has(key) || typeof value === 'number' || value == null) return value;
-  const s = String(value).replace(/\s/g, '').replace(',', '.');
-  const m = s.match(/-?\d+(?:\.\d+)?/);
-  if (!m) return null; // placeholder like "nombre" → no value
-  let n = parseFloat(m[0]);
-  // "20 %" for a fraction rule → 0.20
-  if (key === 'pleine_terre_pct' && n > 1) n = n / 100;
-  return n;
+/**
+ * Coerce a model value to a number — only when it is unambiguously ONE number.
+ * "25 mètres" → 25, "60 %" → 0.6, "R+3" → 4 levels; but "H/2, minimum 3 m" or
+ * "1 place pour 60 m²" is not a single value → null (stays not determined).
+ */
+export function coerceValue(key: RuleKey, value: string | number | string[] | null): string | number | string[] | null {
+  if (!NUMERIC_KEYS.has(key) || value == null) return value;
+  const ratio = key === 'pleine_terre_pct' || key === 'ces';
+  if (typeof value === 'number') return ratio && value > 1 && value <= 100 ? value / 100 : value;
+  const s = String(value).trim();
+  const levels = /^R\s*\+\s*(\d+)$/i.exec(s);
+  if (levels) return key === 'niveaux_max' ? Number(levels[1]) + 1 : null;
+  const m = /^(\d+(?:[.,]\d+)?)\s*(%|m|m[èe]tres?|m²|m2|niveaux?|places?(?:\s*(?:\/|par)\s*logement)?)?$/i.exec(s);
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(',', '.'));
+  return ratio && (m[2] === '%' || n > 1) ? n / 100 : n;
+}
+
+/** The stated number must be printed in the quote itself, not merely near it. */
+export function valueInQuote(key: RuleKey, value: unknown, quote: string): boolean {
+  if (typeof value !== 'number') return true;
+  const nums = (quote.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => parseFloat(x.replace(',', '.')));
+  const near = (x: number) => nums.some((n) => Math.abs(n - x) < 1e-6);
+  return near(value) || ((key === 'ces' || key === 'pleine_terre_pct') && near(value * 100)) ||
+    (key === 'niveaux_max' && new RegExp(`R\\s*\\+\\s*${value - 1}\\b`, 'i').test(quote));
 }
 
 export function rulesFromExtraction(
@@ -168,6 +183,7 @@ export function rulesFromExtraction(
     if (e.value === null || e.value === undefined) continue;
     if (!quoteIsGrounded(e.quote ?? '', reglementText)) continue; // ungrounded → skip
     const value = coerceValue(key, e.value);
+    if (!valueInQuote(key, value, e.quote)) continue; // number not in its own quote
     if (value === null) continue; // placeholder / non-numeric for a numeric rule
 
     const citation: Citation = {

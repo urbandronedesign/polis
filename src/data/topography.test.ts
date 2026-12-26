@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { computeSlope } from './topography';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { computeSlope, topographyAt } from './topography';
 
 describe('computeSlope', () => {
   it('is flat when all elevations are equal', () => {
@@ -24,5 +24,23 @@ describe('computeSlope', () => {
   it('a 1 m rise over 10 m each side ≈ 10% slope', () => {
     const r = computeSlope(101, 99, 100, 100, 10);
     expect(r.slopePct).toBeCloseTo(10, 1);
+  });
+});
+
+describe('topographyAt', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // Live IGN answer at 6.12, 45.905: centre, N, S, E, W.
+  const live = { elevations: [450.31, 450.42, 450.16, 450.48, 450.07].map((z) => ({ z })) };
+
+  it('reads the cross, and does not remember a failure', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
+    expect(await topographyAt(6.12, 45.905)).toBeNull();
+    vi.stubGlobal('fetch', async () => Response.json(live));
+    expect(await topographyAt(6.12, 45.905)).toEqual({ elevationM: 450.3, slope: { slopePct: 2.4, aspectDeg: 238 } });
+  });
+
+  it('is null outside coverage (-99999)', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ elevations: Array(5).fill({ z: -99999 }) }));
+    expect(await topographyAt(-20, 46)).toBeNull();
   });
 });

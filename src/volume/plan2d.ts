@@ -1,0 +1,181 @@
+/** 2D plan (SVG, metres, north up). Reads the model; edits go back through it. */
+
+import { edge, moveWall, translate } from './shape';
+import { testLevels, type Model } from './model';
+import type { Pt } from './frame';
+import type { Site3D } from './site3d';
+
+export interface PlanData {
+  parcel: Pt[];
+  site: Site3D | null;
+  filets: { line: Pt[]; name: string }[];
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+const fmt = (n: number) => n.toFixed(2).replace('.', ',');
+
+export function createPlan(host: HTMLElement, model: Model, data: PlanData) {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'vplan');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Plan 2D : parcelle, voisins et bâtiment projeté. Les murs se modifient aussi dans le panneau.');
+  const back = document.createElementNS(NS, 'g');
+  const front = document.createElementNS(NS, 'g');
+  svg.append(back, front);
+  host.append(svg);
+
+  let cx = 0;
+  let cy = 0;
+  let scale = 8; // pixels per metre
+  let w = 1;
+  let h = 1;
+  const X = (p: Pt) => (p[0] - cx) * scale + w / 2;
+  const Y = (p: Pt) => h / 2 - (p[1] - cy) * scale;
+  const world = (e: PointerEvent | WheelEvent): Pt => {
+    const b = svg.getBoundingClientRect();
+    return [(e.clientX - b.left - w / 2) / scale + cx, (h / 2 - (e.clientY - b.top)) / scale + cy];
+  };
+  const pts = (r: Pt[]) => r.map((p) => `${X(p).toFixed(2)},${Y(p).toFixed(2)}`).join(' ');
+
+  function add(parent: SVGElement, tag: string, attrs: Record<string, string | number>, text?: string): SVGElement {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    if (text !== undefined) n.textContent = text;
+    parent.append(n);
+    return n;
+  }
+
+  /** Context: redrawn only when the view moves or the site arrives. */
+  function drawBack(): void {
+    back.replaceChildren();
+    for (const b of data.site?.neighbours ?? []) {
+      const d = [b.ring, ...b.holes].map((r) => `M${pts(r)}Z`).join('');
+      add(back, 'path', { d, 'fill-rule': 'evenodd', class: b.onParcel ? 'p-existing' : 'p-neighbour' });
+    }
+    add(back, 'polygon', { points: pts(data.parcel), class: 'p-parcel' });
+    for (const f of data.filets) {
+      if (f.line.length < 2) continue;
+      add(back, 'polyline', { points: pts(f.line), class: 'p-filet' });
+      const m: Pt = [(f.line[0][0] + f.line[f.line.length - 1][0]) / 2, (f.line[0][1] + f.line[f.line.length - 1][1]) / 2];
+      add(back, 'text', { x: X(m), y: Y(m) + 16, class: 'p-note' }, `filet ${f.name}`);
+    }
+    // Scale bar
+    const m = [1, 2, 5, 10, 20, 50, 100].find((v) => v * scale > 60) ?? 100;
+    add(back, 'path', { d: `M14 ${h - 18}v5h${m * scale}v-5`, class: 'p-scale' });
+    add(back, 'text', { x: 14, y: h - 24, class: 'p-note start' }, `${m} m`);
+    add(back, 'path', { d: `M${w - 24} 38l6 -20l6 20l-6 -4z`, class: 'p-north' });
+    add(back, 'text', { x: w - 18, y: 52, class: 'p-note' }, 'N');
+  }
+
+  function drawFront(): void {
+    front.replaceChildren();
+    const p = model.project;
+    const tests = testLevels(p, data.parcel);
+    const top = tests[tests.length - 1];
+    if (top) for (const r of top.region) add(front, 'polygon', { points: pts(r), class: 'p-test' });
+    data.parcel.forEach((a, i) => {
+      const b = data.parcel[(i + 1) % data.parcel.length];
+      const on = p.testSides.includes(i);
+      if (p.testRule) add(front, 'line', { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b), class: on ? 'p-side on' : 'p-side', 'data-side': i });
+    });
+    add(front, 'polygon', { points: pts(p.outline), class: 'p-building', 'data-body': 1 });
+    p.outline.forEach((_, i) => {
+      const e = edge(p.outline, i);
+      const at = { x1: X(e.a), y1: Y(e.a), x2: X(e.b), y2: Y(e.b) };
+      add(front, 'line', { ...at, class: model.selected === i ? 'p-wall on' : 'p-wall' });
+      add(front, 'line', { ...at, class: 'p-grab', 'data-wall': i });
+      if (e.len * scale > 34) {
+        const mid: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+        add(front, 'text', { x: X(mid) + e.out[0] * 18, y: Y(mid) - e.out[1] * 13 + 4, class: 'p-dim' }, fmt(e.len));
+      }
+    });
+  }
+
+  function fit(): void {
+    const xs = data.parcel.map((p) => p[0]);
+    const ys = data.parcel.map((p) => p[1]);
+    cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    scale = Math.min(w / (Math.max(...xs) - Math.min(...xs) + 6), h / (Math.max(...ys) - Math.min(...ys) + 6), 60);
+  }
+
+  let fitted = false;
+  const resize = new ResizeObserver(() => {
+    w = host.clientWidth;
+    h = host.clientHeight;
+    if (!w || !h) return;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    if (!fitted) fit();
+    fitted = true;
+    drawBack();
+    drawFront();
+  });
+  resize.observe(host);
+
+  // --- pointer ---------------------------------------------------------------
+  let move: ((e: PointerEvent) => void) | null = null;
+  svg.addEventListener('pointerdown', (e) => {
+    const t = e.target as SVGElement;
+    const from = world(e);
+    const start = model.project.outline;
+    svg.setPointerCapture(e.pointerId);
+    if (t.dataset.side) {
+      const i = Number(t.dataset.side);
+      const s = model.project.testSides;
+      model.edit({ testSides: s.includes(i) ? s.filter((k) => k !== i) : [...s, i] });
+    } else if (t.dataset.wall) {
+      const i = Number(t.dataset.wall);
+      const { out } = edge(start, i);
+      model.select(i);
+      move = (m) => {
+        const q = world(m);
+        const d = (q[0] - from[0]) * out[0] + (q[1] - from[1]) * out[1];
+        const next = moveWall(start, i, Math.round(d * 20) / 20);
+        if (next) model.drag({ outline: next });
+      };
+    } else if (t.dataset.body) {
+      model.select(null);
+      move = (m) => {
+        const q = world(m);
+        model.drag({ outline: translate(start, q[0] - from[0], q[1] - from[1]) });
+      };
+    } else {
+      const c = [cx, cy];
+      const [x0, y0] = [e.clientX, e.clientY];
+      move = (m) => {
+        cx = c[0] - (m.clientX - x0) / scale;
+        cy = c[1] + (m.clientY - y0) / scale;
+        drawBack();
+        drawFront();
+      };
+    }
+  });
+  svg.addEventListener('pointermove', (e) => move?.(e));
+  const stop = () => {
+    move = null;
+    model.endDrag();
+  };
+  svg.addEventListener('pointerup', stop);
+  svg.addEventListener('pointercancel', stop);
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const at = world(e);
+    const k = Math.min(80, Math.max(1, scale * Math.exp(-e.deltaY * 0.0012))) / scale;
+    scale *= k;
+    cx = at[0] - (at[0] - cx) / k;
+    cy = at[1] - (at[1] - cy) / k;
+    drawBack();
+    drawFront();
+  }, { passive: false });
+
+  return {
+    update: drawFront,
+    refresh() { drawBack(); drawFront(); },
+    /** Outline as drawn, back in metres (used to check both views agree). */
+    outline: (): Pt[] => (front.querySelector('.p-building')?.getAttribute('points') ?? '').split(' ').map((s) => {
+      const [x, y] = s.split(',').map(Number);
+      return [(x - w / 2) / scale + cx, (h / 2 - y) / scale + cy];
+    }),
+    dispose() { resize.disconnect(); svg.remove(); },
+  };
+}

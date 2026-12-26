@@ -7,6 +7,7 @@
  */
 
 import * as pdfjs from 'pdfjs-dist';
+import { joinPages, pageItemsToText, type PdfTextItem } from './pdfText';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -17,19 +18,18 @@ export interface ReglementSource {
   note?: string;
 }
 
-/** Extract text from a PDF ArrayBuffer, page by page. */
+/** Extract text from a PDF ArrayBuffer (lines kept, pages separated by form feeds). */
 export async function pdfToText(data: ArrayBuffer): Promise<string> {
   const doc = await pdfjs.getDocument({ data }).promise;
-  const parts: string[] = [];
+  const pages: string[] = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
-    parts.push(
-      content.items.map((it) => ('str' in it ? it.str : '')).join(' '),
-    );
+    pages.push(pageItemsToText(content.items as PdfTextItem[]));
+    page.cleanup();
   }
   void doc.cleanup();
-  return parts.join('\n');
+  return joinPages(pages);
 }
 
 function stripHtml(html: string): string {
