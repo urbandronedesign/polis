@@ -10,6 +10,7 @@ import maplibregl, { type Map as MlMap, type StyleSpecification } from 'maplibre
 import type { Geometry } from '../data/apicarto';
 import { bbox } from '../data/geometry';
 import { getSettings } from '../config';
+import { periodTiles, type Period } from './history';
 
 export interface TransitPoint {
   name: string;
@@ -45,12 +46,16 @@ export interface ParcelMap {
   clearParcel(): void;
   showTransit(stops: TransitPoint[]): void;
   setBase(layer: BaseLayer): void;
+  /** Lay a historical map or photo over the basemap, under the parcel; null removes it. */
+  showHistory(period: Period | null, opacity: number): void;
+  fadeHistory(opacity: number): void;
   onPick(cb: (lon: number, lat: number) => void): void;
   flyTo(lon: number, lat: number, zoom?: number): void;
 }
 
 const PARCEL_SOURCE = 'parcel';
 const TRANSIT_SOURCE = 'transit';
+const HISTORY = 'history';
 
 export function createMap(container: HTMLElement): ParcelMap {
   const map = new maplibregl.Map({
@@ -87,6 +92,13 @@ export function createMap(container: HTMLElement): ParcelMap {
       type: 'fill',
       source: PARCEL_SOURCE,
       paint: { 'fill-color': '#2F5170', 'fill-opacity': 0.18 },
+    });
+    // Pale casing: keeps the outline readable on dark aerial photos.
+    map.addLayer({
+      id: 'parcel-casing',
+      type: 'line',
+      source: PARCEL_SOURCE,
+      paint: { 'line-color': '#FCFBF8', 'line-width': 5, 'line-opacity': 0.85 },
     });
     map.addLayer({
       id: 'parcel-line',
@@ -166,6 +178,20 @@ export function createMap(container: HTMLElement): ParcelMap {
         map.setLayoutProperty('ign_plan', 'visibility', layer === 'plan' ? 'visible' : 'none');
         map.setLayoutProperty('ign_ortho', 'visibility', layer === 'ortho' ? 'visible' : 'none');
         map.setLayoutProperty('osm', 'visibility', layer === 'osm' ? 'visible' : 'none');
+      });
+    },
+    showHistory(period, opacity) {
+      whenReady(() => {
+        if (map.getLayer(HISTORY)) map.removeLayer(HISTORY);
+        if (map.getSource(HISTORY)) map.removeSource(HISTORY);
+        if (!period) return;
+        map.addSource(HISTORY, { type: 'raster', tiles: [periodTiles(period)], tileSize: 256, minzoom: 6, maxzoom: period.maxzoom, attribution: '© IGN Géoplateforme' });
+        map.addLayer({ id: HISTORY, type: 'raster', source: HISTORY, paint: { 'raster-opacity': opacity } }, 'parcel-fill');
+      });
+    },
+    fadeHistory(opacity) {
+      whenReady(() => {
+        if (map.getLayer(HISTORY)) map.setPaintProperty(HISTORY, 'raster-opacity', opacity);
       });
     },
     onPick(cb) {

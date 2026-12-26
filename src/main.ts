@@ -4,6 +4,7 @@
  * retrieval → grounded Tier-B extraction → one-at-a-time confirm gate.
  */
 
+import { mountHistory } from './ui/history';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { createMap, type BaseLayer } from './map/map';
 import { geocode } from './data/geocode';
@@ -461,13 +462,15 @@ document.addEventListener('keydown', (e) => {
 
 // --- base layer toggle -----------------------------------------------------
 
-document.querySelectorAll<HTMLButtonElement>('.baselayer .chip').forEach((btn) => {
+document.querySelectorAll<HTMLButtonElement>('.baselayer [data-base]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.baselayer .chip').forEach((b) => b.classList.remove('on'));
+    document.querySelectorAll('.baselayer [data-base]').forEach((b) => b.classList.remove('on'));
     btn.classList.add('on');
     parcelMap.setBase(btn.dataset.base as BaseLayer);
   });
 });
+
+mountHistory(document.querySelector<HTMLElement>('.stage')!, document.querySelector<HTMLElement>('.baselayer')!, parcelMap);
 
 document.getElementById('gear')?.addEventListener('click', () => openSettings());
 
