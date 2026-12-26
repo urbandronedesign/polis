@@ -40,6 +40,13 @@ export interface Settings {
   basemapOsm: string;
   /** Optional base URL prepended to relative règlement links from the GPU. */
   pluDocBase: string;
+  /** Cesium ion key for the realistic 3D view. Kept in this browser only. */
+  cesiumToken: string;
+  /** Assistant: address of an OpenAI-compatible server, e.g. `http://192.168.1.20:8000`. Empty = not set up. */
+  chatUrl: string;
+  /** Assistant: model id exactly as that server lists it, and the server's label for it when it has one. */
+  chatModel: string;
+  chatModelName: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -50,6 +57,10 @@ export const DEFAULT_SETTINGS: Settings = {
   basemapOrtho: IGN_ORTHO_DEFAULT,
   basemapOsm: OSM_DEFAULT,
   pluDocBase: '',
+  cesiumToken: '',
+  chatUrl: '',
+  chatModel: '',
+  chatModelName: '',
 };
 
 const KEY = 'polis.settings';
@@ -73,8 +84,29 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   return next;
 }
 
+/** Kept apart from the settings, so that nothing listing or exporting them can carry the key. */
+const CHAT_KEY = 'polis.chatKey';
+
+export function getChatKey(): string {
+  try {
+    return localStorage.getItem(CHAT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveChatKey(key: string): void {
+  try {
+    if (key) localStorage.setItem(CHAT_KEY, key);
+    else localStorage.removeItem(CHAT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function resetSettings(): void {
   try {
+    localStorage.removeItem(CHAT_KEY);
     localStorage.removeItem(KEY);
   } catch {
     /* ignore */

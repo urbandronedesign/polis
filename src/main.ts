@@ -22,6 +22,8 @@ import { ollamaAvailable } from './llm/ollama';
 import { renderDossier, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
 import { renderBrief, type BriefHandlers } from './ui/brief';
 import { openSettings } from './ui/settings';
+import { openWorkshopHandle } from './volume/handle';
+import type { ChatPanel } from './ui/chat';
 import { getSettings } from './config';
 import { kb } from './kb/store';
 import { findZoneChapter } from './kb/chunk';
@@ -473,6 +475,31 @@ document.querySelectorAll<HTMLButtonElement>('.baselayer [data-base]').forEach((
 mountHistory(document.querySelector<HTMLElement>('.stage')!, document.querySelector<HTMLElement>('.baselayer')!, parcelMap);
 
 document.getElementById('gear')?.addEventListener('click', () => openSettings());
+
+// --- assistant -------------------------------------------------------------
+
+const chatBox = document.getElementById('chat') as HTMLElement;
+const chatToggle = document.getElementById('chat-toggle') as HTMLButtonElement;
+let chat: Promise<ChatPanel> | null = null;
+
+function showChat(on: boolean): void {
+  chatBox.hidden = !on;
+  document.body.classList.toggle('chat-open', on);
+  chatToggle.classList.toggle('on', on);
+  chatToggle.setAttribute('aria-expanded', String(on));
+  if (!on) return chatToggle.focus();
+  // The panel and the MCP SDK are only loaded when the assistant is first opened.
+  chat ??= import('./ui/chat').then((m) => m.createChat(chatBox, {
+    dossier: () => state.dossier,
+    site: () => state.site,
+    workshop: openWorkshopHandle,
+    reglementText: (id) => kb.getCachedText(id),
+    geocode: (q) => geocode(q),
+    openParcel: selectAt,
+  }, () => showChat(false)));
+  chat.then((c) => c.open()).catch((e: Error) => { chat = null; showChat(false); alert(`Assistant indisponible : ${e.message}`); });
+}
+chatToggle.addEventListener('click', () => showChat(chatBox.hidden));
 
 // --- stepper navigation ----------------------------------------------------
 

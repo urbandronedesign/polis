@@ -11,6 +11,9 @@ design starts.
 > abandoned** after a 2026 market review (Autodesk Forma, TestFit/Giraffe/Snaptrude, BuildRZ/
 > Kelfoncier already own those pillars). That full plan is preserved in git history at commit
 > `2f064df`. **Do not resurrect it** unless the user explicitly asks. This repo is now the narrow tool.
+> **One exception, asked for by the user on 2026-12-27:** CesiumJS shows Google's 3D tiles in the workshop's
+> "Vue réaliste" (`src/realistic/`), with the user's own Cesium ion key. For looking only: Google's terms bar
+> measuring, tracing, copying it into documents, or showing it beside another map.
 
 ## Read first
 - [`plan.md`](./plan.md) — the current roadmap (Milestones **A–D**) + the **Feasibility Engine** spec (`polis_feasibility`, Python).

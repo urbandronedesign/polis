@@ -1,0 +1,185 @@
+/**
+ * Realistic view: Google Photorealistic 3D Tiles through the user's Cesium ion key,
+ * with the parcel outline and the student's volume on top.
+ *
+ * Google's terms shape this screen: it is for looking only (no measuring, no sun
+ * calculation, no tracing, no copy into documents) and never shares the screen with
+ * another map, so it covers the whole window. Credits must stay visible.
+ */
+
+import type * as CesiumNS from 'cesium';
+import { el } from '../ui/dom';
+import { getSettings } from '../config';
+import type { Frame, Pt } from '../volume/frame';
+import { heightOf, type Project } from '../volume/model';
+import { geoidHeight } from './geoid';
+
+type Cesium = typeof CesiumNS;
+
+/** Google Photorealistic 3D Tiles in Cesium ion. */
+const GOOGLE_ASSET = 2275207;
+
+export interface RealisticInput {
+  title: string;
+  frame: Frame;
+  parcel: Pt[][];
+  project: Project;
+}
+
+let library: Promise<Cesium> | null = null;
+function loadCesium(): Promise<Cesium> {
+  library ??= new Promise<Cesium>((resolve, reject) => {
+    const w = window as unknown as { CESIUM_BASE_URL: string; Cesium?: Cesium };
+    w.CESIUM_BASE_URL = '/cesium/';
+    document.head.append(el('link', { rel: 'stylesheet', href: '/cesium/Widgets/widgets.css' }));
+    document.head.append(el('script', {
+      src: '/cesium/Cesium.js',
+      onload: () => (w.Cesium ? resolve(w.Cesium) : reject(new Error('CesiumJS absent'))),
+      onerror: () => reject(new Error('CesiumJS n’a pas pu être chargé')),
+    }));
+  }).catch((e) => {
+    library = null;
+    throw e;
+  });
+  return library;
+}
+
+/** Plain words for what Cesium ion answered. */
+export function explainFailure(status: number | undefined, message = ''): string {
+  if (status === 401) return 'Clé Cesium refusée. Vérifiez-la dans Réglages (⚙), avec le droit « assets:read ».';
+  if (status === 403) return 'Accès refusé par Cesium : la clé n’autorise pas ces données, ou pas cette adresse web.';
+  if (status === 404) return `Votre compte Cesium n’a pas accès aux tuiles 3D de Google (ressource ${GOOGLE_ASSET}). Ajoutez « Google Photorealistic 3D Tiles » à vos ressources sur ion.cesium.com.`;
+  if (status === 429) return 'Quota Cesium atteint pour ce mois ou trop de demandes. Réessayez plus tard.';
+  return `Vue réaliste indisponible${status ? ` (erreur ${status})` : ''}. ${message || 'Vérifiez la connexion internet.'}`;
+}
+
+/** Kept while the page is open: a new viewer would spend another session of the monthly quota. */
+let kept: { box: HTMLElement; C: Cesium; viewer: CesiumNS.Viewer; tiles: CesiumNS.Cesium3DTileset } | null = null;
+
+export function openRealistic(input: RealisticInput, onClose: () => void): void {
+  let closed = false;
+  let offset = 0;
+  let showVolume = true;
+  let hideExisting = false;
+
+  const status = el('p', { class: 'rv-status', role: 'status' }, 'Chargement de la vue 3D…');
+  const host = el('div', { class: 'rv-host' });
+  const check = (label: string, value: boolean, apply: (v: boolean) => void) =>
+    el('label', { class: 'rv-check' },
+      el('input', { type: 'checkbox', ...(value ? { checked: true } : {}), onchange: (e) => { apply((e.target as HTMLInputElement).checked); draw(); } }), label);
+  const controls = el('div', { class: 'rv-panel', hidden: true },
+    check('Mon volume', showVolume, (v) => { showVolume = v; }),
+    check('Masquer l’existant sur la parcelle', hideExisting, (v) => { hideExisting = v; }),
+    el('div', { class: 'vw-field' },
+      el('label', { for: 'rv-offset' }, 'Décalage vertical'),
+      el('input', { id: 'rv-offset', class: 'inp mono', type: 'number', step: 0.5, min: -20, max: 20, value: 0, oninput: (e) => {
+        offset = Number((e.target as HTMLInputElement).value) || 0;
+        draw();
+      } }),
+      el('span', { class: 'muted' }, 'm')),
+    el('p', { class: 'srcline' }, 'Pour regarder seulement : ne mesurez pas et ne redessinez pas d’après cette vue. Les conditions de Google interdisent aussi de la copier dans un document, imprimé ou numérique. La date des images n’est pas indiquée.'));
+  const back = el('button', { class: 'btn', onclick: () => close() }, 'Retour à l’atelier');
+  const root = el('div', { class: 'rv', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Vue réaliste' },
+    el('header', { class: 'vw-bar' }, back, el('strong', {}, `Vue réaliste — ${input.title}`), el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU')),
+    el('div', { class: 'rv-stage' }, host, controls, status));
+  document.body.append(root);
+  back.focus();
+
+  const say = (text: string) => { status.textContent = text; status.hidden = !text; };
+  const keys = (e: KeyboardEvent) => {
+    e.stopPropagation(); // the workshop underneath must not undo or edit
+    if (e.key === 'Escape') close();
+  };
+  root.addEventListener('keydown', keys);
+
+  const n = geoidHeight(input.frame.lon0, input.frame.lat0);
+
+  function draw(): void {
+    if (!kept || closed) return;
+    const { C, viewer, tiles } = kept;
+    const at = (r: Pt[], h: number) => r.map((p) => C.Cartesian3.fromDegrees(...input.frame.toLonLat(p), h));
+    viewer.entities.removeAll();
+    if (n !== null) {
+      const base = input.project.baseZ + n + offset;
+      const line = C.Color.fromCssColorString('#FFD23F');
+      for (const ring of input.parcel) {
+        const closedRing = [...ring, ring[0]];
+        viewer.entities.add({
+          name: 'Parcelle',
+          polyline: { positions: at(closedRing, base + 0.3), width: 3, arcType: C.ArcType.NONE, material: line, depthFailMaterial: line.withAlpha(0.45) },
+        });
+      }
+      if (showVolume) {
+        viewer.entities.add({
+          name: 'Mon volume',
+          polygon: {
+            hierarchy: new C.PolygonHierarchy(at(input.project.outline, 0)),
+            height: base, extrudedHeight: base + heightOf(input.project),
+            material: C.Color.fromCssColorString('#F4F1E9'), outline: true, outlineColor: C.Color.fromCssColorString('#2F5170'),
+            arcType: C.ArcType.GEODESIC,
+          },
+        });
+      }
+    }
+    const hide = hideExisting && C.ClippingPolygonCollection.isSupported(viewer.scene);
+    tiles.clippingPolygons = new C.ClippingPolygonCollection({
+      polygons: hide ? input.parcel.map((r) => new C.ClippingPolygon({ positions: at(r, 0) })) : [],
+    });
+    viewer.scene.requestRender();
+  }
+
+  function frameCamera(): void {
+    const { C, viewer } = kept!;
+    const h = input.project.baseZ + (n ?? 45) + heightOf(input.project) / 2;
+    const target = C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0, h);
+    viewer.camera.lookAt(target, new C.HeadingPitchRange(C.Math.toRadians(20), C.Math.toRadians(-38), 190));
+    viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
+  }
+
+  async function start(): Promise<void> {
+    const token = getSettings().cesiumToken.trim();
+    if (!token) return say('Ajoutez votre clé Cesium ion dans Réglages (⚙, en haut de la carte), puis rouvrez cette vue.');
+    if (!kept) {
+      const C = await loadCesium();
+      if (closed) return;
+      C.Ion.defaultAccessToken = token;
+      const tiles = await C.Cesium3DTileset.fromIonAssetId(GOOGLE_ASSET, { showCreditsOnScreen: true });
+      if (closed) return tiles.destroy();
+      const box = el('div', { class: 'rv-host' });
+      host.append(box);
+      const viewer = new C.Viewer(box, {
+        globe: false, baseLayer: false, skyBox: false, skyAtmosphere: false, geocoder: false, baseLayerPicker: false, homeButton: false, sceneModePicker: false,
+        navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
+        requestRenderMode: true, maximumRenderTimeChange: Infinity,
+      });
+      viewer.scene.backgroundColor = C.Color.fromCssColorString('#CFDDE8');
+      viewer.scene.primitives.add(tiles);
+      kept = { box, C, viewer, tiles };
+    } else host.append(kept.box);
+    kept.viewer.resize();
+    frameCamera();
+    draw();
+    controls.hidden = false;
+    say(n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : '');
+    const { tiles } = kept;
+    const failed = tiles.tileFailed.addEventListener(() => {
+      if (!closed) say('Certaines parties du modèle n’ont pas été reçues : l’image est incomplète.');
+    });
+    stop = () => failed();
+  }
+  let stop = () => {};
+
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    stop();
+    kept?.viewer.entities.removeAll();
+    kept?.box.remove();
+    root.remove();
+    onClose();
+  }
+
+  start().catch((e: { statusCode?: number; message?: string }) => {
+    if (!closed) say(explainFailure(e?.statusCode, e?.statusCode ? '' : e?.message));
+  });
+}

@@ -10,6 +10,7 @@ import { makeFrame, outerRings, signedArea, type Pt } from './frame';
 import { edge, areaOutside, setWallLength, startOutline, stepWall } from './shape';
 import { MAX_LEVELS, createModel, footprintOf, heightOf, testLevels, type Project } from './model';
 import { fetchGround, fetchNeighbours, groundAt, type Site3D } from './site3d';
+import { setWorkshopHandle } from './handle';
 import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
 import { parisTime, sunPosition, sunVector } from './sunpos';
@@ -65,6 +66,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       el('strong', {}, `Atelier volume — ${dossier.parcel.id}`),
       el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'),
       el('span', { style: 'flex:1' }),
+      el('button', { class: 'btn', title: 'Modèle 3D de Google, avec votre clé Cesium', onclick: (e) => {
+        const from = e.currentTarget as HTMLElement;
+        void import('../realistic/view').then((m) => m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, project: model.project }, () => from.focus()));
+      } }, 'Vue réaliste'),
       ...modes, undo, redo),
     views, panel);
   document.body.append(root);
@@ -145,6 +150,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   let mapOn = false;
   let base: SunBase | null = null;
   let bare: SunGrid | null = null; // the site without the project
+  let gridFor: Project | null = null; // the design `grid` was computed for
   let baseRun = 0;
   const mapButton = el('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
     mapOn = !mapOn;
@@ -184,6 +190,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     if (!mapOn || !base) return;
     const p = model.project;
     grid = sunWith(base, { rings: [p.outline], top: p.baseZ + heightOf(p) });
+    gridFor = p;
     const canvas = paint(grid);
     plan.setSunMap({ grid, url: canvas.toDataURL() });
     scene.setSunMap({ grid, canvas }, site?.ground ?? null);
@@ -371,8 +378,18 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   };
   document.addEventListener('keydown', keys);
 
+  setWorkshopHandle({
+    parcelId: dossier.parcel.id,
+    model,
+    outside: () => areaOutside(model.project.outline, parts),
+    sun: () => (!mapOn ? { state: 'off', day }
+      : !grid || model.project !== gridFor ? { state: 'waiting', day }
+        : { state: 'ready', day, parcel: parcelSummary(grid, parcel), around: bare && aroundMeans(grid, bare, parcel) }),
+  });
+
   function close(): void {
     closed = true;
+    setWorkshopHandle(null);
     cancelAnimationFrame(mapFrame);
     document.removeEventListener('keydown', keys);
     plan.dispose();

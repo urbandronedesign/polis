@@ -1,3 +1,4 @@
+import { cesiumAssets } from './server/cesiumAssets';
 import { defineConfig, type Plugin } from 'vite';
 import { BadRequest, getReglementPdf, parseReglementRequest } from './server/gpuArchive';
 
@@ -74,7 +75,7 @@ function docFetchProxy(): Plugin {
 // Local single-user app. A tiny dev proxy fronts the free authoritative APIs so
 // the browser never hits CORS walls and we can cache/inspect responses.
 export default defineConfig({
-  plugins: [docFetchProxy()],
+  plugins: [cesiumAssets(), docFetchProxy()],
   server: {
     port: 5173,
     proxy: {

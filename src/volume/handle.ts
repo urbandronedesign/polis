@@ -1,0 +1,25 @@
+/** The open workshop, as seen from outside it (the assistant). Null when it is closed. */
+
+import type { Model } from './model';
+
+export interface SunReading {
+  /** 'off' = the map is not displayed, so nothing was computed. */
+  state: 'off' | 'waiting' | 'ready';
+  day: string;
+  /** Unbuilt ground of the parcel; null when none is left. */
+  parcel?: { shares: number[]; mean: number } | null;
+  /** Mean hours within 20 m around, with and without the project. */
+  around?: { with: number; without: number } | null;
+}
+
+export interface WorkshopHandle {
+  parcelId: string;
+  model: Model;
+  /** m² of the building outside the parcel. */
+  outside(): number;
+  sun(): SunReading;
+}
+
+let current: WorkshopHandle | null = null;
+export const openWorkshopHandle = (): WorkshopHandle | null => current;
+export const setWorkshopHandle = (h: WorkshopHandle | null): void => void (current = h);
