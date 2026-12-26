@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Polis — automated Site + PLU dossier + brief review for French architects (local, single-user).",
+  "description": "Polis — site + PLU dossier, volume workshop and brief review for a design school (local, non-commercial).",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

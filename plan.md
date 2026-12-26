@@ -1,5 +1,8 @@
 # Polis — Internal Studio Tool: Automated Site + PLU Dossier (France)
 
+> **Update, 27 December 2026:** Polis is for a **design school**, not commercial work. Where this plan says
+> "studio" or "client", read "class" and "project brief". Capacity and GO / NO-GO stay hidden.
+
 ## Context — why this plan replaces the big one
 
 A market review (2026) killed the case for the full platform: **Autodesk Forma** (site analysis,

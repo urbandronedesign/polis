@@ -10,6 +10,7 @@
  * the mandatory "not legal advice" line closes the document.
  */
 
+import { CLAY_MISSING, RISKS_MISSING, RISKS_NONE, STOPS_MISSING } from '../site/wording';
 import { WIND_LIMIT, windFacts } from '../ui/wind';
 import { parisCalculations } from '../plu/parisRules';
 import type { ParcelDossier } from '../plu/fetch';
@@ -205,17 +206,20 @@ function siteSections(site: SiteData): Section[] {
   out.push({
     heading: 'Risques (Géorisques)',
     blocks:
-      risks && (risks.risks.length || risks.clayHazard)
+      risks
         ? [
-            { kind: 'list', items: risks.risks.map((r) => r.label) },
+            risks.risks.length ? { kind: 'list', items: risks.risks.map((r) => r.label) } : { kind: 'text', text: RISKS_NONE },
             ...(risks.clayHazard ? [{ kind: 'kv', label: 'Argiles (RGA)', value: risks.clayHazard } as Block] : []),
+            ...(risks.clayUnavailable ? [{ kind: 'text', text: CLAY_MISSING } as Block] : []),
           ]
-        : [{ kind: 'text', text: 'Aucun risque récupéré pour la commune.' }],
+        : [{ kind: 'text', text: RISKS_MISSING }],
   });
 
   out.push({
     heading: 'Transport (OSM)',
-    blocks: site.transport.length
+    blocks: !site.transport
+      ? [{ kind: 'text', text: STOPS_MISSING }]
+      : site.transport.length
       ? [{ kind: 'list', items: site.transport.slice(0, 8).map((t) => `${t.name} — ${t.distanceM} m`) }]
       : [{ kind: 'text', text: 'Aucun arrêt à proximité (500 m).' }],
   });

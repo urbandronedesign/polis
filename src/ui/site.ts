@@ -7,6 +7,7 @@
 import { el } from './dom';
 import type { SiteData } from '../site/site';
 import { windSection } from './wind';
+import { RISKS_MISSING, RISKS_NONE, CLAY_MISSING, STOPS_MISSING } from '../site/wording';
 import type { StopKind } from '../data/transport';
 
 function kv(k: string, v: string): HTMLElement {
@@ -58,18 +59,25 @@ function risksSection(site: SiteData): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
   box.append(el('p', { class: 'eyebrow' }, 'Risques (Géorisques)'));
   const r = site.risks;
-  if (!r || (!r.risks.length && !r.clayHazard)) {
-    box.append(el('p', { class: 'muted' }, 'Aucun risque récupéré pour la commune.'));
+  if (!r) {
+    box.append(el('p', { class: 'vw-alert' }, RISKS_MISSING));
     return box;
   }
+  if (!r.risks.length) box.append(el('p', { class: 'muted' }, RISKS_NONE));
   for (const item of r.risks.slice(0, 8)) box.append(kv(item.label, '⚠'));
+  if (r.risks.length > 8) box.append(el('p', { class: 'srcline' }, `… et ${r.risks.length - 8} autres, listés dans l’export.`));
   if (r.clayHazard) box.append(kv('Argiles (RGA)', r.clayHazard));
+  if (r.clayUnavailable) box.append(el('p', { class: 'vw-alert' }, CLAY_MISSING));
   return box;
 }
 
 function transportSection(site: SiteData): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
   box.append(el('p', { class: 'eyebrow' }, 'Transport (OSM)'));
+  if (!site.transport) {
+    box.append(el('p', { class: 'muted' }, STOPS_MISSING));
+    return box;
+  }
   if (!site.transport.length) {
     box.append(el('p', { class: 'muted' }, 'Aucun arrêt à proximité (500 m).'));
     return box;

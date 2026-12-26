@@ -16,7 +16,8 @@ import { environmentAt, type Environment } from '../data/environment';
 export interface SiteData {
   sun: SolarProfile;
   risks: RisksResult | null;
-  transport: TransitStop[];
+  /** Null = not retrieved; an empty list = looked, none found. Same for the others. */
+  transport: TransitStop[] | null;
   topography: Topography | null;
   environment: Environment | null;
   /** Arrives after the rest: undefined = still loading, null = unavailable. */
@@ -31,11 +32,11 @@ export async function fetchSiteData(parcel: ParcelFeature): Promise<SiteData> {
   const [risks, transport, topography, environment] = await Promise.all([
     risksForCommune(parcel.codeInsee)
       .then(async (r) => {
-        const clay = await clayHazardAt(lon, lat);
-        return clay ? { ...r, clayHazard: clay } : r;
+        const clay = await clayHazardAt(lon, lat).catch(() => undefined);
+        return clay === undefined ? { ...r, clayUnavailable: true } : clay ? { ...r, clayHazard: clay } : r;
       })
       .catch(() => null),
-    transitStopsNear(lon, lat).catch(() => []),
+    transitStopsNear(lon, lat).catch(() => null),
     topographyAt(lon, lat).catch(() => null),
     environmentAt(lon, lat).catch(() => null),
   ]);

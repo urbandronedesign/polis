@@ -33,15 +33,16 @@ interface OverpassElement {
   tags?: Record<string, string>;
 }
 
-function classify(tags: Record<string, string>): StopKind {
+export function classify(tags: Record<string, string>): StopKind {
+  if (tags.station === 'subway') return 'subway'; // also tagged railway=station
   if (tags.railway === 'station' || tags.railway === 'halt' || tags.train === 'yes') return 'rail';
   if (tags.railway === 'tram_stop' || tags.tram === 'yes') return 'tram';
-  if (tags.station === 'subway' || tags.subway === 'yes') return 'subway';
+  if (tags.subway === 'yes') return 'subway';
   if (tags.highway === 'bus_stop' || tags.bus === 'yes') return 'bus';
   return 'stop';
 }
 
-/** Transit stops within `radiusM` of a point, nearest first. */
+/** Transit stops within `radiusM` of a point, nearest first. Throws when no server answers (≠ no stop). */
 export async function transitStopsNear(
   lon: number,
   lat: number,
@@ -59,51 +60,45 @@ export async function transitStopsNear(
 out body;`;
 
   return cached(
-    `transit:${lon.toFixed(5)},${lat.toFixed(5)},${radiusM}`,
+    `transit2:${lon.toFixed(5)},${lat.toFixed(5)},${radiusM}`,
     7 * 24 * 60 * 60 * 1000,
     async () => {
-      try {
-        let json: { elements?: OverpassElement[] } | null = null;
-        for (const endpoint of OVERPASS_ENDPOINTS) {
-          try {
-            const res = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'text/plain' },
-              body: q,
-            });
-            if (res.ok) {
-              json = (await res.json()) as { elements?: OverpassElement[] };
-              break;
-            }
-          } catch {
-            /* try the next mirror */
-          }
+      let json: { elements?: OverpassElement[]; remark?: string } | null = null;
+      for (const endpoint of OVERPASS_ENDPOINTS) {
+        try {
+          const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: q });
+          if (!res.ok) continue;
+          const answer = (await res.json()) as { elements?: OverpassElement[]; remark?: string };
+          // Overpass reports a timeout inside a 200 answer, with an incomplete list.
+          if (!answer.elements || /error/i.test(answer.remark ?? '')) continue;
+          json = answer;
+          break;
+        } catch {
+          /* try the next mirror */
         }
-        if (!json) return [];
-        const stops = (json.elements ?? [])
-          .filter((e) => e.tags)
-          .map((e) => ({
-            name: e.tags!.name ?? '(sans nom)',
-            kind: classify(e.tags!),
-            distanceM: Math.round(haversineM(lon, lat, e.lon, e.lat)),
-            lon: e.lon,
-            lat: e.lat,
-          }))
-          .sort((a, b) => a.distanceM - b.distanceM);
-        // De-dup identical name+kind within a few metres.
-        const seen = new Set<string>();
-        const out: TransitStop[] = [];
-        for (const s of stops) {
-          const key = `${s.name}|${s.kind}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          out.push(s);
-          if (out.length >= limit) break;
-        }
-        return out;
-      } catch {
-        return [];
       }
+      if (!json) throw new Error('OpenStreetMap (Overpass) indisponible');
+      const stops = json.elements!
+        .filter((e) => e.tags)
+        .map((e) => ({
+          name: e.tags!.name ?? '(sans nom)',
+          kind: classify(e.tags!),
+          distanceM: Math.round(haversineM(lon, lat, e.lon, e.lat)),
+          lon: e.lon,
+          lat: e.lat,
+        }))
+        .sort((a, b) => a.distanceM - b.distanceM);
+      // De-dup identical name+kind, nearest kept.
+      const seen = new Set<string>();
+      const out: TransitStop[] = [];
+      for (const s of stops) {
+        const key = `${s.name}|${s.kind}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(s);
+        if (out.length >= limit) break;
+      }
+      return out;
     },
   );
 }

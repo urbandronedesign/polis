@@ -1,7 +1,8 @@
 # Polis — project instructions
 
-**Internal tool for French architects: an automated Site + PLU dossier + client-brief review,
-plus a Python feasibility engine.** Local, single-user, private. It automates the front-end
+**Teaching tool for a design school (not commercial work): an automated Site + PLU dossier for French
+parcels, a 2D + 3D volume workshop with sun analysis, a project-brief review, and a Python feasibility
+engine (hidden in the app).** Local, single-user, private. It automates the front-end
 desktop study (zoning, règlement, cadastre, site data) and checks a client brief against it before
 design starts.
 

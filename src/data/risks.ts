@@ -1,8 +1,8 @@
 /**
  * Natural/technological risks from Géorisques (keyless official API). Reported
  * by commune (code INSEE) — flood (inondation), ground movement, seismic, clay
- * shrink-swell (RGA), etc. A section of the dossier; honest "none reported" when
- * the API returns nothing.
+ * shrink-swell (RGA), etc. The service closes on some days and then answers with
+ * a web page: that throws here, and is never cached or shown as "no risk".
  */
 
 import { cached } from './cache';
@@ -20,6 +20,8 @@ export interface RisksResult {
   risks: RiskItem[];
   /** RGA (retrait-gonflement des argiles) exposure level if available. */
   clayHazard?: string;
+  /** The clay service did not answer: unknown, not "none". */
+  clayUnavailable?: boolean;
 }
 
 // Verified against the live API: each commune row nests its risks under
@@ -55,31 +57,23 @@ export function parseGasparRisks(
   return out;
 }
 
-/** Risks recorded for a commune (GASPAR). */
-export async function risksForCommune(codeInsee: string): Promise<RisksResult> {
-  return cached(`risks:${codeInsee}`, 30 * 24 * 60 * 60 * 1000, async () => {
-    try {
-      const url = `${GEORISQUES}/gaspar/risques?code_insee=${encodeURIComponent(codeInsee)}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        return parseGasparRisks(await res.json(), codeInsee);
-      }
-    } catch {
-      /* leave risks empty — reported honestly as "none retrieved" */
-    }
-    return { codeInsee, risks: [] };
-  });
+async function getData<T>(url: string): Promise<{ data: T[] }> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Géorisques HTTP ${res.status}`);
+  const json = (await res.json()) as { data?: T[] }; // throws on the closure page (HTML)
+  if (!Array.isArray(json?.data)) throw new Error('Géorisques : réponse sans données');
+  return { data: json.data };
 }
 
-/** Clay shrink-swell (RGA) exposure at a point, if the endpoint answers. */
+/** Risks recorded for a commune (GASPAR). Throws when the service cannot answer. */
+export async function risksForCommune(codeInsee: string): Promise<RisksResult> {
+  // "risks2": entries written before failures were excluded are ignored.
+  return cached(`risks2:${codeInsee}`, 30 * 24 * 60 * 60 * 1000, async () =>
+    parseGasparRisks(await getData<GasparCommuneRow>(`${GEORISQUES}/gaspar/risques?code_insee=${encodeURIComponent(codeInsee)}`), codeInsee));
+}
+
+/** Clay shrink-swell (RGA) exposure at a point; null = no exposure listed. Throws when unavailable. */
 export async function clayHazardAt(lon: number, lat: number): Promise<string | null> {
-  try {
-    const url = `${GEORISQUES}/rga?latlon=${lon},${lat}`;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: { exposition?: string; codeExposition?: string }[] };
-    return json.data?.[0]?.exposition ?? json.data?.[0]?.codeExposition ?? null;
-  } catch {
-    return null;
-  }
+  const { data } = await getData<{ exposition?: string; codeExposition?: string }>(`${GEORISQUES}/rga?latlon=${lon},${lat}`);
+  return data[0]?.exposition ?? data[0]?.codeExposition ?? null;
 }

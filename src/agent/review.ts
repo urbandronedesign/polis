@@ -8,6 +8,7 @@
  * Advisory; it never overrides the PLU legal facts and uses only confirmed rules.
  */
 
+import { RISKS_MISSING } from '../site/wording';
 import type { Brief, BriefUse } from '../brief/brief';
 import { roughCapacity, type RoughCapacity } from '../brief/capacity';
 import type { FeasibilityPluRules } from '../plu/trust';
@@ -113,6 +114,9 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
   }
 
   // 7. Site risks
+  if (site && !site.risks) {
+    flags.push({ severity: 'medium', title: 'Risques non récupérés', detail: RISKS_MISSING });
+  }
   for (const r of site?.risks?.risks ?? []) {
     const l = r.label.toLowerCase();
     const flood = l.includes('inond');

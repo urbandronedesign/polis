@@ -93,8 +93,18 @@ async function fetchAir(lon: number, lat: number): Promise<AirQuality> {
 
 /** Climate + air-quality snapshot for a parcel. */
 export async function environmentAt(lon: number, lat: number, now = new Date()): Promise<Environment> {
-  return cached(`env:${lon.toFixed(4)},${lat.toFixed(4)}`, 3 * 24 * 60 * 60 * 1000, async () => {
-    const [climate, air] = await Promise.all([fetchClimate(lon, lat, now), fetchAir(lon, lat)]);
-    return { climate, air };
-  });
+  const key = `${lon.toFixed(4)},${lat.toFixed(4)}`;
+  const DAYS = 24 * 60 * 60 * 1000;
+  // Each half is kept only when it answered: an outage must not stick for days.
+  const kept = async <T extends object>(name: string, fn: () => Promise<T>, none: T): Promise<T> =>
+    cached(`${name}:${key}`, 3 * DAYS, async () => {
+      const v = await fn();
+      if (Object.values(v).every((x) => x === null)) throw new Error('aucune donnée');
+      return v;
+    }).catch(() => none);
+  const [climate, air] = await Promise.all([
+    kept('climate2', () => fetchClimate(lon, lat, now), { meanTempC: null, annualPrecipMm: null } as ClimateSummary),
+    kept('air2', () => fetchAir(lon, lat), { europeanAqi: null, pm25: null, pm10: null } as AirQuality),
+  ]);
+  return { climate, air };
 }

@@ -1,6 +1,6 @@
 # Polis — Site + PLU Dossier & Feasibility (France)
 
-An **internal tool for architects**: pick a French parcel and get a **cited Site + PLU dossier**
+A **teaching tool for a design school** (not for commercial work): pick a French parcel and get a **cited Site + PLU dossier**
 (zoning, règlement, cadastre, sun/risks/transport/topography/climate), then enter the **client brief**
 and get an early **feasibility read** — before design starts. Local, single-user, private.
 

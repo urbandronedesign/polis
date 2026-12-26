@@ -400,7 +400,7 @@ async function selectAt(lon: number, lat: number): Promise<void> {
       .then((site) => {
         if (state.dossier === dossier) {
           state.site = site;
-          parcelMap.showTransit(site.transport);
+          parcelMap.showTransit(site.transport ?? []);
           rerender();
           void wind.then((w) => {
             if (state.site !== site) return;
