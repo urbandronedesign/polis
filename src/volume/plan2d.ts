@@ -4,6 +4,7 @@ import { edge, moveWall, translate } from './shape';
 import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
 import type { Site3D } from './site3d';
+import type { SunGrid } from './sunhours';
 
 export interface PlanData {
   parcel: Pt[];
@@ -14,7 +15,7 @@ export interface PlanData {
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = (n: number) => n.toFixed(2).replace('.', ',');
 
-export function createPlan(host: HTMLElement, model: Model, data: PlanData) {
+export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHover: (p: Pt | null, x: number, y: number) => void) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'vplan');
   svg.setAttribute('role', 'img');
@@ -24,6 +25,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData) {
   svg.append(back, front);
   host.append(svg);
 
+  let map: { grid: SunGrid; url: string } | null = null;
   let cx = 0;
   let cy = 0;
   let scale = 8; // pixels per metre
@@ -48,11 +50,16 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData) {
   /** Context: redrawn only when the view moves or the site arrives. */
   function drawBack(): void {
     back.replaceChildren();
+    if (map) {
+      const { grid: g, url } = map;
+      const o: Pt = [g.x0, g.y1];
+      add(back, 'image', { href: url, x: X(o), y: Y(o), width: g.cols * g.cell * scale, height: g.rows * g.cell * scale, preserveAspectRatio: 'none', class: 'p-sun' });
+    }
     for (const b of data.site?.neighbours ?? []) {
       const d = [b.ring, ...b.holes].map((r) => `M${pts(r)}Z`).join('');
       add(back, 'path', { d, 'fill-rule': 'evenodd', class: b.onParcel ? 'p-existing' : 'p-neighbour' });
     }
-    add(back, 'polygon', { points: pts(data.parcel), class: 'p-parcel' });
+    add(back, 'polygon', { points: pts(data.parcel), class: map ? 'p-parcel bare' : 'p-parcel' });
     for (const f of data.filets) {
       if (f.line.length < 2) continue;
       add(back, 'polyline', { points: pts(f.line), class: 'p-filet' });
@@ -150,7 +157,12 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData) {
       };
     }
   });
-  svg.addEventListener('pointermove', (e) => move?.(e));
+  svg.addEventListener('pointermove', (e) => {
+    if (move) return move(e);
+    const b = svg.getBoundingClientRect();
+    onHover(world(e), e.clientX - b.left, e.clientY - b.top);
+  });
+  svg.addEventListener('pointerleave', () => onHover(null, 0, 0));
   const stop = () => {
     move = null;
     model.endDrag();
@@ -171,6 +183,12 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData) {
   return {
     update: drawFront,
     refresh() { drawBack(); drawFront(); },
+    setSunMap(m: { grid: SunGrid; url: string } | null) {
+      const img = map && m && back.querySelector('.p-sun');
+      map = m;
+      if (img) img.setAttribute('href', m!.url);
+      else drawBack();
+    },
     /** Outline as drawn, back in metres (used to check both views agree). */
     outline: (): Pt[] => (front.querySelector('.p-building')?.getAttribute('points') ?? '').split(' ').map((s) => {
       const [x, y] = s.split(',').map(Number);

@@ -76,6 +76,7 @@ function rerender(): void {
     setRail('dossier');
     renderDossier(dock, state.dossier, handlers, state.site);
   }
+  if (document.getElementById('workshop')) setRail('volume'); // site data can arrive while it is open
 }
 
 const handlers: DossierHandlers = {

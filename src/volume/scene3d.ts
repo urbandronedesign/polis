@@ -6,7 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { edge, moveWall } from './shape';
 import { MAX_LEVELS, heightOf, testLevels, type Model } from './model';
 import type { Pt } from './frame';
-import type { Site3D } from './site3d';
+import { groundAt, type Ground, type Site3D } from './site3d';
+import type { SunGrid } from './sunhours';
 
 const SUN_DISTANCE = 600;
 /** Half width (m) of the area that casts and receives shadows. */
@@ -36,7 +37,7 @@ const loop = (r: Pt[], z: number, m: THREE.Material) =>
   new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.map(([x, y]) => new THREE.Vector3(x, z, -y))), m);
 
 /** `street`: a point on the street side when known; the first view comes from there. */
-export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street?: Pt) {
+export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, onHover: (p: Pt | null, x: number, y: number) => void) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -59,8 +60,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   orbit.target.set(0, 5, 0);
   orbit.update();
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a2, 1.7));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a2, 1.5));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
@@ -164,9 +165,45 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     render(true);
   }
 
+  /** Drapes the sun-hours map on the ground; unlit, so its colours match the legend exactly. */
+  let sunGround: Ground | null = null;
+  let sunDatum = z0;
+  let sunMap: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  function setSunMap(m: { grid: SunGrid; canvas: HTMLCanvasElement } | null, ground: Ground | null): void {
+    const tex = sunMap?.material.map as THREE.CanvasTexture | undefined;
+    if (m && tex && sunGround === ground && sunDatum === z0) {
+      // Same cells, new colours: this path runs on every step of a drag.
+      tex.image = m.canvas;
+      tex.needsUpdate = true;
+      return render();
+    }
+    if (sunMap) {
+      scene.remove(sunMap);
+      sunMap.geometry.dispose();
+      sunMap.material.map?.dispose();
+      sunMap.material.dispose();
+      sunMap = null;
+    }
+    if (m) {
+      sunGround = ground;
+      sunDatum = z0;
+      const { x0, y1, cell, cols, rows } = m.grid;
+      const geo = new THREE.PlaneGeometry(cols * cell, rows * cell, cols, rows).rotateX(-Math.PI / 2).translate(x0 + (cols * cell) / 2, 0, -(y1 - (rows * cell) / 2));
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setY(i, (ground ? groundAt(ground, [p.getX(i), -p.getZ(i)]) - z0 : 0) + 0.12);
+      const fresh = new THREE.CanvasTexture(m.canvas);
+      fresh.colorSpace = THREE.SRGBColorSpace;
+      fresh.magFilter = fresh.minFilter = THREE.NearestFilter;
+      fresh.generateMipmaps = false;
+      sunMap = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: fresh, alphaTest: 0.5, toneMapped: false }));
+      scene.add(sunMap);
+    }
+    render();
+  }
+
   function setSun(v: [number, number, number]): void {
     const up = v[2] > 0.01;
-    sun.intensity = up ? 2.6 : 0;
+    sun.intensity = up ? 1.8 : 0;
     sun.position.set(v[0], v[2], -v[1]).multiplyScalar(SUN_DISTANCE);
     render(up);
   }
@@ -216,7 +253,15 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       };
     }
   }, { capture: true });
-  canvas.addEventListener('pointermove', (e) => move?.(e));
+  canvas.addEventListener('pointermove', (e) => {
+    if (move) return move(e);
+    if (!sunMap || e.buttons || !building) return;
+    aim(e);
+    const hit = ray.intersectObjects([sunMap, building, ...context.children.filter((c) => c instanceof THREE.Mesh)])[0];
+    const b = canvas.getBoundingClientRect();
+    onHover(hit?.object === sunMap ? [hit.point.x, -hit.point.z] : null, e.clientX - b.left, e.clientY - b.top);
+  });
+  canvas.addEventListener('pointerleave', () => onHover(null, 0, 0));
   const stop = () => {
     move = null;
     orbit.enabled = true;
@@ -240,6 +285,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     update,
     setSite,
     setSun,
+    setSunMap,
     setDatum(z: number) { z0 = z; },
     /** Outline read back from the mesh on screen (used to check both views agree). */
     outline: (): Pt[] => {
@@ -258,6 +304,12 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       const r = new THREE.Raycaster(new THREE.Vector3(p[0], y, -p[1]), sun.position.clone().normalize());
       return r.intersectObject(building!).length > 0;
     },
+    /** Sunlit steps at a point, by rays against the meshes on screen (checks the sun-hours map). */
+    sunCheck(p: Pt, z: number, suns: [number, number, number][]): number {
+      const solid = [building!, ...context.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.castShadow)];
+      const o = new THREE.Vector3(p[0], z - z0, -p[1]);
+      return suns.filter(([x, y, u]) => !new THREE.Raycaster(o, new THREE.Vector3(x, u, -y)).intersectObjects(solid).length).length;
+    },
     gpu(): string {
       const gl = renderer.getContext();
       const x = gl.getExtension('WEBGL_debug_renderer_info');
@@ -265,6 +317,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
     dispose() {
       resize.disconnect();
+      setSunMap(null, null);
       orbit.dispose();
       empty(context);
       empty(project);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeFrame, polygons, signedArea, type Pt } from './frame';
-import { edge, isValid, moveWall, setWallLength, startOutline } from './shape';
+import { edge, isValid, moveWall, setWallLength, startOutline, stepWall } from './shape';
 import { createModel, footprintOf, testLevels, type Project } from './model';
 import { parisTime, sunPosition, sunVector } from './sunpos';
 import { groundAt } from './site3d';
@@ -43,6 +43,15 @@ describe('walls', () => {
   it('also on a skewed plot', () => {
     const r: Pt[] = [[0, 0], [10, 1], [12, 9], [-1, 7]];
     for (let i = 0; i < 4; i++) expect(edge(setWallLength(r, i, 9.5)!, i).len).toBeCloseTo(9.5, 9);
+  });
+  it('a step makes an L whose walls all still move', () => {
+    for (let i = 0; i < 4; i++) {
+      const l = stepWall(rect(10, 8), i)!;
+      expect(l).toHaveLength(6);
+      expect(signedArea(l)).toBeCloseTo(80 - 2 * (i % 2 ? 4 : 5), 9);
+      for (let k = 0; k < 6; k++) expect(moveWall(l, k, 0.5)).not.toBeNull();
+    }
+    expect(stepWall(rect(10, 2), 0)).toBeNull();
   });
   it('refuses impossible edits', () => {
     expect(moveWall(rect(10, 8), 0, -8)).toBeNull();

@@ -59,6 +59,19 @@ export function moveWall(r: Pt[], i: number, d: number): Pt[] | null {
   return isValid(out) ? out : null;
 }
 
+/** Break wall `i` in the middle and set its second half back, to start an L or a notch. */
+export function stepWall(r: Pt[], i: number, depth = 2): Pt[] | null {
+  const e = edge(r, i);
+  const j = (i + 1) % r.length;
+  const next = edge(r, j);
+  const mid: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+  const back: Pt = [mid[0] - e.out[0] * depth, mid[1] - e.out[1] * depth];
+  const end = meet(next.a, next.dir, back, e.dir);
+  if (!end) return null;
+  const out = r.flatMap((p, k): Pt[] => (k === i ? [p, mid, back] : [k === j ? end : p]));
+  return isValid(out) && signedArea(out) < signedArea(r) + 0.01 ? out : null;
+}
+
 /** Give wall `i` an exact length by moving the wall that follows it. */
 export function setWallLength(r: Pt[], i: number, length: number): Pt[] | null {
   const e = edge(r, i);

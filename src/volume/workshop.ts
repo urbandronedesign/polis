@@ -5,12 +5,13 @@ import type { ParcelDossier } from '../plu/fetch';
 import { centroid } from '../data/geometry';
 import { filetText } from '../plu/parisRules';
 import { makeFrame, outerRings, signedArea, type Pt } from './frame';
-import { edge, areaOutside, setWallLength, startOutline } from './shape';
+import { edge, areaOutside, setWallLength, startOutline, stepWall } from './shape';
 import { MAX_LEVELS, createModel, footprintOf, heightOf, testLevels, type Project } from './model';
 import { fetchGround, fetchNeighbours, groundAt, type Site3D } from './site3d';
 import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
 import { parisTime, sunPosition, sunVector } from './sunpos';
+import { MIN_ALTITUDE, BREAKS, RAMP, aroundMeans, daySun, hoursAt, occluders, paint, parcelSummary, prepareSun, sunWith, type SunBase, type SunGrid } from './sunhours';
 
 const n = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const today = () => new Date().toLocaleDateString('sv');
@@ -66,17 +67,31 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     views, panel);
   document.body.append(root);
 
+  let closed = false;
   let site: Site3D | null = null;
   let siteNote = 'Chargement des voisins et du terrain (IGN)…';
   const filets = (dossier.paris?.filets ?? []).map((f) => ({ line: f.line.map((p) => frame.toLocal(p)), name: filetText(f).split(' :')[0] }));
+  // Hover value, shared by both views.
+  let grid: SunGrid | null = null;
+  const tipFor = (host: HTMLElement) => {
+    const tip = el('div', { class: 'vw-tip mono', hidden: true });
+    host.append(tip);
+    return (p: Pt | null, x: number, y: number) => {
+      const h = p && grid ? hoursAt(grid, p) : null;
+      tip.hidden = h === null;
+      if (h === null) return;
+      tip.textContent = `${n(h, 1)} h de soleil`;
+      tip.style.transform = `translate(${Math.min(x + 14, host.clientWidth - 130)}px, ${Math.max(4, y - 34)}px)`;
+    };
+  };
   const plan = createPlan(planBox, model, {
     parcel,
     get site() { return site; },
     filets,
-  });
+  }, tipFor(planBox));
   let scene: ReturnType<typeof createScene>;
   try {
-    scene = createScene(sceneBox, model, parcel, filets.find((f) => f.line.length)?.line[0]);
+    scene = createScene(sceneBox, model, parcel, filets.find((f) => f.line.length)?.line[0], tipFor(sceneBox));
   } catch {
     plan.dispose();
     root.remove();
@@ -98,6 +113,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     return el('div', { class: 'vw-field' }, el('label', { for: id }, label), input, el('span', { class: 'muted' }, unit));
   };
 
+  const fact = (k: string, v: string) => el('div', { class: 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
+
   const sunLine = el('p', { class: 'srcline', 'aria-live': 'polite' });
   const hourLabel = el('span', { class: 'mono' });
   function applySun(): void {
@@ -113,7 +130,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     el('div', { class: 'vw-field' }, el('label', { for: 'vw-day' }, 'Date'),
       el('input', { id: 'vw-day', class: 'inp mono', type: 'date', value: day, onchange: (e) => {
         const v = (e.target as HTMLInputElement).value;
-        if (v) { day = v; applySun(); }
+        if (v) { day = v; applySun(); prepareMap(); }
       } })),
     el('div', { class: 'vw-field' }, el('label', { for: 'vw-hour' }, 'Heure'),
       el('input', { id: 'vw-hour', type: 'range', min: 300, max: 1320, step: 10, value: minutes, oninput: (e) => {
@@ -122,11 +139,76 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       } }), hourLabel),
     sunLine);
 
+  // --- sun-hours map ---------------------------------------------------------
+  let mapOn = false;
+  let base: SunBase | null = null;
+  let bare: SunGrid | null = null; // the site without the project
+  let baseRun = 0;
+  const mapButton = el('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
+    mapOn = !mapOn;
+    prepareMap();
+  } }, 'Afficher la carte');
+  const mapNote = el('p', { class: 'srcline', role: 'status' });
+  const mapBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Heures de soleil au sol (indicatif)'), mapButton, mapNote);
+  // Over the views, so the figures stay in sight while the volume is edited.
+  const legend = el('div', { class: 'vw-legend', hidden: true });
+  views.append(legend);
+
+  function drawMap(): void {
+    mapButton.textContent = mapOn ? 'Masquer la carte' : 'Afficher la carte';
+    mapButton.setAttribute('aria-pressed', String(mapOn));
+    legend.hidden = !mapOn || !grid;
+    mapNote.textContent = !mapOn ? 'La carte suit le bâtiment pendant que vous le modifiez.'
+      : !site ? 'En attente des bâtiments voisins…'
+        : !grid ? 'Calcul…'
+          : `Journée du ${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')}, ciel dégagé, pas de 10 min, soleil au-dessus de ${MIN_ALTITUDE}°. Sans arbres, toits en pente ni relief lointain. Ce n’est pas une étude d’ensoleillement réglementaire.`;
+    if (!mapOn || !grid) return;
+    const sum = parcelSummary(grid, parcel);
+    const around = bare && aroundMeans(grid, bare, parcel);
+    clear(legend);
+    legend.append(
+      el('table', {},
+        el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Soleil direct'), el('th', { scope: 'col' }, 'Sol libre de la parcelle'))),
+        el('tbody', {}, ...RAMP.map((c, i) => el('tr', {},
+          el('td', {}, el('span', { class: 'vw-swatch', style: `background:${c}` }), BREAKS[i + 1] ? `${BREAKS[i]} à ${BREAKS[i + 1]} h` : `${BREAKS[i]} h et plus`),
+          el('td', {}, sum ? `${Math.round(sum.shares[i] * 100)} %` : '—'))))),
+      fact('Moyenne parcelle', sum ? `${n(sum.mean, 1)} h` : 'aucun sol libre'),
+      around ? fact('Moyenne autour (20 m)', `${n(around.with, 1)} h (${n(around.without, 1)} h sans projet)`) : '',
+    );
+  }
+
+  /** The project's shadow only: a few milliseconds, so it runs on every step of a drag. */
+  function updateMap(): void {
+    if (!mapOn || !base) return;
+    const p = model.project;
+    grid = sunWith(base, { rings: [p.outline], top: p.baseZ + heightOf(p) });
+    const canvas = paint(grid);
+    plan.setSunMap({ grid, url: canvas.toDataURL() });
+    scene.setSunMap({ grid, canvas }, site?.ground ?? null);
+    drawMap();
+  }
+
+  /** Shade of the neighbours: again only when the day or the surroundings change. */
+  function prepareMap(): void {
+    const run = ++baseRun;
+    base = bare = grid = null;
+    plan.setSunMap(null);
+    scene.setSunMap(null, null);
+    drawMap();
+    if (!mapOn || !site) return;
+    const { neighbours, ground } = site;
+    void prepareSun(parcel, occluders(neighbours, showExisting), daySun(parisTime(day, 0), lon, lat), ground, model.project.baseZ, () => closed || run !== baseRun)
+      .then((b) => {
+        if (!b || closed || run !== baseRun) return;
+        base = b;
+        bare = sunWith(b, null);
+        updateMap();
+      });
+  }
   const projectBox = el('section', {});
   const siteBox = el('section', {});
-  panel.append(projectBox, sunBox, siteBox);
+  panel.append(projectBox, sunBox, mapBox, siteBox);
 
-  const fact = (k: string, v: string) => el('div', { class: 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
 
   function draw(): void {
     const p = model.project;
@@ -168,6 +250,17 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       f.querySelector('input')!.addEventListener('focus', () => queueMicrotask(() => markWall(i)));
       walls.append(f);
     });
+    const w = model.selected;
+    walls.append(el('div', { class: 'actions' },
+      el('button', { class: 'btn', disabled: w === null, onclick: () => {
+        const next = w === null ? null : stepWall(model.project.outline, w);
+        if (next) model.edit({ outline: next });
+        else alert('Ce mur est trop court ou le bâtiment trop étroit pour un décroché de 2 m.');
+      } }, w === null ? 'Décroché : choisissez un mur' : `Décroché sur le mur ${w + 1}`),
+      el('button', { class: 'btn', onclick: () => {
+        model.select(null);
+        model.edit({ outline: startOutline(parcel) });
+      } }, 'Repartir d’un rectangle')));
     projectBox.append(walls);
 
     const tests = testLevels(p, parcel);
@@ -203,6 +296,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
         showExisting = !showExisting;
         scene.setSite(site, showExisting);
         drawSite();
+        prepareMap();
       } }, `${showExisting ? 'Masquer' : 'Afficher'} l’existant sur la parcelle (${own})`));
     }
     if (parts.length > 1) siteBox.append(el('p', { class: 'vw-alert' }, `Parcelle en ${parts.length} morceaux : seul le plus grand est dessiné.`));
@@ -210,9 +304,16 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
 
   // The panel holds inputs: rebuild it at most once per frame during a drag.
   let queued = false;
+  let mapped: Project | null = null;
+  let mapFrame = 0;
   model.subscribe(() => {
     scene.update();
     plan.update();
+    if (mapOn && model.project !== mapped) {
+      mapped = model.project;
+      cancelAnimationFrame(mapFrame);
+      mapFrame = requestAnimationFrame(updateMap);
+    }
     if (quiet || queued) return;
     queued = true;
     requestAnimationFrame(() => {
@@ -223,7 +324,6 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   });
 
   // --- site data -------------------------------------------------------------
-  let closed = false;
   void Promise.allSettled([fetchNeighbours(frame, parcel), fetchGround(frame)]).then(([a, b]) => {
     if (closed) return;
     const ground = b.status === 'fulfilled' ? b.value : null;
@@ -252,6 +352,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     scene.update();
     plan.refresh();
     drawSite();
+    if (mapOn) prepareMap();
   });
 
   const keys = (e: KeyboardEvent) => {
@@ -266,6 +367,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
 
   function close(): void {
     closed = true;
+    cancelAnimationFrame(mapFrame);
     document.removeEventListener('keydown', keys);
     plan.dispose();
     scene.dispose();
@@ -277,9 +379,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   scene.update();
   applySun();
   draw();
+  drawMap();
   drawSite();
   if (import.meta.env.DEV) {
-    Object.assign(window, { __volume: { model, plan, scene, parcel, setSun: scene.setSun, ready: () => site !== null, frame } });
+    Object.assign(window, { __volume: { model, plan, scene, parcel, setSun: scene.setSun, ready: () => site !== null, frame, grid: () => grid, site: () => site } });
   }
 }
 
