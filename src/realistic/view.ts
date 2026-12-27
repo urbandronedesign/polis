@@ -9,9 +9,11 @@
 
 import type * as CesiumNS from 'cesium';
 import { el } from '../ui/dom';
-import { getSettings } from '../config';
+import { cesiumSection } from '../ui/settings';
+import { moveOldKey, readKey } from './key';
 import type { Frame, Pt } from '../volume/frame';
 import { heightOf, type Project } from '../volume/model';
+import { widen } from '../volume/shape';
 import { geoidHeight } from './geoid';
 
 type Cesium = typeof CesiumNS;
@@ -46,7 +48,7 @@ function loadCesium(): Promise<Cesium> {
 
 /** Plain words for what Cesium ion answered. */
 export function explainFailure(status: number | undefined, message = ''): string {
-  if (status === 401) return 'Clé Cesium refusée. Vérifiez-la dans Réglages (⚙), avec le droit « assets:read ».';
+  if (status === 401) return 'Clé Cesium refusée. Vérifiez-la, avec le droit « assets:read ».';
   if (status === 403) return 'Accès refusé par Cesium : la clé n’autorise pas ces données, ou pas cette adresse web.';
   if (status === 404) return `Votre compte Cesium n’a pas accès aux tuiles 3D de Google (ressource ${GOOGLE_ASSET}). Ajoutez « Google Photorealistic 3D Tiles » à vos ressources sur ion.cesium.com.`;
   if (status === 429) return 'Quota Cesium atteint pour ce mois ou trop de demandes. Réessayez plus tard.';
@@ -60,16 +62,25 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   let closed = false;
   let offset = 0;
   let showVolume = true;
-  let hideExisting = false;
+  let clearSite = true;
+  // Google's walls rarely stand exactly on the cadastral line: without a margin, slivers remain.
+  let margin = 0.5;
 
   const status = el('p', { class: 'rv-status', role: 'status' }, 'Chargement de la vue 3D…');
   const host = el('div', { class: 'rv-host' });
   const check = (label: string, value: boolean, apply: (v: boolean) => void) =>
     el('label', { class: 'rv-check' },
       el('input', { type: 'checkbox', ...(value ? { checked: true } : {}), onchange: (e) => { apply((e.target as HTMLInputElement).checked); draw(); } }), label);
+  const marginInput = el('input', { id: 'rv-margin', class: 'inp mono', type: 'number', step: 0.5, min: 0, max: 10, value: margin, oninput: (e) => {
+    margin = Math.min(10, Math.max(0, Number((e.target as HTMLInputElement).value) || 0));
+    draw();
+  } });
   const controls = el('div', { class: 'rv-panel', hidden: true },
     check('Mon volume', showVolume, (v) => { showVolume = v; }),
-    check('Masquer l’existant sur la parcelle', hideExisting, (v) => { hideExisting = v; }),
+    check('Vider la parcelle', clearSite, (v) => { clearSite = v; marginInput.disabled = !v; }),
+    el('div', { class: 'vw-field' },
+      el('label', { for: 'rv-margin' }, 'Marge autour'), marginInput, el('span', { class: 'muted' }, 'm')),
+    el('p', { class: 'srcline' }, 'Augmentez la marge s’il reste des morceaux de l’ancien bâtiment. Elle peut entamer les voisins.'),
     el('div', { class: 'vw-field' },
       el('label', { for: 'rv-offset' }, 'Décalage vertical'),
       el('input', { id: 'rv-offset', class: 'inp mono', type: 'number', step: 0.5, min: -20, max: 20, value: 0, oninput: (e) => {
@@ -99,6 +110,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     const { C, viewer, tiles } = kept;
     const at = (r: Pt[], h: number) => r.map((p) => C.Cartesian3.fromDegrees(...input.frame.toLonLat(p), h));
     viewer.entities.removeAll();
+    const cut = clearSite && C.ClippingPolygonCollection.isSupported(viewer.scene) ? widen(input.parcel, margin) : [];
     if (n !== null) {
       const base = input.project.baseZ + n + offset;
       const line = C.Color.fromCssColorString('#FFD23F');
@@ -107,6 +119,16 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
         viewer.entities.add({
           name: 'Parcelle',
           polyline: { positions: at(closedRing, base + 0.3), width: 3, arcType: C.ArcType.NONE, material: line, depthFailMaterial: line.withAlpha(0.45) },
+        });
+      }
+      // Clearing the parcel also removes Google's ground: put a plain one back, at the workshop's level.
+      for (const ring of cut) {
+        viewer.entities.add({
+          name: 'Sol de la parcelle',
+          polygon: {
+            hierarchy: new C.PolygonHierarchy(at(ring, 0)), height: base - 4, extrudedHeight: base - 0.05,
+            material: C.Color.fromCssColorString('#CFC8B8'), arcType: C.ArcType.GEODESIC,
+          },
         });
       }
       if (showVolume) {
@@ -121,10 +143,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
         });
       }
     }
-    const hide = hideExisting && C.ClippingPolygonCollection.isSupported(viewer.scene);
-    tiles.clippingPolygons = new C.ClippingPolygonCollection({
-      polygons: hide ? input.parcel.map((r) => new C.ClippingPolygon({ positions: at(r, 0) })) : [],
-    });
+    tiles.clippingPolygons = new C.ClippingPolygonCollection({ polygons: cut.map((r) => new C.ClippingPolygon({ positions: at(r, 0) })) });
     viewer.scene.requestRender();
   }
 
@@ -136,9 +155,26 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
   }
 
+  /** No key, or a refused one: ask for it here, where it is needed. */
+  function askKey(why = ''): void {
+    say('');
+    const form = el('div', { class: 'rv-key' },
+      el('h2', {}, 'Collez votre clé Cesium ion'),
+      why ? el('p', { role: 'alert' }, why) : null,
+      cesiumSection(() => {
+        form.remove();
+        say('Chargement de la vue 3D…');
+        run();
+      }).box);
+    root.querySelector('.rv-stage')!.append(form);
+    form.querySelector('input')?.focus();
+  }
+
   async function start(): Promise<void> {
-    const token = getSettings().cesiumToken.trim();
-    if (!token) return say('Ajoutez votre clé Cesium ion dans Réglages (⚙, en haut de la carte), puis rouvrez cette vue.');
+    await moveOldKey();
+    const token = (await readKey()).key;
+    if (closed) return;
+    if (!token) return askKey();
     if (!kept) {
       const C = await loadCesium();
       if (closed) return;
@@ -160,7 +196,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     frameCamera();
     draw();
     controls.hidden = false;
-    say(n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : '');
+    say(n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : kept.C.ClippingPolygonCollection.isSupported(kept.viewer.scene) ? '' : 'Cette carte graphique ne permet pas de vider la parcelle : le bâtiment existant reste visible.');
     const { tiles } = kept;
     const failed = tiles.tileFailed.addEventListener(() => {
       if (!closed) say('Certaines parties du modèle n’ont pas été reçues : l’image est incomplète.');
@@ -179,7 +215,13 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     onClose();
   }
 
-  start().catch((e: { statusCode?: number; message?: string }) => {
-    if (!closed) say(explainFailure(e?.statusCode, e?.statusCode ? '' : e?.message));
-  });
+  function run(): void {
+    start().catch((e: { statusCode?: number; message?: string }) => {
+      if (closed) return;
+      const why = explainFailure(e?.statusCode, e?.statusCode ? '' : e?.message);
+      if (e?.statusCode === 401) askKey(why);
+      else say(why);
+    });
+  }
+  run();
 }

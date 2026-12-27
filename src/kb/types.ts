@@ -30,6 +30,8 @@ export interface KbZone {
   /** Snapshot of the zone's rules (confirmed + undetermined), with citations. */
   rules: PluRule[];
   confirmedCount: number;
+  /** Version of the reader that produced the readings (absent = before versions). */
+  readerVersion?: number;
   updatedAt: number;
 }
 

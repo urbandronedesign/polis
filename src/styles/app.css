@@ -376,6 +376,8 @@ select.inp { appearance: none; }
 .rv-stage { position: relative; min-height: 0; background: var(--sunken); }
 .rv-host { position: absolute; inset: 0; }
 .rv-panel { position: absolute; top: 14px; left: 14px; width: 280px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-chip); box-shadow: var(--shadow); }
+.rv-key { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); width: min(480px, calc(100% - 32px)); padding: 20px 24px; background: var(--surface); border: 1px solid var(--hairline-2); border-radius: var(--r-chip); box-shadow: var(--shadow); }
+.rv-key h2 { margin: 0 0 12px; }
 .rv-panel .srcline { margin: 8px 0 0; }
 .rv-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .rv-check input { accent-color: var(--accent); }

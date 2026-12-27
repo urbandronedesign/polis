@@ -67,7 +67,11 @@ describe('readChapter on real règlements', () => {
   });
 
   it('never offers "espaces libres" as pleine terre', () => {
-    expect(vals(readChapter(ANGERS_UA, 'UA').readings, 'pleine_terre_pct')).toEqual([0.3]);
+    // The text says "dans le secteur indicé « p »": 30 % is the rule of UAp, not of all UA.
+    expect(vals(readChapter(ANGERS_UA, 'UAp').readings, 'pleine_terre_pct')).toEqual([0.3]);
+    const ua = readChapter(ANGERS_UA, 'UA').readings;
+    expect(vals(ua, 'pleine_terre_pct')).toEqual([]);
+    expect(ua.some((r) => r.key === 'pleine_terre_pct' && r.value === 0.3 && r.otherSector)).toBe(true);
   });
 
   it('Bayonne UB: 0.4 applies to UB; neither UBp’s 0.6 nor UBf’s 3 m does', () => {
@@ -192,5 +196,45 @@ describe('Paris', () => {
     const c = findZoneChapter(doc, 'US');
     expect(c.firstPage).toBe(3);
     expect(splitArticles(c.text).map((a) => a.topic)).toContain('hauteur');
+  });
+});
+
+// Side measures printed inside height and setback articles, copied from the same règlements.
+describe('a figure is offered only when it states the rule', () => {
+  const height = (t: string, z = 'UB') => readChapter(`UB 10 - HAUTEUR DES CONSTRUCTIONS\n10.3. Hauteurs autorisées\n${t}`, z).readings;
+  it.each([
+    ['depth of a setback storey', 'Aucun retrait ne peut dépasser 3 mètres de hauteur et 0,40 mètre de profondeur.'],
+    ['ceiling height', 'Un niveau peut être ajouté si sa hauteur sous plafond est supérieure à 3m.'],
+    ['overrun', 'Le faîtage ne doit pas dépasser de plus de 4m la hauteur de façade autorisée.'],
+    ['extra height', 'Une extension est admise, sans pouvoir excéder 2m supplémentaires.'],
+    ['absolute altitude', 'La hauteur de façade ne doit pas dépasser 16m NGF.'],
+  ])('%s stays readable but cannot be retained', (_, text) => {
+    const r = height(text);
+    expect(r.filter((x) => x.kind === 'value' && !x.otherSector)).toEqual([]);
+    expect(r.some((x) => x.kind === 'a_lire' && x.detail && x.quote.endsWith(text))).toBe(true);
+  });
+  it('still reads real maxima, including negative wording', () => {
+    expect(vals(height('La hauteur des constructions est limitée à 15 mètres à partir du sol.'), 'hauteur_max_m')).toEqual([15]);
+    expect(vals(height('La hauteur ne peut être supérieure à 12 m.'), 'hauteur_max_m')).toEqual([12]);
+    expect(vals(height('La hauteur maximale est de R+3.'), 'niveaux_max')).toEqual([4]);
+  });
+  it('a list by sector gives each parcel its own line', () => {
+    const list = 'UB et UBf (modifié le 30 mars 2012): 11,30m -UBc : 14m -UBe : 12,80m -UBg : 18m';
+    expect(vals(height(list, 'UB'), 'hauteur_max_m')).toEqual([11.3]);
+    expect(vals(height(list, 'UBc'), 'hauteur_max_m')).toEqual([14]);
+    expect(vals(height(list, 'UBh'), 'hauteur_max_m')).toEqual([11.3]); // unnamed sector: its zone's line
+  });
+  it('a rule around a prison is a special case, not the height of the zone', () => {
+    const t = '10.5.1. Hauteurs spécifiques autour d’un établissement pénitentiaire\nDans un périmètre de 50m autour d’un établissement pénitentiaire, les constructions ne peuvent excéder une hauteur maximale de :\n- 9m pour l’habitat ;\n- 11m pour les activités.';
+    expect(vals(height(t), 'hauteur_max_m')).toEqual([]);
+    expect(height(t).filter((r) => r.otherSector).map((r) => r.value)).toEqual([9, 11]);
+  });
+  it('"sauf dans les secteurs indicés" leaves those sectors out, and holds across the lines below', () => {
+    const uc = 'UC 9 - ESPACES LIBRES ET PLANTATIONS\nDans l’ensemble de la zone UC, sauf dans les secteurs indicés « n » et « p » :\nPour tout projet :\n- Une surface minimale de pleine terre* doit être réservée à hauteur de 25% de la surface totale.';
+    expect(vals(readChapter(uc, 'UC').readings, 'pleine_terre_pct')).toEqual([0.25]);
+    expect(vals(readChapter(uc, 'UCp').readings, 'pleine_terre_pct')).toEqual([]);
+  });
+  it('a project described as R+2 is not a limit on levels', () => {
+    expect(height('Pour un projet atteignant au moins R+2, une césure est imposée.').some((r) => r.key === 'niveaux_max')).toBe(false);
   });
 });

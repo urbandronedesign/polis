@@ -27,13 +27,18 @@ import type { ChatPanel } from './ui/chat';
 import { getSettings } from './config';
 import { kb } from './kb/store';
 import { findZoneChapter } from './kb/chunk';
+import { checkRetained, rereadZone } from './plu/reread';
 import { PAGE_BREAK } from './plu/pdfText';
 import { keyDefinitions } from './plu/definitions';
-import { readChapter, retainReading, withReadings } from './plu/readings';
+import { readChapter, retainReading, withReadings, READER_VERSION } from './plu/readings';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
 import { SHOW_CAPACITY } from './config';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
 import { reviewWithAgent, type BriefReview } from './agent/review';
+import { moveOldKey } from './realistic/key';
+
+// Earlier versions left the Cesium key readable in the browser.
+void moveOldKey().catch(() => {});
 
 const dock = document.getElementById('dock') as HTMLElement;
 const mapEl = document.getElementById('map') as HTMLElement;
@@ -293,7 +298,11 @@ function readRules(text: string): boolean {
   const firstPage = loadedChapter?.text === text ? loadedChapter.firstPage : undefined;
   const { readings } = readChapter(text, d.tierA.zoneCode ?? '', firstPage);
   if (!readings.length) return false;
-  d.rules = withReadings(d.rules, readings);
+  // Compare with what was retained from an older reading before replacing it.
+  // A single pasted article says nothing about the other rules: those stay as chosen.
+  const whole = loadedChapter?.text === text;
+  d.rules = withReadings(whole ? checkRetained(d.rules, readings) : d.rules, readings);
+  if (whole || !d.rules.some((r) => r.confirmed)) d.readerVersion = READER_VERSION;
   persistZoneToKb();
   rerender();
   const ta = reglementBox();
@@ -339,7 +348,7 @@ function persistZoneToKb(): void {
   if (!d) return;
   const { gpuDocId, zoneCode, zoneLabel } = d.tierA;
   if (gpuDocId && zoneCode) {
-    void kb.saveZone(gpuDocId, zoneCode, d.rules, zoneLabel);
+    void kb.saveZone(gpuDocId, zoneCode, d.rules, zoneLabel, d.readerVersion);
   }
 }
 
@@ -360,9 +369,12 @@ async function selectAt(lon: number, lat: number): Promise<void> {
     const { gpuDocId, zoneCode } = dossier.tierA;
     if (gpuDocId && zoneCode) {
       const known = await kb.getZone(gpuDocId, zoneCode);
-      if (known && known.rules.some((r) => r.provenance === 'confirmed')) {
-        dossier.rules = known.rules;
+      if (known && known.rules.some((r) => r.provenance === 'confirmed' || r.review)) {
+        const fresh = rereadZone(known.rules, known.readerVersion, await kb.getCachedText(gpuDocId), zoneCode);
+        dossier.rules = fresh.rules;
+        dossier.readerVersion = fresh.readerVersion;
         dossier.kbReused = true;
+        if (fresh.rules !== known.rules) void kb.saveZone(gpuDocId, zoneCode, fresh.rules, known.libelong, fresh.readerVersion);
       }
       // Remember the règlement URL the studio found for this document (GPU's
       // link is often empty) so it prefills on later parcels of the same PLU.

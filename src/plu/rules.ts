@@ -61,6 +61,8 @@ export interface PluRule<T extends RuleValue = RuleValue> {
   note?: string;
   /** What the règlement says on this topic (values with conditions, formulas, plan…). */
   readings?: Reading[];
+  /** Set when a value retained earlier is withdrawn by a better reading: said to the user, never silent. */
+  review?: { value: RuleValue; article?: string; why: string };
 }
 
 const NUMERIC_KEYS: ReadonlySet<RuleKey> = new Set<RuleKey>([

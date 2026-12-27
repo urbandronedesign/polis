@@ -7,7 +7,7 @@
 import { el, clear } from './dom';
 import type { ParcelDossier } from '../plu/fetch';
 import { DISCLAIMER, type PluRule } from '../plu/rules';
-import type { Reading } from '../plu/readings';
+import { READER_VERSION, type Reading } from '../plu/readings';
 import { pendingConfirmations, undeterminedRules } from '../plu/trust';
 import type { SiteData } from '../site/site';
 import { renderSite } from './site';
@@ -175,6 +175,12 @@ function renderReading(rule: PluRule, r: Reading, index: number, handlers: Dossi
       : null);
 }
 
+/** Said wherever the rule is shown: a value the user had retained is never withdrawn silently. */
+export function reviewText(rule: PluRule): string {
+  const { value, article, why } = rule.review!;
+  return `${rule.label} : vous aviez retenu ${fmtRuleValue({ ...rule, value })}${article ? ` (art. ${article})` : ''}. Polis relit mieux le règlement et a retiré cette valeur : ${why}. Relisez l’extrait et choisissez de nouveau.`;
+}
+
 /** What the règlement says, rule by rule. The user retains what applies to the project. */
 function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement | null {
   const rules = dossier.rules.filter((r) => r.readings?.length);
@@ -185,7 +191,8 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
       'Extraits exacts, sans IA. Ouvrez une règle et retenez la valeur qui s’applique à votre projet.'));
   for (const rule of rules) {
     const all = rule.readings!.map((r, i) => ({ r, i }));
-    const own = all.filter((x) => !x.r.otherSector);
+    const own = all.filter((x) => !x.r.otherSector && !x.r.detail);
+    const detail = all.filter((x) => !x.r.otherSector && x.r.detail);
     const other = all.filter((x) => x.r.otherSector);
     const kinds = [...new Set(own.map((x) => x.r.kind))];
     const values = own.filter((x) => x.r.kind === 'value').length;
@@ -198,20 +205,26 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
           kinds.includes('renvoi') && 'disp. générales',
           values && `${values} valeur${values > 1 ? 's' : ''}`,
           kinds.includes('a_lire') && 'à lire',
-        ].filter(Boolean).join(' · ') || 'autres secteurs';
+        ].filter(Boolean).join(' · ') || (detail.length ? 'à lire' : 'autres secteurs');
     const d = el('details', { class: 'rule' },
-      el('summary', {}, el('span', {}, rule.label), el('span', { class: 'rstatus' }, status)));
+      el('summary', {}, el('span', {}, rule.label), el('span', { class: 'rstatus' }, rule.review ? 'à revoir' : status)));
+    if (rule.review) {
+      d.open = true;
+      d.append(el('div', { class: 'banner-kb', role: 'status' }, el('strong', {}, 'À revoir — '), reviewText(rule)));
+    }
     if (rule.confirmed) {
       d.append(el('div', { class: 'actions' },
         el('button', { class: 'btn', onclick: () => handlers.onUndetermined(rule.key) }, 'Annuler ce choix')));
     }
     for (const x of own) d.append(renderReading(rule, x.r, x.i, handlers));
-    if (other.length) {
-      const o = el('details', { class: 'rule' },
-        el('summary', {}, el('span', {}, `Autres secteurs et cas particuliers (${other.length})`)));
-      for (const x of other) o.append(renderReading(rule, x.r, x.i, handlers));
+    const group = (title: string, list: typeof all) => {
+      if (!list.length) return;
+      const o = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, `${title} (${list.length})`)));
+      for (const x of list) o.append(renderReading(rule, x.r, x.i, handlers));
       d.append(o);
-    }
+    };
+    group('Autres mesures citées, qui ne donnent pas la règle', detail);
+    group('Autres secteurs et cas particuliers', other);
     box.append(d);
   }
   return box;
@@ -333,6 +346,11 @@ export function renderDossier(
         'règles réutilisées de la base de connaissance (PLU déjà traité pour cette zone). ' +
         'Citations et confirmations conservées ; revérifiez en cas de doute.'),
     );
+    if (dossier.readerVersion !== READER_VERSION) {
+      dock.append(el('div', { class: 'banner-kb', role: 'status' },
+        el('strong', {}, 'Lecture ancienne — '),
+        'ces extraits ont été lus par une version antérieure de Polis, qui pouvait proposer de mauvaises valeurs. Récupérez de nouveau le règlement, puis vérifiez vos choix.'));
+    }
   }
   // A carte communale has no règlement to read (its file is a rapport de présentation).
   if (!dossier.tierA.isRnu && dossier.tierA.documentType !== 'CC') {

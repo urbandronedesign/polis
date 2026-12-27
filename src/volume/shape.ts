@@ -140,3 +140,11 @@ export function startOutline(parcel: Pt[]): Pt[] {
   }
   return parcel;
 }
+
+/** Outlines pushed out by `d` metres with square corners; parts that then touch become one. */
+export function widen(rings: Pt[][], d: number): Pt[][] {
+  const paths: PathsD = rings.map((r) => r.map(([x, y]) => ({ x, y })));
+  return inflatePathsD(paths, d, JoinType.Miter, EndType.Polygon, 2, PREC)
+    .map((p) => p.map(({ x, y }): Pt => [x, y]))
+    .filter((r) => r.length >= 3 && signedArea(r) > 0);
+}

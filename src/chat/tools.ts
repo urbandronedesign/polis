@@ -86,6 +86,8 @@ const NOT_FETCHED = 'non récupéré';
 const NO_LINK = 'lien non fourni par le GPU';
 const NOT_READ = 'Règlement non récupéré pour cette parcelle. L’utilisateur doit cliquer « Récupérer via le GPU » dans le dossier. D’ici là, toute règle est non déterminée.';
 const fr = (v: number, d = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
+/** The parcel's own rules, then side measures, then other sectors. */
+const rank = (r: Reading) => (r.otherSector ? 2 : r.detail ? 1 : 0);
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd()} […]` : s);
 
@@ -188,18 +190,19 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const sources: ChatSource[] = [];
         const rules = d.rules.filter((r) => !regle || r.key === regle).map((raw) => {
           const r = validateRule(raw); // unsourced value ⇒ not determined, whatever was stored
-          const base = { regle: r.key, sujet: r.label };
-          const readings = (r.readings ?? []).filter((x) => x.quote.trim() && x.article.trim());
+          const base = { regle: r.key, sujet: r.label, ...(r.review ? { a_revoir: 'une valeur retenue auparavant a été retirée après une meilleure lecture ; l’utilisateur doit choisir de nouveau' } : {}) };
+          const readings = (r.readings ?? []).filter((x) => x.quote.trim() && x.article.trim())
+            .sort((a, b) => rank(a) - rank(b)); // the parcel's own rules first: the list is cut below
           const read = {
             extraits: regle ? readings.slice(0, 10).map((x) => {
               const value = x.kind === 'value' && x.value !== undefined ? shown(r, x.value) : undefined;
-              const status = x.otherSector ? 'autre secteur, à vérifier' : 'extrait lu, non retenu';
+              const status = x.otherSector ? 'autre secteur, à vérifier' : x.detail ? 'mesure secondaire, pas la règle' : 'extrait lu, non retenu';
               sources.push({
                 kind: 'extrait', parcelId: d.parcel.id, label: r.label, quote: x.quote, scope: x.scope, value, article: x.article, page: x.page, document, url: link, status,
               });
               return {
                 nature: KIND[x.kind], ...(value ? { valeur: value } : {}), citation: cut(oneLine(x.quote), 700), article: x.article,
-                page: x.page ?? 'inconnue', lien: link ?? NO_LINK, ou: x.scope ?? 'non précisé', ...(x.otherSector ? { attention: 'concerne un autre secteur' } : {}),
+                page: x.page ?? 'inconnue', lien: link ?? NO_LINK, ou: x.scope ?? 'non précisé', ...(x.otherSector ? { attention: 'concerne un autre secteur ou un cas particulier' } : x.detail ? { attention: 'mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle' } : {}),
               };
             }) : `${readings.length} extrait(s) : rappelez regles_plu avec regle="${r.key}"`,
             ...(regle && readings.length > 10 ? { non_montres: readings.length - 10 } : {}),

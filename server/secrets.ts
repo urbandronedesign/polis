@@ -1,0 +1,91 @@
+/**
+ * Keeps the Cesium ion key encrypted by Windows for the current user account
+ * (DPAPI), in a file outside the project. The key is never logged, nor put on a
+ * command line. Elsewhere than Windows it is kept in memory until Polis stops.
+ */
+
+import { spawn } from 'node:child_process';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
+
+const PROTECT = (verb: 'Protect' | 'Unprotect') =>
+  `$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${verb}($b,$null,'CurrentUser'))`;
+
+function dpapi(verb: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const exe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    const p = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', PROTECT(verb)], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 && out.trim() ? resolve(Buffer.from(out.trim(), 'base64')) : reject(new Error('Windows n’a pas pu chiffrer ou déchiffrer la clé'))));
+    p.stdin.end(data.toString('base64'));
+  });
+}
+
+/** A Cesium ion key is a signed token in three parts. */
+export const looksLikeKey = (s: unknown): s is string => typeof s === 'string' && s.length < 4000 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(s);
+
+export class KeyStore {
+  private memory: string | null = null;
+  readonly encrypted = process.platform === 'win32';
+  private file: string;
+  constructor(dir = process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis')) {
+    this.file = path.join(dir, 'cesium-key.dpapi');
+  }
+  async set(key: string): Promise<void> {
+    if (this.encrypted) {
+      const sealed = await dpapi('Protect', Buffer.from(key));
+      await mkdir(path.dirname(this.file), { recursive: true });
+      await writeFile(this.file, sealed);
+    }
+    this.memory = key;
+  }
+  async get(): Promise<string | null> {
+    if (this.memory || !this.encrypted) return this.memory;
+    let sealed: Buffer;
+    try {
+      sealed = await readFile(this.file);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    return (this.memory = (await dpapi('Unprotect', sealed)).toString());
+  }
+  async clear(): Promise<void> {
+    this.memory = null;
+    if (this.encrypted) await rm(this.file, { force: true });
+  }
+}
+
+/** GET → { key, encrypted }; PUT { key }; DELETE. Mounted behind `onlyPolisPage`. */
+export function keyRoute(store = new KeyStore()) {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const answer = (status: number, body: object) => {
+      res.statusCode = status;
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(body));
+    };
+    try {
+      if (req.method === 'GET') return answer(200, { key: await store.get(), encrypted: store.encrypted });
+      if (req.method === 'DELETE') {
+        await store.clear();
+        return answer(200, { key: null, encrypted: store.encrypted });
+      }
+      if (req.method !== 'PUT') return answer(405, { error: 'méthode refusée' });
+      let raw = '';
+      for await (const c of req) if ((raw += c).length > 8000) return answer(400, { error: 'texte trop long' });
+      let key: unknown;
+      try {
+        key = (JSON.parse(raw) as { key?: unknown }).key;
+      } catch { /* refused below */ }
+      if (!looksLikeKey(key)) return answer(400, { error: 'ce texte n’a pas la forme d’une clé Cesium ion (elle commence par « eyJ » et contient deux points)' });
+      await store.set(key);
+      return answer(200, { key: null, encrypted: store.encrypted });
+    } catch (e) {
+      return answer(500, { error: (e as Error).message });
+    }
+  };
+}

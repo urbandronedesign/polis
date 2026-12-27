@@ -40,8 +40,6 @@ export interface Settings {
   basemapOsm: string;
   /** Optional base URL prepended to relative règlement links from the GPU. */
   pluDocBase: string;
-  /** Cesium ion key for the realistic 3D view. Kept in this browser only. */
-  cesiumToken: string;
   /** Assistant: address of an OpenAI-compatible server, e.g. `http://192.168.1.20:8000`. Empty = not set up. */
   chatUrl: string;
   /** Assistant: model id exactly as that server lists it, and the server's label for it when it has one. */
@@ -57,7 +55,6 @@ export const DEFAULT_SETTINGS: Settings = {
   basemapOrtho: IGN_ORTHO_DEFAULT,
   basemapOsm: OSM_DEFAULT,
   pluDocBase: '',
-  cesiumToken: '',
   chatUrl: '',
   chatModel: '',
   chatModelName: '',

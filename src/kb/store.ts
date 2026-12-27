@@ -110,7 +110,7 @@ export class Kb {
     return this.be.get<KbZone>('zones', zoneKey(gpuDocId, zoneCode));
   }
 
-  async saveZone(gpuDocId: string, zoneCode: string, rules: PluRule[], libelong?: string): Promise<KbZone> {
+  async saveZone(gpuDocId: string, zoneCode: string, rules: PluRule[], libelong?: string, readerVersion?: number): Promise<KbZone> {
     const rec: KbZone = {
       key: zoneKey(gpuDocId, zoneCode),
       gpuDocId,
@@ -118,6 +118,7 @@ export class Kb {
       libelong,
       rules,
       confirmedCount: confirmedCount(rules),
+      readerVersion,
       updatedAt: now(),
     };
     await this.be.put('zones', rec.key, rec);

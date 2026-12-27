@@ -56,6 +56,8 @@ export interface ParcelDossier {
   rules: PluRule[];
   /** True when the rules were reused from the knowledge base (no re-extraction). */
   kbReused?: boolean;
+  /** Version of the reader behind `rules`' readings (see READER_VERSION). */
+  readerVersion?: number;
 }
 
 const DOCUMENT_TYPES: Record<string, DocumentType> = {

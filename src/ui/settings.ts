@@ -7,6 +7,7 @@
 import { el } from './dom';
 import { getChatKey, getSettings, saveChatKey, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
 import { baseUrl, isPrivateAddress, listModels as listChatModels, type Model } from '../chat/llm';
+import { clearKey, moveOldKey, readKey, saveKey } from '../realistic/key';
 import { kb } from '../kb/store';
 import { downloadJson } from '../report/export';
 import { listModels } from '../llm/ollama';
@@ -136,6 +137,48 @@ function chatSection(current: Settings, draft: Partial<Settings>, setKey: (key: 
     test, status);
 }
 
+/** The key goes straight to the local server, which has Windows encrypt it; it is never shown again. */
+export function cesiumSection(onSaved?: () => void): { box: HTMLElement; save: () => Promise<boolean> } {
+  const status = el('p', { id: 'set-cesium-status', class: 'srcline', role: 'status' }, 'Vérification…');
+  const input = el('input', { id: 'set-cesium', class: 'inp', type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'set-cesium-status' });
+  const erase = el('button', { class: 'btn', type: 'button', onclick: () => void run(clearKey) }, 'Effacer la clé');
+  const show = (set: boolean, encrypted: boolean) => {
+    erase.hidden = !set;
+    status.textContent = !set ? 'Aucune clé enregistrée. Collez-la ici, puis enregistrez.'
+      : encrypted ? 'Clé enregistrée, chiffrée par Windows pour votre compte. Collez-en une autre pour la remplacer.'
+        : 'Clé gardée jusqu’à l’arrêt de Polis : le chiffrement n’existe que sous Windows.';
+  };
+  const run = async (action: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await action();
+      input.value = '';
+      const now = await readKey();
+      show(!!now.key, now.encrypted);
+      return true;
+    } catch (e) {
+      status.textContent = `Clé non enregistrée : ${(e as Error).message}`;
+      return false;
+    }
+  };
+  const save = async () => {
+    const key = input.value.trim();
+    if (!key) return true;
+    const ok = await run(() => saveKey(key));
+    if (ok) onSaved?.();
+    else input.focus();
+    return ok;
+  };
+  erase.hidden = true;
+  void run(moveOldKey);
+  return {
+    save,
+    box: el('div', { class: 'field' },
+      el('label', { for: 'set-cesium' }, 'Clé Cesium ion'), input, status,
+      el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => void save() }, 'Enregistrer la clé'), erase),
+      el('p', { class: 'srcline' }, 'Envoyée uniquement à Cesium quand vous ouvrez la vue réaliste. Une clé limitée au droit « assets:read » suffit.')),
+  };
+}
+
 /** Knowledge-base stats + export/import (backup, portability, studio sharing). */
 function kbSection(): HTMLElement {
   const stat = el('div', { class: 'srcline' }, 'Base de connaissance : chargement…');
@@ -179,7 +222,9 @@ export function openSettings(at?: 'chat'): void {
     backdrop.remove();
     back?.focus();
   };
-  const save = () => {
+  const cesium = cesiumSection();
+  const save = async () => {
+    if (!(await cesium.save())) return; // the reason is shown beside the field
     saveSettings(draft);
     if (chatKey !== null) saveChatKey(chatKey);
     // The assistant's settings apply at once: a reload would lose the open parcel.
@@ -193,7 +238,10 @@ export function openSettings(at?: 'chat'): void {
     el('h2', { id: 'set-title' }, 'Réglages'),
     el('p', { class: 'hint' }, 'Points d’accès et modèle local. Enregistré sur cette machine.'),
 
-    el('p', { class: 'eyebrow' }, 'Modèle LLM (Ollama)'),
+    el('p', { class: 'eyebrow' }, 'Vue réaliste 3D (Google, par Cesium)'),
+    cesium.box,
+
+    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Modèle LLM (Ollama)'),
     modelField(current, draft),
     field('URL Ollama', current.ollamaUrl, 'Par défaut proxy /api/ollama (→ http://127.0.0.1:11434).', 'ollamaUrl', draft),
     numField('Contexte (num_ctx)', current.ollamaNumCtx,
@@ -208,13 +256,6 @@ export function openSettings(at?: 'chat'): void {
     field('Ortho (WMTS/XYZ)', current.basemapOrtho, 'Défaut : IGN Orthophotos.', 'basemapOrtho', draft),
     field('OSM', current.basemapOsm, 'Défaut : tuiles OpenStreetMap.', 'basemapOsm', draft),
 
-    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D'),
-    el('div', { class: 'field' },
-      el('label', { for: 'set-cesium' }, 'Clé Cesium ion'),
-      el('input', { id: 'set-cesium', class: 'inp', type: 'password', autocomplete: 'off', value: current.cesiumToken,
-        oninput: (e) => { draft.cesiumToken = (e.target as HTMLInputElement).value.trim(); } }),
-      el('div', { class: 'srcline' }, 'Gardée dans ce navigateur seulement, envoyée uniquement à Cesium. Une clé limitée au droit « assets:read » suffit.')),
-
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Documents PLU'),
     field('Base documents', current.pluDocBase, 'Préfixe appliqué aux liens de règlement relatifs / absents (optionnel).', 'pluDocBase', draft),
 
@@ -226,7 +267,7 @@ export function openSettings(at?: 'chat'): void {
       el('button', {
         class: 'btn',
         style: 'margin-left:auto',
-        onclick: () => { resetSettings(); location.reload(); },
+        onclick: async () => { resetSettings(); await clearKey().catch(() => {}); location.reload(); },
         title: 'Restaurer les valeurs par défaut',
       }, 'Réinitialiser')),
   );

@@ -51,7 +51,7 @@ export async function fetchReglementText(url: string | undefined): Promise<Regle
   try {
     const res = await fetch(proxied);
     if (!res.ok) {
-      return { text: null, url, note: `Document inaccessible (HTTP ${res.status}) — lien périmé ?` };
+      return { text: null, url, note: `Document inaccessible : ${(await res.text()).slice(0, 200) || `erreur ${res.status}`}.` };
     }
     const ctype = (res.headers.get('content-type') ?? '').toLowerCase();
     const isPdf = ctype.includes('pdf') || url.toLowerCase().split('?')[0].endsWith('.pdf');
