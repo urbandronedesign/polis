@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { makeFrame, polygons, signedArea, type Pt } from './frame';
 import { edge, isValid, moveWall, setWallLength, startOutline, stepWall } from './shape';
-import { createModel, footprintOf, testLevels, type Project } from './model';
+import { createModel, footprintOf, oneBlock, testLevels, upgrade, type Project } from './model';
 import { parisTime, sunPosition, sunVector } from './sunpos';
 import { groundAt } from './site3d';
 import { pathsArea } from './shape';
 import { haversineM } from '../data/geometry';
 
 const rect = (w: number, h: number): Pt[] => [[0, 0], [w, 0], [w, h], [0, h]];
-const project = (p: Partial<Project> = {}): Project => ({ outline: rect(10, 8), levels: 4, floorH: 3, baseZ: 35, testRule: false, testSides: [], ...p });
+const project = ({ outline = rect(10, 8), ...p }: Partial<Project> & { outline?: Pt[] } = {}): Project => ({ blocks: oneBlock(outline, 4, 3), baseZ: 35, testRule: false, testSides: [], ...p });
 
 describe('local frame', () => {
   it('gives true metres and round-trips', () => {
@@ -74,19 +74,30 @@ describe('model', () => {
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let done = 0;
     while (done < 100) {
-      const next = moveWall(m.project.outline, Math.floor(rnd() * 4), rnd() * 4 - 1.8);
+      const next = moveWall(m.project.blocks[0].outline, Math.floor(rnd() * 4), rnd() * 4 - 1.8);
       if (!next) continue;
-      m.edit({ outline: next });
+      m.edit({ blocks: oneBlock(next, 4, 3) });
       done++;
-      expect(isValid(m.project.outline)).toBe(true);
+      expect(isValid(m.project.blocks[0].outline)).toBe(true);
     }
     for (let i = 0; i < 100; i++) m.undo();
     expect(m.project).toBe(start);
     expect(m.canUndo()).toBe(false);
   });
+  it('opens a drawing saved before volumes could be stacked', () => {
+    const old = { outline: rect(10, 8), levels: 5, floorH: 2.8, baseZ: 35, testRule: false, testSides: [] };
+    expect(upgrade(old)).toEqual({ ...project(), blocks: oneBlock(rect(10, 8), 5, 2.8) });
+  });
+  it('forgets a picked volume that an undo removes', () => {
+    const m = createModel(project());
+    m.edit({ blocks: [...m.project.blocks, { ...m.project.blocks[0], id: 2 }] });
+    m.select({ block: 2, ring: 0, wall: 1 });
+    m.undo();
+    expect(m.selected).toBeNull();
+  });
   it('a whole drag is one undo step', () => {
     const m = createModel(project());
-    for (let d = 1; d <= 5; d++) m.drag({ outline: moveWall(rect(10, 8), 0, d)! });
+    for (let d = 1; d <= 5; d++) m.drag({ blocks: oneBlock(moveWall(rect(10, 8), 0, d)!, 4, 3) });
     m.endDrag();
     expect(footprintOf(m.project)).toBeCloseTo(130, 9);
     m.undo();

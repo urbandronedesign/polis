@@ -3,8 +3,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { edge, moveWall } from './shape';
-import { MAX_LEVELS, heightOf, testLevels, type Model } from './model';
+import { ringsOf, topOf } from './blocks';
+import { emptyGroup, flatFace, floorLines, loop, prism, wallFace } from './mesh3d';
+import { edge } from './shape';
+import { testLevels, type Model } from './model';
+import { createTools, type Mark, type ToolHooks } from './tools3d';
 import type { Pt } from './frame';
 import { groundAt, type Ground, type Site3D } from './site3d';
 import type { SunGrid } from './sunhours';
@@ -15,29 +18,8 @@ const SHADOW_HALF = 170;
 
 const colour = (name: string) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888');
 
-/** Walls first (two triangles per wall, in outline order), then the roof. */
-function prism(r: Pt[], z0: number, z1: number, holes: Pt[][] = []): THREE.BufferGeometry {
-  const pos: number[] = [];
-  for (const q of [r, ...holes]) {
-    q.forEach((a, i) => {
-      const b = q[(i + 1) % q.length];
-      pos.push(a[0], z0, -a[1], b[0], z0, -b[1], b[0], z1, -b[1], a[0], z0, -a[1], b[0], z1, -b[1], a[0], z1, -a[1]);
-    });
-  }
-  const v2 = (q: Pt[]) => q.map(([x, y]) => new THREE.Vector2(x, y));
-  const all = [r, ...holes].flat();
-  for (const t of THREE.ShapeUtils.triangulateShape(v2(r), holes.map(v2))) for (const k of t) pos.push(all[k][0], z1, -all[k][1]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-const loop = (r: Pt[], z: number, m: THREE.Material) =>
-  new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.map(([x, y]) => new THREE.Vector3(x, z, -y))), m);
-
 /** `street`: a point on the street side when known; the first view comes from there. */
-export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, onHover: (p: Pt | null, x: number, y: number) => void) {
+export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -86,13 +68,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   const context = new THREE.Group();
   const project = new THREE.Group();
   scene.add(context, project);
-  let building: THREE.Mesh | null = null;
+  let volumes: THREE.Mesh[] = [];
   let z0 = model.project.baseZ; // altitude drawn at y = 0
-
-  const empty = (g: THREE.Group) => {
-    g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-    g.clear();
-  };
 
   // --- render only when something changed ------------------------------------
   let queued = false;
@@ -108,7 +85,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   orbit.addEventListener('change', () => render());
 
   function setSite(site: Site3D | null, showExisting: boolean): void {
-    empty(context);
+    emptyGroup(context);
     const g = site?.ground;
     if (g) {
       const geo = new THREE.PlaneGeometry(2 * g.half, 2 * g.half, g.n - 1, g.n - 1).rotateX(-Math.PI / 2);
@@ -142,26 +119,29 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   }
 
   function update(): void {
-    empty(project);
+    emptyGroup(project);
     const p = model.project;
     const y = p.baseZ - z0;
-    const H = heightOf(p);
-    building = new THREE.Mesh(prism(p.outline, y, y + H), mats.building);
-    building.castShadow = building.receiveShadow = true;
-    project.add(building);
-    for (let k = 1; k < p.levels; k++) project.add(loop(p.outline, y + k * p.floorH, mats.floor));
+    volumes = p.blocks.map((b) => {
+      const m = new THREE.Mesh(prism(b.outline, y + b.from, y + topOf(b), b.holes, b.from > 0), mats.building);
+      m.castShadow = m.receiveShadow = true;
+      m.userData.block = b.id;
+      project.add(m, floorLines(ringsOf(b), y + b.from, b.levels, b.floorH, mats.floor));
+      return m;
+    });
     project.add(loop(parcel, y + 0.08, mats.line));
-    for (const t of testLevels(p, parcel)) {
-      for (const r of t.region) {
-        project.add(loop(r, y + t.level * p.floorH, mats.test), loop(r, y + (t.level + 1) * p.floorH, mats.test));
+    for (const t of testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
+    const s = model.selected;
+    const b = s && p.blocks.find((x) => x.id === s.block);
+    if (s && b) {
+      if (s.wall === undefined) project.add(new THREE.Mesh(flatFace(ringsOf(b), y + topOf(b)), mats.picked));
+      else {
+        const w = edge(ringsOf(b)[s.ring ?? 0], s.wall);
+        const [z1, z2] = s.level === undefined ? [b.from, topOf(b)] : [b.from + s.level * b.floorH, b.from + (s.level + 1) * b.floorH];
+        project.add(new THREE.Mesh(wallFace(w.a, w.b, y + z1, y + z2), mats.picked));
       }
     }
-    if (model.selected !== null) {
-      const { a, b } = edge(p.outline, model.selected);
-      const face = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(
-        [a[0], y, -a[1], b[0], y, -b[1], b[0], y + H, -b[1], a[0], y, -a[1], b[0], y + H, -b[1], a[0], y + H, -a[1]], 3));
-      project.add(new THREE.Mesh(face, mats.picked));
-    }
+    tools.refresh();
     render(true);
   }
 
@@ -208,67 +188,44 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     render(up);
   }
 
-  // --- direct editing --------------------------------------------------------
-  const ray = new THREE.Raycaster();
-  const aim = (e: { clientX: number; clientY: number }) => {
-    const b = renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), camera);
-  };
-  /** Distance along the line (o, u) of the point nearest to the pointer's ray. */
-  const along = (o: THREE.Vector3, u: THREE.Vector3): number | null => {
-    const d = ray.ray.direction;
-    const r = o.clone().sub(ray.ray.origin);
-    const b = u.dot(d);
-    const den = 1 - b * b;
-    return den < 0.01 ? null : (b * d.dot(r) - u.dot(r)) / den;
-  };
-  let move: ((e: PointerEvent) => void) | null = null;
   const canvas = renderer.domElement;
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !building) return;
-    aim(e);
-    const hit = ray.intersectObjects([building, ...context.children.filter((c) => c instanceof THREE.Mesh)])[0];
-    if (!hit || hit.object !== building) return;
-    orbit.enabled = false;
-    canvas.setPointerCapture(e.pointerId);
-    const p = model.project;
-    const wall = Math.floor(hit.faceIndex! / 2);
-    if (wall < p.outline.length) {
-      const { out } = edge(p.outline, wall);
-      const u = new THREE.Vector3(out[0], 0, -out[1]);
-      model.select(wall);
-      move = (m) => {
-        aim(m);
-        const d = along(hit.point, u);
-        const next = d === null ? null : moveWall(p.outline, wall, Math.round(d * 20) / 20);
-        if (next) model.drag({ outline: next });
-      };
-    } else {
-      model.select(null);
-      move = (m) => {
-        aim(m);
-        const d = along(hit.point, new THREE.Vector3(0, 1, 0));
-        const levels = d === null ? p.levels : Math.min(MAX_LEVELS, Math.max(1, p.levels + Math.round(d / p.floorH)));
-        if (levels !== model.project.levels) model.drag({ levels });
-      };
-    }
-  }, { capture: true });
-  canvas.addEventListener('pointermove', (e) => {
-    if (move) return move(e);
-    if (!sunMap || e.buttons || !building) return;
-    aim(e);
-    const hit = ray.intersectObjects([sunMap, building, ...context.children.filter((c) => c instanceof THREE.Mesh)])[0];
-    const b = canvas.getBoundingClientRect();
-    onHover(hit?.object === sunMap ? [hit.point.x, -hit.point.z] : null, e.clientX - b.left, e.clientY - b.top);
-  });
-  canvas.addEventListener('pointerleave', () => onHover(null, 0, 0));
-  const stop = () => {
-    move = null;
-    orbit.enabled = true;
-    model.endDrag();
+  const meshes = (g: THREE.Group) => g.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+  const overlay = new THREE.Group();
+  scene.add(overlay);
+  const markMats = {
+    face: new THREE.MeshBasicMaterial({ color: colour('--marginal'), transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }),
+    line: new THREE.LineBasicMaterial({ color: colour('--marginal'), depthTest: false }),
+    point: new THREE.PointsMaterial({ color: colour('--marginal'), size: 9, sizeAttenuation: false, depthTest: false }),
   };
-  canvas.addEventListener('pointerup', stop);
-  canvas.addEventListener('pointercancel', stop);
+  function show(marks: Mark[]): void {
+    emptyGroup(overlay);
+    const y = model.project.baseZ - z0;
+    for (const m of marks) {
+      overlay.add(m.kind === 'wall' ? new THREE.Mesh(wallFace(m.a, m.b, y + m.z0, y + m.z1), markMats.face)
+        : m.kind === 'flat' ? new THREE.Mesh(flatFace(m.rings, y + m.z), markMats.face)
+          : m.kind === 'outline' ? loop(m.ring, y + m.z, markMats.line)
+            : new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(m.p[0], y + m.z, -m.p[1])]), markMats.point));
+    }
+    render();
+  }
+  const tools = createTools({
+    canvas, model, parcel, hooks, show,
+    aim(ray, x, y) {
+      const b = canvas.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
+    },
+    pixelSize: (at) => (2 * camera.position.distanceTo(at) * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight),
+    volumes: () => volumes,
+    context: () => meshes(context),
+    sunMap: () => sunMap,
+    base: () => model.project.baseZ - z0,
+    holdCamera: (held) => { orbit.enabled = !held; },
+    drawButtons: (on) => {
+      orbit.mouseButtons = on
+        ? { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE }
+        : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    },
+  });
 
   const resize = new ResizeObserver(() => {
     const [w, h] = [host.clientWidth, host.clientHeight];
@@ -287,10 +244,17 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     setSun,
     setSunMap,
     setDatum(z: number) { z0 = z; },
-    /** Outline read back from the mesh on screen (used to check both views agree). */
+    tools,
+    /** Outline of the first volume read back from the mesh on screen (used to check both views agree). */
     outline: (): Pt[] => {
-      const a = building!.geometry.attributes.position;
-      return model.project.outline.map((_, i): Pt => [a.getX(i * 6), -a.getZ(i * 6)]);
+      const a = volumes[0].geometry.attributes.position;
+      return model.project.blocks[0].outline.map((_, i): Pt => [a.getX(i * 6), -a.getZ(i * 6)]);
+    },
+    /** Where a point (metres, height above the lowest floor) is on the page (browser tests). */
+    pixel(p: Pt, up: number): [number, number] {
+      const v = new THREE.Vector3(p[0], model.project.baseZ - z0 + up, -p[1]).project(camera);
+      const b = canvas.getBoundingClientRect();
+      return [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
     },
     /** Draws now and waits for the graphics card, for speed tests. */
     drawNow() {
@@ -302,11 +266,11 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     /** Is this ground point (height y above the datum) in the building's shadow? */
     shaded(p: Pt, y: number): boolean {
       const r = new THREE.Raycaster(new THREE.Vector3(p[0], y, -p[1]), sun.position.clone().normalize());
-      return r.intersectObject(building!).length > 0;
+      return r.intersectObjects(volumes).length > 0;
     },
     /** Sunlit steps at a point, by rays against the meshes on screen (checks the sun-hours map). */
     sunCheck(p: Pt, z: number, suns: [number, number, number][]): number {
-      const solid = [building!, ...context.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.castShadow)];
+      const solid = [...volumes, ...meshes(context).filter((c) => c.castShadow)];
       const o = new THREE.Vector3(p[0], z - z0, -p[1]);
       return suns.filter(([x, y, u]) => !new THREE.Raycaster(o, new THREE.Vector3(x, u, -y)).intersectObjects(solid).length).length;
     },
@@ -317,11 +281,12 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
     dispose() {
       resize.disconnect();
+      tools.dispose();
       setSunMap(null, null);
       orbit.dispose();
-      empty(context);
-      empty(project);
-      Object.values(mats).forEach((m) => m.dispose());
+      emptyGroup(context);
+      emptyGroup(project);
+      for (const m of [...Object.values(mats), ...Object.values(markMats)]) m.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

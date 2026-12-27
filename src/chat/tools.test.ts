@@ -3,7 +3,8 @@ import { blankRuleSet } from '../plu/catalog';
 import { readChapter, withReadings } from '../plu/readings';
 import { solarProfile } from '../data/sun';
 import type { SiteData } from '../site/site';
-import { createModel } from '../volume/model';
+import { createModel, oneBlock } from '../volume/model';
+import { addBlock } from '../volume/blocks';
 import type { Pt } from '../volume/frame';
 import { LlmError, type Answer, type Message } from './llm';
 import { connectPolis, type ToolHost } from './mcp';
@@ -122,7 +123,7 @@ it('missing site data reads as "non récupéré", never as none', async () => {
 
 describe('actions', () => {
   const workshop = () => {
-    const model = createModel({ outline: square, levels: 4, floorH: 3, baseZ: 0, testRule: false, testSides: [] });
+    const model = createModel({ blocks: oneBlock(square, 4, 3), baseZ: 0, testRule: false, testSides: [] });
     return { parcelId: 'AB 12', model, outside: () => 0, sun: () => ({ state: 'off' as const, day: '2026-06-21' }) };
   };
   it('changes the building after a click, as one undo step', async () => {
@@ -131,9 +132,9 @@ describe('actions', () => {
     const r = await call('modifier_volume', { niveaux: 6, hauteur_etage_m: 3.2 });
     expect(r.failed).toBe(false);
     expect(asked[0].details[0]).toBe('Niveaux : 4 → 6');
-    expect([w.model.project.levels, w.model.project.floorH]).toEqual([6, 3.2]);
+    expect([w.model.project.blocks[0].levels, w.model.project.blocks[0].floorH]).toEqual([6, 3.2]);
     w.model.undo();
-    expect([w.model.project.levels, w.model.project.floorH]).toEqual([4, 3]);
+    expect([w.model.project.blocks[0].levels, w.model.project.blocks[0].floorH]).toEqual([4, 3]);
   });
   it('changes nothing when refused, out of bounds, or edited meanwhile', async () => {
     const w = workshop();
@@ -141,9 +142,18 @@ describe('actions', () => {
     expect((await s.call('modifier_volume', { niveaux: 99 })).failed).toBe(true);
     s.refuse();
     expect((await s.call('modifier_volume', { niveaux: 6 })).text).toContain('refusé');
-    const race = await setup({ workshop: () => w, approve: async () => { w.model.edit({ levels: 5 }); return true; } });
+    const race = await setup({ workshop: () => w, approve: async () => { w.model.edit({ blocks: oneBlock(square, 5, 3) }); return true; } });
     expect((await race.call('modifier_volume', { niveaux: 6 })).text).toContain('changé');
-    expect(w.model.project.levels).toBe(5);
+    expect(w.model.project.blocks[0].levels).toBe(5);
+  });
+  it('asks which volume when there are several, and what stands on it follows', async () => {
+    const w = workshop();
+    w.model.edit({ blocks: addBlock(w.model.project.blocks, square, 12).blocks });
+    const { call, asked } = await setup({ workshop: () => w });
+    expect((await call('modifier_volume', { niveaux: 6 })).text).toContain('2 volumes');
+    expect((await call('modifier_volume', { volume: 1, niveaux: 6 })).failed).toBe(false);
+    expect(asked[0].details[0]).toBe('Volume 1, niveaux : 4 → 6');
+    expect(w.model.project.blocks[1].from).toBe(18);
   });
   it('opens only an address from its own search, after a click', async () => {
     const opened: number[][] = [];
@@ -220,7 +230,7 @@ describe('conversation loop', () => {
   });
 
   it('Stop while a click is awaited changes nothing and leaves a valid history', async () => {
-    const model = createModel({ outline: square, levels: 4, floorH: 3, baseZ: 0, testRule: false, testSides: [] });
+    const model = createModel({ blocks: oneBlock(square, 4, 3), baseZ: 0, testRule: false, testSides: [] });
     const stop = new AbortController();
     const { host } = await setup({
       workshop: () => ({ parcelId: 'AB 12', model, outside: () => 0, sun: () => ({ state: 'off', day: '' }) }),
@@ -228,7 +238,7 @@ describe('conversation loop', () => {
     });
     const t = turn(host, () => use('modifier_volume', '{"niveaux":7}'), { signal: stop.signal });
     expect((await t.run).end).toBe('stopped');
-    expect(model.project.levels).toBe(4);
+    expect(model.project.blocks[0].levels).toBe(4);
     expect(t.conversation.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
   });
 

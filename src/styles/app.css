@@ -293,9 +293,10 @@ select.inp { appearance: none; }
   padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--hairline);
 }
 .vw-open { border: 1px dashed var(--muted); border-radius: var(--r-chip); padding: 2px 8px; font-size: 12px; color: var(--muted); }
+.vw-notice:not(:empty) { border-left: 3px solid var(--nogo); background: var(--nogo-tint); padding: 6px 10px; font-size: 13px; }
 .vw-views { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-width: 0; min-height: 0; }
 .vw-views[data-mode='plan'], .vw-views[data-mode='scene'] { grid-template-columns: 1fr; }
-.vw-views[data-mode='plan'] > :last-child, .vw-views[data-mode='scene'] > :first-child { display: none; }
+.vw-views[data-mode='plan'] > .vw-scene, .vw-views[data-mode='scene'] > .vw-plan { display: none; }
 .vw-view { position: relative; user-select: none; overflow: hidden; min-width: 0; background: var(--sunken); border-right: 1px solid var(--hairline); }
 .vw-view > canvas, .vplan { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .vw-panel { overflow-y: auto; padding: 14px 16px 26px; background: var(--surface); display: grid; gap: 18px; align-content: start; }
@@ -310,6 +311,7 @@ select.inp { appearance: none; }
 .p-parcel { fill: var(--accent-tint); fill-opacity: 0.55; stroke: var(--accent); stroke-width: 2.2; pointer-events: none; }
 .p-filet { fill: none; stroke: var(--ink); stroke-width: 4; stroke-dasharray: 9 4; pointer-events: none; }
 .p-building { fill: var(--accent); fill-opacity: 0.35; cursor: move; }
+.p-building.dim { fill-opacity: 0.15; }
 .p-wall { stroke: var(--accent-ink); stroke-width: 2.5; }
 .p-wall.on { stroke: var(--marginal); stroke-width: 4; }
 .p-grab { stroke: transparent; stroke-width: 16; cursor: grab; pointer-events: stroke; }
@@ -329,6 +331,20 @@ select.inp { appearance: none; }
 }
 .p-sun { image-rendering: pixelated; pointer-events: none; }
 .p-parcel.bare { fill: none; }
+.vw-tools { position: absolute; top: 10px; left: 10px; z-index: 2; display: grid; gap: 6px; max-width: calc(100% - 20px); }
+.vw-tools > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-chip); box-shadow: var(--shadow); width: fit-content; }
+.vw-tool { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 9px; border: 1px solid transparent; border-radius: var(--r-chip); background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.vw-tool:hover { background: var(--surface-2); }
+.vw-tool.on { background: var(--accent-tint); border-color: var(--accent); }
+.vw-tool:disabled { opacity: 0.45; cursor: default; }
+.vw-tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.vw-measure { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-size: 13px; }
+.vw-measure .inp { width: 128px; padding: 5px 8px; }
+.vw-hint { margin: 0; padding: 4px 9px; font-size: 13px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-chip); width: fit-content; }
+.vw-hint.bad { border-color: var(--nogo); background: var(--nogo-tint); }
+.vw-blocks { display: grid; gap: 4px; margin-bottom: 8px; }
+.vw-block { display: flex; justify-content: space-between; gap: 8px; min-height: 36px; align-items: center; padding: 4px 9px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.vw-block.on { background: var(--accent-tint); border-color: var(--accent); }
 .vw-tip {
   position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; white-space: nowrap;
   padding: 4px 8px; font-size: 12px; color: var(--ink);
@@ -376,6 +392,8 @@ select.inp { appearance: none; }
 .rv-stage { position: relative; min-height: 0; background: var(--sunken); }
 .rv-host { position: absolute; inset: 0; }
 .rv-panel { position: absolute; top: 14px; left: 14px; width: 280px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-chip); box-shadow: var(--shadow); }
+.rv-tools { left: 308px; max-width: calc(100% - 322px); }
+.rv-stage .rv-status { top: auto; bottom: 48px; }
 .rv-key { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); width: min(480px, calc(100% - 32px)); padding: 20px 24px; background: var(--surface); border: 1px solid var(--hairline-2); border-radius: var(--r-chip); box-shadow: var(--shadow); }
 .rv-key h2 { margin: 0 0 12px; }
 .rv-panel .srcline { margin: 8px 0 0; }

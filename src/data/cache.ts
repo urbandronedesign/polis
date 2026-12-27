@@ -20,7 +20,7 @@ function store(): Storage | null {
   }
 }
 
-const PREFIX = 'polis.cache.';
+export const PREFIX = 'polis.cache.';
 const DAY = 24 * 60 * 60 * 1000;
 
 export function cacheGet<T>(key: string): T | undefined {

@@ -7,22 +7,29 @@ import { windAt } from '../data/wind';
 import { windSection } from '../ui/wind';
 import { filetText } from '../plu/parisRules';
 import { makeFrame, outerRings, signedArea, type Pt } from './frame';
-import { edge, areaOutside, setWallLength, startOutline, stepWall } from './shape';
-import { MAX_LEVELS, createModel, footprintOf, heightOf, testLevels, type Project } from './model';
+import { edge, setWallLength, startOutline, stepWall } from './shape';
+import { MAX_LEVELS, createModel, floorAreaOf, footprintOf, heightOf, oneBlock, testLevels, upgrade, type Project } from './model';
+import { type Block, areaOf, byId, floorsOf, isolate, outsideOf, remove, resize, ringsOf, setRing, tangled, topOf } from './blocks';
+import { createToolbar } from './toolbar';
 import { fetchGround, fetchNeighbours, groundAt, type Site3D } from './site3d';
+import { keep } from '../data/keep';
 import { setWorkshopHandle } from './handle';
 import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
 import { parisTime, sunPosition, sunVector } from './sunpos';
-import { MIN_ALTITUDE, BREAKS, RAMP, aroundMeans, daySun, hoursAt, occluders, paint, parcelSummary, prepareSun, sunWith, type SunBase, type SunGrid } from './sunhours';
+import { MIN_ALTITUDE, BREAKS, RAMP, aroundMeans, daySun, hoursAt, occluders, paint, parcelSummary, projectOccluders, prepareSun, sunWith, type SunBase, type SunGrid } from './sunhours';
 
 const n = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const today = () => new Date().toLocaleDateString('sv');
 
-function loadProject(key: string, corners: string): Project | null {
+/** `moved`: the cadastre has changed the parcel's corners since; the drawing is kept, its position is to be checked. */
+function loadProject(key: string, corners: string): { project: Project; moved: boolean } | null {
   try {
     const s = JSON.parse(localStorage.getItem(key) ?? 'null') as { corners: string; project: Project } | null;
-    return s?.corners === corners ? s.project : null;
+    if (!s) return null;
+    const project = upgrade(s.project);
+    // The test rule names sides of the old outline.
+    return s.corners === corners ? { project, moved: false } : { project: { ...project, testRule: false, testSides: [] }, moved: true };
   } catch {
     return null;
   }
@@ -38,13 +45,15 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   const key = `polis.volume.${dossier.parcel.id}`;
   const corners = parcel.map((p) => p.map((v) => v.toFixed(2)).join()).join(' ');
   const saved = loadProject(key, corners);
-  const model = createModel(saved ?? {
-    outline: startOutline(parcel), levels: 4, floorH: 3, baseZ: 0, testRule: false, testSides: [],
+  const model = createModel(saved?.project ?? {
+    blocks: oneBlock(startOutline(parcel), 4, 3), baseZ: 0, testRule: false, testSides: [],
   });
 
+  const notice = el('span', { class: 'vw-notice', role: 'status' }, saved?.moved ? 'Limites cadastrales modifiées : vérifiez la position du dessin' : '');
+
   // --- screen ----------------------------------------------------------------
-  const planBox = el('div', { class: 'vw-view' });
-  const sceneBox = el('div', { class: 'vw-view' });
+  const planBox = el('div', { class: 'vw-view vw-plan' });
+  const sceneBox = el('div', { class: 'vw-view vw-scene' });
   const views = el('div', { class: 'vw-views', 'data-mode': 'both' }, planBox, sceneBox);
   const panel = el('aside', { class: 'vw-panel', 'aria-label': 'Projet' });
   const undo = el('button', { class: 'btn', title: 'Ctrl+Z', onclick: () => model.undo() }, 'Annuler');
@@ -64,17 +73,26 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     el('header', { class: 'vw-bar' },
       el('button', { class: 'btn', onclick: () => close() }, 'Retour au dossier'),
       el('strong', {}, `Atelier volume — ${dossier.parcel.id}`),
-      el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'),
+      el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'), notice,
       el('span', { style: 'flex:1' }),
       el('button', { class: 'btn', title: 'Modèle 3D de Google, avec votre clé Cesium', onclick: (e) => {
         const from = e.currentTarget as HTMLElement;
-        void import('../realistic/view').then((m) => m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, project: model.project }, () => from.focus()));
+        void import('../realistic/view').then((m) => {
+          // Same model: what is changed there is changed here. This screen is hidden meanwhile, so it is redrawn once, on return.
+          covered = true;
+          m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, model }, () => {
+            covered = false;
+            refresh();
+            from.focus();
+          });
+        }).catch((err: Error) => alert(`Vue réaliste indisponible : ${err.message}`));
       } }, 'Vue réaliste'),
       ...modes, undo, redo),
     views, panel);
   document.body.append(root);
 
   let closed = false;
+  let covered = false;
   let site: Site3D | null = null;
   let siteNote = 'Chargement des voisins et du terrain (IGN)…';
   const filets = (dossier.paris?.filets ?? []).map((f) => ({ line: f.line.map((p) => frame.toLocal(p)), name: filetText(f).split(' :')[0] }));
@@ -96,9 +114,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     get site() { return site; },
     filets,
   }, tipFor(planBox));
+  const toolbar = createToolbar(model);
+  sceneBox.append(toolbar.root);
   let scene: ReturnType<typeof createScene>;
   try {
-    scene = createScene(sceneBox, model, parcel, filets.find((f) => f.line.length)?.line[0], tipFor(sceneBox));
+    scene = createScene(sceneBox, model, parcel, filets.find((f) => f.line.length)?.line[0], { ...toolbar.hooks, onHover: tipFor(sceneBox) });
+    toolbar.connect(scene.tools);
   } catch {
     plan.dispose();
     root.remove();
@@ -110,6 +131,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   let day = today();
   let minutes = 12 * 60;
   let showExisting = false;
+  const openLists = { floors: true, walls: false };
 
   const field = (label: string, value: string, attrs: Record<string, string | number>, apply: (v: number) => boolean, unit = 'm') => {
     const id = `vw-${label.replace(/\W+/g, '-')}`;
@@ -189,7 +211,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   function updateMap(): void {
     if (!mapOn || !base) return;
     const p = model.project;
-    grid = sunWith(base, { rings: [p.outline], top: p.baseZ + heightOf(p) });
+    grid = sunWith(base, projectOccluders(p.blocks, p.baseZ));
     gridFor = p;
     const canvas = paint(grid);
     plan.setSunMap({ grid, url: canvas.toDataURL() });
@@ -210,7 +232,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       .then((b) => {
         if (!b || closed || run !== baseRun) return;
         base = b;
-        bare = sunWith(b, null);
+        bare = sunWith(b, []);
         updateMap();
       });
   }
@@ -225,56 +247,44 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
 
   function draw(): void {
     const p = model.project;
-    const foot = footprintOf(p);
-    const outside = areaOutside(p.outline, parts);
+    const outside = outsideOf(p.blocks, parts);
+    const floors = floorsOf(p.blocks);
+    const picked = model.selected ? byId(p.blocks, model.selected.block) : p.blocks.length === 1 ? p.blocks[0] : undefined;
     clear(projectBox);
     projectBox.append(
       el('p', { class: 'eyebrow' }, 'Bâtiment dessiné'),
-      field('Niveaux', String(p.levels), { min: 1, max: MAX_LEVELS, step: 1 }, (v) => {
-        const ok = Number.isInteger(v) && v >= 1 && v <= MAX_LEVELS;
-        if (ok) model.edit({ levels: v });
-        return ok;
-      }, ''),
-      field('Hauteur d’étage', p.floorH.toFixed(2), { min: 2, max: 8, step: 0.05 }, (v) => {
-        const ok = v >= 2 && v <= 8;
-        if (ok) model.edit({ floorH: v });
-        return ok;
-      }),
+      fact('Hauteur', `${n(heightOf(p))} m`),
+      fact('Emprise dessinée', `${n(footprintOf(p), 1)} m²`),
+      fact('Somme des planchers', `${n(floorAreaOf(p), 1)} m²`),
+      el('p', { class: 'srcline' }, 'Surfaces brutes du dessin : ce n’est ni la surface de plancher réglementaire, ni une capacité.'),
+    );
+    if (!p.blocks.length) projectBox.append(el('p', { class: 'srcline' }, 'Aucun volume. Choisissez Rectangle ou Polygone dans la vue 3D et dessinez un premier étage sur le sol.'));
+    if (outside > 0.05) projectBox.append(el('p', { class: 'vw-alert' }, `Le bâtiment dépasse la parcelle cadastrale de ${n(outside, 1)} m².`));
+    if (tangled(p.blocks)) projectBox.append(el('p', { class: 'vw-alert' }, 'Deux volumes se traversent avec des planchers à des hauteurs différentes : leur partie commune compte deux fois dans la somme.'));
+
+    const floorList = el('details', { class: 'rule', open: openLists.floors, ontoggle: (e) => { openLists.floors = (e.target as HTMLDetailsElement).open; } },
+      el('summary', {}, el('span', {}, `Étages (${floors.length})`)));
+    for (const f of [...floors].reverse()) floorList.append(fact(f.name, `${n(f.area, 1)} m²`));
+    projectBox.append(floorList);
+
+    if (p.blocks.length > 1) {
+      const list = el('div', { class: 'vw-blocks', role: 'group', 'aria-label': 'Volumes' });
+      p.blocks.forEach((b, i) => list.append(el('button', {
+        class: `vw-block${picked === b ? ' on' : ''}`, 'aria-pressed': String(picked === b), onclick: () => model.select({ block: b.id }),
+      }, el('span', {}, `Volume ${i + 1}`), el('span', { class: 'mono' }, `${b.levels} niv. · ${n(b.from, 1)} à ${n(topOf(b), 1)} m`))));
+      projectBox.append(el('p', { class: 'eyebrow' }, 'Volumes'), list);
+      if (!picked) projectBox.append(el('p', { class: 'srcline' }, 'Choisissez un volume pour le régler au centimètre.'));
+    }
+    if (picked) projectBox.append(blockBox(picked));
+    projectBox.append(
       field('Sol fini (NGF)', p.baseZ.toFixed(2), { step: 0.05 }, (v) => {
         const ok = Number.isFinite(v) && v > -50 && v < 4000;
         if (ok) model.edit({ baseZ: v });
         return ok;
       }),
-      fact('Hauteur', `${n(heightOf(p))} m`),
-      fact('Emprise dessinée', `${n(foot, 1)} m²`),
-      fact('Somme des planchers', `${n(foot * p.levels, 1)} m²`),
-      el('p', { class: 'srcline' }, 'Surfaces brutes du dessin : ce n’est ni la surface de plancher réglementaire, ni une capacité.'),
-    );
-    if (outside > 0.05) projectBox.append(el('p', { class: 'vw-alert' }, `Le bâtiment dépasse la parcelle cadastrale de ${n(outside, 1)} m².`));
-
-    const walls = el('details', { class: 'rule', open: true }, el('summary', {}, el('span', {}, `Murs (${p.outline.length})`)));
-    p.outline.forEach((_, i) => {
-      const f = field(`Mur ${i + 1}`, edge(p.outline, i).len.toFixed(2), { min: 0.5, step: 0.05 }, (v) => {
-        const next = setWallLength(p.outline, i, v);
-        if (next) model.edit({ outline: next });
-        return !!next;
-      });
-      f.classList.toggle('on', model.selected === i);
-      f.querySelector('input')!.addEventListener('focus', () => queueMicrotask(() => markWall(i)));
-      walls.append(f);
-    });
-    const w = model.selected;
-    walls.append(el('div', { class: 'actions' },
-      el('button', { class: 'btn', disabled: w === null, onclick: () => {
-        const next = w === null ? null : stepWall(model.project.outline, w);
-        if (next) model.edit({ outline: next });
-        else alert('Ce mur est trop court ou le bâtiment trop étroit pour un décroché de 2 m.');
-      } }, w === null ? 'Décroché : choisissez un mur' : `Décroché sur le mur ${w + 1}`),
-      el('button', { class: 'btn', onclick: () => {
-        model.select(null);
-        model.edit({ outline: startOutline(parcel) });
-      } }, 'Repartir d’un rectangle')));
-    projectBox.append(walls);
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn', onclick: () => model.edit({ blocks: oneBlock(startOutline(parcel), 4, 3) }) }, 'Repartir d’un rectangle'),
+        el('button', { class: 'btn', disabled: !p.blocks.length, onclick: () => model.edit({ blocks: [] }) }, 'Tout effacer')));
 
     const tests = testLevels(p, parcel);
     const test = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, 'Cas d’essai de recul'), el('span', { class: 'rstatus' }, p.testRule ? 'affiché' : 'masqué')));
@@ -284,20 +294,62 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       el('button', { class: 'btn', onclick: () => model.edit({ testRule: !p.testRule }) }, p.testRule ? 'Masquer' : 'Afficher'),
     );
     if (p.testRule && !p.testSides.length) test.append(el('p', { class: 'srcline' }, 'Cliquez une limite de la parcelle sur le plan pour y appliquer le recul.'));
-    for (const t of tests) test.append(fact(`${t.level ? `R+${t.level}` : 'RDC'} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
+    for (const t of tests) test.append(fact(`${t.name} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
     projectBox.append(test);
 
     undo.disabled = !model.canUndo();
     redo.disabled = !model.canRedo();
   }
 
+  /** Exact values of one volume. */
+  function blockBox(b: Block): HTMLElement {
+    const box = el('div', {});
+    const apply = (blocks: Block[] | null) => {
+      if (blocks) model.edit({ blocks });
+      return !!blocks;
+    };
+    const now = () => model.project.blocks;
+    box.append(
+      field('Niveaux', String(b.levels), { min: 1, max: MAX_LEVELS, step: 1 }, (v) => apply(resize(now(), b.id, { levels: v })), ''),
+      field('Hauteur d’étage', b.floorH.toFixed(2), { min: 2, max: 8, step: 0.05 }, (v) => apply(resize(now(), b.id, { floorH: v }))),
+      fact('Surface d’un étage', `${n(areaOf(b), 1)} m²`));
+    const s = model.selected;
+    const w = s?.wall;
+    const ring = s?.ring ?? 0;
+    const walls = el('details', { class: 'rule', open: openLists.walls, ontoggle: (e) => { openLists.walls = (e.target as HTMLDetailsElement).open; } },
+      el('summary', {}, el('span', {}, `Murs (${b.outline.length})`)));
+    ringsOf(b).forEach((r, k) => {
+      if (k) walls.append(el('p', { class: 'srcline' }, `Cour ${k}`));
+      r.forEach((_, i) => {
+        const f = field(`Mur ${k ? `${k}.` : ''}${i + 1}`, edge(r, i).len.toFixed(2), { min: 0.5, step: 0.05 }, (v) => {
+          const next = setWallLength(r, i, v);
+          return apply(next && setRing(now(), b.id, k, next));
+        });
+        f.dataset.wall = `${k}/${i}`;
+        f.classList.toggle('on', w === i && ring === k);
+        f.querySelector('input')!.addEventListener('focus', () => queueMicrotask(() => markWall(b.id, k, i)));
+        walls.append(f);
+      });
+    });
+    box.append(walls, el('div', { class: 'actions' },
+      el('button', { class: 'btn', disabled: w === undefined, onclick: () => {
+        const next = w === undefined ? null : stepWall(ringsOf(b)[ring], w);
+        if (!apply(next && setRing(now(), b.id, ring, next))) alert('Ce mur est trop court ou le bâtiment trop étroit pour un décroché de 2 m.');
+      } }, w === undefined ? 'Décroché : choisissez un mur' : `Décroché sur le mur ${ring ? `${ring}.` : ''}${w + 1}`),
+      b.levels > 1 ? el('button', { class: 'btn', title: 'Pour lui donner sa propre hauteur ou sa propre forme', onclick: () => {
+        apply(isolate(now(), b.id, b.levels - 1));
+      } }, 'Séparer le dernier étage') : null,
+      el('button', { class: 'btn', title: 'Suppr', onclick: () => apply(remove(now(), b.id)) }, 'Supprimer ce volume')));
+    return box;
+  }
+
   /** Highlights without rebuilding the panel, so the focused field keeps its focus. */
   let quiet = false;
-  function markWall(i: number): void {
+  function markWall(block: number, ring: number, wall: number): void {
     quiet = true;
-    model.select(i);
+    model.select({ block, ring, wall });
     quiet = false;
-    projectBox.querySelectorAll('details .vw-field').forEach((f, k) => f.classList.toggle('on', k === i));
+    projectBox.querySelectorAll<HTMLElement>('[data-wall]').forEach((f) => f.classList.toggle('on', f.dataset.wall === `${ring}/${wall}`));
   }
 
   function drawSite(): void {
@@ -319,7 +371,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   let queued = false;
   let mapped: Project | null = null;
   let mapFrame = 0;
-  model.subscribe(() => {
+  function refresh(): void {
+    if (covered || closed) return;
     scene.update();
     plan.update();
     if (mapOn && model.project !== mapped) {
@@ -332,7 +385,17 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
     requestAnimationFrame(() => {
       queued = false;
       draw();
-      localStorage.setItem(key, JSON.stringify({ corners, project: model.project }));
+    });
+  }
+  let saving = false;
+  model.subscribe(() => {
+    refresh();
+    if (saving) return;
+    saving = true;
+    requestAnimationFrame(() => {
+      saving = false;
+      if (!keep(key, JSON.stringify({ corners, project: model.project }))) notice.textContent = 'Dessin non enregistré : mémoire du navigateur pleine';
+      else if (!saved?.moved) notice.textContent = '';
     });
   });
 
@@ -353,12 +416,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       const z = Math.round((parcel.reduce((s, p) => s + groundAt(ground, p), 0) / parcel.length) * 20) / 20;
       scene.setDatum(z);
       // Not an edit: the first altitude comes from the ground, there is nothing to undo.
-      if (!saved || !saved.baseZ) model.drag({ baseZ: z });
+      if (!saved || !saved.project.baseZ) model.drag({ baseZ: z });
     } else if (site.neighbours.length) {
       const zs = site.neighbours.map((x) => x.groundZ).filter(Number.isFinite).sort((x, y) => x - y);
       const z = zs[Math.floor(zs.length / 2)] ?? 0;
       scene.setDatum(z);
-      if (!saved || !saved.baseZ) model.drag({ baseZ: z });
+      if (!saved || !saved.project.baseZ) model.drag({ baseZ: z });
     }
     model.forgetDrag();
     scene.setSite(site, showExisting);
@@ -369,19 +432,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   });
 
   const keys = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
-    const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey) model.undo();
-    else if (k === 'y' || (k === 'z' && e.shiftKey)) model.redo();
-    else return;
-    e.preventDefault();
+    if (!covered && toolbar.key(e)) e.preventDefault();
   };
   document.addEventListener('keydown', keys);
 
   setWorkshopHandle({
     parcelId: dossier.parcel.id,
     model,
-    outside: () => areaOutside(model.project.outline, parts),
+    outside: () => outsideOf(model.project.blocks, parts),
     sun: () => (!mapOn ? { state: 'off', day }
       : !grid || model.project !== gridFor ? { state: 'waiting', day }
         : { state: 'ready', day, parcel: parcelSummary(grid, parcel), around: bare && aroundMeans(grid, bare, parcel) }),

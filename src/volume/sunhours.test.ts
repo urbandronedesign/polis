@@ -6,7 +6,7 @@ import { parisTime } from './sunpos';
 /** First block = the project, the others = neighbours, as in the workshop. */
 const sunHours = async (p: Pt[], blocks: Occluder[], ...rest: [[number, number, number][], Parameters<typeof prepareSun>[3], number, (() => boolean)?]) => {
   const base = await prepareSun(p, blocks.slice(1), ...rest);
-  return base && sunWith(base, blocks[0] ?? null);
+  return base && sunWith(base, blocks.slice(0, 1));
 };
 const box = (x: number, y: number, w: number, h: number): Pt[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const parcel = box(-10, -10, 20, 20);
@@ -21,7 +21,7 @@ function slowHours(p: Pt, blocks: Occluder[], dirs: [number, number, number][]):
     for (let t = 0; t < 250 && !dark; t += 0.05) {
       const q: Pt = [p[0] + (x / f) * t, p[1] + (y / f) * t];
       const h = (z / f) * t;
-      dark = blocks.some((b) => h < b.top && insideRings(q, b.rings));
+      dark = blocks.some((b) => h < b.top && h >= (b.bottom ?? -1) && insideRings(q, b.rings));
     }
     if (!dark) lit++;
   }
@@ -55,6 +55,20 @@ describe('sun hours', () => {
     }
   });
 
+  it('lets the sun pass under a raised volume, also with a courtyard', async () => {
+    const raised: Occluder = { rings: [box(-7, -5, 14, 9), [...box(-3, -3, 6, 5)].reverse()], top: 14, bottom: 5 };
+    const dirs = suns('2026-03-20');
+    const g = (await sunHours(parcel, [raised], dirs, null, 0))!;
+    let under = 0;
+    for (let i = 0; i < g.hours.length; i++) {
+      const p = cellCentre(g, i % g.cols, Math.floor(i / g.cols));
+      if (i % (insideRings(p, raised.rings) ? 29 : 811)) continue;
+      expect(Math.abs(g.hours[i] - slowHours(p, [raised], dirs))).toBeLessThanOrEqual(STEP_MIN / 60 + 1e-6);
+      if (insideRings(p, raised.rings)) under++;
+    }
+    expect(under).toBeGreaterThan(0);
+  });
+
   it('a building shades its north side, not its south side', async () => {
     const g = (await sunHours(parcel, [{ rings: [box(-8, -2, 16, 4)], top: 12 }], suns('2026-12-21'), null, 0))!;
     expect(hoursAt(g, [0, 4])!).toBeLessThan(1);
@@ -82,10 +96,10 @@ describe('sun hours', () => {
     const near: Occluder[] = [{ rings: [box(-28, -24, 60, 10)], top: 18 }];
     const base = (await prepareSun(parcel, near, suns('2026-03-20'), null, 0))!;
     const a: Occluder = { rings: [box(-4, -6, 9, 5)], top: 12 };
-    sunWith(base, { rings: [box(-8, -8, 12, 12)], top: 30 }); // an earlier edit must leave no trace
-    const project = sunWith(base, a);
+    sunWith(base, [{ rings: [box(-8, -8, 12, 12)], top: 30 }]); // an earlier edit must leave no trace
+    const project = sunWith(base, [a]);
     expect(project.hours).toEqual((await sunHours(parcel, [a, ...near], suns('2026-03-20'), null, 0))!.hours);
-    const m = aroundMeans(project, sunWith(base, null), parcel)!;
+    const m = aroundMeans(project, sunWith(base, []), parcel)!;
     expect(m.with).toBeLessThan(m.without);
   });
 

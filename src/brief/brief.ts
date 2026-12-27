@@ -4,6 +4,8 @@
  * (agent/review.ts) reads this against the assembled dossier.
  */
 
+import { keep } from '../data/keep';
+
 export type BriefUse = 'residential_sale' | 'residential_rent' | 'office' | 'retail' | 'mixed';
 
 export interface Brief {
@@ -62,7 +64,7 @@ const KEY = (parcelId: string) => `polis.brief.${parcelId}`;
 
 export function saveBrief(brief: Brief): void {
   try {
-    localStorage.setItem(KEY(brief.parcelId), JSON.stringify(brief));
+    keep(KEY(brief.parcelId), JSON.stringify(brief));
   } catch {
     /* storage unavailable — brief simply isn't persisted */
   }

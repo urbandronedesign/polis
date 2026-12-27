@@ -3,13 +3,12 @@
  * read it; every edit goes through it, so one undo reverses both views.
  */
 
-import { signedArea, type Pt } from './frame';
-import { areaOutside, setbackRegion, testSetback } from './shape';
+import type { Pt } from './frame';
+import { MAX_LEVELS, byId, coverOf, floorsOf, ringsOf, topOf, type Block } from './blocks';
+import { areaOutsideAll, setbackRegion, testSetback } from './shape';
 
 export interface Project {
-  outline: Pt[];
-  levels: number;
-  floorH: number;
+  blocks: Block[];
   /** Altitude (m NGF) of the lowest floor. */
   baseZ: number;
   /** Test case (L ≥ H/2, min 3 m): a demonstration, never the parcel's PLU. */
@@ -17,9 +16,17 @@ export interface Project {
   testSides: number[];
 }
 
+/** What is picked: a block, and possibly one of its floors and one wall of one of its rings. */
+export interface Pick {
+  block: number;
+  level?: number;
+  ring?: number;
+  wall?: number;
+}
+
 export interface Model {
   readonly project: Project;
-  readonly selected: number | null;
+  readonly selected: Pick | null;
   /** One undoable step. */
   edit(patch: Partial<Project>): void;
   /** Live change during a drag; `endDrag` turns the whole drag into one step. */
@@ -27,7 +34,7 @@ export interface Model {
   endDrag(): void;
   /** Keeps a live change without an undo step (values set by the app, not the user). */
   forgetDrag(): void;
-  select(wall: number | null): void;
+  select(pick: Pick | null): void;
   undo(): void;
   redo(): void;
   canUndo(): boolean;
@@ -35,11 +42,21 @@ export interface Model {
   subscribe(fn: () => void): void;
 }
 
-export const MAX_LEVELS = 20;
+export { MAX_LEVELS };
+
+/** A building of identical floors. */
+export const oneBlock = (outline: Pt[], levels: number, floorH: number): Block[] => [{ id: 1, outline, holes: [], from: 0, levels, floorH }];
+
+/** A drawing saved before volumes could be stacked was one outline, repeated. */
+export function upgrade(saved: Project | (Omit<Project, 'blocks'> & { outline: Pt[]; levels: number; floorH: number })): Project {
+  if ('blocks' in saved) return saved;
+  const { outline, levels, floorH, ...rest } = saved;
+  return { ...rest, blocks: oneBlock(outline, levels, floorH) };
+}
 
 export function createModel(initial: Project): Model {
   let project = initial;
-  let selected: number | null = null;
+  let selected: Pick | null = null;
   let before: Project | null = null;
   let past: Project[] = [];
   let future: Project[] = [];
@@ -51,7 +68,13 @@ export function createModel(initial: Project): Model {
   };
   const model: Model = {
     get project() { return project; },
-    get selected() { return selected; },
+    // An undo can remove what was picked.
+    get selected() {
+      const b = selected && byId(project.blocks, selected.block);
+      if (!b) return null;
+      const { ring, wall, level } = selected!;
+      return (wall !== undefined && !(wall < (ringsOf(b)[ring ?? 0]?.length ?? 0))) || (level !== undefined && level >= b.levels) ? { block: b.id } : selected;
+    },
     edit(patch) {
       model.endDrag();
       push(project);
@@ -69,7 +92,7 @@ export function createModel(initial: Project): Model {
     },
     forgetDrag() { before = null; },
     select(w) {
-      if (w === selected) return;
+      if (JSON.stringify(w) === JSON.stringify(selected)) return;
       selected = w;
       tell();
     },
@@ -95,11 +118,15 @@ export function createModel(initial: Project): Model {
   return model;
 }
 
-export const heightOf = (p: Project) => p.levels * p.floorH;
-export const footprintOf = (p: Project) => signedArea(p.outline);
+export const heightOf = (p: Project) => Math.max(0, ...p.blocks.map(topOf));
+/** Ground covered by the volumes, overhangs included. */
+export const footprintOf = (p: Project) => coverOf(p.blocks);
+export const floorAreaOf = (p: Project) => floorsOf(p.blocks).reduce((s, f) => s + f.area, 0);
 
 export interface TestLevel {
-  level: number;
+  name: string;
+  z: number;
+  top: number;
   setback: number;
   region: Pt[][];
   /** m² of this level inside the forbidden strip. */
@@ -109,9 +136,9 @@ export interface TestLevel {
 /** Each level is checked with the setback required at the height of its TOP. */
 export function testLevels(p: Project, parcel: Pt[]): TestLevel[] {
   if (!p.testRule || !p.testSides.length) return [];
-  return Array.from({ length: p.levels }, (_, level) => {
-    const setback = testSetback((level + 1) * p.floorH);
+  return floorsOf(p.blocks).map(({ name, z, top, rings }) => {
+    const setback = testSetback(top);
     const region = setbackRegion(parcel, p.testSides, setback);
-    return { level, setback, region, excess: areaOutside(p.outline, region) };
+    return { name, z, top, setback, region, excess: areaOutsideAll(rings, region) };
   });
 }

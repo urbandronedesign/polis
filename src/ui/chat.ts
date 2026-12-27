@@ -166,7 +166,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve'>, 
     const read = d?.rules.reduce((k, r) => k + (r.readings?.length ?? 0), 0) ?? 0;
     return [
       d && (read ? `Règlement lu par Polis : ${read} extraits disponibles.` : 'Règlement pas encore lu par Polis.'),
-      w ? `Atelier volume ouvert, bâtiment de ${w.model.project.levels} niveaux.` : 'Atelier volume fermé.',
+      w ? `Atelier volume ouvert, ${w.model.project.blocks.length === 1 ? `bâtiment de ${w.model.project.blocks[0].levels} niveaux` : `${w.model.project.blocks.length} volumes dessinés`}.` : 'Atelier volume fermé.',
     ].filter(Boolean).join(' ');
   }
 

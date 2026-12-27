@@ -27,10 +27,14 @@ function crosses(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
 }
 
 export function isValid(r: Pt[]): boolean {
+  return r.length >= 3 && signedArea(r) >= 1 && r.every((_, i) => edge(r, i).len >= MIN_WALL) && isSimple(r);
+}
+
+/** At least 1 m², and no wall crossing another. */
+function isSimple(r: Pt[]): boolean {
   const n = r.length;
-  if (n < 3 || signedArea(r) < 1) return false;
+  if (Math.abs(signedArea(r)) < 1) return false;
   for (let i = 0; i < n; i++) {
-    if (!(edge(r, i).len >= MIN_WALL)) return false;
     for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1) continue;
       if (crosses(r[i], r[(i + 1) % n], r[j], r[(j + 1) % n])) return false;
@@ -39,7 +43,7 @@ export function isValid(r: Pt[]): boolean {
   return true;
 }
 
-/** Push wall `i` outwards by `d` metres (negative = inwards), keeping every wall direction. */
+/** Push wall `i` outwards by `d` metres (negative = inwards), keeping every wall direction. Works on courtyards too (clockwise): outwards is then into the void. */
 export function moveWall(r: Pt[], i: number, d: number): Pt[] | null {
   const n = r.length;
   const e = edge(r, i);
@@ -56,7 +60,9 @@ export function moveWall(r: Pt[], i: number, d: number): Pt[] | null {
     const m = edge(out, k).dir;
     if (!(o[0] * m[0] + o[1] * m[1] > 0.99)) return null;
   }
-  return isValid(out) ? out : null;
+  // Walls that were already short (left by a cut) must not block the others.
+  for (let k = 0; k < n; k++) if (edge(out, k).len < Math.min(MIN_WALL, edge(r, k).len) - 1e-6) return null;
+  return Math.sign(signedArea(out)) === Math.sign(signedArea(r)) && isSimple(out) ? out : null;
 }
 
 /** Break wall `i` in the middle and set its second half back, to start an L or a notch. */
@@ -95,6 +101,56 @@ export const overlapArea = (a: Pt[][], b: Pt[][]): number =>
 /** Area (m²) of `r` lying outside `region`. */
 export const areaOutside = (r: Pt[], region: Pt[][]): number =>
   Math.abs(areaPathsD(differenceD(toPaths([r]), toPaths(region), FillRule.NonZero, PREC)));
+
+/** Same for several outlines with their courtyards; parts drawn twice count once. */
+export const areaOutsideAll = (rings: Pt[][], region: Pt[][]): number =>
+  Math.abs(areaPathsD(differenceD(toPaths(rings), toPaths(region), FillRule.NonZero, PREC)));
+
+/** Area covered by outlines with their courtyards, parts drawn twice counted once. */
+export const unionArea = (rings: Pt[][]): number => areaOutsideAll(rings, []);
+
+/** Do two rings' walls cross? (touching is not crossing) */
+export const ringsCross = (a: Pt[], b: Pt[]): boolean =>
+  a.some((p, i) => b.some((q, j) => crosses(p, a[(i + 1) % a.length], q, b[(j + 1) % b.length])));
+
+/** Drops repeated points and points in the middle of a straight wall. */
+function tidy(r: Pt[]): Pt[] {
+  let out = r;
+  for (let again = true; again && out.length > 3; ) {
+    again = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length];
+      const b = out[i];
+      const c = out[(i + 1) % out.length];
+      const ac = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const off = Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / (ac || 1);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01 || off < 0.005) {
+        out = out.filter((_, k) => k !== i);
+        again = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** What is left of an outline and its courtyards once `cut` is removed. Slivers under 0.5 m² are dropped. */
+export function subtract(rings: Pt[][], cut: Pt[][]): { outline: Pt[]; holes: Pt[][] }[] {
+  const left = fromPaths(differenceD(toPaths(rings), toPaths(cut), FillRule.NonZero, PREC)).map(tidy).filter((r) => r.length >= 3 && Math.abs(signedArea(r)) >= 0.5);
+  const pieces = left.filter((r) => signedArea(r) > 0).map((outline) => ({ outline, holes: [] as Pt[][] })).sort((a, b) => signedArea(a.outline) - signedArea(b.outline));
+  for (const h of left.filter((r) => signedArea(r) < 0)) pieces.find((p) => inside(h[0], p.outline))?.holes.push(h);
+  return pieces;
+}
+
+export function inside([x, y]: Pt, r: Pt[]): boolean {
+  let odd = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [ax, ay] = r[j];
+    const [bx, by] = r[i];
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) odd = !odd;
+  }
+  return odd;
+}
 
 export const pathsArea = (ps: Pt[][]): number => Math.abs(areaPathsD(toPaths(ps)));
 

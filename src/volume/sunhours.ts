@@ -4,6 +4,7 @@
  */
 
 import type { Pt } from './frame';
+import { ringsOf, topOf, type Block } from './blocks';
 import { groundAt, type Ground, type Neighbour } from './site3d';
 import { sunPosition, sunVector } from './sunpos';
 
@@ -17,6 +18,8 @@ export interface Occluder {
   rings: Pt[][];
   /** Altitude (m NGF) of the top. */
   top: number;
+  /** Underside of a volume that does not reach the ground; the sun passes below it. */
+  bottom?: number;
 }
 
 export interface SunGrid {
@@ -37,6 +40,10 @@ export function occluders(neighbours: Neighbour[], withExisting: boolean): Occlu
     .filter((n) => n.height !== null && Number.isFinite(n.groundZ) && (withExisting || !n.onParcel))
     .map((n) => ({ rings: [n.ring, ...n.holes], top: n.groundZ + n.height! }));
 }
+
+/** The project's volumes. Those on the lowest floor go down to the ground, whatever its slope. */
+export const projectOccluders = (blocks: Block[], baseZ: number): Occluder[] =>
+  blocks.map((b) => ({ rings: ringsOf(b), top: baseZ + topOf(b), ...(b.from > 0.01 ? { bottom: baseZ + b.from } : {}) }));
 
 export function insideRings([x, y]: Pt, rings: Pt[][]): boolean {
   let odd = false;
@@ -109,7 +116,7 @@ const wallsOf = (b: Occluder): Float64Array => Float64Array.from(b.rings.flatMap
 })));
 
 /** Adds one block's shadow for one sun direction. */
-function cast(g: Cells, z: Float32Array, zMin: number, top: number, w: Float64Array, [sx, sy, sz]: [number, number, number], shade: Uint8Array): void {
+function cast(g: Cells, z: Float32Array, zMin: number, top: number, w: Float64Array, [sx, sy, sz]: [number, number, number], shade: Uint8Array, bottom?: number): void {
   const flat = Math.hypot(sx, sy);
   const ux = sx / flat;
   const uy = sy / flat;
@@ -138,6 +145,8 @@ function cast(g: Cells, z: Float32Array, zMin: number, top: number, w: Float64Ar
       const s = px * uy - py * ux;
       if (s < s0 || s > s1) continue;
       const limit = (top - z[i]) / rise;
+      const free = bottom === undefined ? 0 : (bottom - z[i]) / rise; // the ray is still under the volume before this
+      const hits: number[] = [];
       for (let e = 0; e < w.length; e += 4) {
         // Ray p + t·u against wall a + v·d: hit in front, before the ray clears the roof.
         const det = w[e + 2] * uy - w[e + 3] * ux;
@@ -146,11 +155,20 @@ function cast(g: Cells, z: Float32Array, zMin: number, top: number, w: Float64Ar
         const qy = w[e + 1] - py;
         const t = (w[e + 2] * qy - w[e + 3] * qx) / det;
         const v = (ux * qy - uy * qx) / det;
+        if (free > 0) {
+          if (t > 0 && v >= 0 && v < 1) hits.push(t);
+          continue;
+        }
         if (t > 0 && t < limit && v >= 0 && v <= 1) {
           shade[i] = 1;
           break;
         }
       }
+      if (free <= 0) continue;
+      // Raised volume: shaded where the ray is inside its outline between its underside and its roof.
+      hits.sort((a, b) => a - b);
+      if (hits.length % 2) hits.unshift(0);
+      for (let e = 0; e < hits.length; e += 2) if (hits[e] < limit && hits[e + 1] > free) shade[i] = 1;
     }
   }
 }
@@ -185,18 +203,18 @@ export async function prepareSun(
   return { g, suns, z, zMin, built, shade };
 }
 
-/** The fast part, redone on every edit: the project's own shadow. Null project = the site without it. */
-export function sunWith(base: SunBase, project: Occluder | null): SunGrid {
+/** The fast part, redone on every edit: the project's own shadow. No volume = the site without it. */
+export function sunWith(base: SunBase, project: Occluder[]): SunGrid {
   const { g, suns, z, zMin } = base;
   const n = g.cols * g.rows;
   const built = base.built.slice();
   const lit = new Uint16Array(n);
   const layer = new Uint8Array(n);
-  const walls = project && wallsOf(project);
-  if (project) stamp(g, project, built);
+  const walls = project.map(wallsOf);
+  for (const b of project) if (b.bottom === undefined) stamp(g, b, built);
   for (let k = 0; k < suns.length; k++) {
     layer.set(base.shade.subarray(k * n, (k + 1) * n));
-    if (project) cast(g, z, zMin, project.top, walls!, suns[k], layer);
+    project.forEach((b, j) => cast(g, z, zMin, b.top, walls[j], suns[k], layer, b.bottom));
     for (let i = 0; i < n; i++) lit[i] += 1 - layer[i];
   }
   const hours = Float32Array.from(lit, (v, i) => (built[i] ? NaN : (v * STEP_MIN) / 60));

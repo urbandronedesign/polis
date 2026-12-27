@@ -1,6 +1,7 @@
 /** 2D plan (SVG, metres, north up). Reads the model; edits go back through it. */
 
-import { edge, moveWall, translate } from './shape';
+import { byId, pushWall, ringsOf, shift } from './blocks';
+import { edge } from './shape';
 import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
 import type { Site3D } from './site3d';
@@ -85,17 +86,23 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       const on = p.testSides.includes(i);
       if (p.testRule) add(front, 'line', { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b), class: on ? 'p-side on' : 'p-side', 'data-side': i });
     });
-    add(front, 'polygon', { points: pts(p.outline), class: 'p-building', 'data-body': 1 });
-    p.outline.forEach((_, i) => {
-      const e = edge(p.outline, i);
-      const at = { x1: X(e.a), y1: Y(e.a), x2: X(e.b), y2: Y(e.b) };
-      add(front, 'line', { ...at, class: model.selected === i ? 'p-wall on' : 'p-wall' });
-      add(front, 'line', { ...at, class: 'p-grab', 'data-wall': i });
-      if (e.len * scale > 34) {
-        const mid: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
-        add(front, 'text', { x: X(mid) + e.out[0] * 18, y: Y(mid) - e.out[1] * 13 + 4, class: 'p-dim' }, fmt(e.len));
-      }
-    });
+    // Lower volumes first, so the ones on top stay reachable.
+    const s = model.selected;
+    for (const b of [...p.blocks].sort((a, c) => a.from - c.from)) {
+      const active = s ? s.block === b.id : p.blocks.length === 1;
+      add(front, 'path', { d: ringsOf(b).map((r) => `M${pts(r)}Z`).join(''), 'fill-rule': 'evenodd', class: active ? 'p-building' : 'p-building dim', 'data-body': b.id });
+      ringsOf(b).forEach((r, ring) => r.forEach((_, i) => {
+        const e = edge(r, i);
+        const at = { x1: X(e.a), y1: Y(e.a), x2: X(e.b), y2: Y(e.b) };
+        const on = active && s?.wall === i && (s.ring ?? 0) === ring;
+        add(front, 'line', { ...at, class: on ? 'p-wall on' : 'p-wall' });
+        add(front, 'line', { ...at, class: 'p-grab', 'data-block': b.id, 'data-ring': ring, 'data-wall': i });
+        if (active && e.len * scale > 34) {
+          const mid: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+          add(front, 'text', { x: X(mid) + e.out[0] * 18, y: Y(mid) - e.out[1] * 13 + 4, class: 'p-dim' }, fmt(e.len));
+        }
+      }));
+    }
   }
 
   function fit(): void {
@@ -124,27 +131,28 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   svg.addEventListener('pointerdown', (e) => {
     const t = e.target as SVGElement;
     const from = world(e);
-    const start = model.project.outline;
+    const start = model.project.blocks;
     svg.setPointerCapture(e.pointerId);
     if (t.dataset.side) {
       const i = Number(t.dataset.side);
       const s = model.project.testSides;
       model.edit({ testSides: s.includes(i) ? s.filter((k) => k !== i) : [...s, i] });
     } else if (t.dataset.wall) {
-      const i = Number(t.dataset.wall);
-      const { out } = edge(start, i);
-      model.select(i);
+      const [block, ring, wall] = [t.dataset.block, t.dataset.ring, t.dataset.wall].map(Number);
+      const { out } = edge(ringsOf(byId(start, block)!)[ring], wall);
+      model.select({ block, ring, wall });
       move = (m) => {
         const q = world(m);
         const d = (q[0] - from[0]) * out[0] + (q[1] - from[1]) * out[1];
-        const next = moveWall(start, i, Math.round(d * 20) / 20);
-        if (next) model.drag({ outline: next });
+        const next = pushWall(start, block, ring, wall, Math.round(d * 20) / 20);
+        if (next) model.drag({ blocks: next });
       };
     } else if (t.dataset.body) {
-      model.select(null);
+      const block = Number(t.dataset.body);
+      model.select({ block });
       move = (m) => {
         const q = world(m);
-        model.drag({ outline: translate(start, q[0] - from[0], q[1] - from[1]) });
+        model.drag({ blocks: shift(start, block, q[0] - from[0], q[1] - from[1]) });
       };
     } else {
       const c = [cx, cy];
@@ -190,7 +198,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       else drawBack();
     },
     /** Outline as drawn, back in metres (used to check both views agree). */
-    outline: (): Pt[] => (front.querySelector('.p-building')?.getAttribute('points') ?? '').split(' ').map((s) => {
+    outline: (): Pt[] => (front.querySelector('.p-building')?.getAttribute('d') ?? '').slice(1).split('Z')[0].split(' ').map((s) => {
       const [x, y] = s.split(',').map(Number);
       return [(x - w / 2) / scale + cx, (h / 2 - y) / scale + cy];
     }),

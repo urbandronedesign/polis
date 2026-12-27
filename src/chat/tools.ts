@@ -20,7 +20,8 @@ import { validateRule, type PluRule } from '../plu/rules';
 import type { SiteData } from '../site/site';
 import { CLAY_MISSING, RISKS_MISSING, RISKS_NONE, STOPS_MISSING } from '../site/wording';
 import type { WorkshopHandle } from '../volume/handle';
-import { MAX_LEVELS, footprintOf, heightOf, type Project } from '../volume/model';
+import { MAX_LEVELS, floorAreaOf, footprintOf, heightOf } from '../volume/model';
+import { floorsOf, resize, setRing, topOf } from '../volume/blocks';
 import { edge, setWallLength } from '../volume/shape';
 import { BREAKS } from '../volume/sunhours';
 
@@ -321,9 +322,13 @@ export function createTools(ctx: AppContext): PolisTool[] {
               };
         return {
           data: {
-            niveaux: p.levels, niveaux_au_dessus_du_rez: `R+${p.levels - 1}`, hauteur_etage: `${fr(p.floorH, 2)} m`, hauteur_totale: `${fr(heightOf(p), 2)} m`,
-            emprise_dessinee: `${fr(foot)} m²`, somme_des_planchers_bruts: `${fr(foot * p.levels)} m²`,
-            murs: p.outline.map((_, i) => `mur ${i + 1} : ${fr(edge(p.outline, i).len, 2)} m`),
+            volumes: p.blocks.length ? p.blocks.map((b, i) => ({
+              volume: i + 1, niveaux: b.levels, ...(p.blocks.length === 1 ? { niveaux_au_dessus_du_rez: `R+${b.levels - 1}` } : {}), hauteur_etage: `${fr(b.floorH, 2)} m`,
+              du_bas_au_haut: `de ${fr(b.from, 2)} m à ${fr(topOf(b), 2)} m au-dessus du sol fini`, cours_ou_percements: b.holes.length,
+              murs: b.outline.map((_, k) => `mur ${k + 1} : ${fr(edge(b.outline, k).len, 2)} m`),
+            })) : 'aucun volume dessiné',
+            planchers: floorsOf(p.blocks).map((f) => `${f.name} : ${fr(f.area)} m²`),
+            hauteur_totale: `${fr(heightOf(p), 2)} m`, emprise_dessinee: `${fr(foot)} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(p))} m²`,
             sol_fini: `${fr(p.baseZ, 2)} m NGF`,
             depassement_de_la_parcelle: out > 0.05 ? `${fr(out)} m²` : 'aucun',
             heures_de_soleil: hours,
@@ -380,7 +385,8 @@ export function createTools(ctx: AppContext): PolisTool[] {
       input: {
         type: 'object',
         properties: {
-          niveaux: { type: 'integer', minimum: 1, maximum: MAX_LEVELS, description: 'Nombre total de niveaux, rez-de-chaussée compris (R+3 = 4).' },
+          volume: { type: 'integer', minimum: 1, description: 'Numéro du volume dans volume_dessine. Obligatoire s’il y en a plusieurs.' },
+          niveaux: { type: 'integer', minimum: 1, maximum: MAX_LEVELS, description: 'Nombre total de niveaux de ce volume (s’il part du sol, rez-de-chaussée compris : R+3 = 4).' },
           hauteur_etage_m: { type: 'number', minimum: 2, maximum: 8 },
           mur: { type: 'object', properties: { numero: { type: 'integer', minimum: 1 }, longueur_m: { type: 'number', minimum: 0.5, maximum: 500 } }, required: ['numero', 'longueur_m'], additionalProperties: false },
         },
@@ -391,31 +397,39 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const d = need();
         const w = workshopFor(ctx, d);
         const p = w.model.project;
-        const patch: Partial<Project> = {};
+        const count = p.blocks.length;
+        if (!count) throw new ToolError('Aucun volume dessiné : l’utilisateur doit d’abord en dessiner un dans l’atelier.');
+        if (count > 1 && typeof args.volume !== 'number') throw new ToolError(`Il y a ${count} volumes : indiquez lequel (volume), d’après volume_dessine.`);
+        const b = p.blocks[(typeof args.volume === 'number' ? args.volume : 1) - 1];
+        if (!b) throw new ToolError(`Le dessin n’a que ${count} volume(s).`);
+        const of = count > 1 ? `Volume ${p.blocks.indexOf(b) + 1}, ` : '';
+        const name = (text: string) => (of ? of + text[0].toLowerCase() + text.slice(1) : text);
+        let blocks = p.blocks;
         const details: string[] = [];
-        if (typeof args.niveaux === 'number' && args.niveaux !== p.levels) {
-          patch.levels = args.niveaux;
-          details.push(`Niveaux : ${p.levels} → ${args.niveaux}`);
+        if (typeof args.niveaux === 'number' && args.niveaux !== b.levels) {
+          blocks = resize(blocks, b.id, { levels: args.niveaux }) ?? blocks;
+          details.push(name(`Niveaux : ${b.levels} → ${args.niveaux}`));
         }
-        if (typeof args.hauteur_etage_m === 'number' && args.hauteur_etage_m !== p.floorH) {
-          patch.floorH = args.hauteur_etage_m;
-          details.push(`Hauteur d’étage : ${fr(p.floorH, 2)} m → ${fr(args.hauteur_etage_m, 2)} m`);
+        if (typeof args.hauteur_etage_m === 'number' && args.hauteur_etage_m !== b.floorH) {
+          blocks = resize(blocks, b.id, { floorH: args.hauteur_etage_m }) ?? blocks;
+          details.push(name(`Hauteur d’étage : ${fr(b.floorH, 2)} m → ${fr(args.hauteur_etage_m, 2)} m`));
         }
         const wall = args.mur as { numero: number; longueur_m: number } | undefined;
         if (wall) {
-          if (wall.numero > p.outline.length) throw new ToolError(`Le bâtiment n’a que ${p.outline.length} murs.`);
-          const next = setWallLength(p.outline, wall.numero - 1, wall.longueur_m);
+          if (wall.numero > b.outline.length) throw new ToolError(`Ce volume n’a que ${b.outline.length} murs.`);
+          const outline = setWallLength(b.outline, wall.numero - 1, wall.longueur_m);
+          const next = outline && setRing(blocks, b.id, 0, outline);
           if (!next) throw new ToolError('Cette longueur de mur donne un bâtiment impossible.');
-          details.push(`Mur ${wall.numero} : ${fr(edge(p.outline, wall.numero - 1).len, 2)} m → ${fr(wall.longueur_m, 2)} m`);
-          patch.outline = next;
+          details.push(name(`Mur ${wall.numero} : ${fr(edge(b.outline, wall.numero - 1).len, 2)} m → ${fr(wall.longueur_m, 2)} m`));
+          blocks = next;
         }
         if (!details.length) throw new ToolError('Rien à changer : ces valeurs sont déjà celles du dessin.');
-        const after = { ...p, ...patch };
+        const after = { ...p, blocks };
         details.push(`Hauteur totale : ${fr(heightOf(p), 2)} m → ${fr(heightOf(after), 2)} m`);
         await approved(ctx, { title: 'Modifier le bâtiment dessiné', details }, signal);
         // The user may have edited, or left, while the request was waiting.
         if (ctx.workshop() !== w || w.model.project !== p) throw new ToolError('Le dessin a changé entre-temps : rien n’a été modifié. Relisez volume_dessine.');
-        w.model.edit(patch);
+        w.model.edit({ blocks });
         return { data: { fait: details, annulable: 'bouton « Annuler » de l’atelier', rappel: 'Non vérifié au PLU.' } };
       },
     },
