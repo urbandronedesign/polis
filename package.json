@@ -3,15 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "author": "urbandronedesign",
   "description": "Polis — site + PLU dossier, volume workshop and brief review for a design school (local, non-commercial).",
+  "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "build": "tsc --noEmit && vite build && vite build --config vite.desktop.config.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "check:ollama": "node scripts/check-ollama.mjs"
+    "check:ollama": "node scripts/check-ollama.mjs",
+    "start": "node dist-electron/start.js",
+    "app": "npm run build && electron .",
+    "app:build": "npm run build && electron-builder --win --x64",
+    "app:test": "node scripts/desktop-test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -25,8 +30,48 @@
   "devDependencies": {
     "@types/node": "^26.1.1",
     "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.10",
     "vitest": "^2.1.4"
+  },
+  "build": {
+    "appId": "polis.desktop",
+    "productName": "Polis",
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "publish": null,
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis",
+      "icon": "desktop/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Polis-Setup-${version}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    }
   }
 }

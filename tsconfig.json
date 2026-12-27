@@ -19,5 +19,5 @@
     "verbatimModuleSyntax": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "server", "desktop", "vite.config.ts", "vite.desktop.config.ts"]
 }

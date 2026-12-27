@@ -1,0 +1,51 @@
+/**
+ * The free public services, reached through the local server so that the page
+ * never meets a CORS wall. The one list of them, for development and for the app.
+ */
+
+import http from 'node:http';
+import https from 'node:https';
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
+
+export const SERVICES: Record<string, string> = {
+  '/api/apicarto': 'https://apicarto.ign.fr', // GPU (zoning) + cadastre
+  '/api/geocode': 'https://data.geopf.fr', // BAN / IGN geocoder
+  '/api/ollama': 'http://127.0.0.1:11434', // local LLM
+  '/api/alti': 'https://data.geopf.fr', // RGE ALTI ground levels
+  '/api/georisques': 'https://georisques.gouv.fr',
+  '/api/overpass': 'https://overpass-api.de', // OSM: nearby transit stops…
+  '/api/overpass-fallback': 'https://overpass.kumi.systems', // …and its mirror
+  '/api/openmeteo-archive': 'https://archive-api.open-meteo.com',
+  '/api/openmeteo-air': 'https://air-quality-api.open-meteo.com',
+};
+
+/** What concerns one connection only, or this computer only: never passed on. Referer (the page's
+ *  local address) is: Overpass refuses browsers that send none (406). */
+const DROP = /^(?:host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|cookie|set-cookie|origin|sec-.*)$/i;
+const passOn = (headers: IncomingMessage['headers']): OutgoingHttpHeaders =>
+  Object.fromEntries(Object.entries(headers).filter(([name, v]) => v !== undefined && !DROP.test(name)));
+
+/** `path` is what follows the service's prefix, query included. */
+export function forward(target: string, path: string, req: IncomingMessage, res: ServerResponse): void {
+  const base = new URL(target);
+  const headers = passOn(req.headers);
+  // A body of unknown length must stay chunked.
+  if (req.headers['transfer-encoding']) headers['transfer-encoding'] = 'chunked';
+  const up = (base.protocol === 'https:' ? https : http).request({
+    protocol: base.protocol, hostname: base.hostname, port: base.port, agent: false,
+    method: req.method, path: path.startsWith('/') ? path : `/${path}`, headers,
+  });
+  up.on('response', (r) => {
+    res.writeHead(r.statusCode ?? 502, passOn(r.headers));
+    r.on('error', () => res.destroy());
+    r.pipe(res);
+  });
+  up.on('error', () => {
+    if (res.headersSent) return void res.destroy();
+    res.statusCode = 502;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end(`${base.host} ne répond pas.`);
+  });
+  res.on('close', () => up.destroy()); // the page gave up: stop there too
+  req.pipe(up);
+}

@@ -25,7 +25,7 @@ and get an early **feasibility read** — before design starts. Local, single-us
 ## Tech stack
 | Layer | Choice |
 |---|---|
-| App | TypeScript + **Vite** (local web app) |
+| App | TypeScript + **Vite**, in an **Electron** window or a browser; local Node server (`server/`) |
 | Map | **MapLibre GL** — IGN Géoplateforme + OSM tiles |
 | LLM | **Ollama + Gemma 4** (local, single-user) |
 | Data | IGN API Carto (GPU + cadastre) · Open-Meteo · NASA POWER · Géorisques · OSM · **DVF** (market comps) |
@@ -37,12 +37,27 @@ and get an early **feasibility read** — before design starts. Local, single-us
 # App (Milestone A) — parcel + PLU core
 npm install
 npm run dev            # http://localhost:5173  (needs internet for IGN/BAN; Ollama for extraction)
-npm run test           # 24 TypeScript tests (legal-trust validator, grounding, geometry)
+npm run test           # TypeScript tests
 
 # Feasibility engine — no install needed
 python -m unittest discover -s polis_feasibility/tests -t .                 # 30 tests, golden to the euro
 python -m polis_feasibility.cli polis_feasibility/examples/tilleuls.json    # sample bilan → GO
 ```
+
+### Desktop app (Windows)
+
+```bash
+npm run app            # build, then open the desktop window
+npm run app:build      # installer: release/Polis-Setup-<version>.exe (per user, no admin rights)
+npm run app:test       # drive the built app: search, 3D workshop, drawing kept after closing
+npm start              # after a build: the same app in an ordinary browser, http://127.0.0.1:41730
+```
+
+- The installer is not signed: Windows SmartScreen warns about an unknown program (*More info*, then *Run anyway*).
+- Drawings and the PLU knowledge base are in `%LOCALAPPDATA%\Polis\app`. Uninstalling keeps them.
+- Work done in a web browser is not carried over. The PLU knowledge base can be moved with export/import in the settings;
+  drawings, briefs, settings and conversations cannot yet. The Cesium key is shared by both.
+- Why Electron, and what comes next: [`design/desktop-app.md`](./design/desktop-app.md).
 
 For règlement extraction, run a local **Ollama** (`ollama serve`, model `gemma3:4b`).
 

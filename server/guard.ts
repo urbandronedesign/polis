@@ -7,10 +7,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const LOCAL = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 
+export const isLocalHost = (host = ''): boolean => LOCAL.test(host);
+
 /** Browsers set Sec-Fetch-Site themselves; a page cannot forge it. Host stops DNS rebinding. */
 export function fromPolisPage(headers: IncomingMessage['headers']): boolean {
   const host = headers.host ?? '';
-  if (!LOCAL.test(host) || headers['sec-fetch-site'] !== 'same-origin') return false;
+  if (!isLocalHost(host) || headers['sec-fetch-site'] !== 'same-origin') return false;
   return headers.origin === undefined || headers.origin === `http://${host}` || headers.origin === `https://${host}`;
 }
 
