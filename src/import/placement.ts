@@ -23,6 +23,8 @@ export interface Placement {
   axis: UpAxis;
   /** White card instead of the file's colours. */
   card: boolean;
+  /** The model's own ground sheet is left out (outline.ts, floorOf). */
+  bare: boolean;
   visible: boolean;
 }
 
@@ -76,16 +78,18 @@ export function toSite(p: Pick<Placement, 'at' | 'turn'>): (q: Pt) => Pt {
   return ([x, y]) => [p.at[0] + x * c - y * s, p.at[1] + x * s + y * c];
 }
 
-/** Lowest ground under an outline: on a slope the model is dug in uphill, and never floats. */
-export function lowestGround(ground: Ground, ring: Pt[]): number {
-  let low = Infinity;
+const along = (ground: Ground, ring: Pt[], pick: (a: number, b: number) => number, first: number): number => {
+  let z = first;
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
-    const steps = Math.min(200, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
-    for (let k = 0; k < Math.max(1, steps); k++) low = Math.min(low, groundAt(ground, [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps]));
+    const steps = Math.max(1, Math.min(200, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)));
+    for (let k = 0; k < steps; k++) z = pick(z, groundAt(ground, [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps]));
   });
-  return low;
-}
+  return z;
+};
+/** Lowest ground under an outline: on a slope the model is dug in uphill, and never floats. */
+export const lowestGround = (ground: Ground, ring: Pt[]): number => along(ground, ring, Math.min, Infinity);
+export const highestGround = (ground: Ground, ring: Pt[]): number => along(ground, ring, Math.max, -Infinity);
 
 const num = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max;
 
@@ -96,5 +100,5 @@ export function readPlacement(v: unknown): Placement | null {
   const at = p.at as unknown[];
   if (!Array.isArray(at) || at.length !== 2 || !at.every((c) => num(c, -5000, 5000)) || !num(p.up, -9000, 9000) || !num(p.turn, -360, 360) || !num(p.unit, 1e-7, 1e4) || !num(p.scale, 1e-4, 1e4)) return null;
   if (p.from !== 'sol' && p.from !== 'projet' && p.from !== 'ngf') return null;
-  return { at: [at[0] as number, at[1] as number], from: p.from, up: p.up, turn: p.turn, unit: p.unit, scale: p.scale, axis: p.axis === 'z' ? 'z' : 'y', card: p.card === true, visible: p.visible !== false };
+  return { at: [at[0] as number, at[1] as number], from: p.from, up: p.up, turn: p.turn, unit: p.unit, scale: p.scale, axis: p.axis === 'z' ? 'z' : 'y', card: p.card === true, bare: p.bare === true, visible: p.visible !== false };
 }

@@ -1,0 +1,532 @@
+{
+ "releve": "2026-12-27",
+ "note": "Résultats réels des outils, règlement lu (texte du 6 février 2026). Zone UMa.",
+ "resultats": {
+  "parcelle_actuelle {}": {
+   "texte": "{\"parcelle\":\"44109 MP 0108\",\"commune_insee\":\"44109\",\"surface\":\"192 m² (cadastre)\",\"zone\":\"UMa\",\"libelle_zone\":\"Secteur de développement des centralités actuelles ou en devenir\",\"document\":\"PLUi\",\"rnu\":\"non établi comme RNU\",\"approuve_le\":\"date non fournie par le GPU\",\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"autres_zones\":[],\"prescriptions\":[\"secteur de renforcement de la mixité sociale (ENL)\",\"norme plancher applicable à la sous-destination Logement collectif pour les véhicules à moteur\",\"périmètre indicatif de 500 m autour des stations de transport collectif structurant\",\"hauteur par niveaux, hors tout (R+1+C)\",\"norme de stationnement applicable à la sous-destination Artisanat et commerce de détail\",\"Orientation d'Aménagement et de Programmation Loire (OAP)\",\"norme plafond applicable à la sous-destination Bureau pour les véhicules à moteur\",\"recul / retrait minimal (3.00)\",\"patrimoine bâti\"],\"servitudes\":[\"AC1 · Salle de spectacles de Saint-Joseph de Bel-Air · Périmètre des abords\",\"⚠ non vérifiées : ponctuelles (API Carto indisponible)\"],\"lu_sur_le_plan_de_la_ville_a_verifier\":[{\"sujet\":\"Hauteur au plan des hauteurs, îlot\",\"valeur\":\"R+1+C — hauteur par niveaux, hors tout (toute la parcelle)\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle\",\"valeur\":\"R+5+C — hauteur par niveaux, hors tout\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Stationnement au plan, logement collectif (norme plancher, places par logement)\",\"valeur\":\"« 0,6 »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, bureaux (norme plafond)\",\"valeur\":\"« 1 pl pour 120m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, commerce de détail\",\"valeur\":\"« 0 pl en dessous de 1000m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Transport structurant à 500 m (change les normes de stationnement)\",\"valeur\":\"parcelle dans le périmètre indicatif\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Inondation par ruissellement\",\"valeur\":\"aucun aléa publié sur la parcelle\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Plan de zonage (pièce 4-2-2)\",\"valeur\":\"feuille J19\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_J19.pdf\"},{\"sujet\":\"Plan des hauteurs (pièce 4-2-3)\",\"valeur\":\"feuille J19-n\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Plan du cycle de l’eau (pièce 4-2-6)\",\"valeur\":\"feuille J19-n\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf\"}],\"largeur_de_voie\":\"non mesurée\",\"avertissements\":[]}",
+   "sources": [
+    {
+     "kind": "zonage",
+     "parcelId": "44109 MP 0108",
+     "label": "Zone UMa",
+     "quote": "Secteur de développement des centralités actuelles ou en devenir",
+     "document": "DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "44109 MP 0108",
+     "label": "Prescriptions",
+     "quote": "secteur de renforcement de la mixité sociale (ENL), norme plancher applicable à la sous-destination Logement collectif pour les véhicules à moteur, périmètre indicatif de 500 m autour des stations de transport collectif structurant, hauteur par niveaux, hors tout (R+1+C), norme de stationnement applicable à la sous-destination Artisanat et commerce de détail, Orientation d'Aménagement et de Programmation Loire (OAP), norme plafond applicable à la sous-destination Bureau pour les véhicules à moteur, recul / retrait minimal (3.00), patrimoine bâti",
+     "document": "DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "44109 MP 0108",
+     "label": "Servitudes (SUP)",
+     "quote": "AC1 · Salle de spectacles de Saint-Joseph de Bel-Air · Périmètre des abords, ⚠ non vérifiées : ponctuelles (API Carto indisponible)",
+     "document": "DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur au plan des hauteurs, îlot",
+     "quote": "R+1+C — hauteur par niveaux, hors tout (toute la parcelle)",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle",
+     "quote": "R+5+C — hauteur par niveaux, hors tout",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, logement collectif (norme plancher, places par logement)",
+     "quote": "« 0,6 »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, bureaux (norme plafond)",
+     "quote": "« 1 pl pour 120m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, commerce de détail",
+     "quote": "« 0 pl en dessous de 1000m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Transport structurant à 500 m (change les normes de stationnement)",
+     "quote": "parcelle dans le périmètre indicatif",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Inondation par ruissellement",
+     "quote": "aucun aléa publié sur la parcelle",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan de zonage (pièce 4-2-2)",
+     "quote": "feuille J19",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_J19.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan des hauteurs (pièce 4-2-3)",
+     "quote": "feuille J19-n",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan du cycle de l’eau (pièce 4-2-6)",
+     "quote": "feuille J19-n",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    }
+   ]
+  },
+  "regles_plu {\"regle\":\"hauteur_max_m\"}": {
+   "texte": "{\"lu_sur_le_plan_de_la_ville_a_verifier\":[{\"sujet\":\"Hauteur au plan des hauteurs, îlot\",\"valeur\":\"R+1+C — hauteur par niveaux, hors tout (toute la parcelle)\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle\",\"valeur\":\"R+5+C — hauteur par niveaux, hors tout\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Stationnement au plan, logement collectif (norme plancher, places par logement)\",\"valeur\":\"« 0,6 »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, bureaux (norme plafond)\",\"valeur\":\"« 1 pl pour 120m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, commerce de détail\",\"valeur\":\"« 0 pl en dessous de 1000m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Transport structurant à 500 m (change les normes de stationnement)\",\"valeur\":\"parcelle dans le périmètre indicatif\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Inondation par ruissellement\",\"valeur\":\"aucun aléa publié sur la parcelle\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Plan de zonage (pièce 4-2-2)\",\"valeur\":\"feuille J19\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_J19.pdf\"},{\"sujet\":\"Plan des hauteurs (pièce 4-2-3)\",\"valeur\":\"feuille J19-n\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Plan du cycle de l’eau (pièce 4-2-6)\",\"valeur\":\"feuille J19-n\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf\"}],\"zone\":\"UMa\",\"document\":\"PLUi DU_244400404\",\"regles\":[{\"regle\":\"hauteur_max_m\",\"sujet\":\"Hauteur maximale\",\"valeur\":\"non déterminé\",\"statut\":\"extraits lus, l’utilisateur n’a retenu aucune valeur\",\"extraits\":[{\"nature\":\"voir les dispositions générales\",\"citation\":\"B.1.2 Hauteur* et volumétrie des constructions* Les constructions doivent respecter les conditions prévues à l’article B.1.2 de la 1re partie au 4.2 « Les autres dispositions communes à toutes les zones », complétées par les dispositions suivantes :\",\"article\":\"B.1.2\",\"page\":81,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"non précisé\"},{\"nature\":\"voir le document graphique\",\"citation\":\"1. La hauteur maximale est définie au plan des hauteurs (pièce n°4-2-3). Elle s’exprime en nombre de niveaux auquel correspond une hauteur maximale hors tout en mètres. Le nombre de niveaux et la hauteur maxi- male indiqués au tableau doivent être respectés de manière cumulative.\",\"article\":\"B.1.2.1\",\"page\":82,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc\"},{\"nature\":\"voir le document graphique\",\"citation\":\"En l’absence de précision sur le plan des hauteurs, le couronnement* est constitué soit d’un comble* soit d’un attique* tels que définis au lexique.\",\"article\":\"B.1.2.1\",\"page\":82,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc\"},{\"nature\":\"formule à calculer selon le projet\",\"citation\":\"2. Dans l’objectif d’éviter tout effet de corridor, la hauteur des constructions édifiées le long des voies et emprises publiques, ne peut être supérieure à la largeur de la voie le long de laquelle elles s’implantent augmentée de la hauteur du rez-de-chaussée sous plafond et le cas échéant de la marge de recul* prescrite par le présent règlement ou par le règlement graphique et des retraits de façade (rf); cette règle ne s’applique pas si la hauteur est définie par un épannelage*.\",\"article\":\"B.1.2.1\",\"page\":82,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc\"},{\"nature\":\"à lire\",\"citation\":\"Tableau de correspondance des hauteurs et du nombre de niveaux Règle générale pour une construction avec un RDC1 de 3 m de plancher à plancher RDC + couronnement* 7 m RDC + 1 + couronnement* 10 m RDC + 2 + couronnement* 13 m RDC + 3 + couronnement* 16 m RDC + 4 + couronnement* 19 m RDC + 5 + couronnement* 22 m RDC + 6... + couronnement* 25 m RDC + n + couronnement* 3 + (3 x n) + 4m\",\"article\":\"B.1.2.1\",\"page\":81,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"Pour le logement collectif, la hauteur sous plafond d’un niveau est d’au moins 2,50 mètres, sauf impératif tech- nique ponctuel.\",\"article\":\"B.1.2.1\",\"page\":82,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"3. Dans le cas d’une construction édifiée à l’angle de deux voies, la hauteur maximale de la construction est celle définie pour la partie de la construction bordant la voie la plus large. Pour la partie de la construction édifiée en bordure de la voie moins large, cette hauteur maximale est autorisée sur un linéaire qui ne peut être supérieur à 20 mètres. Cette règle ne s’applique pas si la hauteur est définie par un épannelage.\",\"article\":\"B.1.2.1\",\"page\":82,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"B.1.2.2 Volumétrie des constructions Dans le cas d’un projet de construction en R+1+C ou R+2, relevant majoritairement de la destination Habitation*, à partir de 30m linéaire de façade sur rue, une césure* est imposée afin d’assurer l’insertion harmonieuse des constructions dans leur environnement, en particulier pour éviter les linéaires bâtis importants. Cette règle ne s’applique pas en UMb, ni dans les linéaires commer- ciaux, les polarités commerciales de proximité et les périmètres de projet urbain intégrant des commerces.\",\"article\":\"B.1.2.2\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Volumétrie des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"Cette césure doit présenter une largeur au moins égale à 3 mètres.\",\"article\":\"B.1.2.2\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Volumétrie des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"3 mètres minimum Dans le cas d’un terrain d’angle, le linéaire de façade est calculé sur chaque rue.\",\"article\":\"B.1.2.2\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Volumétrie des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"}],\"non_montres\":23}],\"rappel\":\"Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »).\"}",
+   "sources": [
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "B.1.2 Hauteur* et volumétrie\ndes constructions*\nLes constructions doivent respecter les conditions\nprévues à l’article B.1.2 de la 1re partie au 4.2 « Les autres\ndispositions communes à toutes les zones », complétées\npar les dispositions suivantes :",
+     "article": "B.1.2",
+     "page": 81,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "1. La hauteur maximale est définie au plan des hauteurs\n(pièce n°4-2-3). Elle s’exprime en nombre de niveaux\nauquel correspond une hauteur maximale hors tout\nen mètres. Le nombre de niveaux et la hauteur maxi-\nmale indiqués au tableau doivent être respectés de\nmanière cumulative.",
+     "scope": "Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc",
+     "article": "B.1.2.1",
+     "page": 82,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "En l’absence de précision sur le plan des hauteurs, le\ncouronnement* est constitué soit d’un comble* soit d’un\nattique* tels que définis au lexique.",
+     "scope": "Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc",
+     "article": "B.1.2.1",
+     "page": 82,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "2. Dans l’objectif d’éviter tout effet de corridor, la hauteur\ndes constructions édifiées le long des voies et emprises\npubliques, ne peut être supérieure à la largeur de la\nvoie le long de laquelle elles s’implantent augmentée\nde la hauteur du rez-de-chaussée sous plafond et le\ncas échéant de la marge de recul* prescrite par le\nprésent règlement ou par le règlement graphique et\ndes retraits de façade (rf); cette règle ne s’applique\npas si la hauteur est définie par un épannelage*.",
+     "scope": "Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc",
+     "article": "B.1.2.1",
+     "page": 82,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "Tableau de correspondance des hauteurs\net du nombre de niveaux\nRègle générale\npour une construction\navec un RDC1 de 3 m\nde plancher à plancher\nRDC + couronnement* 7 m\nRDC + 1 + couronnement* 10 m\nRDC + 2 + couronnement* 13 m\nRDC + 3 + couronnement* 16 m\nRDC + 4 + couronnement* 19 m\nRDC + 5 + couronnement* 22 m\nRDC + 6... + couronnement* 25 m\nRDC + n + couronnement* 3 + (3 x n) + 4m",
+     "scope": "Hauteur des constructions",
+     "article": "B.1.2.1",
+     "page": 81,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "Pour le logement collectif, la hauteur sous plafond d’un\nniveau est d’au moins 2,50 mètres, sauf impératif tech-\nnique ponctuel.",
+     "scope": "Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc",
+     "article": "B.1.2.1",
+     "page": 82,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "3. Dans le cas d’une construction édifiée à l’angle de\ndeux voies, la hauteur maximale de la construction est\ncelle définie pour la partie de la construction bordant\nla voie la plus large. Pour la partie de la construction\nédifiée en bordure de la voie moins large, cette hauteur\nmaximale est autorisée sur un linéaire qui ne peut être\nsupérieur à 20 mètres. Cette règle ne s’applique pas\nsi la hauteur est définie par un épannelage.",
+     "scope": "Hauteur des constructions — > Dispositions applicables aux constructions relevant de la sous-destination Logement* — Secteurs UMa et UMc",
+     "article": "B.1.2.1",
+     "page": 82,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "B.1.2.2 Volumétrie des constructions\nDans le cas d’un projet de construction en R+1+C ou R+2,\nrelevant majoritairement de la destination Habitation*,\nà partir de 30m linéaire de façade sur rue, une césure*\nest imposée afin d’assurer l’insertion harmonieuse des\nconstructions dans leur environnement, en particulier\npour éviter les linéaires bâtis importants. Cette règle ne\ns’applique pas en UMb, ni dans les linéaires commer-\nciaux, les polarités commerciales de proximité et les\npérimètres de projet urbain intégrant des commerces.",
+     "scope": "Volumétrie des constructions",
+     "article": "B.1.2.2",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "Cette césure doit présenter une largeur au moins égale\nà 3 mètres.",
+     "scope": "Volumétrie des constructions",
+     "article": "B.1.2.2",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur maximale",
+     "quote": "3 mètres minimum\nDans le cas d’un terrain d’angle, le linéaire de façade\nest calculé sur chaque rue.",
+     "scope": "Volumétrie des constructions",
+     "article": "B.1.2.2",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur au plan des hauteurs, îlot",
+     "quote": "R+1+C — hauteur par niveaux, hors tout (toute la parcelle)",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle",
+     "quote": "R+5+C — hauteur par niveaux, hors tout",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, logement collectif (norme plancher, places par logement)",
+     "quote": "« 0,6 »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, bureaux (norme plafond)",
+     "quote": "« 1 pl pour 120m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, commerce de détail",
+     "quote": "« 0 pl en dessous de 1000m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Transport structurant à 500 m (change les normes de stationnement)",
+     "quote": "parcelle dans le périmètre indicatif",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Inondation par ruissellement",
+     "quote": "aucun aléa publié sur la parcelle",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan de zonage (pièce 4-2-2)",
+     "quote": "feuille J19",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_J19.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan des hauteurs (pièce 4-2-3)",
+     "quote": "feuille J19-n",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan du cycle de l’eau (pièce 4-2-6)",
+     "quote": "feuille J19-n",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    }
+   ]
+  },
+  "regles_plu {\"regle\":\"stationnement_per_logement\"}": {
+   "texte": "{\"lu_sur_le_plan_de_la_ville_a_verifier\":[{\"sujet\":\"Hauteur au plan des hauteurs, îlot\",\"valeur\":\"R+1+C — hauteur par niveaux, hors tout (toute la parcelle)\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle\",\"valeur\":\"R+5+C — hauteur par niveaux, hors tout\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Stationnement au plan, logement collectif (norme plancher, places par logement)\",\"valeur\":\"« 0,6 »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, bureaux (norme plafond)\",\"valeur\":\"« 1 pl pour 120m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, commerce de détail\",\"valeur\":\"« 0 pl en dessous de 1000m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Transport structurant à 500 m (change les normes de stationnement)\",\"valeur\":\"parcelle dans le périmètre indicatif\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Inondation par ruissellement\",\"valeur\":\"aucun aléa publié sur la parcelle\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Plan de zonage (pièce 4-2-2)\",\"valeur\":\"feuille J19\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_J19.pdf\"},{\"sujet\":\"Plan des hauteurs (pièce 4-2-3)\",\"valeur\":\"feuille J19-n\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf\"},{\"sujet\":\"Plan du cycle de l’eau (pièce 4-2-6)\",\"valeur\":\"feuille J19-n\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf\"}],\"zone\":\"UMa\",\"document\":\"PLUi DU_244400404\",\"regles\":[{\"regle\":\"stationnement_per_logement\",\"sujet\":\"Stationnement / logement\",\"valeur\":\"non déterminé\",\"statut\":\"extraits lus, l’utilisateur n’a retenu aucune valeur\",\"extraits\":[{\"nature\":\"voir les dispositions générales\",\"citation\":\"ARTICLE B.4 – Stationnement Les constructions doivent respecter les conditions pré- vues à l’article B.4 de la 1re partie au 4.2 « Les autres dispositions communes à toutes les zones », complétées par les dispositions suivantes.\",\"article\":\"B.4\",\"page\":89,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"non précisé\"},{\"nature\":\"voir le document graphique\",\"citation\":\"graphique (cf. Plan de la norme plancher logements collectifs, pièce n° 4-2-5-1 et Plan de la norme plafond bureaux, pièce n° 4-2-5-2).\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation\"},{\"nature\":\"à lire\",\"citation\":\"- Dans les secteurs où la norme est de 1,5 places par logement: pour les opérations de plus de 20 logements, 50 % minimum des places de stationnement exigées doit être réalisé dans le volume construit*.\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"■ 1,3 place par logement : 50 % minimum des places de stationnement exigées doit être réalisé dans le volume construit* ;\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme est de :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"■ 1 place par logement : 50 % minimum des places de stationnement exigées doit être réalisé dans le volume construit* sur l’ensemble du territoire Métropolitain à l’exception de Nantes où ce taux est de 70 % minimum ;\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme est de :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"■ 0,6 à 0,3 place par logement : 100 % des places de stationnement exigées doit être réalisé dans le volume construit*.\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme est de :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"- Dans les secteurs où la norme est de 0,3 à 0,6 place par logement à Nantes : 100 % des places de stationnement exigées doit être réalisé dans le volume construit.\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme de stationnement est\\nde 0,3 ou 0,6 place minimum exigé par logement :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"- Dans les secteurs où la norme est de 1 place ou plus par logement à Nantes, 50 % des places de stationnement exigées doit être réalisé dans le volume construit.\",\"article\":\"B.4.1\",\"page\":90,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme de stationnement est\\nde 0,3 ou 0,6 place minimum exigé par logement :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"}]}],\"rappel\":\"Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »).\"}",
+   "sources": [
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "ARTICLE B.4 – Stationnement\nLes constructions doivent respecter les conditions pré-\nvues à l’article B.4 de la 1re partie au 4.2 « Les autres\ndispositions communes à toutes les zones », complétées\npar les dispositions suivantes.",
+     "article": "B.4",
+     "page": 89,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "graphique (cf. Plan de la norme plancher logements\ncollectifs, pièce n° 4-2-5-1 et Plan de la norme plafond\nbureaux, pièce n° 4-2-5-2).",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "- Dans les secteurs où la norme est de 1,5 places par\nlogement: pour les opérations de plus de 20 logements,\n50 % minimum des places de stationnement exigées\ndoit être réalisé dans le volume construit*.",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "■ 1,3 place par logement : 50 % minimum des\nplaces de stationnement exigées doit être réalisé\ndans le volume construit* ;",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme est de :",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "■ 1 place par logement : 50 % minimum des places\nde stationnement exigées doit être réalisé dans\nle volume construit* sur l’ensemble du territoire\nMétropolitain à l’exception de Nantes où ce taux\nest de 70 % minimum ;",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme est de :",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "■ 0,6 à 0,3 place par logement : 100 % des places\nde stationnement exigées doit être réalisé dans le\nvolume construit*.",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme est de :",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "- Dans les secteurs où la norme est de 0,3 à 0,6 place par\nlogement à Nantes : 100 % des places de stationnement\nexigées doit être réalisé dans le volume construit.",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme de stationnement est\nde 0,3 ou 0,6 place minimum exigé par logement :",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement / logement",
+     "quote": "- Dans les secteurs où la norme est de 1 place ou plus par\nlogement à Nantes, 50 % des places de stationnement\nexigées doit être réalisé dans le volume construit.",
+     "scope": "Stationnement des véhicules à moteur : Modalités de réalisation — - Dans les secteurs où la norme de stationnement est\nde 0,3 ou 0,6 place minimum exigé par logement :",
+     "article": "B.4.1",
+     "page": 90,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur au plan des hauteurs, îlot",
+     "quote": "R+1+C — hauteur par niveaux, hors tout (toute la parcelle)",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle",
+     "quote": "R+5+C — hauteur par niveaux, hors tout",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, logement collectif (norme plancher, places par logement)",
+     "quote": "« 0,6 »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, bureaux (norme plafond)",
+     "quote": "« 1 pl pour 120m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Stationnement au plan, commerce de détail",
+     "quote": "« 0 pl en dessous de 1000m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Transport structurant à 500 m (change les normes de stationnement)",
+     "quote": "parcelle dans le périmètre indicatif",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Inondation par ruissellement",
+     "quote": "aucun aléa publié sur la parcelle",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan de zonage (pièce 4-2-2)",
+     "quote": "feuille J19",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_J19.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan des hauteurs (pièce 4-2-3)",
+     "quote": "feuille J19-n",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44109 MP 0108",
+     "label": "Plan du cycle de l’eau (pièce 4-2-6)",
+     "quote": "feuille J19-n",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_J19-n.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    }
+   ]
+  }
+ }
+}

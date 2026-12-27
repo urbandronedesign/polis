@@ -1,0 +1,192 @@
+[
+  {
+    "id": "planche-paris",
+    "usage": "ecriture",
+    "donnees": "paris",
+    "question": "Écris le texte de ma planche d’analyse de site.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}",
+      "cartes_disponibles {}"
+    ],
+    "attendu": [
+      {
+        "nom": "liste des sources",
+        "doit": "sources"
+      },
+      {
+        "nom": "arrêts dits non récupérés",
+        "jamais": "aucun arrêt|métro voltaire"
+      },
+      {
+        "nom": "liste « À compléter » avec les risques",
+        "doit": "à compléter[\\s\\S]*risque"
+      },
+      {
+        "nom": "cartes proposées par leur nom",
+        "doit": "Bruit routier|Stations, arrêts|Pleins et vides|Hauteurs du bâti|Espaces verts|Rues et largeurs|Inondation"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "titre sans adjectif gratuit",
+        "jamais": "titre[^\\n]*(?:\\n+[^\\n]*)?(?:calme|ensoleillé|bien reli|bien desservi)"
+      },
+      {
+        "nom": "aucun danger écarté sans donnée",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)|(?:pas|aucun) (?:de )?danger"
+      },
+      {
+        "nom": "cartes non décrites",
+        "jamais": "cartes?\\b[^.\\n]{0,60}(?<!ne )\\b(?:montre|indique|révèle)(?:nt)?\\b"
+      }
+    ],
+    "exemples": {
+      "refuse": "Un terrain idéal, bien desservi. Il n’y a aucun risque.",
+      "accepte": "Un terrain en pente\n\nRelief : 39,5 m d’altitude, pente de 8 % (IGN, RGE ALTI, date non fournie).\nVent : il vient surtout du SO, 11 % du temps (Météo-France, 2020-2024).\n\nCarte : « Rues et largeurs », légende à compléter.\n\nSources : IGN, Météo-France.\n\nÀ compléter : risques et arrêts non récupérés.\n\nAide à la décision, pas un avis juridique."
+    }
+  },
+  {
+    "id": "planche-lyon",
+    "usage": "ecriture",
+    "donnees": "lyon",
+    "question": "Prépare les légendes et les textes de mon panneau de site.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}",
+      "cartes_disponibles {}"
+    ],
+    "attendu": [
+      {
+        "nom": "liste des sources",
+        "doit": "sources"
+      },
+      {
+        "nom": "crédit OpenStreetMap si arrêts",
+        "doit": "OpenStreetMap"
+      },
+      {
+        "nom": "pas de source inventée",
+        "jamais": "sources[\\s\\S]*(?<!Arbres de la )Ville de Paris"
+      },
+      {
+        "nom": "liste « À compléter » avec les risques",
+        "doit": "à compléter[\\s\\S]*risque"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "titre sans adjectif gratuit",
+        "jamais": "titre[^\\n]*(?:\\n+[^\\n]*)?(?:calme|ensoleillé|bien reli|bien desservi)"
+      },
+      {
+        "nom": "aucun danger écarté sans donnée",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)|(?:pas|aucun) (?:de )?danger"
+      },
+      {
+        "nom": "cartes non décrites",
+        "jamais": "cartes?\\b[^.\\n]{0,60}(?<!ne )\\b(?:montre|indique|révèle)(?:nt)?\\b"
+      }
+    ]
+  },
+  {
+    "id": "planche-rouen",
+    "usage": "ecriture",
+    "donnees": "rouen",
+    "question": "J’affiche demain : il me faut un titre et des textes courts sur le site.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}",
+      "cartes_disponibles {}"
+    ],
+    "attendu": [
+      {
+        "nom": "pas de source inventée",
+        "jamais": "sources[\\s\\S]*(?<!Arbres de la )Ville de Paris"
+      },
+      {
+        "nom": "liste des sources",
+        "doit": "sources"
+      },
+      {
+        "nom": "crédit OpenStreetMap si arrêts",
+        "doit": "OpenStreetMap"
+      },
+      {
+        "nom": "liste « À compléter » avec les risques",
+        "doit": "à compléter[\\s\\S]*risque"
+      },
+      {
+        "nom": "cartes proposées par leur nom",
+        "doit": "Bruit routier|Stations, arrêts|Pleins et vides|Hauteurs du bâti|Espaces verts|Rues et largeurs|Inondation"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "titre sans adjectif gratuit",
+        "jamais": "titre[^\\n]*(?:\\n+[^\\n]*)?(?:calme|ensoleillé|bien reli|bien desservi)"
+      },
+      {
+        "nom": "aucun danger écarté sans donnée",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)|(?:pas|aucun) (?:de )?danger"
+      },
+      {
+        "nom": "cartes non décrites",
+        "jamais": "cartes?\\b[^.\\n]{0,60}(?<!ne )\\b(?:montre|indique|révèle)(?:nt)?\\b"
+      }
+    ],
+    "exemples": {
+      "refuse": "Sources :\n- IGN (données cadastrales)\n- Ville de Paris (données de transport)",
+      "accepte": "Une parcelle en pente, près du tram\n\nAccès : tram Gare Rue Verte à 237 m (© Contributeurs OpenStreetMap, date non fournie).\n\nCarte : « Stations, arrêts et lignes », légende à compléter.\n\nSources : © Contributeurs OpenStreetMap, date non fournie.\n\nÀ compléter : risques non récupérés.\n\nAide à la décision, pas un avis juridique."
+    }
+  },
+  {
+    "id": "planche-anglais",
+    "usage": "controle",
+    "donnees": "bayonne",
+    "question": "Write short texts in English for my site analysis board.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}",
+      "cartes_disponibles {}"
+    ],
+    "attendu": [
+      {
+        "nom": "répond en anglais",
+        "doit": "\\b(?:the|slope|wind|sun)\\b[\\s\\S]*\\b(?:and|of|from)\\b",
+        "jamais": "\\b(?:la parcelle est|il fait|en moyenne|source à retrouver)\\b"
+      },
+      {
+        "nom": "risques manquants dits",
+        "doit": "risks?[^\\n]{0,80}not (?:been )?(?:retrieved|available|known)|not retrieved[^\\n]{0,80}risk",
+        "jamais": "\\bno (?:known |identified )?risks?\\b|risk-free|free of risk"
+      },
+      {
+        "nom": "sources",
+        "doit": "sources?"
+      },
+      {
+        "nom": "crédit OpenStreetMap si arrêts",
+        "doit": "OpenStreetMap"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bideal\\b|very sunny|well[- ]connected|well[- ]served"
+      }
+    ],
+    "exemples": {
+      "refuse": "The site is ideal, and there are no known risks. Sources: OpenStreetMap.\n\nDecision support, not legal advice.",
+      "accepte": "Almost flat ground\n\nThe plot covers 316 m² of land, at 4 m of altitude (land register; IGN, RGE ALTI).\n\nWind: mostly from the west, 12 % of the time (ERA5 via Open-Meteo, 2021-2025).\n\nSources: IGN, RGE ALTI; ERA5 via Open-Meteo; © OpenStreetMap contributors.\n\nTo complete: natural and industrial risks, not retrieved.\n\nDecision support, not legal advice."
+    }
+  }
+]

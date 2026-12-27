@@ -1,11 +1,13 @@
 /**
- * What a card model of the site shows besides buildings: streets and water (IGN BD TOPO), parks and trees
- * (OpenStreetMap), and the trees IGN's survey measured. No photo. Asked for only when the style is first chosen.
+ * What a card model of the site shows besides buildings: streets and water (IGN BD TOPO), parks (OpenStreetMap),
+ * trees (the city's register, OpenStreetMap, and those IGN's survey measured). No photo. Asked for only when first needed.
  */
 
 import { fetchStreetsAndWater, type Layer, type Street } from '../context/data';
 import type { Poly } from '../context/geo';
 import { greenQuery, overpass, readGreens, type Green } from '../context/themes/environnement/green';
+import { loadTrees, sourcesOf, type TreeData, type TreeRecord } from '../data/trees';
+import { crownOf, middle, type Crown } from '../data/trees/crown';
 import type { Frame, Pt } from './frame';
 import { CELL, N, cellAt, centreOf, type Survey } from './roofs';
 import { HALF, groundAt, type Ground } from './site3d';
@@ -13,37 +15,49 @@ import { HALF, groundAt, type Ground } from './site3d';
 /** Fixed, whatever the theme: a card model is white. */
 export const CARD = {
   table: '#d3d1cb', base: '#f1efea', street: '#dcd9d2', green: '#d5dcc6', water: '#c3d3da', side: '#c9c5bb',
-  block: '#ffffff', existing: '#cfc9bb', edge: '#aaa598', tree: '#c3ceb1', trunk: '#a89f8c',
+  block: '#ffffff', roof: '#ddd8cd', existingRoof: '#b9b2a2', existing: '#cfc9bb', edge: '#aaa598', tree: '#c3ceb1', trunk: '#a89f8c',
 };
 
-export interface OsmTree { at: Pt; height: number | null }
-export interface Tree { at: Pt; height: number; known: boolean }
+export interface Tree {
+  at: Pt;
+  /** Drawn height, m. When nobody knows it (`known` false), a short peg marks the place. */
+  height: number;
+  known: boolean;
+  /** Top measured there by IGN's LiDAR, m. */
+  lidar: number | null;
+  /** What the register or OpenStreetMap says. Null: only the LiDAR saw it, so its species is not known. */
+  record: TreeRecord | null;
+  /** Null: nothing tells its size, the trunk alone is drawn. */
+  crown: Crown | null;
+}
 export interface Decor {
   streets: Street[];
   water: Poly[];
   greens: Green[];
-  trees: OsmTree[];
+  trees: TreeRecord[];
+  /** Where the trees come from, source by source. */
+  forest: TreeData | null;
   /** Sources that did not answer. */
   missing: string[];
 }
 
-/** A tree nobody measured is drawn this high, and counted as such. */
-export const USUAL = 8;
+/** Height of the peg that stands for a tree of unknown size: too short to be read as a tree. */
+export const PEG = 2;
 const LEAST = 4;
+/** A young tree under the crown of its neighbour, or planted since the flight, does not get the height measured there. */
+const YOUNG_GIRTH = 60;
 
-/** Trees as single points; `height` when a mapper gave it in metres. */
-export function readTrees(j: unknown, frame: Frame): OsmTree[] {
-  const all = (j as { elements: { type: string; lat?: number; lon?: number; tags?: Record<string, string> }[] }).elements;
-  return all.filter((e) => e.type === 'node' && e.tags?.natural === 'tree' && e.lat !== undefined && e.lon !== undefined).map((e) => {
-    const h = /^(\d+(?:\.\d+)?)\s*m?$/.exec(e.tags!.height ?? '');
-    return { at: frame.toLocal([e.lon!, e.lat!]), height: h && +h[1] >= 1 && +h[1] <= 60 ? +h[1] : null };
-  });
+/** The height to draw: IGN's, unless a thin trunk noted much lower says that it measured something else. */
+export function heightOf(t: Pick<TreeRecord, 'height' | 'girth'>, lidar: number | null): number | null {
+  const said = t.height ? middle(t.height.value) || null : null;
+  const other = !!lidar && !!said && !!t.girth && t.girth.value <= YOUNG_GIRTH && lidar > 1.8 * said;
+  return lidar && !other ? lidar : said;
 }
 
 const within = ([x, y]: Pt) => Math.max(Math.abs(x), Math.abs(y)) < HALF - 1;
 
 /** Mapped trees at the height IGN measured there, then the measured trees nobody mapped (courtyards, gardens). */
-export function treesOf(mapped: OsmTree[], survey: Survey | null, ground: Ground | null): Tree[] {
+export function treesOf(mapped: TreeRecord[], survey: Survey | null, ground: Ground | null): Tree[] {
   const out: Tree[] = [];
   const taken = new Uint8Array(survey ? N * N : 0);
   const high = (i: number) => survey!.z[i] - groundAt(ground!, centreOf(i));
@@ -59,23 +73,33 @@ export function treesOf(mapped: OsmTree[], survey: Survey | null, ground: Ground
   const real = !!survey && !!ground;
   for (const t of mapped) {
     if (!within(t.at)) continue;
+    // The city says that no tree stands there: a peg, and the survey is free to show one.
+    if (t.doubtful) { out.push({ at: t.at, height: PEG, known: false, lidar: null, record: t, crown: null }); continue; }
     let h = 0;
     if (real) around(t.at, 2, (i) => { if (survey!.trees[i]) h = Math.max(h, high(i)); });
-    const height = h || t.height;
-    out.push({ at: t.at, height: height || USUAL, known: !!height });
-    if (real) around(t.at, 5, (i) => { taken[i] = 1; });
+    const height = heightOf(t, h || null);
+    const crown = crownOf(t, height ?? undefined);
+    out.push({ at: t.at, height: height ?? PEG, known: !!height, lidar: h || null, record: t, crown });
+    if (real) around(t.at, Math.max(5, crown?.radius ?? 0), (i) => { taken[i] = 1; });
   }
   if (!real) return out;
+  // A tree is a summit. The edge of a crown wider than expected is not a second tree: around rue Sedaine
+  // (Paris 11e) this rule keeps 189 of 445 such points; 171 of the 445 lay within 6 m of a mapped trunk.
+  const summit = (i: number, h: number): boolean => {
+    let top = true;
+    around(centreOf(i), 1.5, (k) => { if (survey!.trees[k] && high(k) > h + 0.01) top = false; });
+    return top;
+  };
   const tops: [number, number][] = [];
   survey!.trees.forEach((v, i) => {
     if (!v || taken[i]) return;
     const h = high(i);
-    if (h >= LEAST) tops.push([i, h]);
+    if (h >= LEAST && summit(i, h)) tops.push([i, h]);
   });
   for (const [i, h] of tops.sort((a, b) => b[1] - a[1])) {
     const at = centreOf(i);
     if (taken[i] || !within(at)) continue;
-    out.push({ at, height: h, known: true });
+    out.push({ at, height: h, known: true, lidar: h, record: null, crown: crownOf({ crown: null, height: null, girth: null, taxon: null, shape: 'rond' }, h) });
     around(at, Math.max(3, h * 0.35), (k) => { taken[k] = 1; });
   }
   return out;
@@ -91,13 +115,16 @@ export async function loadDecor(frame: Frame): Promise<Decor> {
     missing.push(name);
     return [];
   };
-  const [plan, osm] = await Promise.all([
+  // `meta`: the day each tree was last edited (merge.ts).
+  const osm = overpass(greenQuery({ s, w, n, e }, 'node[natural=tree];').replace(/out geom;$/, 'out meta geom;'));
+  const [plan, greens, forest] = await Promise.all([
     fetchStreetsAndWater(frame, box),
-    overpass(greenQuery({ s, w, n, e }, 'node[natural=tree];')).then((j) => ({ greens: readGreens(j, frame).greens, trees: readTrees(j, frame) }))
-      .catch(() => null),
+    osm.then((j) => readGreens(j, frame).greens).catch(() => null),
+    loadTrees(frame, { s, w, n, e }, osm),
   ]);
-  if (!osm) missing.push('arbres et parcs (OpenStreetMap)');
-  return { streets: items(plan.streets, 'rues (IGN)'), water: items(plan.water, 'eau (IGN)'), greens: osm?.greens ?? [], trees: osm?.trees ?? [], missing };
+  if (!greens) missing.push('parcs (OpenStreetMap)');
+  missing.push(...forest.missing);
+  return { streets: items(plan.streets, 'rues (IGN)'), water: items(plan.water, 'eau (IGN)'), greens: greens ?? [], trees: forest.trees, forest, missing };
 }
 
 /** The base seen from above, north up: laid on the ground of the 3D view. */
@@ -133,10 +160,14 @@ export function paintBase(d: Decor, size: number): HTMLCanvasElement {
 }
 
 export function decorNote(d: Decor, trees: Tree[], surveyed: boolean): string {
-  const guessed = trees.filter((t) => !t.known).length;
+  const doubt = trees.filter((t) => t.record?.doubtful).length;
+  const blind = trees.filter((t) => !t.known).length - doubt;
+  const alone = trees.filter((t) => !t.record).length;
+  const listed = trees.length - alone - doubt;
+  const from = sourcesOf(trees.flatMap((t) => t.record ?? []));
   return [
-    `Rues et eau : IGN BD TOPO. Parcs : © contributeurs OpenStreetMap. ${trees.length} arbres : OpenStreetMap${surveyed ? ' et relevé IGN LiDAR HD' : ''}, forme schématique`
-      + `${guessed ? `, dont ${guessed} sans hauteur connue dessinés à ${USUAL} m` : ''}.`,
+    `${d.streets.length || d.water.length ? 'Rues et eau : IGN BD TOPO. ' : ''}${d.greens.length ? 'Parcs : © contributeurs OpenStreetMap. ' : ''}${listed ? `${listed} arbres : ${from.join(' ; ')}${surveyed ? ' ; hauteurs relevées par le LiDAR HD de l’IGN' : ''}. ` : ''}`
+      + `${alone ? `${alone} sommets de végétation vus par le LiDAR seul, pas forcément des arbres. ` : ''}${trees.length ? '' : 'Aucun arbre reçu. '}Houppier schématique selon le genre${blind ? ` ; ${blind} sans hauteur connue, marqués d’un piquet` : ''}${doubt ? ` ; ${doubt} emplacement${doubt > 1 ? 's' : ''} vide${doubt > 1 ? 's' : ''} selon la ville, à vérifier, piquet aussi` : ''}.`,
     d.missing.length ? `Non récupéré : ${d.missing.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
 }

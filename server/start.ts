@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PORT, serve } from './serve';
+import { createSession } from './session';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
 if (!existsSync(dist)) {
@@ -11,7 +12,9 @@ if (!existsSync(dist)) {
 }
 const port = Number(process.env.POLIS_PORT) || PORT;
 try {
-  console.log(`Polis : ${(await serve(dist, port)).url}`);
+  const session = createSession();
+  const { url } = await serve(dist, port, session);
+  console.log(`Polis est ouvert à cette adresse. Ce lien marche une fois :\n\n  ${session.link(new URL(url).host)}\n\nEnsuite, et pour un autre navigateur : ${url}`);
 } catch (e) {
   const { code, message } = e as NodeJS.ErrnoException;
   console.error(code === 'EADDRINUSE' ? `Le port ${port} est déjà utilisé : Polis est peut-être déjà ouvert.` : message);

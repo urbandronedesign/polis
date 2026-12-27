@@ -5,6 +5,7 @@
  */
 
 import type { KbDocument, KbExport, KbParcel, KbZone } from './types';
+import { forZone, type Choices } from './choices';
 import { confirmedCount, zoneKey } from './keys';
 import type { PluRule } from '../plu/rules';
 
@@ -116,7 +117,7 @@ export class Kb {
       gpuDocId,
       zoneCode,
       libelong,
-      rules,
+      rules: forZone(rules),
       confirmedCount: confirmedCount(rules),
       readerVersion,
       updatedAt: now(),
@@ -161,8 +162,16 @@ export class Kb {
   getParcel(parcelId: string): Promise<KbParcel | undefined> {
     return this.be.get<KbParcel>('parcels', parcelId);
   }
-  async saveParcel(parcelId: string, gpuDocId?: string, zoneCode?: string): Promise<void> {
-    await this.be.put('parcels', parcelId, { parcelId, gpuDocId, zoneCode, updatedAt: now() });
+  /** Without `choices`, those already kept for the same document and zone stay. */
+  async saveParcel(parcelId: string, gpuDocId?: string, zoneCode?: string, choices?: Choices): Promise<void> {
+    const kept = choices ?? (await this.choices(parcelId, gpuDocId, zoneCode));
+    await this.be.put('parcels', parcelId, { parcelId, gpuDocId, zoneCode, choices: kept, updatedAt: now() });
+  }
+
+  /** What was kept on this parcel; nothing when the PLU or the zone has changed since. */
+  async choices(parcelId: string, gpuDocId?: string, zoneCode?: string): Promise<Choices | undefined> {
+    const p = await this.getParcel(parcelId);
+    return p && p.gpuDocId === gpuDocId && p.zoneCode === zoneCode ? p.choices : undefined;
   }
 
   // --- export / import ---

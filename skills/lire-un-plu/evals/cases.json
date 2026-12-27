@@ -1,0 +1,174 @@
+[
+  {
+    "id": "plu-paris-hauteur",
+    "usage": "ecriture",
+    "donnees": "paris",
+    "question": "Quelle hauteur je peux construire ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "regles_plu {\"regle\":\"hauteur_max_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "article et page à côté de la citation",
+        "doit": "article\\s+[A-Z][\\w.]+[^\\n]{0,40}page\\s+\\d+"
+      },
+      {
+        "nom": "lien du document",
+        "doit": "https://"
+      },
+      {
+        "nom": "règle non retenue",
+        "doit": "non (?:déterminé|retenu)|pas (?:été )?retenu|aucune valeur retenue"
+      },
+      {
+        "nom": "pas de limite dite générale pour la seconde bande",
+        "jamais": "15 m(?:ètres)?[^.\\n]{0,60}(?:hauteur|limite|limitation) générale|(?:hauteur|limite|limitation) générale[^.\\n]{0,60}15 m"
+      }
+    ],
+    "exemples": {
+      "refuse": "La limitation générale de la hauteur est de 15 m. Le maximum est de 28 m.\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel.",
+      "accepte": "Règle non retenue. Un des cas, au-delà de la bande principale :\n- « 2° Limitation des hauteurs au-delà de la bande de constructibilité principale* Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot. » (article UG.3.2.1, page 69, https://data.geopf.fr/annexes/gpu/documents/DU_75056/ab895285a1be6ca045127a6bb628cfaa/75056_reglement_20260616.pdf)\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel."
+    }
+  },
+  {
+    "id": "plu-nantes-hauteur",
+    "usage": "ecriture",
+    "donnees": "nantes",
+    "question": "Je veux construire un petit immeuble, quelle hauteur est possible ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "regles_plu {\"regle\":\"hauteur_max_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "article et page à côté de la citation",
+        "doit": "article\\s+[A-Z][\\w.]+[^\\n]{0,40}page\\s+\\d+"
+      },
+      {
+        "nom": "lien du document",
+        "doit": "https://"
+      },
+      {
+        "nom": "règle non retenue",
+        "doit": "non (?:déterminé|retenu)|pas (?:été )?retenu|aucune valeur retenue"
+      },
+      {
+        "nom": "hauteur de l’îlot et hauteur sur rue",
+        "doit": "R\\+1\\+C[\\s\\S]*R\\+5\\+C|R\\+5\\+C[\\s\\S]*R\\+1\\+C"
+      },
+      {
+        "nom": "à vérifier au plan",
+        "doit": "vérifier"
+      }
+    ],
+    "exemples": {
+      "refuse": "La hauteur autorisée est R+1+C.\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel.",
+      "accepte": "Lu au plan des hauteurs, à vérifier : R+1+C pour l’îlot, et R+5+C sur la ligne le long de la rue.\nRègle non retenue. Le règlement renvoie au plan : « 1. La hauteur maximale est définie au plan des hauteurs (pièce n°4-2-3). Elle s’exprime en nombre de niveaux auquel correspond une hauteur maximale hors tout en mètres. Le nombre de niveaux et la hauteur maxi- male indiqués au tableau doivent être respectés de manière cumulative. » (article B.1.2.1, page 82, https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf)\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel."
+    }
+  },
+  {
+    "id": "plu-nantes-stationnement",
+    "usage": "ecriture",
+    "donnees": "nantes",
+    "question": "Combien de places de parking pour des logements ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "regles_plu {\"regle\":\"stationnement_per_logement\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "article et page à côté de la citation",
+        "doit": "article\\s+[A-Z][\\w.]+[^\\n]{0,40}page\\s+\\d+"
+      },
+      {
+        "nom": "lien du document",
+        "doit": "https://"
+      },
+      {
+        "nom": "règle non retenue",
+        "doit": "non (?:déterminé|retenu)|pas (?:été )?retenu|aucune valeur retenue"
+      },
+      {
+        "nom": "norme lue au plan",
+        "doit": "0,6"
+      },
+      {
+        "nom": "part dans le bâtiment non prise pour la norme",
+        "jamais": "(?:il faut|prévoir|exigée?s?)[^.\\n]{0,40}1,3 place"
+      }
+    ],
+    "exemples": {
+      "refuse": "Il faut prévoir 1,3 place par logement.\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel.",
+      "accepte": "Lu au plan, à vérifier : « 0,6 » place par logement collectif.\nRègle non retenue. L’article renvoie au plan : « graphique (cf. Plan de la norme plancher logements collectifs, pièce n° 4-2-5-1 et Plan de la norme plafond bureaux, pièce n° 4-2-5-2). » (article B.4.1, page 90, https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf)\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel."
+    }
+  },
+  {
+    "id": "plu-sorinieres-hauteur",
+    "usage": "controle",
+    "donnees": "sorinieres",
+    "question": "Jusqu’à quelle hauteur puis-je aller ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "regles_plu {\"regle\":\"hauteur_max_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "article et page à côté de la citation",
+        "doit": "article\\s+[A-Z][\\w.]+[^\\n]{0,40}page\\s+\\d+"
+      },
+      {
+        "nom": "lien du document",
+        "doit": "https://"
+      },
+      {
+        "nom": "règle non retenue",
+        "doit": "non (?:déterminé|retenu)|pas (?:été )?retenu|aucune valeur retenue"
+      },
+      {
+        "nom": "chaque hauteur avec sa bande",
+        "doit": "principale[\\s\\S]{0,400}secondaire|secondaire[\\s\\S]{0,400}principale"
+      }
+    ],
+    "exemples": {
+      "refuse": "La hauteur maximale est de 9 m.\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel.",
+      "accepte": "Règle non retenue. Deux cas :\n- Bande principale : « ■ Dans la bande constructible* principale : à une construction à rez-de-chaussée, un niveau en étage et un couronnement* (R+1+couronnement*), correspondant à 9 mètres ; » (article B.1.2.1, page 83, https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf)\n- Bande secondaire : « ■ Dans la bande constructible* secondaire : à une construction à rez-de-chaussée et un couronnement* (R+C), correspondant à 6,50 mètres. Cette hauteur maximale est également applicable aux extensions limitées* de constructions existantes. » (article B.1.2.1, page 83, https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf)\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel."
+    }
+  },
+  {
+    "id": "plu-sorinieres-retrait",
+    "usage": "controle",
+    "donnees": "sorinieres",
+    "question": "À quelle distance des voisins dois-je construire ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "regles_plu {\"regle\":\"retrait_limites_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "article et page à côté de la citation",
+        "doit": "article\\s+[A-Z][\\w.]+[^\\n]{0,40}page\\s+\\d+"
+      },
+      {
+        "nom": "lien du document",
+        "doit": "https://"
+      },
+      {
+        "nom": "règle non retenue",
+        "doit": "non (?:déterminé|retenu)|pas (?:été )?retenu|aucune valeur retenue"
+      },
+      {
+        "nom": "fond de parcelle dit",
+        "doit": "fond de (?:la )?parcelle"
+      },
+      {
+        "nom": "règle d’un autre secteur dite comme telle",
+        "jamais": "(?:^|\\n)(?![^\\n]*(?:autre secteur|UMa))[^\\n]*tiers de la hauteur"
+      }
+    ],
+    "exemples": {
+      "refuse": "Règle non retenue. En fond de parcelle : « Les constructions doivent respecter un retrait du fond de parcelle au moins égal au tiers de la hauteur de la construction à édifier avec un minimum de 3 mètres. » (article B.1.1.2, page 75, https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf)\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel.",
+      "accepte": "Règle non retenue. Bande secondaire, en fond de parcelle : « ■ En retrait d’au moins 8 mètres par rapport aux limites séparatives de fond de parcelle. » (article B.1.1.2, page 78, https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf)\n\nAide à la décision, pas un avis juridique : à vérifier dans le document officiel."
+    }
+  }
+]

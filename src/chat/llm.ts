@@ -1,43 +1,26 @@
 /**
- * Client for an OpenAI-compatible server (`/v1/chat/completions`, streaming, tools):
- * vLLM, SGLang, llama.cpp, LM Studio, Ollama… The page calls the configured address
- * directly, so the server must allow web pages (CORS); see design/mcp-chat.md.
+ * What every model server has in common for the chat, and the client for the OpenAI-compatible
+ * ones (`/v1/chat/completions`, streaming, tools): vLLM, SGLang, llama.cpp, LM Studio, LiteLLM…
+ * Claude is in anthropic.ts, Ollama in ollamaChat.ts, the choice between them in providers.ts.
  */
-
-import { getChatKey, getSettings } from '../config';
 
 export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
 export type Message =
   | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
-  | { role: 'tool'; tool_call_id: string; content: string };
+  /** `raw`: the answer as its server gave it, when it must get it back unchanged (Claude, within one question). */
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[]; raw?: unknown }
+  | { role: 'tool'; tool_call_id: string; content: string; failed?: boolean };
 export interface LlmTool { type: 'function'; function: { name: string; description: string; parameters: unknown } }
 
-export type LlmErrorKind = 'config' | 'unreachable' | 'auth' | 'model' | 'no-tools' | 'context' | 'server' | 'stream';
+export type LlmErrorKind = 'config' | 'unreachable' | 'auth' | 'model' | 'no-tools' | 'context' | 'busy' | 'credit' | 'refused' | 'server' | 'stream';
 export class LlmError extends Error {
   constructor(readonly kind: LlmErrorKind, message: string) { super(message); }
 }
 
-export interface Answer { content: string; toolCalls: ToolCall[]; finish: string | null }
+/** Tokens: everything read, repeats included, and everything written. */
+export interface Usage { input: number; output: number }
+export interface Answer { content: string; toolCalls: ToolCall[]; finish: string | null; usage?: Usage; raw?: unknown }
 export interface Progress { content: string; thinking: boolean }
-
-/** "http://pc:8000", ".../v1" or ".../v1/chat/completions" → the base ending in the version. Null when unusable. */
-export function baseUrl(input: string): string | null {
-  const raw = input.trim();
-  if (!raw) return null;
-  const text = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`;
-  if (!URL.canParse(text)) return null;
-  const u = new URL(text);
-  if (!/^https?:$/.test(u.protocol) || !u.hostname || u.username || u.password || u.search || u.hash) return null;
-  const path = u.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models)$/, '');
-  return u.origin + (/\/v\d+$/.test(path) ? path : `${path}/v1`);
-}
-
-/** This PC or a private network. Anything else receives the parcel and the questions over the internet. */
-export function isPrivateAddress(base: string): boolean {
-  const h = new URL(base).hostname;
-  return /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[(?:::1|f[cd]|fe80))/i.test(h) || /\.(?:local|lan|home|internal)$/i.test(h) || !/[.:]/.test(h);
-}
 
 // --- reading the stream ------------------------------------------------------
 
@@ -83,6 +66,7 @@ interface Delta {
 }
 interface Chunk {
   choices?: { delta?: Delta; message?: Delta; finish_reason?: string | null }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
   error?: { message?: string } | string;
 }
 
@@ -91,10 +75,12 @@ export function collector() {
   let content = '';
   let reasoning = false;
   let finish: string | null = null;
+  let usage: Usage | undefined;
   const calls: { key: number | string; id: string; name: string; args: string }[] = [];
   return {
     add(chunk: Chunk): void {
       if (chunk.error) throw httpError(200, typeof chunk.error === 'string' ? chunk.error : chunk.error.message ?? 'erreur du serveur');
+      if (chunk.usage) usage = { input: chunk.usage.prompt_tokens ?? 0, output: chunk.usage.completion_tokens ?? 0 };
       const choice = chunk.choices?.[0];
       if (!choice) return; // e.g. the usage report
       const d = choice.delta ?? choice.message ?? {};
@@ -123,6 +109,7 @@ export function collector() {
           id: c.id || `appel_${Date.now()}_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' },
         })),
         finish,
+        usage,
       };
     },
   };
@@ -133,7 +120,9 @@ export function collector() {
 /** What went wrong, from the status and the server's own words. */
 export function httpError(status: number, detail: string): LlmError {
   const said = detail.replace(/\s+/g, ' ').slice(0, 300);
-  if (status === 401 || status === 403) return new LlmError('auth', 'Le serveur refuse l’accès : clé API absente ou incorrecte.');
+  if (status === 401 || status === 403) return new LlmError('auth', 'Le serveur refuse l’accès : clé absente, incorrecte ou sans droit. À corriger dans les Réglages.');
+  if (status === 402 || /credit balance|insufficient_quota|billing/i.test(said)) return new LlmError('credit', 'Ce compte n’a plus de crédit chez le fournisseur. Rechargez-le sur son site, ou choisissez un autre modèle.');
+  if (status === 429 || status === 529 || /overloaded/i.test(said)) return new LlmError('busy', 'Le fournisseur est surchargé, ou votre limite de débit est atteinte. Attendez un peu, puis réessayez.');
   if (/\btools?\b|tool[-_ ]c(?:hoice|all)|--jinja/i.test(said) && /support|require|enable|parser|jinja|not allowed|unknown|extra/i.test(said)) {
     return new LlmError('no-tools', `Ce modèle, ou ce serveur, n’accepte pas les outils. Réponse du serveur : « ${said} »`);
   }
@@ -146,21 +135,14 @@ export function httpError(status: number, detail: string): LlmError {
   return new LlmError('server', `Le serveur a répondu par une erreur${status >= 400 ? ` (${status})` : ""} : « ${said || 'sans détail'} »`);
 }
 
-async function call(path: string, init: RequestInit, conf: { url: string; key: string }): Promise<Response> {
-  const base = baseUrl(conf.url);
-  if (!base) throw new LlmError('config', conf.url.trim() ? 'L’adresse du serveur n’est pas valide.' : 'Aucun serveur n’est réglé.');
+/** Every model server is reached through Polis's own local server, which adds the key: the page never holds one. */
+export async function request(url: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(base + path, {
-      ...init,
-      // Nothing about this page goes to another server (a shared Polis needs its own cookie), and a redirect cannot carry the key elsewhere.
-      credentials: 'same-origin', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
-      headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(conf.key ? { Authorization: `Bearer ${conf.key}` } : {}) },
-    });
+    res = await fetch(url, { ...init, credentials: 'same-origin', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', headers: init.body ? { 'Content-Type': 'application/json' } : {} });
   } catch (e) {
     if (init.signal?.aborted) throw e;
-    // The browser does not say which of the two it is.
-    throw new LlmError('unreachable', `Serveur injoignable à l’adresse ${base}. Soit il est arrêté ou hors du réseau, soit il refuse les pages web : l’option CORS doit alors être activée sur le serveur.`);
+    throw new LlmError('unreachable', 'Le serveur local de Polis ne répond pas. Rechargez la page, ou redémarrez Polis.');
   }
   if (res.ok) return res;
   const text = await res.text();
@@ -169,59 +151,104 @@ async function call(path: string, init: RequestInit, conf: { url: string; key: s
     const j = JSON.parse(text) as { error?: { message?: string } | string; message?: string; detail?: unknown };
     detail = typeof j.error === 'string' ? j.error : j.error?.message ?? j.message ?? (j.detail ? JSON.stringify(j.detail) : text);
   } catch { /* plain text */ }
+  // Said by Polis's relay (server/assistant.ts), not by the model server.
+  const relay = res.headers.get('X-Polis-Relay');
+  if (relay) throw new LlmError(relay === 'config' ? 'config' : 'unreachable', detail);
   throw httpError(res.status, detail);
 }
 
-const saved = () => ({ url: getSettings().chatUrl, key: getChatKey() });
-
-export interface Model { id: string; name: string }
-
-export async function listModels(conf = saved(), signal?: AbortSignal): Promise<Model[]> {
-  const res = await call('/models', { signal }, conf);
-  const json = (await res.json().catch(() => null)) as { data?: { id?: string; name?: unknown }[] } | null;
-  if (!Array.isArray(json?.data)) throw new LlmError('server', 'Ce serveur répond, mais ne donne pas la liste de ses modèles. Saisissez le nom du modèle.');
-  return json.data.flatMap((m) => (m.id ? [{ id: m.id, name: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : m.id }] : []));
+export interface Model {
+  id: string;
+  name: string;
+  /** Whether it can call tools, when the server says so. */
+  tools?: boolean;
+  /** Listed by a program of this computer, but run on the internet (Ollama's cloud models). Undefined when it does not say. */
+  remote?: boolean;
 }
 
-export type StreamChat = (messages: Message[], tools: LlmTool[], signal: AbortSignal, onProgress: (p: Progress) => void) => Promise<Answer>;
+/** `tools` is empty when no tool may be called any more; `all` is then still the full list, for servers that must keep seeing it. */
+export type StreamChat = (messages: Message[], tools: LlmTool[], signal: AbortSignal, onProgress: (p: Progress) => void, all?: LlmTool[]) => Promise<Answer>;
 
-export const streamChat: StreamChat = async (messages, tools, signal, onProgress) => {
-  const model = getSettings().chatModel.trim();
-  if (!model) throw new LlmError('config', 'Aucun modèle n’est choisi.');
-  const res = await call('/chat/completions', { method: 'POST', signal, body: JSON.stringify({ model, messages, ...(tools.length ? { tools } : {}), stream: true }) }, saved());
-  const all = collector();
-  if ((res.headers.get('Content-Type') ?? '').includes('application/json')) {
-    all.add((await res.json()) as Chunk); // a server that ignores `stream`
-    onProgress(all.progress());
-    return all.done();
-  }
-  const read = sseReader();
+/** The one interface behind which every kind of server hides. A local command-line program could be another. */
+export interface Provider {
+  models(signal?: AbortSignal): Promise<Model[]>;
+  chat(model: string): StreamChat;
+}
+
+/** Far above any answer; a server that never stops must not fill the memory. */
+const MAX_STREAM = 8_000_000;
+
+/** Reads a body in text slices until the end; `flush` is given last. */
+export async function eachChunk(res: Response, signal: AbortSignal, take: (text: string) => void, flush: string): Promise<void> {
   const body = res.body!.pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
-  let ended = false;
   try {
-    for (;;) {
+    for (let size = 0; ;) {
       const { value, done } = await body.read();
-      // A blank line closes the last event when the server did not.
-      for (const data of read(done ? '\n\n' : value)) {
-        if (data === '[DONE]') ended = true;
-        else all.add(parse(data));
-      }
-      onProgress(all.progress());
-      if (done) break;
+      if ((size += value?.length ?? 0) > MAX_STREAM) throw new LlmError('stream', 'Réponse beaucoup trop longue : arrêtée.');
+      take(done ? flush : value);
+      if (done) return;
     }
   } catch (e) {
+    void body.cancel().catch(() => {});
     if (e instanceof LlmError || signal.aborted) throw e;
     throw new LlmError('stream', 'La réponse a été coupée : connexion au serveur perdue.');
   }
-  const answer = all.done();
-  if (!ended && !answer.finish) throw new LlmError('stream', 'La réponse a été coupée avant la fin.');
-  return answer;
-};
+}
 
-function parse(data: string): Chunk {
+/** Any OpenAI-compatible server behind `base`. `counts`: ask for the token count (paid services). */
+export function openAi(base: string, counts = false): Provider {
+  return {
+    async models(signal) {
+      const json = (await (await request(`${base}/models`, { signal })).json().catch(() => null)) as { data?: { id?: string; name?: unknown }[] } | null;
+      if (!Array.isArray(json?.data)) throw new LlmError('server', 'Ce serveur répond, mais ne donne pas la liste de ses modèles. Saisissez le nom du modèle.');
+      return json.data.flatMap((m) => (m.id ? [{ id: m.id, name: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : m.id }] : []));
+    },
+    chat: (model) => async (messages, tools, signal, onProgress) => {
+      // `raw` belongs to another kind of server, `failed` to none of these.
+      const plain = messages.map((m) => (m.role === 'assistant' ? { role: m.role, content: m.content, ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}) }
+        : m.role === 'tool' ? { role: m.role, tool_call_id: m.tool_call_id, content: m.content } : m));
+      const res = await request(`${base}/chat/completions`, {
+        method: 'POST', signal,
+        body: JSON.stringify({ model, messages: plain, ...(tools.length ? { tools } : {}), stream: true, ...(counts ? { stream_options: { include_usage: true } } : {}) }),
+      });
+      const all = collector();
+      if ((res.headers.get('Content-Type') ?? '').includes('application/json')) {
+        all.add((await res.json()) as Chunk); // a server that ignores `stream`
+        onProgress(all.progress());
+        return all.done();
+      }
+      const read = sseReader();
+      let ended = false;
+      // A blank line closes the last event when the server did not.
+      await eachChunk(res, signal, (text) => {
+        for (const data of read(text)) {
+          if (data === '[DONE]') ended = true;
+          else all.add(parse(data) as Chunk);
+        }
+        onProgress(all.progress());
+      }, '\n\n');
+      const answer = all.done();
+      if (!ended && !answer.finish) throw new LlmError('stream', 'La réponse a été coupée avant la fin.');
+      return answer;
+    },
+  };
+}
+
+export function parse(data: string): unknown {
   try {
-    return JSON.parse(data) as Chunk;
+    return JSON.parse(data);
   } catch {
-    throw new LlmError('stream', 'Réponse illisible : ce serveur ne suit pas le format OpenAI.');
+    throw new LlmError('stream', 'Réponse illisible : ce serveur ne suit pas le format attendu.');
+  }
+}
+
+/** Asks for one harmless call: the only sure way to know with a server that does not say. */
+export async function canUseTools(chat: StreamChat, signal: AbortSignal): Promise<boolean> {
+  const ping: LlmTool = { type: 'function', function: { name: 'verifier', description: 'Vérifie que les outils marchent.', parameters: { type: 'object', properties: {}, additionalProperties: false } } };
+  try {
+    return (await chat([{ role: 'user', content: 'Appelle l’outil « verifier », sans rien écrire.' }], [ping], signal, () => {}, [ping])).toolCalls.some((t) => t.function.name === 'verifier');
+  } catch (e) {
+    if (e instanceof LlmError && e.kind === 'no-tools') return false;
+    throw e;
   }
 }

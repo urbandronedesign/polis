@@ -1,0 +1,2 @@
+# Official documents kept for tests: the reader depends on their exact line endings.
+**/__fixtures__/** text eol=lf

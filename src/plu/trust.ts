@@ -33,9 +33,14 @@ export interface TierAFacts {
   isRnu: boolean;
 }
 
-export interface PlanRule { key: RuleKey; text: string }
+export interface PlanRule {
+  key: RuleKey;
+  text: string;
+  /** `text` is a sentence of Polis about published data, with its own quotes: not the words of the plan. */
+  said?: true;
+}
 
-/** CNIG types with a rule of the same subject. 11 (implantation), 40 and 42 mix several subjects: left in the list only. */
+/** CNIG types with a rule of the same subject. 11 (implantation), 40 and 42 mix several subjects, and 15 (recul / retrait) does not say whether from the street or the neighbours: left in the list only. */
 const PLAN_RULES: Record<string, RuleKey> = { '38': 'ces', '39': 'hauteur_max_m', '41': 'aspect_exterieur', '44': 'stationnement_per_logement' };
 
 export const planRulesOf = (typed: { type: string; text: string }[] = []): PlanRule[] =>

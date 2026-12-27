@@ -13,11 +13,17 @@ export function readObj(text: string): Raw {
     if (to < 0) to = text.length;
     let line = text.slice(from, to).trim();
     from = to + 1;
-    while (line.endsWith('\\') && from < text.length) {
-      to = text.indexOf('\n', from);
-      if (to < 0) to = text.length;
-      line = `${line.slice(0, -1)} ${text.slice(from, to).trim()}`;
-      from = to + 1;
+    if (line.endsWith('\\')) {
+      // In pieces: joining as it goes would take hours on a file made of continued lines.
+      const pieces = [line.slice(0, -1)];
+      for (let more = true; more && from < text.length; from = to + 1) {
+        to = text.indexOf('\n', from);
+        if (to < 0) to = text.length;
+        const next = text.slice(from, to).trim();
+        more = next.endsWith('\\');
+        pieces.push(more ? next.slice(0, -1) : next);
+      }
+      line = pieces.join(' ');
     }
     if (line.startsWith('v ') || line.startsWith('v\t')) {
       const p = line.split(/\s+/, 4);

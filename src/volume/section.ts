@@ -3,11 +3,13 @@
 import type { Pt } from './frame';
 import type { Project } from './model';
 import type { Solid } from './shade';
+import { sliceRoof } from './lod2';
 import { groundAt, HALF, type Ground } from './site3d';
 
 /** From A (left) to B (right). One looks to the left of the way from A to B: swapping them turns round. */
 export interface Cut { a: Pt; b: Pt }
-export interface Slice { from: number; to: number; z0: number; z1: number }
+/** `za`, `zb`: height of a sloping top at each end; `of`: the building it belongs to. */
+export interface Slice { from: number; to: number; z0: number; z1: number; za?: number; zb?: number; of?: Solid }
 
 export function axes({ a, b }: Cut): { u: Pt; look: Pt; length: number; at: (t: number) => Pt } {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -44,7 +46,28 @@ export function onBoard(cut: Cut): [number, number] | null {
 }
 
 const clip = (list: Slice[], [t0, t1]: [number, number]): Slice[] =>
-  list.map((s) => ({ ...s, from: Math.max(s.from, t0), to: Math.min(s.to, t1) })).filter((s) => s.to - s.from > 0.02);
+  list.map((s) => {
+    const [from, to] = [Math.max(s.from, t0), Math.min(s.to, t1)];
+    if (s.za === undefined || s.zb === undefined) return { ...s, from, to };
+    const z = (t: number) => s.za! + ((s.zb! - s.za!) * (t - s.from)) / (s.to - s.from || 1);
+    const [za, zb] = [z(from), z(to)];
+    return { ...s, from, to, za, zb, z1: Math.max(za, zb) };
+  }).filter((s) => s.to - s.from > 0.02);
+
+/** Stretches of one building that touch, as one outline: [distance, altitude] from left to right along the top. */
+export function outlines(list: Slice[]): { from: number; to: number; z0: number; z1: number; top: Pt[] }[] {
+  const out: { from: number; to: number; z0: number; z1: number; top: Pt[]; of?: Solid }[] = [];
+  for (const s of [...list].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    const top: Pt[] = [[s.from, s.za ?? s.z1], [s.to, s.zb ?? s.z1]];
+    if (last && s.of && last.of === s.of && s.from - last.to < 0.05) {
+      last.to = s.to;
+      last.z1 = Math.max(last.z1, s.z1);
+      last.top.push(...top);
+    } else out.push({ from: s.from, to: s.to, z0: s.z0, z1: s.z1, top, of: s.of });
+  }
+  return out;
+}
 
 /** `range`: the stretch wanted, in metres from A. Ground every metre, or flat at the project's floor when unknown. */
 export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], project: Project, ground: Ground | null) {
@@ -56,10 +79,29 @@ export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], pr
   });
   return {
     earth,
-    neighbours: clip(solids.filter((s) => s.top > s.base).flatMap((s) => crossings(s.rings, cut.a, u).map(([from, to]) => ({ from, to, z0: s.base, z1: s.top }))), range),
+    neighbours: clip(solids.filter((s) => s.top > s.base).flatMap((s): Slice[] => (s.roof
+      ? sliceRoof(s.roof, cut).map((r) => ({ from: r.from, to: r.to, z0: s.base, z1: Math.max(r.za, r.zb), za: r.za, zb: r.zb, of: s }))
+      : crossings(s.rings, cut.a, u).map(([from, to]) => ({ from, to, z0: s.base, z1: s.top, of: s })))), range),
     own: project.blocks.flatMap((b) => clip(crossings([b.outline, ...b.holes], cut.a, u)
       .map(([from, to]) => ({ from, to, z0: project.baseZ + b.from, z1: project.baseZ + b.from + b.levels * b.floorH })), range).map((s) => ({ ...s, levels: b.levels }))),
   };
+}
+
+/** Where the perpendicular from `p` meets the nearest of these lines, drawn on straight if it must be: a section aimed there crosses the street squarely. */
+export function facing(p: Pt, lines: Pt[][], within = 60): Pt | undefined {
+  let best: { d: number; at: Pt } | undefined;
+  for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
+    const [a, b] = [l[i], l[i + 1]];
+    const [ux, uy] = [b[0] - a[0], b[1] - a[1]];
+    const len2 = ux * ux + uy * uy;
+    // A stub at a corner says nothing of the street's direction.
+    if (len2 < 4) continue;
+    const t = ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / len2;
+    const s = Math.min(1, Math.max(0, t));
+    const d = Math.hypot(a[0] + ux * s - p[0], a[1] + uy * s - p[1]);
+    if (d < (best?.d ?? within)) best = { d, at: [a[0] + ux * t, a[1] + uy * t] };
+  }
+  return best?.at;
 }
 
 /** Across the street through the middle of the parcel: the first section anyone wants. Read from left to right, as on the plan. */

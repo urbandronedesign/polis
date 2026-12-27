@@ -24,23 +24,24 @@ export const PRIVATE = '/api/llm';
 
 /** What concerns one connection only, or this computer only: never passed on. Referer (the page's
  *  local address) is: Overpass refuses browsers that send none (406). */
-const DROP = /^(?:host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|cookie|set-cookie|origin|sec-.*)$/i;
+const DROP = /^(?:host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|cookie|set-cookie|origin|sec-.*|x-polis-.*)$/i;
 const passOn = (headers: IncomingMessage['headers']): OutgoingHttpHeaders =>
   Object.fromEntries(Object.entries(headers).filter(([name, v]) => v !== undefined && !DROP.test(name)));
 
-/** `path` is what follows the service's prefix, query included. */
-export function forward(target: string, path: string, req: IncomingMessage, res: ServerResponse, hidden = false): void {
+/** `path` is what follows the service's prefix, query included. `body` replaces the page's, when it was read before. */
+export function forward(target: string, path: string, req: IncomingMessage, res: ServerResponse, hidden = false, body?: Buffer): void {
   const base = new URL(target);
   const headers = passOn(req.headers);
   // A body of unknown length must stay chunked.
-  if (req.headers['transfer-encoding']) headers['transfer-encoding'] = 'chunked';
+  if (body) headers['content-length'] = body.length;
+  else if (req.headers['transfer-encoding']) headers['transfer-encoding'] = 'chunked';
   const up = (base.protocol === 'https:' ? https : http).request({
     protocol: base.protocol, hostname: base.hostname, port: base.port, agent: false,
     method: req.method, path: path.startsWith('/') ? path : `/${path}`, headers,
   });
   up.on('response', (r) => {
     const back = passOn(r.headers);
-    if (hidden) delete back.location;
+    delete back.location; // the page would follow it with its key (session.ts), or see a private address
     try {
       res.writeHead(r.statusCode ?? 502, back);
     } catch { // a status or header no server should send
@@ -58,5 +59,6 @@ export function forward(target: string, path: string, req: IncomingMessage, res:
   };
   up.on('error', fail);
   res.on('close', () => up.destroy()); // the page gave up: stop there too
-  req.pipe(up);
+  if (body) up.end(body);
+  else req.pipe(up);
 }

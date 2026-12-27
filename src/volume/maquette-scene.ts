@@ -7,6 +7,8 @@ import { reliefLines } from './drawings';
 import type { Project } from './model';
 import { axes, onBoard, sliceSite, type Cut } from './section';
 import type { Solid } from './shade';
+import type { Shape } from '../data/trees';
+import { colourOf, isBare, isUnsure, keyOf } from './tree-draw';
 
 /** Thickness of the board under the lowest point. */
 const BOARD = 6;
@@ -55,7 +57,7 @@ export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: G
   };
   face(earth.slice(1).map(([t, z], i) => [earth[i][0], t, low, earth[i][1], z]), '#b3a78f', 2, 'terre');
   const foot = (t: number) => earth[Math.max(0, Math.min(earth.length - 1, Math.round(((t - range[0]) / (range[1] - range[0])) * (earth.length - 1))))][1];
-  face(neighbours.map((b) => [b.from, b.to, Math.min(b.z0, foot(b.from), foot(b.to)), b.z1, b.z1]), '#4a4740', 1, 'voisins');
+  face(neighbours.map((b) => [b.from, b.to, Math.min(b.z0, foot(b.from), foot(b.to)), b.za ?? b.z1, b.zb ?? b.z1]), '#4a4740', 1, 'voisins');
   face(own.map((b) => [b.from, b.to, b.z0, b.z1, b.z1]), '#dfe8f0', 0, 'projet');
   const lines: number[] = [];
   for (const b of own) {
@@ -70,23 +72,96 @@ export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: G
   return group;
 }
 
-export const crownRadius = (height: number): number => Math.min(4.5, Math.max(1, height * 0.28));
+/** Outline of a crown seen from the side, from bottom to top: [radius, height], both from 0 to 1. Schematic, by genus. */
+const PROFILES: Record<Shape, { foot: number; turn: [number, number][] | null }> = {
+  rond: { foot: 0.28, turn: null },
+  colonne: { foot: 0.12, turn: [[0, 0], [0.75, 0.1], [1, 0.35], [0.9, 0.7], [0.45, 0.93], [0, 1]] },
+  cone: { foot: 0.14, turn: [[0, 0], [1, 0.02], [0.62, 0.42], [0.28, 0.76], [0, 1]] },
+  pleureur: { foot: 0.12, turn: [[0.62, 0.25], [1, 0], [0.98, 0.45], [0.72, 0.82], [0, 1]] },
+  boule: { foot: 0.4, turn: null },
+  parasol: { foot: 0.62, turn: [[0, 0], [0.7, 0.25], [1, 0.5], [0.75, 0.82], [0, 1]] },
+  tabulaire: { foot: 0.2, turn: [[0.55, 0], [1, 0.32], [0.8, 0.4], [0.95, 0.66], [0.62, 0.72], [0.7, 0.92], [0, 1]] },
+  palmier: { foot: 0.78, turn: [[0.1, 0.3], [0.75, 0], [1, 0.35], [0.55, 0.85], [0, 1]] },
+};
+const shapeOf = (t: Tree): Shape => t.record?.shape ?? 'rond';
+/** What stands in for a tree's outline when others must be cleared out of its way. */
+export const reachOf = (t: Tree): number => t.crown?.radius ?? 0.3;
 
-export function treeMeshes(trees: Tree[], ground: Ground | null, z0: number): THREE.Group {
+export interface Woods {
+  /** Crowns in the colour of their group of species. Off, all are card green: a model has no categories. */
+  essences: boolean;
+  /** Species pointed at in the list; the others fade. */
+  pick: string | null;
+  /** Leaves are down: deciduous trees keep their trunk and branches. */
+  winter: boolean;
+}
+
+/** Bare branches in a crown of radius 1 and height 1: the same for all, turned from tree to tree. */
+const BRANCHES: [number, number, number][][] = Array.from({ length: 9 }, (_, i) => {
+  const turn = i * 2.4;
+  const up = 0.35 + 0.62 * ((i * 0.618) % 1);
+  const out = Math.sqrt(Math.max(0.05, 1 - (2 * up - 1) ** 2)) * 0.95;
+  const at = (k: number, r: number, h: number): [number, number, number] => [r * Math.cos(turn + k), h, r * Math.sin(turn + k)];
+  const elbow = at(0, out * 0.5, up * 0.62);
+  return [[0, up * 0.25, 0], elbow, elbow, at(0.25, out, up), elbow, at(-0.45, out * 0.85, Math.min(1, up + 0.08)), elbow, at(0.9, out * 0.6, up * 0.8)];
+});
+
+/** Every crown can be pointed at: `userData.trees` gives the tree of each instance. */
+export function treeMeshes(trees: Tree[], ground: Ground | null, z0: number, look: Woods): THREE.Group {
   const group = new THREE.Group();
   if (!trees.length) return group;
-  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: CARD.tree, flatShading: true }), trees.length);
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.2, 1, 6), new THREE.MeshLambertMaterial({ color: CARD.trunk }), trees.length);
   const m = new THREE.Matrix4();
+  const foot = (t: Tree) => (ground ? groundAt(ground, t.at) - z0 : 0);
+  const bare = (t: Tree) => isBare(t, look.winter);
+  const dim = (t: Tree) => !!look.pick && keyOf(t) !== look.pick;
+  const kinds = new Map<string, Tree[]>();
+  for (const t of trees) {
+    if (!t.crown) continue;
+    const k = [shapeOf(t), bare(t) ? 'nu' : dim(t) ? 'pale' : isUnsure(t, look.winter) ? 'doute' : look.essences && t.crown.basis === 'estimated' ? 'estime' : 'plein'].join();
+    kinds.set(k, [...(kinds.get(k) ?? []), t]);
+  }
+  for (const [k, list] of kinds) {
+    const [shape, state] = k.split(',') as [Shape, string];
+    const { foot: from, turn } = PROFILES[shape];
+    const geo = turn ? new THREE.LatheGeometry(turn.map(([r, h]) => new THREE.Vector2(r, h * 2 - 1)), 9) : new THREE.IcosahedronGeometry(1, 1);
+    const opacity = state === 'pale' ? 0.25 : state === 'doute' ? 0.4 : state === 'estime' ? 0.45 : 1;
+    // A bare crown is there to be pointed at only: it paints nothing.
+    const mat = state === 'nu' ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true, side: turn ? THREE.DoubleSide : THREE.FrontSide, transparent: opacity < 1, opacity });
+    const crown = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((t, i) => {
+      const [r, low] = [t.crown!.radius, t.height * from];
+      const half = (t.height - low) / 2;
+      crown.setMatrixAt(i, m.makeScale(r, half, r).setPosition(t.at[0], foot(t) + low + half, -t.at[1]));
+      if (state !== 'nu') crown.setColorAt(i, new THREE.Color(look.essences ? colourOf(t) : CARD.tree));
+    });
+    crown.castShadow = state !== 'nu' && state !== 'doute';
+    crown.receiveShadow = state !== 'nu';
+    crown.userData.trees = list;
+    group.add(crown);
+  }
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.2, 1, 6), new THREE.MeshLambertMaterial({ color: CARD.trunk }), trees.length);
+  const lines: number[] = [];
+  const guessed: number[] = []; // branches that only cast a shadow
   trees.forEach((t, i) => {
-    const y = ground ? groundAt(ground, t.at) - z0 : 0;
-    const r = crownRadius(t.height);
-    const half = t.height * 0.36;
-    crown.setMatrixAt(i, m.makeScale(r, half, r).setPosition(t.at[0], y + t.height - half, -t.at[1]));
-    trunk.setMatrixAt(i, m.makeScale(1, t.height * 0.4, 1).setPosition(t.at[0], y + t.height * 0.2, -t.at[1]));
+    const high = !t.crown ? t.height : t.height * (shapeOf(t) === 'palmier' ? 0.85 : bare(t) ? 0.55 : 0.4);
+    trunk.setMatrixAt(i, m.makeScale(1, high, 1).setPosition(t.at[0], foot(t) + high / 2, -t.at[1]));
+    const unsure = isUnsure(t, look.winter);
+    if (!t.crown || !(bare(t) || unsure) || dim(t)) return;
+    const into = unsure ? guessed : lines;
+    const [r, low, turn] = [t.crown.radius, foot(t) + t.height * 0.25, i * 1.7];
+    for (const b of BRANCHES) for (const [x, y, z] of b) into.push(t.at[0] + r * (x * Math.cos(turn) - z * Math.sin(turn)), low + y * t.height * 0.75, -t.at[1] + r * (x * Math.sin(turn) + z * Math.cos(turn)));
   });
-  for (const o of [crown, trunk]) o.castShadow = o.receiveShadow = true;
-  group.add(crown, trunk);
+  trunk.castShadow = trunk.receiveShadow = true;
+  trunk.userData.trees = trees;
+  group.add(trunk);
+  for (const [at, seen] of [[lines, true], [guessed, false]] as const) {
+    if (!at.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    const twigs = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: CARD.trunk, colorWrite: seen, depthWrite: seen }));
+    twigs.castShadow = true;
+    group.add(twigs);
+  }
   return group;
 }
 

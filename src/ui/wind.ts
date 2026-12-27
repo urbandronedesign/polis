@@ -1,6 +1,7 @@
 /** Wind rose: petals point to where the wind comes FROM, north up. */
 
 import { el, clear } from './dom';
+import { isTouch } from './touch';
 import { SEASONS, SECTORS, SPEEDS, mainSectors, roseOf, type Rose, type WindData } from '../data/wind';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -53,7 +54,7 @@ function draw(rose: Rose, scale: number, onSector: (k: number | null) => void): 
     const hit = add('path', { d: wedge(k, 0.1, R, 11.25), class: 'wr-hit' });
     hit.addEventListener('pointerenter', () => onSector(k));
   });
-  svg.addEventListener('pointerleave', () => onSector(null));
+  svg.addEventListener('pointerleave', (e) => { if (!isTouch(e)) onSector(null); }); // a finger that lifts leaves: what it read stays
   return svg;
 }
 

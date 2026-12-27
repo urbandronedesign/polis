@@ -1,0 +1,2 @@
+La règle de votre parcelle : « Les constructions doivent respecter un retrait du fond de parcelle au moins égal au tiers de la hauteur de la construction à édifier avec un minimum de 3 mètres. » (article B.1.1.2, page 75, lien https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf). Extrait non retenu.
+Aide à la décision, pas un avis juridique.

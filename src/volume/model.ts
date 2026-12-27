@@ -4,7 +4,7 @@
  */
 
 import type { Pt } from './frame';
-import { MAX_LEVELS, byId, coverOf, floorsOf, ringsOf, topOf, type Block } from './blocks';
+import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, ringsOf, topOf, type Block } from './blocks';
 import { areaOutsideAll, setbackRegion, testSetback } from './shape';
 
 export interface Project {
@@ -36,6 +36,10 @@ export interface Model {
   endDrag(): void;
   /** Keeps a live change without an undo step (values set by the app, not the user). */
   forgetDrag(): void;
+  /** A hand, or the mouse, is on this volume; returns how to let go. */
+  hold(block: number): () => void;
+  /** Held, or standing on a volume that is held. */
+  isHeld(block: number): boolean;
   select(pick: Pick | null): void;
   undo(): void;
   redo(): void;
@@ -63,6 +67,7 @@ export function createModel(initial: Project): Model {
   let past: Project[] = [];
   let future: Project[] = [];
   const subs: (() => void)[] = [];
+  const holds = new Set<{ block: number }>();
   const tell = () => subs.forEach((f) => f());
   const push = (p: Project) => {
     past = [...past.slice(-199), p];
@@ -96,6 +101,12 @@ export function createModel(initial: Project): Model {
       tell(); // there is now something to undo
     },
     forgetDrag() { before = null; },
+    hold(block) {
+      const h = { block };
+      holds.add(h);
+      return () => { holds.delete(h); };
+    },
+    isHeld: (block) => [...holds].some((h) => h.block === block || carriedBy(project.blocks, h.block).has(block)),
     select(w) {
       if (JSON.stringify(w) === JSON.stringify(selected)) return;
       selected = w;

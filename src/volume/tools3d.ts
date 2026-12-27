@@ -4,11 +4,12 @@
  */
 
 import * as THREE from 'three';
-import { addBlock, allRings, byId, pullTop, pushWall, ringsOf, shift, topOf, type Block } from './blocks';
+import { addBlock, allRings, byId, ownChange, pullTop, pushWall, ringsOf, shift, topOf, type Block } from './blocks';
 import { ccw, type Pt } from './frame';
 import { faceOf } from './mesh3d';
 import type { Model, Pick, Project } from './model';
 import { edge, isValid } from './shape';
+import { isTouch, leapt, path, slop, usesFingers } from '../ui/touch';
 import { extent, longestDir, numbersIn, rectangle, snapTo, squared, type Snap } from './snap';
 
 export type Tool = 'push' | 'rect' | 'poly' | 'move';
@@ -17,8 +18,8 @@ export interface ToolHooks {
   onTool(tool: Tool): void;
   onHint(text: string): void;
   onMeasure(text: string): void;
-  /** Ground point under the pointer, for the sun-hours value. */
-  onHover(p: Pt | null, x: number, y: number): void;
+  /** Corners placed so far: what the keyboard does (Entrée, Échap) then needs buttons too. */
+  onDrawing?(corners: number): void;
 }
 
 /** What the tools draw over the building; heights in metres above its lowest floor. */
@@ -41,13 +42,14 @@ export interface Stage {
   volumes(): THREE.Object3D[];
   /** Ground and neighbours, when they should hide what is behind them. */
   context(): THREE.Object3D[];
-  sunMap(): THREE.Object3D | null;
   /** Height of the building's lowest floor in this view. */
   base(): number;
   /** Stops the camera while a face is dragged. */
   holdCamera(held: boolean): void;
   /** While drawing, the left button draws and the right one turns the view. */
   drawButtons(on: boolean): void;
+  /** A finger the tools had taken is for the camera after all: a second one came to pinch with it. */
+  giveFinger?(e: PointerEvent): void;
   show(marks: Mark[]): void;
   hooks: ToolHooks;
 }
@@ -61,6 +63,11 @@ const HINT: Record<Tool, string> = {
   rect: 'Cliquez un premier coin, sur le sol ou sur un toit. Clic droit : tourner la vue.',
   poly: 'Cliquez les coins un par un, sur le sol ou sur un toit. Clic droit : tourner la vue.',
   move: 'Faites glisser un volume. Ce qui est posé dessus suit.',
+};
+/** Said to a finger, which has no right button. */
+const TOUCH_HINT: Partial<Record<Tool, string>> = {
+  rect: 'Touchez un premier coin, puis l’autre, ou faites glisser. Deux doigts : déplacer et zoomer.',
+  poly: 'Touchez les coins un par un, sur le sol ou sur un toit. Deux doigts : déplacer et zoomer.',
 };
 
 type Hit = { block: Block; face: ReturnType<typeof faceOf>; level: number; point: THREE.Vector3 };
@@ -77,6 +84,15 @@ export function createTools(h: Stage) {
   let drawing: Drawing | null = null;
   let drag: ((e: PointerEvent) => void) | null = null;
   let downAt: [number, number] | null = null;
+  let letGo: (() => void) | null = null;
+  /** Fingers on the view, where each was last seen; null once it is not to be trusted. */
+  const fingers = new Map<number, [number, number] | null>();
+  /** The finger that draws or pulls. The others never take its place. */
+  let owner: number | null = null;
+  /** It has moved enough to be a movement, not a tap. */
+  let going = false;
+  /** The drawing as it was before this finger. */
+  let was: Drawing | null = null;
   let hoverKey = '';
   /** The last wall push, so a typed length can correct it. */
   let last: { before: Project; after: Project; pick: Pick; sign: number } | null = null;
@@ -114,7 +130,7 @@ export function createTools(h: Stage) {
     const at = onPlane(drawing!.z);
     if (!at || at.distanceTo(ray.ray.origin) > 900) return null;
     const p: Pt = [at.x, -at.z];
-    const tol = 10 * h.pixelSize(at);
+    const tol = (usesFingers() ? 18 : 10) * h.pixelSize(at);
     const { pts } = drawing!;
     if (tool === 'poly' && pts.length > 2 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < tol * 1.3) return { p: pts[0], kind: 'corner' };
     return snapTo(p, [...allRings(model.project.blocks), h.parcel], tol);
@@ -184,7 +200,8 @@ export function createTools(h: Stage) {
     if (tool === 'rect' && !drawing.pts.length && drawing.end) {
       if (drawing.end.dir) drawing.dir = drawing.end.dir; // follow the edge started from
       drawing.pts = [drawing.end.p];
-      hooks.onHint('Cliquez le coin opposé, ou tapez « largeur × profondeur » puis Entrée. Échap : annuler.');
+      hooks.onHint(usesFingers() ? 'Touchez le coin opposé, ou tapez « largeur × profondeur » dans Mesure.' : 'Cliquez le coin opposé, ou tapez « largeur × profondeur » puis Entrée. Échap : annuler.');
+      hooks.onDrawing?.(1);
     }
     preview();
   }
@@ -203,13 +220,14 @@ export function createTools(h: Stage) {
     if (!d.pts.length) {
       if (d.end.dir) d.dir = d.end.dir;
       d.pts = [d.end.p];
-      hooks.onHint('Coin suivant… Cliquez le premier coin, ou Entrée, pour fermer. Échap : annuler.');
+      hooks.onHint(usesFingers() ? 'Coin suivant… « Fermer la forme » termine.' : 'Coin suivant… Cliquez le premier coin, ou Entrée, pour fermer. Échap : annuler.');
     } else {
       const r = shape();
       if (r.length === d.pts.length) return void finish(r);
       const [a, b] = [d.pts[d.pts.length - 1], r[r.length - 1]];
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.5) d.pts = r;
     }
+    hooks.onDrawing?.(d.pts.length);
     preview();
   }
 
@@ -222,6 +240,13 @@ export function createTools(h: Stage) {
     const before = model.project;
     const { blocks } = before;
     const id = hit.block.id;
+    const mine = ownChange(blocks);
+    /** Only this volume, and those it carries: what changed elsewhere meanwhile stays. */
+    const live = (next: Block[]): boolean => {
+      const r = mine(model.project.blocks, next);
+      model.drag({ blocks: r.blocks });
+      return r.mixed;
+    };
     if (tool === 'move') {
       model.select({ block: id });
       const z = hit.point.y - h.base();
@@ -230,7 +255,7 @@ export function createTools(h: Stage) {
         const q = onPlane(z);
         if (!q) return;
         const [dx, dy] = [step(q.x - hit.point.x), step(hit.point.z - q.z)];
-        model.drag({ blocks: shift(blocks, id, dx, dy) });
+        live(shift(blocks, id, dx, dy));
         hooks.onMeasure(`${m2(Math.hypot(dx, dy))} m`);
       };
     } else if (typeof hit.face === 'string') {
@@ -244,7 +269,7 @@ export function createTools(h: Stage) {
         const next = pullTop(blocks, id, d);
         const b = byId(next, id);
         const dug = !b || b.from !== hit.block.from || b.outline !== hit.block.outline;
-        model.drag({ blocks: next });
+        live(next);
         hooks.onMeasure(dug ? 'creusé' : `${b.levels} niv. · ${m2(b.levels * b.floorH)} m`);
       };
     } else {
@@ -259,12 +284,13 @@ export function createTools(h: Stage) {
         const d = raw === null ? 0 : step(raw);
         const next = pushWall(blocks, id, ring, wall, d, pick.level ?? null);
         if (!next) return;
-        model.drag({ blocks: next });
+        const mixed = live(next);
         hooks.onMeasure(signed(d));
         // The floor being pushed is now a block of its own: its only level is 0.
         const now = pick.level === undefined || next === blocks ? pick : { ...pick, level: 0 };
         model.select(now);
-        last = { before, after: model.project, pick, sign: d < 0 ? -1 : 1 };
+        // A typed length starts again from before the push: not when something else has changed since.
+        last = mixed ? null : { before, after: model.project, pick, sign: d < 0 ? -1 : 1 };
       };
     }
   }
@@ -286,29 +312,76 @@ export function createTools(h: Stage) {
         show([{ kind: 'wall', a: w.a, b: w.b, z0, z1 }]);
       } else show([{ kind: 'flat', rings: ringsOf(b), z: topOf(b) }]);
     }
-    const map = h.sunMap();
-    if (!map) return;
-    const ground = ray.intersectObjects([map, ...h.volumes(), ...h.context()], false)[0];
-    const box = canvas.getBoundingClientRect();
-    hooks.onHover(ground?.object === map ? [ground.point.x, -ground.point.z] : null, e.clientX - box.left, e.clientY - box.top);
   }
 
   // --- events ----------------------------------------------------------------
   const isDrawTool = () => tool === 'rect' || tool === 'poly';
+  /** A second finger. Two that land together are for the view; once the first has begun, it goes on alone. */
+  function second(): void {
+    downAt = null;
+    if (owner === null || going) return;
+    const first = owner;
+    if (isDrawTool()) {
+      drawing = was;
+      hooks.onDrawing?.(drawing?.pts.length ?? 0);
+      if (!drawing) { hooks.onHint(idleHint()); hooks.onMeasure(''); }
+      preview();
+      owner = null;
+      return; // while drawing, the camera follows every finger already
+    }
+    release();
+    const at = fingers.get(first);
+    if (at) h.giveFinger?.(new PointerEvent('pointerdown', { pointerId: first, pointerType: 'touch', clientX: at[0], clientY: at[1], button: 0, buttons: 1 }));
+  }
   const onDown = (e: PointerEvent) => {
+    if (isTouch(e)) {
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size > 1) return second();
+    } else if (owner !== null) return;
     downAt = [e.clientX, e.clientY];
     if (e.button !== 0) return;
-    if (isDrawTool()) return drawDown(e);
+    if (isDrawTool()) {
+      if (isTouch(e)) {
+        owner = e.pointerId;
+        going = false;
+        was = drawing && { ...drawing, pts: [...drawing.pts], down: null };
+      }
+      return drawDown(e);
+    }
     aim(e);
     const hit = volumeHit();
     if (!hit) return;
+    if (model.isHeld(hit.block.id)) return hooks.onHint('Ce volume est déjà tenu.');
+    owner = e.pointerId;
+    going = !isTouch(e);
     held = true;
+    letGo = model.hold(hit.block.id);
     h.holdCamera(true);
     canvas.setPointerCapture(e.pointerId);
     clearMarks();
     grab(hit);
   };
+  /** Whether this event is the business of the tools. */
+  function follows(e: PointerEvent): boolean {
+    if (!isTouch(e)) return owner === null || owner === e.pointerId;
+    const from = fingers.get(e.pointerId);
+    if (!from) return false;
+    if (leapt(from, path(e))) {
+      // Two contacts taken for one another: nothing more is believed from this one until it lifts.
+      fingers.set(e.pointerId, null);
+      if (owner === e.pointerId) release();
+      return false;
+    }
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (owner !== e.pointerId) return false;
+    if (!going && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) >= slop(e)) {
+      going = true;
+      h.holdCamera(true); // from now on a second finger finds no camera to move
+    }
+    return going;
+  }
   const onMove = (e: PointerEvent) => {
+    if (!follows(e)) return;
     if (drag) return drag(e);
     if (e.buttons & ~1) return; // turning the view
     if (isDrawTool()) {
@@ -325,32 +398,52 @@ export function createTools(h: Stage) {
     return hit && hit.face !== 'roof' ? null : begin(e);
   }
   const onUp = (e: PointerEvent) => {
-    if (e.button === 0 && isDrawTool()) return drawUp(e);
-    const still = downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4;
+    if (isTouch(e)) {
+      const known = fingers.get(e.pointerId);
+      fingers.delete(e.pointerId);
+      if (owner !== null ? owner !== e.pointerId : !known || !downAt) return;
+    } else if (owner !== null && owner !== e.pointerId) return;
+    if (e.button === 0 && isDrawTool()) {
+      if (isTouch(e)) {
+        if (owner === null) return;
+        owner = null;
+        h.holdCamera(false);
+      }
+      return drawUp(e);
+    }
+    const still = downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < slop(e);
     if (!drag && still && e.button === 0 && !held) model.select(null); // a click beside the building
     release();
   };
   const release = () => {
+    if (held || owner !== null) h.holdCamera(false);
     drag = null;
-    if (held) h.holdCamera(false);
     held = false;
+    owner = null;
+    letGo?.();
+    letGo = null;
     model.endDrag();
   };
+  /** Taken by Windows, or lost: what was done stays, as one step. */
+  const onCancel = (e: PointerEvent) => {
+    fingers.delete(e.pointerId);
+    if (owner === null || owner === e.pointerId) release();
+  };
   const onLeave = () => {
-    hooks.onHover(null, 0, 0);
     if (!drag && !drawing?.pts.length) clearMarks();
   };
   canvas.addEventListener('pointerdown', onDown, { capture: true });
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('pointercancel', onCancel);
   canvas.addEventListener('pointerleave', onLeave);
 
-  const idleHint = () => (floorOnly && tool === 'push' ? 'Étage seul : pousser un mur ne change que l’étage visé.' : HINT[tool]);
+  const idleHint = () => (floorOnly && tool === 'push' ? 'Étage seul : pousser un mur ne change que l’étage visé.' : (usesFingers() && TOUCH_HINT[tool]) || HINT[tool]);
 
   function setTool(t: Tool): void {
     tool = t;
     drawing = null;
+    hooks.onDrawing?.(0);
     clearMarks();
     canvas.style.cursor = isDrawTool() ? 'crosshair' : '';
     h.drawButtons(isDrawTool());
@@ -394,7 +487,7 @@ export function createTools(h: Stage) {
         const r = shape();
         const b = r.length > drawing.pts.length ? r[r.length - 1] : null;
         const len = b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
-        if (!b || len < 0.01) return 'Placez d’abord la souris dans la direction du mur.';
+        if (!b || len < 0.01) return usesFingers() ? 'Touchez d’abord un point dans la direction du mur.' : 'Placez d’abord la souris dans la direction du mur.';
         drawing.pts = [...drawing.pts, [a[0] + ((b[0] - a[0]) / len) * v[0], a[1] + ((b[1] - a[1]) / len) * v[0]]];
         preview();
         return null;
@@ -423,7 +516,8 @@ export function createTools(h: Stage) {
       canvas.removeEventListener('pointerdown', onDown, { capture: true });
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
-      canvas.removeEventListener('pointercancel', release);
+      canvas.removeEventListener('pointercancel', onCancel);
+      letGo?.();
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.style.cursor = '';
       clearMarks();

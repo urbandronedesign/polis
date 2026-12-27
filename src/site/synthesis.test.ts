@@ -29,7 +29,7 @@ describe('siteSynthesis', () => {
     expect(line('Accès', site({ transport: [stop('bus', 'Sedaine', 60), stop('subway', 'Voltaire', 122)] })).text).toBe('Métro Voltaire à 122 m, et 1 autre arrêt proche.');
   });
   it('slope and winter shadow', () => {
-    expect(line('Relief', site({ topography: { elevationM: 40.2, slope: { slopePct: 8, aspectDeg: 90 } } as never })).text).toBe('Altitude 40 m, pente de 8 % vers l’est.');
+    expect(line('Relief', site({ topography: { elevationM: 40.2, slope: { slopePct: 8, aspectDeg: 90 } } as never })).text).toBe('Altitude 40 m, pente de 8 % environ vers l’est.');
     expect(line('Relief', site({ topography: { elevationM: 40, slope: { slopePct: 1, aspectDeg: 90 } } as never })).text).toContain('presque plat');
     expect(line('Soleil', site()).text).toMatch(/à 18° .* 10 m de haut font environ 31 m/);
   });

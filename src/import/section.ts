@@ -1,17 +1,18 @@
 /** Panel section of the workshop: import a Rhino or Blender model, place it on the site. */
 
+import { HULL_NOTE } from '../volume/drawings';
 import './import.css';
 import { el } from '../ui/dom';
+import { placing } from '../dxf/lambert';
 import type { Frame, Pt } from '../volume/frame';
 import type { Stage3D } from '../volume/scene3d';
-import type { Solid } from '../volume/shade';
 import { groundAt, type Ground } from '../volume/site3d';
-import { bake } from './bake';
-import { createModel, type ImportedModel, type Placed } from './model';
-import { centreOf, firstPlace, UNITS, unitName, type Fit, type HeightFrom, type Placement } from './placement';
-import { BadModel, HEAVY, MAX_FILE, TOO_BIG, type Raw, type UpAxis } from './raw';
+import type { Read } from './job';
+import { createModel, type ImportedModel, type ModelSolid, type Placed } from './model';
+import { centreOf, firstPlace, toSite, UNITS, unitName, type Fit, type HeightFrom, type Placement } from './placement';
+import { BadModel, HEAVY, MAX_FILE, TOO_BIG, type UpAxis } from './raw';
 import { EXTENSIONS, openFile, read, type Kind } from './read';
-import { dropFile, getFile, putFile, savedList, saveList } from './store';
+import { dropFile, dropOrphans, getFile, putFile, savedList, saveList, type Saved } from './store';
 
 export interface ImportOptions {
   stage: Stage3D;
@@ -34,6 +35,10 @@ const FITS: Record<Fit, string> = {
   polis: 'Repère de l’export DXF de Polis reconnu : modèle placé là où il a été dessiné. Sinon, utilisez « Centrer sur la parcelle ».',
   centre: 'Coordonnées sans rapport avec le site : modèle centré sur la parcelle et posé au sol.',
 };
+/** Beside any drawing that uses the footprint of a model whose `exact()` is false. */
+export { HULL_NOTE };
+/** A ground sheet without thickness is left out from the start; a slab may be a terrace, so it is only offered. */
+const SHEET = 0.05;
 let made = 0;
 
 interface Row { id: string; name: string; kind: Kind; placed: Placed; root: HTMLElement; sync(): void; refit(): void }
@@ -42,6 +47,7 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
   const rows: Row[] = [];
   let closed = false;
   let running: AbortController | null = null;
+  const site = placing(frame).origin;
   const levels = () => ({ datum: stage.datum(), baseZ: baseZ(), ground: ground() });
 
   // --- choosing a file -------------------------------------------------------
@@ -96,16 +102,18 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
     root.setAttribute('aria-busy', 'true');
     try {
       if (file.size > MAX_FILE) throw new BadModel(TOO_BIG);
-      const { raw, kind, bytes } = await openFile(file.name, new Uint8Array(await file.arrayBuffer()), (what) => { status.textContent = what; }, stop.signal);
+      const { read: got, kind, bytes } = await openFile(file.name, new Uint8Array(await file.arrayBuffer()), site, (what) => { status.textContent = what; }, stop.signal);
       if (closed || stop.signal.aborted) return;
       const id = `${Date.now().toString(36)}-${(made++).toString(36)}`;
-      const row = show(id, file.name, kind, raw, null);
+      const row = show(id, file.name, kind, got, null);
       row.root.querySelector('details')!.open = true;
+      onChange();
+      // The list first: if Polis is closed while the file is being stored, it is found again next time.
+      const listed = save();
       const kept = await putFile(parcelId, id, bytes).then(() => true, () => false);
       if (closed) return;
-      status.textContent = kept && save() ? `« ${file.name} » importé et gardé avec cette parcelle, sur cet ordinateur.` : '';
+      status.textContent = kept && listed ? `« ${file.name} » importé et gardé avec cette parcelle, sur cet ordinateur.` : '';
       if (!kept) fail('Modèle affiché mais non enregistré : la mémoire du navigateur est pleine. Il faudra l’importer de nouveau.');
-      onChange();
     } catch (e) {
       if (closed) return;
       status.textContent = '';
@@ -127,23 +135,33 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
 
   // --- one model -------------------------------------------------------------
   /** `saved`: its place from last time; null: a new file, placed by its coordinates. */
-  function show(id: string, name: string, kind: Kind, raw: Raw, saved: Placement | null): Row {
-    const baked = bake(raw);
-    const unit = raw.unit ?? 1;
+  function show(id: string, name: string, kind: Kind, got: Read, saved: Placement | null): Row {
+    const { baked } = got;
+    const unit = got.unit ?? 1;
     const place: Placement = saved ?? {
-      at: centreOf(parcel), from: 'sol', up: 0, turn: 0, unit, scale: 1, axis: raw.up, visible: true,
-      card: raw.parts.every((p) => p.colour === 0xffffff && !p.map),
+      at: centreOf(parcel), from: 'sol', up: 0, turn: 0, unit, scale: 1, axis: got.up, visible: true, card: got.plain, bare: false,
     };
     const placed = createModel(id, name, baked, place, levels);
     let fit: Fit | null = null;
     const middle = centreOf(parcel);
+    /** Puts the middle of what is shown at `at`: a ground sheet left out must not pull the building aside. */
+    const shownAt = (at: Pt, turn: number): Pt => {
+      const [x, y] = toSite({ at: [0, 0], turn })(placed.offset());
+      return [at[0] - x, at[1] - y];
+    };
     const refit = () => {
       const now = placed.model.placement();
       const g = ground();
-      const first = firstPlace(placed.box(), now.unit, frame, parcel, g && groundAt(g, middle));
+      const first = firstPlace(placed.placeBox(), now.unit, frame, parcel, g && groundAt(g, middle));
       fit = first.fit;
-      placed.update({ ...now, at: first.at, from: first.from, up: first.up, turn: first.turn });
+      placed.update({ ...now, at: shownAt(first.at, first.turn), from: first.from, up: first.up, turn: first.turn });
     };
+    /** A new model's sheet is left out until the user says otherwise. Asked again with another unit or axis: it may only be flat then. */
+    let bareByItself = !saved;
+    const leaveSheet = () => {
+      if (bareByItself) placed.update({ ...placed.model.placement(), bare: (placed.floor()?.level ?? 1) <= SHEET });
+    };
+    leaveSheet();
     if (!saved) refit();
     stage.scene.add(placed.model.group);
 
@@ -194,6 +212,7 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
     /** Changing unit or axis starts again from the file's coordinates, unless the user has moved the model. */
     const resize = (next: Partial<Placement>) => {
       placed.update({ ...placed.model.placement(), ...next });
+      leaveSheet();
       if (fit) refit();
       change({});
     };
@@ -202,6 +221,21 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
       return next;
     };
 
+    /** Offered only when the model brings its own ground. */
+    const floorTick = () => {
+      const label = tick('Ignorer le sol du modèle', (p) => p.bare, (bare) => {
+        bareByItself = false;
+        return { bare };
+      });
+      const size = el('span', { class: 'muted' });
+      label.append(size);
+      syncs.push(() => {
+        const f = placed.floor();
+        label.hidden = !f;
+        size.textContent = f ? `(${fr(f.size[0], 0)} × ${fr(f.size[1], 0)} m)` : '';
+      });
+      return label;
+    };
     const units = UNITS.map(([v, t]): [string, string] => [String(v), t]);
     for (const u of [unit, place.unit]) if (!units.some(([v]) => Number(v) === u)) units.push([String(u), unitName(u)]);
     const state = el('span', { class: 'rstatus' });
@@ -209,7 +243,7 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
     const box = el('details', { class: 'rule' },
       el('summary', {}, el('span', { class: 'im-name', title: name }, name), state),
       note(() => (fit ? FITS[fit] : '')),
-      ...raw.notes.map((t) => el('p', { class: 'missing' }, t)),
+      ...got.notes.map((t) => el('p', { class: 'missing' }, t)),
       baked.triangles > HEAVY ? el('p', { class: 'missing' }, `${fr(baked.triangles / 1e6)} millions de triangles : la vue 3D sera lente sur un ordinateur portable. Simplifiez le modèle si besoin.`) : null,
       fact('Longueur × largeur', () => placed.size().slice(0, 2).map((v) => fr(v, 2)).join(' × ') + ' m'),
       fact('Hauteur', () => `${fr(placed.size()[2], 2)} m`),
@@ -219,6 +253,7 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
         const m = Math.max(...placed.size());
         return m > 500 || m < 1 ? `Dimensions inhabituelles pour un bâtiment (${fr(m, 2)} m) : vérifiez l’unité.` : '';
       }, 'vw-alert'),
+      note(() => (placed.model.exact() ? '' : `${HULL_NOTE} L’ombre en plan est donc trop grande. La vue 3D et la coupe restent exactes.`), 'missing'),
       el('p', { class: 'eyebrow' }, 'Place'),
       number('Vers l’est', 'm', 2, [-1000, 1000], 0.1, (p) => p.at[0], (v) => moved({ at: [v, placed.model.placement().at[1]] })),
       number('Vers le nord', 'm', 2, [-1000, 1000], 0.1, (p) => p.at[1], (v) => moved({ at: [placed.model.placement().at[0], v] })),
@@ -232,13 +267,14 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
       number('Hauteur du pied', 'm', 2, [-9000, 9000], 0.1, (p) => p.up, (v) => moved({ up: v })),
       el('div', { class: 'actions' },
         el('button', { class: 'btn', type: 'button', onclick: () => change(moved({ from: 'sol', up: 0 })) }, 'Poser au sol'),
-        el('button', { class: 'btn', type: 'button', onclick: () => change(moved({ at: middle })) }, 'Centrer sur la parcelle')),
+        el('button', { class: 'btn', type: 'button', onclick: () => change(moved({ at: shownAt(middle, placed.model.placement().turn) })) }, 'Centrer sur la parcelle')),
       note(() => (placed.model.placement().from === 'sol' && !ground() ? 'Terrain non reçu : le modèle est posé sur un sol plat.' : '')),
       el('p', { class: 'eyebrow' }, 'Taille et aspect'),
       choice('Unité du fichier', units, (p) => units.find(([v]) => Math.abs(Number(v) - p.unit) < 1e-9 * p.unit)![0], (v) => resize({ unit: Number(v) })),
       number('Échelle', '×', 4, [0.0001, 10000], 0.1, (p) => p.scale, (v) => ({ scale: v })),
       choice<UpAxis>('Axe vertical', [['z', 'Z (Rhino)'], ['y', 'Y (glTF)']], (p) => p.axis, (axis) => resize({ axis })),
       tick('Matière maquette (blanc)', (p) => p.card, (card) => ({ card })),
+      floorTick(),
       tick('Afficher ce modèle', (p) => p.visible, (visible) => ({ visible })),
       el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => remove(row) }, 'Supprimer ce modèle')));
     const row: Row = { id, name, kind, placed, root: el('div', {}, box), sync, refit: () => { if (fit) refit(); } };
@@ -260,9 +296,24 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
     onChange();
   }
 
+  /** A model that cannot be read any more: its name stays, with a way to be rid of it. */
+  function showLost(s: Saved, why: string): void {
+    const box = el('div', { class: 'missing' }, el('p', { class: 'im-lost' }, `« ${s.name} » : ${why}`),
+      el('button', { class: 'btn', type: 'button', onclick: () => {
+        lost.splice(lost.indexOf(s), 1);
+        box.remove();
+        save();
+        void dropFile(parcelId, s.id).catch(() => {});
+        status.textContent = `« ${s.name} » supprimé de Polis. Votre fichier d’origine n’est pas touché.`;
+        choose.focus();
+      } }, 'Supprimer'));
+    list.append(box);
+  }
+
   // --- models of last time ---------------------------------------------------
   /** Known, but not readable this time: their place is kept. */
   const lost = savedList(parcelId);
+  const leaving = new AbortController();
   const ready = (async () => {
     for (const s of [...lost]) {
       status.textContent = `Lecture de « ${s.name} »…`;
@@ -270,30 +321,30 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
         const bytes = await getFile(parcelId, s.id);
         if (closed) return;
         if (!bytes) {
-          lost.splice(lost.indexOf(s), 1);
-          fail(`« ${s.name} » n’est plus dans la mémoire du navigateur : importez-le de nouveau.`);
-          save();
+          showLost(s, 'ce fichier n’est plus dans la mémoire du navigateur. Importez-le de nouveau, puis supprimez cette ligne.');
           continue;
         }
-        const raw = await read(s.kind, bytes);
+        const got = await read(s.kind, bytes, site, leaving.signal);
         if (closed) return;
+        show(s.id, s.name, s.kind, got, s.placement);
+        // Only now: if it could not be shown, its line must stay.
         lost.splice(lost.indexOf(s), 1);
-        show(s.id, s.name, s.kind, raw, s.placement);
         onChange();
       } catch (e) {
         if (closed) return;
-        fail(`« ${s.name} » : ${words(e)}`);
+        showLost(s, words(e));
       }
     }
     status.textContent = '';
+    if (!closed) await dropOrphans(parcelId, () => savedList(parcelId).map((s) => s.id)).catch(() => {});
   })();
 
   return {
     root,
     /** Every model, hidden ones included. */
     models: (): ImportedModel[] => rows.map((r) => r.placed.model),
-    /** Blocks of the visible models, for the shadows of the plan. */
-    solids: (): Solid[] => rows.filter((r) => r.placed.model.placement().visible).flatMap((r) => r.placed.model.solids()),
+    /** Blocks of the visible models, for the shadows of the plan and the sun map. */
+    solids: (): ModelSolid[] => rows.filter((r) => r.placed.model.placement().visible).flatMap((r) => r.placed.model.solids()),
     /** After the terrain, the datum or the finished floor has changed. */
     refresh(): void {
       for (const r of rows) {
@@ -308,6 +359,7 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
     dispose(): void {
       closed = true;
       running?.abort();
+      leaving.abort();
       window.removeEventListener('dragover', guard);
       window.removeEventListener('drop', guard);
       for (const t of targets) {

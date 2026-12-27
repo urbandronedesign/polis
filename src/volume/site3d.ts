@@ -1,11 +1,16 @@
 /** Neighbouring buildings (BD TOPO) and ground (LiDAR HD, else RGE ALTI) around a parcel, straight from IGN. */
 
+import type { Roof } from './lod2';
 import type { Geometry } from '../data/apicarto';
 import type { Frame, Pt } from './frame';
 import { polygons } from './frame';
 import { overlapArea, pathsArea } from './shape';
 
 export interface Neighbour {
+  /** Shape worked out from the LiDAR heights, once ready (lod2.ts). */
+  roof?: Roof | null;
+  /** Covering declared to the tax office, BD TOPO's code. */
+  roofCode?: string | null;
   /** BD TOPO identifier. */
   id?: string;
   ring: Pt[];
@@ -45,13 +50,13 @@ export async function fetchNeighbours(f: Frame, parcel: Pt[]): Promise<Neighbour
   const q = new URLSearchParams({
     SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BDTOPO_V3:batiment',
     OUTPUTFORMAT: 'application/json', SRSNAME: 'EPSG:4326', COUNT: '3000',
-    PROPERTYNAME: 'cleabs,hauteur,altitude_minimale_sol,geometrie',
+    PROPERTYNAME: 'cleabs,hauteur,altitude_minimale_sol,materiaux_de_la_toiture,geometrie',
     BBOX: `${bboxParam(f, HALF)},urn:ogc:def:crs:EPSG::4326`,
   });
   const res = await fetch(`https://data.geopf.fr/wfs/ows?${q}`);
   if (!res.ok) throw new Error(`BD TOPO HTTP ${res.status}`);
   const json = (await res.json()) as {
-    features: { geometry: Geometry | null; properties: { cleabs?: string; hauteur: number | null; altitude_minimale_sol: number | null } }[];
+    features: { geometry: Geometry | null; properties: { cleabs?: string; hauteur: number | null; altitude_minimale_sol: number | null; materiaux_de_la_toiture?: string | null } }[];
   };
   return json.features.flatMap(({ geometry, properties }) =>
     (geometry ? polygons(geometry, f) : []).map(({ ring, holes }) => ({
@@ -60,6 +65,7 @@ export async function fetchNeighbours(f: Frame, parcel: Pt[]): Promise<Neighbour
       holes,
       height: properties.hauteur,
       groundZ: properties.altitude_minimale_sol ?? NaN,
+      roofCode: properties.materiaux_de_la_toiture,
       onParcel: overlapArea([ring], [parcel]) > 0.5 * pathsArea([ring]),
     })));
 }

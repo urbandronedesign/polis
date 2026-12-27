@@ -7,6 +7,7 @@ import { app, BrowserWindow, dialog, Menu, session, shell, type WebContents } fr
 import path from 'node:path';
 import { labAddresses, newCode, readLab, writeLab } from '../server/lab';
 import { PORT, serve, serveLab, type Serving } from '../server/serve';
+import { createSession } from '../server/session';
 
 // Drawings and the PLU knowledge base are in this folder. Not Electron's default,
 // %APPDATA%\Polis: the encrypted Cesium key already lives there (server/secrets.ts).
@@ -17,6 +18,8 @@ const port = (testFolder && Number(process.env.POLIS_PORT)) || PORT;
 app.setPath('userData', folder);
 
 let server: Serving | null = null;
+/** Only this window may use the local server: other programs of the computer do not know its secret. */
+const access = createSession();
 let main: BrowserWindow | null = null;
 /** With the code it was started with: the file may have changed since. */
 let shared: (Serving & { code: string }) | null = null;
@@ -59,7 +62,7 @@ function limitPermissions(): void {
 async function start(): Promise<Serving | null> {
   for (;;) {
     try {
-      return await serve(path.join(app.getAppPath(), 'dist'), port);
+      return await serve(path.join(app.getAppPath(), 'dist'), port, access);
     } catch (e) {
       const { code, message } = e as NodeJS.ErrnoException;
       const taken = code === 'EADDRINUSE' || code === 'EACCES';
@@ -157,7 +160,7 @@ async function open(): Promise<void> {
     if (choice === 0) win.reload();
     else app.quit();
   });
-  await win.loadURL(server.url);
+  await win.loadURL(access.link(new URL(server.url).host)); // gives the window its secrets, then opens Polis
   // Otherwise Chromium may erase the knowledge base by itself when the disk is nearly full.
   await win.webContents.executeJavaScript('navigator.storage.persist()').catch(() => {});
 }

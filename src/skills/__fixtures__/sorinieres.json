@@ -1,0 +1,443 @@
+{
+ "releve": "2026-12-27",
+ "note": "Résultats réels des outils, règlement lu (texte du 6 février 2026). Zone UMd1.",
+ "resultats": {
+  "parcelle_actuelle {}": {
+   "texte": "{\"parcelle\":\"44198 AH 0379\",\"commune_insee\":\"44198\",\"surface\":\"541 m² (cadastre)\",\"zone\":\"UMd1\",\"libelle_zone\":\"Quartier pavillonaire\",\"document\":\"PLUi\",\"rnu\":\"non établi comme RNU\",\"approuve_le\":\"date non fournie par le GPU\",\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"autres_zones\":[],\"prescriptions\":[\"norme plafond applicable à la sous-destination Bureau pour les véhicules à moteur\",\"norme plancher applicable à la sous-destination Logement collectif pour les véhicules à moteur\",\"secteur de renforcement de la mixité sociale (ENL)\",\"hauteur par niveaux, hors tout (R+2+C) — en limite de parcelle\"],\"servitudes\":\"aucune trouvée dans le GPU pour cette parcelle\",\"lu_sur_le_plan_de_la_ville_a_verifier\":[{\"sujet\":\"Stationnement au plan, logement collectif (norme plancher, places par logement)\",\"valeur\":\"« 1,5 + 1 pl.visiteur pour 4 logements »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, bureaux (norme plafond)\",\"valeur\":\"« 1 pl pour 40m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Inondation par ruissellement\",\"valeur\":\"aucun aléa publié sur la parcelle\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf\"},{\"sujet\":\"Plan de zonage (pièce 4-2-2)\",\"valeur\":\"feuille N21\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_N21.pdf\"},{\"sujet\":\"Plan des hauteurs (pièce 4-2-3)\",\"valeur\":\"feuille N21-s\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_N21-s.pdf\"},{\"sujet\":\"Plan du cycle de l’eau (pièce 4-2-6)\",\"valeur\":\"feuille N21-s\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf\"}],\"largeur_de_voie\":\"non mesurée\",\"avertissements\":[]}",
+   "sources": [
+    {
+     "kind": "zonage",
+     "parcelId": "44198 AH 0379",
+     "label": "Zone UMd1",
+     "quote": "Quartier pavillonaire",
+     "document": "DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "44198 AH 0379",
+     "label": "Prescriptions",
+     "quote": "norme plafond applicable à la sous-destination Bureau pour les véhicules à moteur, norme plancher applicable à la sous-destination Logement collectif pour les véhicules à moteur, secteur de renforcement de la mixité sociale (ENL), hauteur par niveaux, hors tout (R+2+C) — en limite de parcelle",
+     "document": "DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Stationnement au plan, logement collectif (norme plancher, places par logement)",
+     "quote": "« 1,5 + 1 pl.visiteur pour 4 logements »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Stationnement au plan, bureaux (norme plafond)",
+     "quote": "« 1 pl pour 40m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Inondation par ruissellement",
+     "quote": "aucun aléa publié sur la parcelle",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan de zonage (pièce 4-2-2)",
+     "quote": "feuille N21",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_N21.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan des hauteurs (pièce 4-2-3)",
+     "quote": "feuille N21-s",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan du cycle de l’eau (pièce 4-2-6)",
+     "quote": "feuille N21-s",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    }
+   ]
+  },
+  "regles_plu {\"regle\":\"hauteur_max_m\"}": {
+   "texte": "{\"lu_sur_le_plan_de_la_ville_a_verifier\":[{\"sujet\":\"Stationnement au plan, logement collectif (norme plancher, places par logement)\",\"valeur\":\"« 1,5 + 1 pl.visiteur pour 4 logements »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, bureaux (norme plafond)\",\"valeur\":\"« 1 pl pour 40m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Inondation par ruissellement\",\"valeur\":\"aucun aléa publié sur la parcelle\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf\"},{\"sujet\":\"Plan de zonage (pièce 4-2-2)\",\"valeur\":\"feuille N21\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_N21.pdf\"},{\"sujet\":\"Plan des hauteurs (pièce 4-2-3)\",\"valeur\":\"feuille N21-s\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_N21-s.pdf\"},{\"sujet\":\"Plan du cycle de l’eau (pièce 4-2-6)\",\"valeur\":\"feuille N21-s\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf\"}],\"zone\":\"UMd1\",\"document\":\"PLUi DU_244400404\",\"regles\":[{\"regle\":\"hauteur_max_m\",\"sujet\":\"Hauteur maximale\",\"valeur\":\"non déterminé\",\"statut\":\"extraits lus, l’utilisateur n’a retenu aucune valeur\",\"extraits\":[{\"nature\":\"voir les dispositions générales\",\"citation\":\"B.1.2 Hauteur* et volumétrie des constructions* Les constructions doivent respecter les conditions prévues à l’article B.1.2 de la 1re partie au 4.2 « Les autres dispositions communes à toutes les zones », complétées par les dispositions suivantes :\",\"article\":\"B.1.2\",\"page\":81,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"non précisé\"},{\"nature\":\"valeur\",\"valeur\":\"9 m\",\"citation\":\"■ Dans la bande constructible* principale : à une construction à rez-de-chaussée, un niveau en étage et un couronnement* (R+1+couronnement*), correspondant à 9 mètres ;\",\"article\":\"B.1.2.1\",\"page\":83,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — Secteurs UMd et UMe\\nLa hauteur maximale des constructions est limitée à :\"},{\"nature\":\"valeur\",\"valeur\":\"6,5 m\",\"citation\":\"■ Dans la bande constructible* secondaire : à une construction à rez-de-chaussée et un couronnement* (R+C), correspondant à 6,50 mètres. Cette hauteur maximale est également applicable aux extensions limitées* de constructions existantes.\",\"article\":\"B.1.2.1\",\"page\":83,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — Secteurs UMd et UMe\\nLa hauteur maximale des constructions est limitée à :\"},{\"nature\":\"voir le document graphique\",\"citation\":\"En l’absence de précision sur le plan des hauteurs le couronnement* est constitué soit d’un comble* soit d’un attique* tels que définis au lexique.\",\"article\":\"B.1.2.1\",\"page\":83,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — Secteurs UMd et UMe\\nLa hauteur maximale des constructions est limitée à :\"},{\"nature\":\"à lire\",\"citation\":\"Tableau de correspondance des hauteurs et du nombre de niveaux Règle générale pour une construction avec un RDC1 de 3 m de plancher à plancher RDC + couronnement* 7 m RDC + 1 + couronnement* 10 m RDC + 2 + couronnement* 13 m RDC + 3 + couronnement* 16 m RDC + 4 + couronnement* 19 m RDC + 5 + couronnement* 22 m RDC + 6... + couronnement* 25 m RDC + n + couronnement* 3 + (3 x n) + 4m\",\"article\":\"B.1.2.1\",\"page\":81,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"■ Les constructions dont la hauteur du rez-de- chaussée est de 3.5 mètres de plancher à plancher, peuvent déroger à la hauteur maximale prescrite\",\"article\":\"B.1.2.1\",\"page\":83,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — Dans les secteurs UMd et UMe, les sorties de cheminées\\nen toiture ne sont pas prises en compte dans le calcul\\nde la hauteur maximale.\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"dans la limite de 1 mètre de hauteur supplémentaire autorisée, sans pouvoir créer un niveau supplémentaire lorsque le nombre de niveaux est réglementé ;\",\"article\":\"B.1.2.1\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Hauteur des constructions — Dans les secteurs UMd et UMe, les sorties de cheminées\\nen toiture ne sont pas prises en compte dans le calcul\\nde la hauteur maximale.\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"B.1.2.2 Volumétrie des constructions Dans le cas d’un projet de construction en R+1+C ou R+2, relevant majoritairement de la destination Habitation*, à partir de 30m linéaire de façade sur rue, une césure* est imposée afin d’assurer l’insertion harmonieuse des constructions dans leur environnement, en particulier pour éviter les linéaires bâtis importants. Cette règle ne s’applique pas en UMb, ni dans les linéaires commer- ciaux, les polarités commerciales de proximité et les périmètres de projet urbain intégrant des commerces.\",\"article\":\"B.1.2.2\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Volumétrie des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"Cette césure doit présenter une largeur au moins égale à 3 mètres.\",\"article\":\"B.1.2.2\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Volumétrie des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"3 mètres minimum Dans le cas d’un terrain d’angle, le linéaire de façade est calculé sur chaque rue.\",\"article\":\"B.1.2.2\",\"page\":84,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Volumétrie des constructions\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"}],\"non_montres\":23}],\"rappel\":\"Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »).\"}",
+   "sources": [
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "B.1.2 Hauteur* et volumétrie\ndes constructions*\nLes constructions doivent respecter les conditions\nprévues à l’article B.1.2 de la 1re partie au 4.2 « Les autres\ndispositions communes à toutes les zones », complétées\npar les dispositions suivantes :",
+     "article": "B.1.2",
+     "page": 81,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "■ Dans la bande constructible* principale : à une\nconstruction à rez-de-chaussée, un niveau en\nétage et un couronnement* (R+1+couronnement*),\ncorrespondant à 9 mètres ;",
+     "scope": "Hauteur des constructions — Secteurs UMd et UMe\nLa hauteur maximale des constructions est limitée à :",
+     "value": "9 m",
+     "article": "B.1.2.1",
+     "page": 83,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "■ Dans la bande constructible* secondaire : à une\nconstruction à rez-de-chaussée et un couronnement*\n(R+C), correspondant à 6,50 mètres. Cette hauteur\nmaximale est également applicable aux extensions\nlimitées* de constructions existantes.",
+     "scope": "Hauteur des constructions — Secteurs UMd et UMe\nLa hauteur maximale des constructions est limitée à :",
+     "value": "6,5 m",
+     "article": "B.1.2.1",
+     "page": 83,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "En l’absence de précision sur le plan des hauteurs le\ncouronnement* est constitué soit d’un comble* soit d’un\nattique* tels que définis au lexique.",
+     "scope": "Hauteur des constructions — Secteurs UMd et UMe\nLa hauteur maximale des constructions est limitée à :",
+     "article": "B.1.2.1",
+     "page": 83,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "Tableau de correspondance des hauteurs\net du nombre de niveaux\nRègle générale\npour une construction\navec un RDC1 de 3 m\nde plancher à plancher\nRDC + couronnement* 7 m\nRDC + 1 + couronnement* 10 m\nRDC + 2 + couronnement* 13 m\nRDC + 3 + couronnement* 16 m\nRDC + 4 + couronnement* 19 m\nRDC + 5 + couronnement* 22 m\nRDC + 6... + couronnement* 25 m\nRDC + n + couronnement* 3 + (3 x n) + 4m",
+     "scope": "Hauteur des constructions",
+     "article": "B.1.2.1",
+     "page": 81,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "■ Les constructions dont la hauteur du rez-de-\nchaussée est de 3.5 mètres de plancher à plancher,\npeuvent déroger à la hauteur maximale prescrite",
+     "scope": "Hauteur des constructions — Dans les secteurs UMd et UMe, les sorties de cheminées\nen toiture ne sont pas prises en compte dans le calcul\nde la hauteur maximale.",
+     "article": "B.1.2.1",
+     "page": 83,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "dans la limite de 1 mètre de hauteur supplémentaire\nautorisée, sans pouvoir créer un niveau\nsupplémentaire lorsque le nombre de niveaux est\nréglementé ;",
+     "scope": "Hauteur des constructions — Dans les secteurs UMd et UMe, les sorties de cheminées\nen toiture ne sont pas prises en compte dans le calcul\nde la hauteur maximale.",
+     "article": "B.1.2.1",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "B.1.2.2 Volumétrie des constructions\nDans le cas d’un projet de construction en R+1+C ou R+2,\nrelevant majoritairement de la destination Habitation*,\nà partir de 30m linéaire de façade sur rue, une césure*\nest imposée afin d’assurer l’insertion harmonieuse des\nconstructions dans leur environnement, en particulier\npour éviter les linéaires bâtis importants. Cette règle ne\ns’applique pas en UMb, ni dans les linéaires commer-\nciaux, les polarités commerciales de proximité et les\npérimètres de projet urbain intégrant des commerces.",
+     "scope": "Volumétrie des constructions",
+     "article": "B.1.2.2",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "Cette césure doit présenter une largeur au moins égale\nà 3 mètres.",
+     "scope": "Volumétrie des constructions",
+     "article": "B.1.2.2",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Hauteur maximale",
+     "quote": "3 mètres minimum\nDans le cas d’un terrain d’angle, le linéaire de façade\nest calculé sur chaque rue.",
+     "scope": "Volumétrie des constructions",
+     "article": "B.1.2.2",
+     "page": 84,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Stationnement au plan, logement collectif (norme plancher, places par logement)",
+     "quote": "« 1,5 + 1 pl.visiteur pour 4 logements »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Stationnement au plan, bureaux (norme plafond)",
+     "quote": "« 1 pl pour 40m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Inondation par ruissellement",
+     "quote": "aucun aléa publié sur la parcelle",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan de zonage (pièce 4-2-2)",
+     "quote": "feuille N21",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_N21.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan des hauteurs (pièce 4-2-3)",
+     "quote": "feuille N21-s",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan du cycle de l’eau (pièce 4-2-6)",
+     "quote": "feuille N21-s",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    }
+   ]
+  },
+  "regles_plu {\"regle\":\"retrait_limites_m\"}": {
+   "texte": "{\"lu_sur_le_plan_de_la_ville_a_verifier\":[{\"sujet\":\"Stationnement au plan, logement collectif (norme plancher, places par logement)\",\"valeur\":\"« 1,5 + 1 pl.visiteur pour 4 logements »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Stationnement au plan, bureaux (norme plafond)\",\"valeur\":\"« 1 pl pour 40m² »\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/\"},{\"sujet\":\"Inondation par ruissellement\",\"valeur\":\"aucun aléa publié sur la parcelle\",\"source\":\"Nantes Métropole, open data PLUm, données du 20/07/2026\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf\"},{\"sujet\":\"Plan de zonage (pièce 4-2-2)\",\"valeur\":\"feuille N21\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_N21.pdf\"},{\"sujet\":\"Plan des hauteurs (pièce 4-2-3)\",\"valeur\":\"feuille N21-s\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_N21-s.pdf\"},{\"sujet\":\"Plan du cycle de l’eau (pièce 4-2-6)\",\"valeur\":\"feuille N21-s\",\"source\":\"Nantes Métropole, règlement graphique du PLUm (PDF)\",\"lien\":\"https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf\"}],\"zone\":\"UMd1\",\"document\":\"PLUi DU_244400404\",\"regles\":[{\"regle\":\"retrait_limites_m\",\"sujet\":\"Retrait / limites séparatives\",\"valeur\":\"non déterminé\",\"statut\":\"extraits lus, l’utilisateur n’a retenu aucune valeur\",\"extraits\":[{\"nature\":\"valeur\",\"valeur\":\"3 m\",\"citation\":\"> Sous-secteur UMd1 Dans la bande constructible* principale, les constructions peuvent être implantées soit sur l’une des deux limites séparatives latérales ou sur les deux, soit en retrait* des limites séparatives latérales. En cas de retrait*, celui-ci est au moins égal à 3 mètres.\",\"article\":\"B.1.1.2\",\"page\":77,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"non précisé\"},{\"nature\":\"formule à calculer selon le projet\",\"citation\":\"■ En retrait* des limites séparatives latérales; ce retrait* est au moins égal à la moitié de la hauteur de la construction sans pouvoir être inférieur à 3 mètres.\",\"article\":\"B.1.1.2\",\"page\":77,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\\ndoivent être implantées :\"},{\"nature\":\"valeur\",\"valeur\":\"8 m\",\"citation\":\"■ En retrait d’au moins 8 mètres par rapport aux limites séparatives de fond de parcelle.\",\"article\":\"B.1.1.2\",\"page\":78,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\\ndoivent être implantées :\"},{\"nature\":\"formule à calculer selon le projet\",\"citation\":\"De plus, pour les parcelles dont la profondeur est inférieure à 40 mètres, l’implantation des constructions doit respecter un retrait* de fond de parcelle au moins égal à la moitié de la hauteur de la construction, sans pouvoir être inférieur à 6 mètres.\",\"article\":\"B.1.1.2\",\"page\":78,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\\ndoivent être implantées :\"},{\"nature\":\"valeur\",\"valeur\":\"3 m\",\"citation\":\"Dans le cas où il n’y a pas de bande constructible secondaire, les constructions doivent être implantées en retrait des limites séparatives de fond de parcelle ; ce retrait est au moins égal à 3 mètres. Cette règle ne s’applique pas aux annexes dont la hauteur est inférieure ou égale à 2,80 mètres dès lors que l’emprise au sol totale cumulée à compter de la date d’approbation du PLUm, n’excède pas 12 m2.\",\"article\":\"B.1.1.2\",\"page\":78,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"> Sous-secteur UMd1\"},{\"nature\":\"à lire\",\"citation\":\"Cette règle ne s’applique pas aux constructions ou parties de constructions dont la hauteur est inférieure ou égale à 3,50 mètres ainsi qu’aux annexes*, à condition que le linéaire total des constructions en BCS implantées dans les retraits réglementés ne soit pas supérieur à 10 mètres. Le calcul se fait par limite séparative et non de manière cumulée.\",\"article\":\"B.1.1.2\",\"page\":78,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\\ndoivent être implantées :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"Cette règle ne s’applique pas aux constructions ou parties de constructions dont la hauteur est inférieure ou égale à 3,50 mètres ainsi qu’aux annexes*, à condition que le linéaire total des constructions en BCS implantées dans les retraits réglementés ne soit pas supérieur à 10 mètres. Le calcul se fait par limite séparative et non de manière cumulée.\",\"article\":\"B.1.1.2\",\"page\":78,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\\ndoivent être implantées :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"voir les dispositions générales\",\"citation\":\"Secteur UMa Une implantation différente de celles définies ci-dessous peut être autorisée ou imposée dans les hypothèses prévues par l’article B.1.1.2. de la 1re partie au 4.2 « Les autres dispositions communes à toutes les zones ».\",\"article\":\"B.1.1.2\",\"page\":74,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"non précisé\",\"attention\":\"concerne un autre secteur ou un cas particulier\"},{\"nature\":\"formule à calculer selon le projet\",\"citation\":\"Les constructions doivent être implantées sur l’une des deux limites séparatives latérales au moins ; en cas de retrait* ce dernier est au moins égal au tiers de la hauteur de la construction à édifier avec un minimum de 3 mètres.\",\"article\":\"B.1.1.2\",\"page\":74,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Secteur UMa — > Constructions sur rue*\\nImplantation par rapport aux limites séparatives latérales\\net de fond de parcelle :\",\"attention\":\"concerne un autre secteur ou un cas particulier\"},{\"nature\":\"formule à calculer selon le projet\",\"citation\":\"Les constructions doivent respecter un retrait du fond de parcelle au moins égal au tiers de la hauteur de la construction à édifier avec un minimum de 3 mètres.\",\"article\":\"B.1.1.2\",\"page\":75,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf\",\"ou\":\"Secteur UMa — > Constructions sur rue*\\nImplantation par rapport aux limites séparatives latérales\\net de fond de parcelle :\",\"attention\":\"concerne un autre secteur ou un cas particulier\"}],\"non_montres\":41}],\"rappel\":\"Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »).\"}",
+   "sources": [
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "> Sous-secteur UMd1\nDans la bande constructible* principale, les constructions\npeuvent être implantées soit sur l’une des deux limites\nséparatives latérales ou sur les deux, soit en retrait* des limites\nséparatives latérales. En cas de retrait*, celui-ci est au moins\négal à 3 mètres.",
+     "value": "3 m",
+     "article": "B.1.1.2",
+     "page": 77,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "■ En retrait* des limites séparatives latérales; ce\nretrait* est au moins égal à la moitié de la hauteur de\nla construction sans pouvoir être inférieur à 3 mètres.",
+     "scope": "> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\ndoivent être implantées :",
+     "article": "B.1.1.2",
+     "page": 77,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "■ En retrait d’au moins 8 mètres par rapport aux\nlimites séparatives de fond de parcelle.",
+     "scope": "> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\ndoivent être implantées :",
+     "value": "8 m",
+     "article": "B.1.1.2",
+     "page": 78,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "De plus, pour les parcelles dont la profondeur est\ninférieure à 40 mètres, l’implantation des constructions\ndoit respecter un retrait* de fond de parcelle au moins\négal à la moitié de la hauteur de la construction, sans\npouvoir être inférieur à 6 mètres.",
+     "scope": "> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\ndoivent être implantées :",
+     "article": "B.1.1.2",
+     "page": 78,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "Dans le cas où il n’y a pas de bande constructible\nsecondaire, les constructions doivent être implantées\nen retrait des limites séparatives de fond de parcelle ;\nce retrait est au moins égal à 3 mètres. Cette règle ne\ns’applique pas aux annexes dont la hauteur est inférieure\nou égale à 2,80 mètres dès lors que l’emprise au sol\ntotale cumulée à compter de la date d’approbation du\nPLUm, n’excède pas 12 m2.",
+     "scope": "> Sous-secteur UMd1",
+     "value": "3 m",
+     "article": "B.1.1.2",
+     "page": 78,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "Cette règle ne s’applique pas aux constructions ou\nparties de constructions dont la hauteur est inférieure\nou égale à 3,50 mètres ainsi qu’aux annexes*, à\ncondition que le linéaire total des constructions en\nBCS implantées dans les retraits réglementés ne soit\npas supérieur à 10 mètres. Le calcul se fait par limite\nséparative et non de manière cumulée.",
+     "scope": "> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\ndoivent être implantées :",
+     "article": "B.1.1.2",
+     "page": 78,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "Cette règle ne s’applique pas aux constructions ou\nparties de constructions dont la hauteur est inférieure\nou égale à 3,50 mètres ainsi qu’aux annexes*, à\ncondition que le linéaire total des constructions en\nBCS implantées dans les retraits réglementés ne soit\npas supérieur à 10 mètres. Le calcul se fait par limite\nséparative et non de manière cumulée.",
+     "scope": "> Sous-secteur UMd1 — Dans la bande constructible* secondaire, les constructions\ndoivent être implantées :",
+     "article": "B.1.1.2",
+     "page": 78,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "Secteur UMa\nUne implantation différente de celles définies ci-dessous\npeut être autorisée ou imposée dans les hypothèses\nprévues par l’article B.1.1.2. de la 1re partie au 4.2 « Les\nautres dispositions communes à toutes les zones ».",
+     "article": "B.1.1.2",
+     "page": 74,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "autre secteur, à vérifier"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "Les constructions doivent être implantées sur l’une des\ndeux limites séparatives latérales au moins ; en cas de\nretrait* ce dernier est au moins égal au tiers de la hauteur\nde la construction à édifier avec un minimum de 3 mètres.",
+     "scope": "Secteur UMa — > Constructions sur rue*\nImplantation par rapport aux limites séparatives latérales\net de fond de parcelle :",
+     "article": "B.1.1.2",
+     "page": 74,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "autre secteur, à vérifier"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "44198 AH 0379",
+     "label": "Retrait / limites séparatives",
+     "quote": "Les constructions doivent respecter un retrait du fond\nde parcelle au moins égal au tiers de la hauteur de la\nconstruction à édifier avec un minimum de 3 mètres.",
+     "scope": "Secteur UMa — > Constructions sur rue*\nImplantation par rapport aux limites séparatives latérales\net de fond de parcelle :",
+     "article": "B.1.1.2",
+     "page": 75,
+     "document": "PLUi DU_244400404",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_244400404/00d5d5935bba6df9b11602134164c02a/244400404_reglement_20261203.pdf",
+     "status": "autre secteur, à vérifier"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Stationnement au plan, logement collectif (norme plancher, places par logement)",
+     "quote": "« 1,5 + 1 pl.visiteur pour 4 logements »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Stationnement au plan, bureaux (norme plafond)",
+     "quote": "« 1 pl pour 40m² »",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://data.nantesmetropole.fr/explore/dataset/244400404_plum-prescription-surf/",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Inondation par ruissellement",
+     "quote": "aucun aléa publié sur la parcelle",
+     "document": "Nantes Métropole, open data PLUm, données du 20/07/2026",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan de zonage (pièce 4-2-2)",
+     "quote": "feuille N21",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plum_appro/4_R%C3%A8glement/4-2_R%C3%A8glement_graphique/4-2-2_Plans_de_zonage_au_1-2000%C3%A8me/Plan_zonage_(ech_1-2000)_N21.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan des hauteurs (pièce 4-2-3)",
+     "quote": "feuille N21-s",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Hauteur_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    },
+    {
+     "kind": "plan",
+     "parcelId": "44198 AH 0379",
+     "label": "Plan du cycle de l’eau (pièce 4-2-6)",
+     "quote": "feuille N21-s",
+     "document": "Nantes Métropole, règlement graphique du PLUm (PDF)",
+     "url": "https://metropole.nantes.fr/static/plans_plum/Plan_Cycle_Eau_(ech_1-4000)_N21-s.pdf",
+     "status": "lu sur le plan de la Ville, à vérifier au plan"
+    }
+   ]
+  }
+ }
+}

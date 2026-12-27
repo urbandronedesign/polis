@@ -4,6 +4,7 @@
  * design/plu-knowledge-base.md.
  */
 
+import type { Choices } from './choices';
 import type { PluRule } from '../plu/rules';
 
 /** A PLU/PLUi document, identified by its GPU document id (the version boundary). */
@@ -40,6 +41,8 @@ export interface KbParcel {
   parcelId: string;
   gpuDocId?: string;
   zoneCode?: string;
+  /** Rules the user kept on this parcel, for this document and zone (choices.ts). */
+  choices?: Choices;
   updatedAt: number;
 }
 

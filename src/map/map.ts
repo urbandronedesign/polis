@@ -11,13 +11,7 @@ import type { Geometry } from '../data/apicarto';
 import { bbox } from '../data/geometry';
 import { getSettings } from '../config';
 import { periodTiles, type Period } from './history';
-
-export interface TransitPoint {
-  name: string;
-  kind: string;
-  lon: number;
-  lat: number;
-}
+import '../styles/map-credit.css';
 
 // Basemap tile URLs come from user settings (IGN plan/ortho + OSM by default,
 // or the studio's own WMTS/XYZ). {z}/{x}/{y} are filled by MapLibre.
@@ -26,9 +20,9 @@ function baseStyle(): StyleSpecification {
   return {
     version: 8,
     sources: {
-      ign_plan: { type: 'raster', tiles: [s.basemapPlan], tileSize: 256, attribution: '© IGN Géoplateforme', maxzoom: 19 },
-      ign_ortho: { type: 'raster', tiles: [s.basemapOrtho], tileSize: 256, attribution: '© IGN Géoplateforme', maxzoom: 20 },
-      osm: { type: 'raster', tiles: [s.basemapOsm], tileSize: 256, attribution: '© OpenStreetMap', maxzoom: 19 },
+      ign_plan: { type: 'raster', tiles: [s.basemapPlan], tileSize: 256, maxzoom: 19 },
+      ign_ortho: { type: 'raster', tiles: [s.basemapOrtho], tileSize: 256, maxzoom: 20 },
+      osm: { type: 'raster', tiles: [s.basemapOsm], tileSize: 256, maxzoom: 19 },
     },
     layers: [
       { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
@@ -43,9 +37,15 @@ export type BaseLayer = 'plan' | 'ortho' | 'osm';
 export interface ParcelMap {
   map: MlMap;
   showParcel(geom: Geometry): void;
+  frameParcel(geom: Geometry, metres: number): void;
   clearParcel(): void;
-  showTransit(stops: TransitPoint[]): void;
+  /** Runs once the style is there. */
+  whenReady(fn: () => void): void;
   setBase(layer: BaseLayer): void;
+  /** Turns every background grey and pale while a coloured surface lies over it; false brings the colours back. */
+  quiet(on: boolean): void;
+  /** Producers of what is drawn over the background, for the one credit line. */
+  credit(names: string[]): void;
   /** Lay a historical map or photo over the basemap, under the parcel; null removes it. */
   showHistory(period: Period | null, opacity: number): void;
   fadeHistory(opacity: number): void;
@@ -54,8 +54,23 @@ export interface ParcelMap {
 }
 
 const PARCEL_SOURCE = 'parcel';
-const TRANSIT_SOURCE = 'transit';
+/** Empty layers that keep the order whatever comes later: basemap, past, areas, highlight, lines, parcel, points and names. */
+export const FLOORS = { areas: 'floor-areas', marked: 'floor-marked', lines: 'floor-lines', top: 'floor-top' } as const;
+const PAST = 'floor-past';
 const HISTORY = 'history';
+/** Enough ground around the parcel to see its street and its neighbours. */
+export const AROUND = 70;
+
+const OSM = '© contributeurs OpenStreetMap';
+/** Each producer once, in the order given. */
+export const creditLine = (names: string[]): string[] => [...new Set(names.map((n) => (n === 'OpenStreetMap' ? OSM : n)))];
+
+/** Under a surface the background keeps its drawing but no hue, and stays light: the colours seen are those of the legend. */
+export const QUIET = {
+  plan: { 'raster-saturation': -1, 'raster-brightness-min': 0.4 },
+  photo: { 'raster-saturation': -1, 'raster-brightness-min': 0.8 },
+} as const;
+const LIVELY = { 'raster-saturation': 0, 'raster-brightness-min': 0 };
 
 export function createMap(container: HTMLElement): ParcelMap {
   const map = new maplibregl.Map({
@@ -63,7 +78,8 @@ export function createMap(container: HTMLElement): ParcelMap {
     style: baseStyle(),
     center: [2.3522, 48.8566], // Paris
     zoom: 12,
-    attributionControl: { compact: true },
+    // One line of our own (`credit`): the built-in one repeats producers and hides under the buttons.
+    attributionControl: false,
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -77,6 +93,30 @@ export function createMap(container: HTMLElement): ParcelMap {
     ro.observe(container);
   }
 
+  const line = document.createElement('p');
+  line.className = 'map-credit';
+  container.after(line);
+  let base: BaseLayer = 'plan';
+  let past = false;
+  let grey = false;
+  let over: string[] = [];
+  const credits = () => {
+    const { basemapPlan, basemapOrtho } = getSettings();
+    const ign = base === 'osm' ? past : past || /geopf|ign/.test(base === 'plan' ? basemapPlan : basemapOrtho);
+    line.replaceChildren(...creditLine([...(ign ? ['IGN'] : []), ...(base === 'osm' ? ['OpenStreetMap'] : []), ...over]).flatMap((name, i): (Node | string)[] => {
+      const sep = i ? ' · ' : 'Données : ';
+      if (name !== OSM) return [sep, name];
+      const a = document.createElement('a');
+      Object.assign(a, { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', textContent: name });
+      return [sep, a];
+    }));
+  };
+  credits();
+  const calmed = (id: string) => {
+    if (!map.getLayer(id)) return;
+    for (const [k, v] of Object.entries(grey ? QUIET[id === 'ign_ortho' || id === HISTORY ? 'photo' : 'plan'] : LIVELY)) map.setPaintProperty(id, k, v);
+  };
+
   let ready = false;
   const pending: (() => void)[] = [];
   const whenReady = (fn: () => void) => (ready ? fn() : pending.push(fn));
@@ -86,6 +126,7 @@ export function createMap(container: HTMLElement): ParcelMap {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] },
     });
+    for (const id of [PAST, FLOORS.areas, FLOORS.marked, FLOORS.lines]) map.addLayer({ id, type: 'background', layout: { visibility: 'none' } });
     // Fill + stroke + vertex dots per design/MASTER §6 (accent-tint / accent).
     map.addLayer({
       id: 'parcel-fill',
@@ -98,47 +139,15 @@ export function createMap(container: HTMLElement): ParcelMap {
       id: 'parcel-casing',
       type: 'line',
       source: PARCEL_SOURCE,
-      paint: { 'line-color': '#FCFBF8', 'line-width': 5, 'line-opacity': 0.85 },
+      paint: { 'line-color': '#FCFBF8', 'line-width': 8, 'line-opacity': 0.9 },
     });
     map.addLayer({
       id: 'parcel-line',
       type: 'line',
       source: PARCEL_SOURCE,
-      paint: { 'line-color': '#2F5170', 'line-width': 2.2 },
+      paint: { 'line-color': '#2F5170', 'line-width': 3.5 },
     });
-    // Transit overlay (risk/transport layer per plan.md Milestone C).
-    map.addSource(TRANSIT_SOURCE, {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
-    });
-    map.addLayer({
-      id: 'transit-dot',
-      type: 'circle',
-      source: TRANSIT_SOURCE,
-      paint: {
-        'circle-radius': 5,
-        'circle-color': '#9C6E23',
-        'circle-stroke-color': '#FCFBF8',
-        'circle-stroke-width': 1.5,
-      },
-    });
-    // Stop names show in the dossier list; a symbol/text layer would need a
-    // `glyphs` font endpoint in the style (which we don't host), so we keep dots
-    // and attach the name to a hover popup instead.
-    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
-    map.on('mouseenter', 'transit-dot', (e) => {
-      map.getCanvas().style.cursor = 'pointer';
-      const f = e.features?.[0];
-      const name = (f?.properties as { name?: string } | undefined)?.name;
-      if (f && name && f.geometry.type === 'Point') {
-        const [x, y] = f.geometry.coordinates as [number, number];
-        popup.setLngLat([x, y]).setText(name).addTo(map);
-      }
-    });
-    map.on('mouseleave', 'transit-dot', () => {
-      map.getCanvas().style.cursor = '';
-      popup.remove();
-    });
+    map.addLayer({ id: FLOORS.top, type: 'background', layout: { visibility: 'none' } });
     ready = true;
     pending.splice(0).forEach((fn) => fn());
   });
@@ -148,32 +157,41 @@ export function createMap(container: HTMLElement): ParcelMap {
     src?.setData({ type: 'FeatureCollection', features } as never);
   }
 
+  /** The parcel with `metres` of ground on each side, in the part of the map no panel covers. */
+  function frameParcel(geom: Geometry, metres: number) {
+    const [minLon, minLat, maxLon, maxLat] = bbox(geom);
+    const dLat = metres / 111_300;
+    const dLon = dLat / Math.cos((minLat * Math.PI) / 180);
+    const room = map.getContainer().clientWidth;
+    // The list of layers, open or about to be.
+    const left = document.querySelector('.ml.closed') || room < 640 ? 0 : 264;
+    map.fitBounds([[minLon - dLon, minLat - dLat], [maxLon + dLon, maxLat + dLat]], {
+      padding: { top: 60, right: 20, bottom: 110, left: left + 28 }, maxZoom: 19, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500,
+    });
+  }
+
   return {
     map,
+    frameParcel(geom, metres) { whenReady(() => frameParcel(geom, metres)); },
     showParcel(geom) {
       whenReady(() => {
         setData([{ type: 'Feature', geometry: geom, properties: {} }]);
-        const [minLon, minLat, maxLon, maxLat] = bbox(geom);
-        map.fitBounds([[minLon, minLat], [maxLon, maxLat]], { padding: 80, maxZoom: 19, duration: 500 });
+        frameParcel(geom, 2 * AROUND);
       });
     },
     clearParcel() {
       whenReady(() => setData([]));
     },
-    showTransit(stops) {
-      whenReady(() => {
-        const src = map.getSource(TRANSIT_SOURCE) as maplibregl.GeoJSONSource | undefined;
-        src?.setData({
-          type: 'FeatureCollection',
-          features: stops.map((s) => ({
-            type: 'Feature',
-            geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-            properties: { name: s.name, kind: s.kind },
-          })),
-        } as never);
-      });
+    whenReady,
+    quiet(on) {
+      if (on === grey) return;
+      grey = on;
+      whenReady(() => ['ign_plan', 'ign_ortho', 'osm', HISTORY].forEach(calmed));
     },
+    credit(names) { over = names; credits(); },
     setBase(layer) {
+      base = layer;
+      credits();
       whenReady(() => {
         map.setLayoutProperty('ign_plan', 'visibility', layer === 'plan' ? 'visible' : 'none');
         map.setLayoutProperty('ign_ortho', 'visibility', layer === 'ortho' ? 'visible' : 'none');
@@ -181,12 +199,15 @@ export function createMap(container: HTMLElement): ParcelMap {
       });
     },
     showHistory(period, opacity) {
+      past = !!period;
+      credits();
       whenReady(() => {
         if (map.getLayer(HISTORY)) map.removeLayer(HISTORY);
         if (map.getSource(HISTORY)) map.removeSource(HISTORY);
         if (!period) return;
-        map.addSource(HISTORY, { type: 'raster', tiles: [periodTiles(period)], tileSize: 256, minzoom: 6, maxzoom: period.maxzoom, attribution: '© IGN Géoplateforme' });
-        map.addLayer({ id: HISTORY, type: 'raster', source: HISTORY, paint: { 'raster-opacity': opacity } }, 'parcel-fill');
+        map.addSource(HISTORY, { type: 'raster', tiles: [periodTiles(period)], tileSize: 256, minzoom: 6, maxzoom: period.maxzoom });
+        map.addLayer({ id: HISTORY, type: 'raster', source: HISTORY, paint: { 'raster-opacity': opacity } }, PAST);
+        calmed(HISTORY);
       });
     },
     fadeHistory(opacity) {

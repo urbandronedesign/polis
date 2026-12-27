@@ -9,6 +9,7 @@ import type { Geometry, ParcelFeature, Position } from './apicarto';
 import { cached } from './cache';
 import { coveredShare } from './geometry';
 import { filetText, type Filet } from '../plu/parisRules';
+import type { RuleKey } from '../plu/rules';
 
 const API = 'https://opendata.paris.fr/api/explore/v2.1/catalog/datasets';
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,6 +20,8 @@ export interface PlanFact {
   value: string;
   source: string;
   url: string;
+  /** Rules it must be read with: also written beside them. */
+  beside?: RuleKey[];
 }
 
 export interface ParisSector {

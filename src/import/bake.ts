@@ -1,7 +1,6 @@
 /** Gathers a model's triangles by colour, near the origin, ready for the graphics card and for measuring. */
 
-import type { Texture } from 'three';
-import { BadModel, counter, DAMAGED, type Raw, type UpAxis } from './raw';
+import { BadModel, counter, DAMAGED, type Picture, type Raw, type UpAxis } from './raw';
 
 export interface Batch {
   position: Float32Array;
@@ -10,7 +9,7 @@ export interface Batch {
   index: Uint32Array;
   colour: number;
   opacity: number;
-  map: Texture | null;
+  map: Picture | null;
 }
 export interface Baked {
   batches: Batch[];
@@ -50,7 +49,7 @@ export function bake(raw: Raw): Baked {
         if (v[k] > max[k]) max[k] = v[k];
       }
     }
-    const key = `${p.colour}|${p.opacity}|${p.map?.uuid ?? ''}`;
+    const key = `${p.colour}|${p.opacity}|${p.map?.id ?? ''}`;
     const g = groups.get(key) ?? { parts: [], corners: 0, vertices: 0 };
     g.parts.push(p);
     g.corners += corners;

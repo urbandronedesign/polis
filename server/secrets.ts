@@ -1,5 +1,5 @@
 /**
- * Keeps the Cesium ion key encrypted by Windows for the current user account
+ * Keeps a secret (the Cesium ion key; the assistant's keys, server/assistant.ts) encrypted by Windows for the current user account
  * (DPAPI), in a file outside the project. The key is never logged, nor put on a
  * command line. Elsewhere than Windows it is kept in memory until Polis stops.
  */
@@ -27,14 +27,17 @@ function dpapi(verb: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
 /** A Cesium ion key is a signed token in three parts. */
 export const looksLikeKey = (s: unknown): s is string => typeof s === 'string' && s.length < 4000 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(s);
 
+/** Polis's own files on this computer, outside the project. */
+export const dataDir = (): string => process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis');
+
 export class KeyStore {
   private memory: string | null = null;
   readonly encrypted: boolean;
   private file: string;
   /** `null`: in memory only, never on the disk. */
-  constructor(dir: string | null = process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis')) {
+  constructor(dir: string | null = dataDir(), name = 'cesium-key') {
     this.encrypted = dir !== null && process.platform === 'win32';
-    this.file = path.join(dir ?? '', 'cesium-key.dpapi');
+    this.file = path.join(dir ?? '', `${name}.dpapi`);
   }
   async set(key: string): Promise<void> {
     if (this.encrypted) {

@@ -4,7 +4,7 @@
  */
 
 import type { File3dmObject, GeometryBase, Mesh, RhinoModule } from 'rhino3dm';
-import { BadModel, counter, DAMAGED, type Part, type Raw } from './raw';
+import { BadModel, counter, DAMAGED, MAX_OBJECTS, MAX_TRIANGLES, TOO_MANY, type Part, type Raw } from './raw';
 
 /** Rows then columns, as Rhino writes them. */
 type Rows = Record<`M${0 | 1 | 2 | 3}${0 | 1 | 2 | 3}`, number>;
@@ -20,11 +20,24 @@ const hex = ({ r, g, b }: Rgb): number => (r << 16) | (g << 8) | b;
 const free = (o: object | null): void => { (o as { delete?: () => void } | null)?.delete?.(); };
 const MAX_DEPTH = 20;
 const MAX_COPIES = 50_000;
+/** Triangles made of one SubD. */
+const MAX_SUBD = 400_000;
+
+/** How many times a SubD can be split and stay light. A face with n sides gives n faces, then each gives 4: 2 triangles each. */
+export function splits(faces: number, edges: number): number {
+  const once = 2 * Math.max(4 * faces, 2 * edges);
+  if (once > MAX_TRIANGLES) throw new BadModel(`Modèle trop lourd : une SubD de ${faces.toLocaleString('fr-FR')} faces. Simplifiez-la, ou importez le bâtiment seul.`);
+  return 4 * once <= MAX_SUBD ? 2 : once <= MAX_SUBD ? 1 : 0;
+}
 
 /** `skip`: names of the layers of Polis's own export (dxf/site.ts), already on screen. */
 export function read3dm(rhino: RhinoModule, bytes: Uint8Array, skip: string[] = []): Raw {
   const doc = rhino.File3dm.fromByteArray(bytes);
   if (!doc) throw new BadModel(DAMAGED);
+  if (doc.objects.count > MAX_OBJECTS) {
+    free(doc);
+    throw new BadModel(TOO_MANY);
+  }
   const ours = new Set(skip);
   const layers = new Map<number, { visible: boolean; ours: boolean }>();
   for (const l of doc.layers) {
@@ -37,7 +50,11 @@ export function read3dm(rhino: RhinoModule, bytes: Uint8Array, skip: string[] = 
   let hidden = 0;
   let subds = 0;
 
+  // While reading, before each copy: the file holds its meshes compressed.
+  const reading = counter();
+
   function data(m: Mesh): Data {
+    reading(Math.max(2 * m.faces.count, m.vertices.count / 3));
     const b = m.toThreejsBuffers(false);
     let position: Part['position'] = b.position;
     // Buffers are 32-bit: far from the origin (Lambert-93) they move corners by up to half a metre.
@@ -57,14 +74,17 @@ export function read3dm(rhino: RhinoModule, bytes: Uint8Array, skip: string[] = 
     if (g instanceof rhino.Extrusion) m = g.getMesh(rhino.MeshType.Any);
     else if (g instanceof rhino.SubD) {
       // No stored mesh is needed: the faces are split twice, very close to the smooth surface.
-      g.subdivide(2);
+      const times = splits(g.faces.count, g.edges.count);
+      if (times) g.subdivide(times);
       m = rhino.Mesh.createFromSubDControlNet(g);
       subds++;
     } else if (g instanceof rhino.Brep) {
       m = new rhino.Mesh();
       let lacking = false;
+      let pieces = 0;
       for (const f of g.faces) {
         const part = f.getMesh(rhino.MeshType.Any);
+        if (part && (pieces += part.faces.count) > MAX_TRIANGLES) reading(pieces); // refuses, before one more copy
         if (part) m.append(part);
         else lacking = true;
         free(part);
@@ -94,7 +114,7 @@ export function read3dm(rhino: RhinoModule, bytes: Uint8Array, skip: string[] = 
     } else if (!shown && !inBlock) hidden++;
     else {
       const block = g instanceof rhino.InstanceReferenceGeometry ? { id: g.parentIdefId, at: columns(g.xform as unknown as Rows) } : null;
-      const mesh = block ? null : meshOf(g);
+      const mesh = block || !shown ? null : meshOf(g);
       if (mesh === null && !block && shown) {
         const kind = NAMES.find(([c]) => g instanceof c)?.[1] ?? 'objet';
         const where = `${kind}${a.name ? ` « ${a.name.slice(0, 40)} »` : ''}`;

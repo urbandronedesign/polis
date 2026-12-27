@@ -9,6 +9,8 @@ import type { SiteData } from '../site/site';
 import { seasonsSection } from './climate';
 import { RISKS_MISSING, RISKS_NONE, CLAY_MISSING, STOPS_MISSING } from '../site/wording';
 import type { StopKind } from '../data/transport';
+import { ref, riskRef, stopKey } from '../map-layers/links';
+import { linked } from '../map-layers/row';
 
 function kv(k: string, v: string): HTMLElement {
   return el('div', { class: 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
@@ -37,8 +39,8 @@ function sunSection(site: SiteData): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
   box.append(
     el('h3', { class: 'eyebrow' }, 'Ensoleillement (calculé)'),
-    kv('Hauteur solaire midi — été', `${fr(s.summerSolsticeNoonAltitudeDeg)}°`),
-    kv('Hauteur solaire midi — hiver', `${fr(s.winterSolsticeNoonAltitudeDeg)}°`),
+    linked(kv('Hauteur solaire midi — été', `${fr(s.summerSolsticeNoonAltitudeDeg)}°`), ref('soleil-vent-pente', 'soleil')),
+    linked(kv('Hauteur solaire midi — hiver', `${fr(s.winterSolsticeNoonAltitudeDeg)}°`), ref('soleil-vent-pente', 'soleil')),
     kv('Durée du jour — été / hiver', `${fr(s.summerDayLengthHours)} h / ${fr(s.winterDayLengthHours)} h`),
   );
   return box;
@@ -46,16 +48,16 @@ function sunSection(site: SiteData): HTMLElement {
 
 function topoSection(site: SiteData): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
-  box.append(el('h3', { class: 'eyebrow' }, 'Topographie (RGE ALTI)'));
+  box.append(el('h3', { class: 'eyebrow' }, `Topographie (IGN${site.topography?.source ? `, ${site.topography.source}` : ''})`));
   if (!site.topography) {
     box.append(missing('Altimétrie non récupérée : le service IGN ne répond pas.'));
     return box;
   }
   const t = site.topography;
   box.append(
-    kv('Altitude', `${fr(t.elevationM)} m`),
-    kv('Pente', `${fr(t.slope.slopePct)} %`),
-    kv('Exposition', `${compass(t.slope.aspectDeg)} (${t.slope.aspectDeg}°)`),
+    linked(kv('Altitude', `${fr(t.elevationM)} m`), ref('fait', 'relief')),
+    linked(kv('Pente moyenne sur 60 m', `≈ ${Math.round(t.slope.slopePct)} %`), ref('relief-courbes')),
+    kv('Exposition', t.slope.slopePct < 2 || t.steady === false ? 'pas de direction nette' : `${compass(t.slope.aspectDeg)} (${t.slope.aspectDeg}°)`),
   );
   return box;
 }
@@ -69,9 +71,9 @@ function risksSection(site: SiteData): HTMLElement {
     return box;
   }
   if (!r.risks.length) box.append(el('p', { class: 'muted' }, RISKS_NONE));
-  for (const item of r.risks.slice(0, 8)) box.append(kv(item.label, 'recensé'));
+  for (const item of r.risks.slice(0, 8)) box.append(linked(kv(item.label, 'recensé'), riskRef(item.label)));
   if (r.risks.length > 8) box.append(el('p', { class: 'srcline' }, `… et ${r.risks.length - 8} autres, listés dans l’export.`));
-  if (r.clayHazard) box.append(kv('Argiles (RGA)', r.clayHazard));
+  if (r.clayHazard) box.append(linked(kv('Argiles (RGA)', r.clayHazard), ref('sol-argiles')));
   if (r.clayUnavailable) box.append(missing(CLAY_MISSING));
   return box;
 }
@@ -88,7 +90,7 @@ function transportSection(site: SiteData): HTMLElement {
     return box;
   }
   for (const stop of site.transport.slice(0, 8)) {
-    box.append(kv(`${KIND_LABEL[stop.kind]} · ${stop.name}`, `${stop.distanceM} m`));
+    box.append(linked(kv(`${KIND_LABEL[stop.kind]} · ${stop.name}`, `${stop.distanceM} m`), ref('arrets-proches', stopKey(stop))));
   }
   return box;
 }
@@ -111,7 +113,7 @@ function envSection(site: SiteData): HTMLElement {
     );
   }
   box.append(
-    kv('Indice qualité air (EU)', e.air.europeanAqi === null ? ABSENT : String(e.air.europeanAqi)),
+    linked(kv('Indice qualité air (EU)', e.air.europeanAqi === null ? ABSENT : String(e.air.europeanAqi)), ref('fait', 'air')),
     kv('PM2.5 / PM10', e.air.pm25 === null && e.air.pm10 === null ? ABSENT : `${e.air.pm25 === null ? ABSENT : fr(e.air.pm25)} / ${e.air.pm10 === null ? ABSENT : fr(e.air.pm10)} µg/m³`),
   );
   return box;

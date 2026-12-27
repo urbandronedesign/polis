@@ -4,7 +4,7 @@ import { readChapter, withReadings } from '../plu/readings';
 import { solarProfile } from '../data/sun';
 import type { SiteData } from '../site/site';
 import { createModel, oneBlock } from '../volume/model';
-import { addBlock } from '../volume/blocks';
+import { addBlock, ownChange, shift } from '../volume/blocks';
 import type { Pt } from '../volume/frame';
 import { LlmError, type Answer, type Message } from './llm';
 import { connectPolis, type ToolHost } from './mcp';
@@ -71,8 +71,27 @@ describe('PLU tools, through MCP', () => {
     const { call, d } = await setup();
     d.planFacts = [{ label: 'Plafond des hauteurs', value: '31 m', source: 'Ville de Paris', url: 'https://example.org/plan' }];
     const r = await call('regles_plu', { regle: 'hauteur_max_m' });
-    expect(r.text.startsWith('{"lu_sur_le_plan_de_la_ville_a_verifier":[{"sujet":"Plafond des hauteurs","valeur":"31 m"')).toBe(true);
+    expect(r.text.startsWith('{"lu_sur_le_plan_a_verifier":[{"sujet":"Plafond des hauteurs","valeur":"31 m"')).toBe(true);
     expect(r.sources).toMatchObject([{ kind: 'plan', quote: '31 m', status: expect.stringContaining('à vérifier') }]);
+  });
+
+  it('names whose plan it is, and reads nothing in a PSMV', async () => {
+    const fact = { label: 'Hauteur au plan', value: 'R+2+C', source: 'Nantes Métropole', url: 'https://example.org/plan' };
+    for (const [codeInsee, whose] of [['44109', 'Nantes Métropole'], ['75056', 'la Ville']]) {
+      const { call, d } = await setup();
+      d.parcel = { ...d.parcel, codeInsee };
+      d.planFacts = [fact];
+      expect((await call('regles_plu')).sources[0].status).toBe(`lu sur le plan de ${whose}, à vérifier au plan`);
+    }
+    const { call, d } = await setup();
+    d.tierA.documentType = 'PSMV';
+    d.rules = d.rules.map((r) => (r.key === 'hauteur_max_m' ? { ...r, value: 12, provenance: 'confirmed', confirmed: true, citation: { quote: '12 mètres', article: 'UA 10' } } : r));
+    for (const [name, args] of [['regles_plu', { regle: 'hauteur_max_m' }], ['chercher_reglement', { mots: 'hauteur', tout_le_document: true }]] as const) {
+      const r = await call(name, args);
+      expect(JSON.parse(r.text), name).toMatchObject({ statut: 'non déterminé', raison: expect.stringContaining('PSMV') });
+      expect(r.text, name).not.toContain('12');
+      expect(r.sources, name).toEqual([]);
+    }
   });
 
   it('gives a search hit with what comes just before it', async () => {
@@ -99,6 +118,26 @@ describe('PLU tools, through MCP', () => {
     expect(wide.text).toContain('zone naturelle');
     expect(wide.sources.every((s) => s.article?.startsWith('UA'))).toBe(true);
     expect((await call('chercher_reglement', { mots: 'piscine' })).text).toContain('non déterminé');
+  });
+
+  it('puts the exception beside the extract, for the chat and for Claude', async () => {
+    const text = CHAPTER.replace('au faîtage.', 'au faîtage, sauf en secteur UAa où elle est limitée à 9 m.');
+    expect(text).not.toBe(CHAPTER);
+    const { host, d } = await setup({ reglementText: async () => text });
+    d.rules = withReadings(d.rules, readChapter(text, 'UA', 40).readings);
+    for (const [name, args] of [['regles_plu', { regle: 'hauteur_max_m' }], ['chercher_reglement', { mots: 'hauteur' }]] as const) {
+      const r = await host.call(name, args, new AbortController().signal);
+      expect(r.text, name).toContain('"exception_ou_condition":["sauf en secteur UAa où elle est limitée à 9 m"]');
+      expect(r.sources.some((s) => s.conditions?.length), name).toBe(true);
+    }
+  });
+
+  it('cites the common provisions with their article, never as the rule of the parcel', async () => {
+    const zone = 'PLU DE PARIS 1 / 9\nPARTIE 2 : DISPOSITIONS GÉNÉRALES\nAPPLICABLES À L’ENSEMBLE DU\nTERRITOIRE COUVERT PAR LE PLU\nI. DISPOSITIONS COMMUNES AUX CLOTURES\nElles valent pour toutes les zones du plan.\nLes clôtures provisoires sont interdites sur rue, sauf indication contraire.\nPARTIE 3 : RÈGLEMENTS DES ZONES\n';
+    const { host } = await setup({ reglementText: async () => zone + CHAPTER });
+    const r = await host.call('chercher_reglement', { mots: 'clôtures provisoires', tout_le_document: true }, new AbortController().signal);
+    expect(r.text).toContain('Jamais la règle de la parcelle à elle seule');
+    expect(r.sources).toMatchObject([{ label: 'Règlement, dispositions générales', article: 'I des dispositions générales (partie 2)' }]);
   });
 
   it('has no way to confirm a rule, and no capacity', async () => {
@@ -146,6 +185,32 @@ describe('actions', () => {
     expect((await race.call('modifier_volume', { niveaux: 6 })).text).toContain('changé');
     expect(w.model.project.blocks[0].levels).toBe(5);
   });
+  const far: Pt[] = square.map(([x, y]) => [x + 60, y]);
+  it('is given up only when its own volume has changed: work on another one is kept', async () => {
+    const w = workshop();
+    w.model.edit({ blocks: addBlock(w.model.project.blocks, far, 0, 3, 3).blocks });
+    const { call } = await setup({ workshop: () => w, approve: async () => { w.model.edit({ blocks: shift(w.model.project.blocks, 1, 2, 0) }); return true; } });
+    expect((await call('modifier_volume', { volume: 2, niveaux: 6 })).failed).toBe(false);
+    expect(w.model.project.blocks.map((b) => [b.levels, b.outline[0][0]])).toEqual([[4, square[0][0] + 2], [6, far[0][0]]]);
+    expect((await call('modifier_volume', { volume: 1, niveaux: 6 })).text).toContain('Ce volume a changé');
+  });
+  it('waits while the volume, or the one it stands on, is held; and a drag of another one keeps it', async () => {
+    const w = workshop();
+    w.model.edit({ blocks: addBlock(w.model.project.blocks, far, 0, 3, 3).blocks });
+    const start = w.model.project.blocks;
+    const mine = ownChange(start);
+    const said: (string | null | undefined)[] = [];
+    const { call } = await setup({ workshop: () => w, approve: async (p) => { said.push(p.blocked?.()); return true; } });
+    const letGo = w.model.hold(1);
+    expect((await call('modifier_volume', { volume: 1, niveaux: 6 })).text).toContain('tenait ce volume');
+    expect((await call('modifier_volume', { volume: 2, niveaux: 6 })).failed).toBe(false);
+    expect(said.map((x) => !!x)).toEqual([true, false]);
+    // The finger that was resting on volume 1 now moves.
+    w.model.drag({ blocks: mine(w.model.project.blocks, shift(start, 1, 1, 0)).blocks });
+    letGo();
+    w.model.endDrag();
+    expect(w.model.project.blocks.map((b) => b.levels)).toEqual([4, 6]);
+  });
   it('asks which volume when there are several, and what stands on it follows', async () => {
     const w = workshop();
     w.model.edit({ blocks: addBlock(w.model.project.blocks, square, 12).blocks });
@@ -174,7 +239,7 @@ describe('conversation loop', () => {
     let n = 0;
     const conversation = newConversation();
     const run = runTurn({
-      conversation, question: o.question ?? 'Quelle est la hauteur maximale ?', host, events: quiet, parcelId: () => 'AB 12', signal: o.signal ?? new AbortController().signal,
+      to: 'x', conversation, question: o.question ?? 'Quelle est la hauteur maximale ?', host, events: quiet, parcelId: () => 'AB 12', signal: o.signal ?? new AbortController().signal,
       llm: async (m, tools) => answers(++n, m, tools.length),
     });
     return { run, conversation, count: () => n };

@@ -4,6 +4,7 @@ import './context.css';
 import type { Geometry } from '../data/apicarto';
 import { centroid } from '../data/geometry';
 import { clear, el } from '../ui/dom';
+import { usesFingers } from '../ui/touch';
 import { makeFrame, polygons } from '../volume/frame';
 import { fetchContext, type ContextData, type MapBuilding } from './data';
 import { printSvg, saveSvg } from './output';
@@ -121,8 +122,8 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
     readout.textContent = '';
     if (svg) {
       page.innerHTML = svg;
-      if (typeof kind !== 'string') readout.textContent = kind.read ? 'Passez sur la carte pour lire ses données.' : '';
-      else if (kind !== 'rues' && kind !== 'densite') readout.textContent = 'Passez sur un bâtiment pour lire ses données.';
+      if (typeof kind !== 'string') readout.textContent = kind.read ? `${usesFingers() ? 'Touchez' : 'Passez sur'} la carte pour lire ses données.` : '';
+      else if (kind !== 'rues' && kind !== 'densite') readout.textContent = `${usesFingers() ? 'Touchez' : 'Passez sur'} un bâtiment pour lire ses données.`;
       return;
     }
     clear(page);
@@ -164,7 +165,7 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
     if (i && data?.buildings.ok) readout.textContent = describe(data.buildings.items[Number(i)]);
   });
 
-  page.addEventListener('pointermove', (e) => {
+  const readAt = (e: PointerEvent) => {
     if (typeof kind === 'string' || !kind.read) return;
     const got = loaded.get(keyOf(kind));
     const svg = page.querySelector('svg');
@@ -175,7 +176,9 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
     const p: [number, number] = [((at.x - cx) * scale) / 1000, ((cy - at.y) * scale) / 1000];
     const v = groundBox(format, scale);
     if (p[0] > v.x0 && p[0] < v.x1 && p[1] > v.y0 && p[1] < v.y1) readout.textContent = kind.read(got.data, p);
-  });
+  };
+  page.addEventListener('pointermove', readAt);
+  page.addEventListener('pointerdown', readAt); // a finger that taps does not move
 
   const fileName = () => `${titleOf(kind)}-${o.label}-${scale}-${format}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 90);
 

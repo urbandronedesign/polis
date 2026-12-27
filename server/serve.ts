@@ -11,6 +11,7 @@ import { isLocalHost } from './guard';
 import { createLab, isLabAddress, type LabConfig } from './lab';
 import { SERVICES } from './proxy';
 import { KeyStore } from './secrets';
+import { createSession } from './session';
 
 /**
  * Fixed on purpose: the browser engine files the user's drawings under the page's
@@ -39,7 +40,7 @@ export interface Serving {
 }
 
 /** Rejects when the port is taken (EADDRINUSE) or reserved by Windows (EACCES): never moves to another one. */
-export const serve = (root: string, port = PORT, api = createApi()): Promise<Serving> =>
+export const serve = (root: string, port = PORT, session = createSession(), api = createApi(SERVICES, new KeyStore(), undefined, { session })): Promise<Serving> =>
   listen(root, port, '127.0.0.1', api, (req) => isLocalHost(req.headers.host));
 
 /** `listenOn` and `services` are for tests, which must not open a port on the network. */

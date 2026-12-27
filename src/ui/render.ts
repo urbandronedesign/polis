@@ -5,23 +5,30 @@
  */
 
 import { el, clear } from './dom';
+import { deliberate } from './deliberate';
 import type { ParcelDossier } from '../plu/fetch';
-import type { PluRule } from '../plu/rules';
+import { AT_TABLE, type PluRule } from '../plu/rules';
 import { READER_VERSION, type Reading } from '../plu/readings';
+import { isUnreadPsmv, PSMV_MESSAGE, PSMV_WHY } from '../plu/psmv';
 import { undeterminedRules } from '../plu/trust';
+import { givesFigures, NO_FIGURES, NO_FIGURES_WHY } from '../plu/unchecked';
 import { groupServitudes, planText } from '../plu/planText';
 import type { SiteData } from '../site/site';
 import { renderSite } from './site';
 import { siteSynthesis } from '../site/synthesis';
+import { planFactRef, planKey, ref } from '../map-layers/links';
+import { linked } from '../map-layers/row';
 import { parisCalculations } from '../plu/parisRules';
 
 export interface DossierHandlers {
   onFetchReglement(url?: string): void | Promise<void>;
   onFetchFromGpu(): void | Promise<void>;
   onRead(text: string): void;
-  onRetain(key: string, index: number): void;
+  /** `applies`: the user ticked that the parcel is in the sector or case the passage names. */
+  onRetain(key: string, index: number, applies?: boolean, atTable?: boolean): void;
   onExtract(text: string): void;
-  onConfirm(key: string): void;
+  /** `atTable`: by a finger, after the slow gesture (deliberate.ts). */
+  onConfirm(key: string, atTable?: boolean): void;
   onUndetermined(key: string): void;
   onStreetWidth(m: number | null): void;
   onStep(step: 'site' | 'rules' | 'brief' | 'volume'): void;
@@ -91,7 +98,7 @@ function renderTierA(dossier: ParcelDossier): HTMLElement {
 
   box.append(
     el('h3', { class: 'eyebrow', style: 'margin-top:16px' }, 'Zonage · source officielle'),
-    tierA.zoneCode ? prov('confirmed', '✓ Zone', tierA.zoneCode) : prov('undetermined', 'Zone', '— non déterminé'),
+    tierA.zoneCode ? linked(prov('confirmed', '✓ Zone', tierA.zoneCode), ref('plu-zones', tierA.zoneCode)) : prov('undetermined', 'Zone', '— non déterminé'),
   );
   const cite = el('div', { class: 'srcline' },
     `${tierA.documentType}${tierA.approvalDate ? ` · approuvé ${tierA.approvalDate}` : ''}`);
@@ -99,9 +106,9 @@ function renderTierA(dossier: ParcelDossier): HTMLElement {
   box.append(cite);
 
   for (const p of dossier.planFacts ?? []) {
-    box.append(kv(p.label, p.value), el('div', { class: 'srcline' }, 'À vérifier au plan · ', el('a', { href: p.url, target: '_blank' }, p.source)));
+    box.append(linked(kv(p.label, p.value), planFactRef(p.label)), el('div', { class: 'srcline' }, 'À vérifier au plan · ', el('a', { href: p.url, target: '_blank' }, p.source)));
   }
-  if (tierA.prescriptions.length) box.append(kvList('Prescriptions', tierA.prescriptions));
+  if (tierA.prescriptions.length) box.append(kvList('Prescriptions', tierA.prescriptions, 'plu-prescriptions'));
   if (tierA.servitudes.length) box.append(renderServitudes(tierA.servitudes));
   return box;
 }
@@ -113,10 +120,10 @@ function renderServitudes(items: string[]): HTMLElement {
   const box = kvList('Servitudes d’utilité publique (SUP)', []);
   const list = box.querySelector('ul')!;
   for (const g of groupServitudes(items)) {
-    list.append(el('li', {}, g.names.length < 4 ? g.names[0].full : el('details', { class: 'rule' },
+    list.append(el('li', {}, g.names.length < 4 ? linkedText(g.names[0].full, g.names[0].full, 'plu-servitudes') : el('details', { class: 'rule' },
       el('summary', {}, el('span', {}, `${g.title} (${g.names.length})`)),
-      el('ul', {}, ...g.names.map((n) => el('li', {}, n.short))))));
-    if (g.names.length < 4) list.append(...g.names.slice(1).map((n) => el('li', {}, n.full)));
+      el('ul', {}, ...g.names.map((n) => el('li', {}, linkedText(n.short, n.full, 'plu-servitudes')))))));
+    if (g.names.length < 4) list.append(...g.names.slice(1).map((n) => el('li', {}, linkedText(n.full, n.full, 'plu-servitudes'))));
   }
   return box;
 }
@@ -132,7 +139,7 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
   if (!determined.length) {
     const read = dossier.rules.some((r) => r.readings?.length);
     box.append(
-      el('p', { class: 'muted' }, read ? 'Aucune règle retenue pour l’instant : choisissez ci-dessous.' : 'Aucune règle lue pour l’instant.'),
+      el('p', { class: 'muted' }, read ? (givesFigures(dossier) ? 'Aucune règle retenue pour l’instant : choisissez ci-dessous.' : NO_FIGURES) : 'Aucune règle lue pour l’instant.'),
       read ? foldedControls(dossier, handlers) : renderReglementControls(dossier, handlers),
     );
     return box;
@@ -172,7 +179,7 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
               ...docLink(current.citation.url ?? dossier.tierA.citation.url)))
         : null),
     el('div', { class: 'actions' },
-      el('button', { class: 'btn primary', onclick: () => handlers.onConfirm(current.key) }, 'Confirmer'),
+      deliberate(el('button', { class: 'btn primary' }, 'Confirmer'), `${current.label} : ${fmtRuleValue(current)}`, (finger) => handlers.onConfirm(current.key, finger)),
       el('button', { class: 'btn', onclick: () => handlers.onUndetermined(current.key) }, 'Non déterminé')),
   );
   return box;
@@ -193,25 +200,31 @@ const KIND_FR: Record<Reading['kind'], string> = {
 function renderReading(rule: PluRule, r: Reading, index: number, url: string | undefined, handlers: DossierHandlers): HTMLElement {
   const shown = r.kind === 'value' ? fmtRuleValue({ ...rule, value: r.value ?? null }) : KIND_FR[r.kind];
   const kept = rule.confirmed && rule.value === r.value && rule.citation?.quote === r.quote;
+  // A sector or special case: the button waits until the reader has said the parcel is in it.
+  const box = r.kind === 'value' && r.otherSector && !kept ? el('input', { type: 'checkbox', onchange: () => { button!.disabled = !box!.checked; } }) as HTMLInputElement : null;
+  const button = r.kind === 'value'
+    ? deliberate(el('button', {
+        class: 'btn',
+        disabled: box ? true : undefined,
+        'data-id': `${rule.key} ${index}`,
+        'aria-label': `${kept ? 'Valeur retenue : ' : 'Retenir '}${shown} pour ${rule.label}`,
+      }, kept ? `✓ ${shown} retenu` : `Retenir ${shown}`), `${rule.label} : ${shown}`, (finger) => { if (!box || box.checked) handlers.onRetain(rule.key, index, box?.checked, finger); })
+    : null;
   return el('div', { class: 'reading' },
     el('div', { class: 'rval' }, shown),
     r.scope ? el('div', { class: 'rscope' }, r.scope) : null,
     el('blockquote', { class: 'quote' }, r.quote,
       el('span', { class: 'cite' }, `art. ${r.article}${r.page ? ` · p. ${r.page} du PDF` : ''}`, ...docLink(url))),
-    r.kind === 'value'
-      ? el('button', {
-          class: 'btn',
-          'data-id': `${rule.key} ${index}`,
-          'aria-label': `${kept ? 'Valeur retenue : ' : 'Retenir '}${shown} pour ${rule.label}`,
-          onclick: () => handlers.onRetain(rule.key, index),
-        }, kept ? `✓ ${shown} retenu` : `Retenir ${shown}`)
-      : null);
+    box ? el('label', { class: 'rcase' }, box, 'Cet extrait vise un secteur ou un cas particulier. J’ai vérifié que ma parcelle y est.') : null,
+    button);
 }
 
 /** Said wherever the rule is shown: a value the user had retained is never withdrawn silently. */
 export function reviewText(rule: PluRule): string {
   const { value, article, why } = rule.review!;
-  return `${rule.label} : vous aviez retenu ${fmtRuleValue({ ...rule, value })}${article ? ` (art. ${article})` : ''}. Polis relit mieux le règlement et a retiré cette valeur : ${why}. Relisez l’extrait et choisissez de nouveau.`;
+  const kept = `${rule.label} : vous aviez retenu ${fmtRuleValue({ ...rule, value })}${article ? ` (art. ${article})` : ''}.`;
+  if (why === PSMV_WHY || why === NO_FIGURES_WHY) return `${kept} Polis ne tient plus compte de cette valeur : ${why}.`;
+  return `${kept} Polis relit mieux le règlement et a retiré cette valeur : ${why}. Relisez l’extrait et choisissez de nouveau.`;
 }
 
 /** What the règlement says, rule by rule. The user retains what applies to the project. */
@@ -221,7 +234,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
   const box = el('section', { style: 'margin-top:18px' },
     el('h3', { class: 'eyebrow' }, 'Lecture du règlement'),
     el('p', { class: 'srcline' },
-      'Extraits exacts, sans IA. Ouvrez une règle et retenez la valeur qui s’applique à votre projet.'));
+      givesFigures(dossier) ? 'Extraits exacts, sans IA. Ouvrez une règle et retenez la valeur qui s’applique à votre projet.' : 'Articles exacts, sans IA. Ouvrez un sujet et lisez l’article.'));
   for (const rule of rules) {
     const all = rule.readings!.map((r, i) => ({ r, i }));
     const own = all.filter((x) => !x.r.otherSector && !x.r.detail);
@@ -230,7 +243,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
     const kinds = [...new Set(own.map((x) => x.r.kind))];
     const values = own.filter((x) => x.r.kind === 'value').length;
     const status = rule.confirmed
-      ? `✓ ${fmtRuleValue(rule)}`
+      ? `✓ ${fmtRuleValue(rule)}${rule.special ? ' (cas particulier)' : ''}${rule.atTable ? ' · à la table' : ''}`
       : [
           kinds.includes('non_reglemente') && 'non réglementé',
           kinds.includes('plan') && 'plan',
@@ -246,6 +259,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
       d.append(el('div', { class: 'banner-kb', role: 'status' }, el('strong', {}, 'À revoir — '), reviewText(rule)));
     }
     if (rule.confirmed) {
+      if (rule.atTable) d.append(el('p', { class: 'srcline' }, `Valeur ${AT_TABLE}. À relire avec l’enseignant.`));
       d.append(el('div', { class: 'actions' },
         el('button', { class: 'btn', onclick: () => handlers.onUndetermined(rule.key) }, 'Annuler ce choix')));
     }
@@ -324,6 +338,11 @@ let draft: { parcel: string; text: string } | null = null;
 
 function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
   const wrap = el('div', { style: 'margin-top:10px' });
+  if (isUnreadPsmv(dossier)) {
+    wrap.append(el('p', { role: 'status' }, PSMV_MESSAGE));
+    if (dossier.tierA.citation.url) wrap.append(el('div', { class: 'actions' }, el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')));
+    return wrap;
+  }
   // URL of the règlement document. Prefilled from the GPU link when present
   // (often empty), otherwise paste one — geoportail-urbanisme, commune site, etc.
   const urlInput = el('input', {
@@ -368,8 +387,8 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
         class: 'btn',
         onclick: () => handlers.onRead(ta.value),
       }, 'Lire les règles'),
-      el('button', { class: 'btn', onclick: () => handlers.onExtract(ta.value) }, 'Essayer avec l’IA locale (lent)')),
-    el('p', { class: 'srcline', style: 'margin-top:6px' },
+      givesFigures(dossier) && el('button', { class: 'btn', onclick: () => handlers.onExtract(ta.value) }, 'Essayer avec l’IA locale (lent)')),
+    el('p', { class: 'srcline', style: 'margin-top:6px' }, !givesFigures(dossier) ? '« Lire les règles » est immédiat et montre les articles, mot pour mot.' :
       '« Lire les règles » est immédiat et cite le texte exact. L’IA locale prend plusieurs minutes ' +
       'par zone sur un PC sans carte graphique et peut se tromper. ' +
       'Vous confirmez chaque règle.'),
@@ -384,7 +403,7 @@ function renderUndetermined(dossier: ParcelDossier): HTMLElement | false {
   box.append(el('h3', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
   box.append(el('ul', { class: 'undet' }, ...und.map((r) => {
     const plan = planText(dossier.tierA.planRules, r.key);
-    return el('li', {}, el('span', {}, r.label), el('span', { class: 'mono' }, '— non déterminé'), plan ? el('p', { class: 'planref' }, plan) : null);
+    return el('li', {}, el('span', {}, r.label), el('span', { class: 'mono' }, '— non déterminé'), r.review ? el('p', { class: 'planref' }, reviewText(r)) : null, plan ? el('p', { class: 'planref' }, plan) : null);
   })));
   return box;
 }
@@ -421,7 +440,7 @@ export function renderRulesPanel(dock: HTMLElement, dossier: ParcelDossier, hand
       el('div', { class: 'banner-kb' },
         el('strong', {}, 'Règles déjà lues — '),
         'ce PLU a déjà été lu sur cet ordinateur pour cette zone. ' +
-        'Les extraits et vos choix sont repris : revérifiez-les pour cette parcelle.'),
+        'Les extraits sont repris. Une valeur retenue sur une autre parcelle revient « à confirmer » ici : vérifiez qu’elle s’applique.'),
     );
     if (dossier.readerVersion !== READER_VERSION) {
       dock.append(el('div', { class: 'banner-kb', role: 'status' },
@@ -493,7 +512,7 @@ function remember(dock: HTMLElement, panel: string): () => void {
   const state = new Map([...dock.querySelectorAll('details')].map((d) => [path(d), d.open]));
   const pasted = dock.querySelector<HTMLTextAreaElement>('#reglement-text')?.value ?? '';
 
-  const controls = () => [...dock.querySelectorAll<HTMLElement>('button, input, textarea, summary, a')];
+  const controls = () => [...dock.querySelectorAll<HTMLElement>('button, input, textarea, summary, a, [data-map]')];
   const id = (e: HTMLElement) => e.dataset.id ?? `${e.tagName} ${e.id} ${e.getAttribute('aria-label') ?? e.textContent}`;
   const at = document.activeElement as HTMLElement | null;
   const inside = at && dock.contains(at) ? at : null;
@@ -522,8 +541,9 @@ function remember(dock: HTMLElement, panel: string): () => void {
 }
 
 // --- small builders ---
-function kvList(k: string, items: string[]): HTMLElement {
-  return el('div', { class: 'kv long' }, el('span', { class: 'k' }, k), el('ul', {}, ...items.map((t) => el('li', {}, t))));
+const linkedText = (text: string, full: string, layer: string) => linked(el('span', {}, text), ref(layer, planKey(full)));
+function kvList(k: string, items: string[], layer?: string): HTMLElement {
+  return el('div', { class: 'kv long' }, el('span', { class: 'k' }, k), el('ul', {}, ...items.map((t) => el('li', {}, layer ? linkedText(t, t, layer) : t))));
 }
 function kv(k: string, v: string): HTMLElement {
   return el('div', { class: v.length > 30 ? 'kv long' : 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));

@@ -24,8 +24,8 @@ const missing = (text: string) => ({ text, state: 'missing' }) as const;
 
 function relief(site: SiteData): Omit<Point, 'label'> {
   if (!site.topography) return missing('Non récupéré : le service IGN ne répond pas.');
-  const { elevationM, slope } = site.topography;
-  const lie = slope.slopePct < 2 ? 'terrain presque plat' : `pente de ${fr(slope.slopePct)} % vers le ${FACING[Math.round(slope.aspectDeg / 45) % 8]}`;
+  const { elevationM, slope, steady } = site.topography;
+  const lie = slope.slopePct < 2 ? 'terrain presque plat' : steady === false ? `pente de ${fr(slope.slopePct, 0)} % environ, sans direction nette` : `pente de ${fr(slope.slopePct, 0)} % environ vers le ${FACING[Math.round(slope.aspectDeg / 45) % 8]}`;
   return { text: `Altitude ${fr(elevationM, 0)} m, ${lie}.`.replace('le est', 'l’est').replace('le ouest', 'l’ouest') };
 }
 

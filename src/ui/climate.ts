@@ -9,6 +9,7 @@ import { el, clear } from './dom';
 import { seasonChips, windView } from './wind';
 import { SEASONS, type HourlyTemp } from '../data/wind';
 import { MAX_KM, MONTHLY_PAGE, YEARS, monthsOf, normalOf, perDay, seasonOf, type Climate, type Key, type Months, type NoStation, type StationRef } from '../data/climate';
+import { isTouch } from './touch';
 import type { SiteData } from '../site/site';
 
 const fr = (v: number, d = 1) => (Math.abs(v) < 0.05 && d === 1 ? 0 : v).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−');
@@ -210,14 +211,17 @@ function figure(chart: Chart): { node: HTMLElement; show: (season: number | null
     const text = tie(at ? chart.read(...at) : chart.rest);
     if (read.textContent !== text) read.textContent = text;
   };
-  plot.addEventListener('pointermove', (e) => {
+  const readAt = (e: PointerEvent) => {
     const box = plot.getBoundingClientRect();
     const k = W / box.width;
     const [x, y] = [(e.clientX - box.left) * k, (e.clientY - box.top) * k];
     if (x < LEFT) return move(null);
     move([Math.min(11, Math.floor((x - LEFT) / STEP)), Math.max(0, Math.min(rows - 1, Math.floor(((y - top) / height) * rows)))]);
-  });
-  plot.addEventListener('pointerleave', () => move(null));
+  };
+  plot.addEventListener('pointermove', readAt);
+  // A tap moves nowhere, and a finger that lifts also leaves: what it read stays.
+  plot.addEventListener('pointerdown', readAt);
+  plot.addEventListener('pointerleave', (e) => { if (!isTouch(e)) move(null); });
   plot.addEventListener('blur', () => move(null));
   plot.addEventListener('keydown', (e) => {
     const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];

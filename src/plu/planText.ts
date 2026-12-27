@@ -4,8 +4,12 @@ import type { RuleKey } from './rules';
 
 /** Quoted as published: "Max-22" is not turned into 22 m, its meaning is in the plan's key. */
 export function planText(rules: PlanRule[] | undefined, key: RuleKey): string | null {
-  const texts = (rules ?? []).filter((r) => r.key === key).map((r) => `«\u00a0${r.text}\u00a0»`);
-  return texts.length ? `Inscrit au plan de zonage : ${texts.join(', ')}. À lire avec la légende du plan et le règlement.` : null;
+  const mine = (rules ?? []).filter((r) => r.key === key);
+  const texts = mine.filter((r) => !r.said).map((r) => `«\u00a0${r.text}\u00a0»`);
+  return [
+    ...mine.filter((r) => r.said).map((r) => `${r.text}. À vérifier au plan.`),
+    ...(texts.length ? [`Inscrit au plan de zonage : ${texts.join(', ')}. À lire avec la légende du plan et le règlement.`] : []),
+  ].join(' ') || null;
 }
 
 export interface ServitudeGroup { title: string; names: { full: string; short: string }[] }

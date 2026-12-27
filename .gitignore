@@ -58,3 +58,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Working copies made by Claude Code
+.claude/worktrees/

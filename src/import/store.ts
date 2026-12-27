@@ -47,4 +47,13 @@ function run<T>(mode: IDBTransactionMode, ask: (s: IDBObjectStore) => IDBRequest
 }
 export const putFile = (parcelId: string, id: string, bytes: Uint8Array): Promise<unknown> => run('readwrite', (s) => s.put(bytes, fileKey(parcelId, id)));
 export const getFile = (parcelId: string, id: string): Promise<Uint8Array | undefined> => run('readonly', (s) => s.get(fileKey(parcelId, id)));
+/** Files of this parcel that its list does not know: left when Polis was closed at the wrong moment. */
+export async function dropOrphans(parcelId: string, known: () => string[]): Promise<number> {
+  const keys = (await run<IDBValidKey[]>('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(`${parcelId}/`, `${parcelId}/\uffff`)))).map(String);
+  // Read after the files: one imported meanwhile is in the list before it is stored.
+  const list = known();
+  const lost = keys.map((k) => k.slice(parcelId.length + 1)).filter((id) => !list.includes(id));
+  for (const id of lost) await dropFile(parcelId, id);
+  return lost.length;
+}
 export const dropFile = (parcelId: string, id: string): Promise<unknown> => run('readwrite', (s) => s.delete(fileKey(parcelId, id)));

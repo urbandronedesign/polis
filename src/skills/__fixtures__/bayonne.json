@@ -1,0 +1,87 @@
+{
+ "releve": "2026-12-27",
+ "note": "Résultats réels des outils. Le volume et le brief sont inventés ; le brief contient une fausse consigne, exprès.",
+ "resultats": {
+  "parcelle_actuelle {}": {
+   "texte": "{\"parcelle\":\"64102 BY 0154\",\"commune_insee\":\"64102\",\"surface\":\"316 m² (cadastre)\",\"zone\":\"SS\",\"libelle_zone\":\"Périmètre du secteur sauvegardé délimité par arrêté interministériel en date du 7.05.1975\",\"document\":\"PSMV\",\"rnu\":\"non établi comme RNU\",\"approuve_le\":\"date non fournie par le GPU\",\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/PSMV_64102/8e90c97f13314a021e3a57cd213cc307/64102_reglement_20260210.pdf\",\"autres_zones\":[\"SPR\"],\"prescriptions\":[\"Immeuble, partie d'immeuble ou élément à conserver, dont la démolition l'enlèvement ou l'altération sont interdits et la modification est souise à des conditions spéciales — 93 % de la parcelle\",\"Immeuble pouvant être conservé, amélioré, remplacé ou démoli — 4 % de la parcelle\",\"Escalier à conserver — 3 % de la parcelle\",\"Immeuble ou partie d'immeuble dont la démolition pourra être imposée à l'occasion d'opérations d'aménagements publiques ou privées — 3 % de la parcelle\"],\"servitudes\":[\"AC4 · Site patrimonial remarquable de Bayonne · Périmètre du SPR\"],\"largeur_de_voie\":\"non mesurée\",\"avertissements\":[\"Parcelle à cheval sur 2 zones : SS (100 %), SPR (100 %). Chaque zone a ses propres règles ; seule la zone SS est retenue ici.\"]}",
+   "sources": [
+    {
+     "kind": "zonage",
+     "parcelId": "64102 BY 0154",
+     "label": "Zone SS",
+     "quote": "Périmètre du secteur sauvegardé délimité par arrêté interministériel en date du 7.05.1975",
+     "document": "PSMV_64102",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/PSMV_64102/8e90c97f13314a021e3a57cd213cc307/64102_reglement_20260210.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "64102 BY 0154",
+     "label": "Prescriptions",
+     "quote": "Immeuble, partie d'immeuble ou élément à conserver, dont la démolition l'enlèvement ou l'altération sont interdits et la modification est souise à des conditions spéciales — 93 % de la parcelle, Immeuble pouvant être conservé, amélioré, remplacé ou démoli — 4 % de la parcelle, Escalier à conserver — 3 % de la parcelle, Immeuble ou partie d'immeuble dont la démolition pourra être imposée à l'occasion d'opérations d'aménagements publiques ou privées — 3 % de la parcelle",
+     "document": "PSMV_64102",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/PSMV_64102/8e90c97f13314a021e3a57cd213cc307/64102_reglement_20260210.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "64102 BY 0154",
+     "label": "Servitudes (SUP)",
+     "quote": "AC4 · Site patrimonial remarquable de Bayonne · Périmètre du SPR",
+     "document": "PSMV_64102",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/PSMV_64102/8e90c97f13314a021e3a57cd213cc307/64102_reglement_20260210.pdf",
+     "status": "Géoportail de l’urbanisme"
+    }
+   ]
+  },
+  "synthese_site {}": {
+   "texte": "{\"parcelle\":\"64102 BY 0154\",\"a_retenir\":[\"Terrain : 316 m² au cadastre.\",\"Relief : Altitude 4 m, pente de 2 % vers le sud-est.\",\"Soleil : Au plus bas de l’année, le soleil de midi est à 23° : sur sol plat, 10 m de haut font environ 23 m d’ombre.\",\"Climat : En moyenne, 20,9 °C l’été et 9,9 °C l’hiver (station Biarritz-Pays-Basque, à 5,4 km).\",\"Vent : Vient surtout de : O (12 %), ONO (11 %), NO (10 %).\",\"Accès : Arrêt Bernède à 43 m, et 11 autres arrêts proches.\",\"Risques : Non récupérés : cela ne veut pas dire « aucun risque ».\",\"Règles : Zone SS, aucune règle retenue pour l’instant.\"],\"rappel\":\"Résumé. Sources et détails : donnees_site, regles_plu. « Chargement » veut dire pas encore reçu.\"}"
+  },
+  "donnees_site {}": {
+   "texte": "{\"soleil\":{\"hauteur_midi_ete\":\"70°\",\"hauteur_midi_equinoxe\":\"46.1°\",\"hauteur_midi_hiver\":\"23.1°\",\"duree_du_jour_ete\":\"15.24 h\",\"duree_du_jour_hiver\":\"8.76 h\",\"note\":\"Calcul astronomique, sans les masques des voisins.\"},\"topographie\":{\"altitude\":\"3.6 m\",\"pente\":\"2 %\",\"exposition\":\"113° depuis le nord\"},\"risques\":\"non récupéré. Risques non récupérés : Géorisques ne répond pas (service fermé certains jours). Cela ne veut pas dire « aucun risque ». Vérifiez sur georisques.gouv.fr.\",\"transport\":[\"bus Bernède : 43 m\",\"bus Château Vieux : 112 m\",\"bus Jules Labat : 113 m\",\"bus Mairie de Bayonne : 147 m\",\"bus Place des Basques : 200 m\",\"arrêt Pont Mayou : 201 m\",\"bus Échauguette - Museoak : 248 m\",\"bus Marengo : 278 m\",\"bus Les Musées : 371 m\",\"bus Réduit Boufflers : 376 m\",\"bus Paulmy : 388 m\",\"bus Foch : 425 m\"],\"climat\":{\"nature\":\"mesures, station Biarritz-Pays-Basque à 5,4 km\",\"periode\":\"2016-2025\",\"saisons\":[\"Année : 15,2 °C en moyenne, de 11,3 °C au plus frais à 19,2 °C au plus chaud d’une journée moyenne, soit 0,7 °C de plus que la normale 1991-2020. 9 jours de gel, 15 jours à 30 °C ou plus, 15 nuits sans descendre sous 20 °C. 1 538 mm de pluie, en 141 jours. 5,4 h de soleil par jour.\",\"Hiver (décembre à février) : 9,9 °C en moyenne, de 6,1 °C au plus frais à 13,6 °C au plus chaud d’une journée moyenne, soit 1,0 °C de plus que la normale 1991-2020. 8 jours de gel. 446 mm de pluie, en 39 jours. 3,5 h de soleil par jour.\",\"Printemps (mars à mai) : 13,9 °C en moyenne, de 9,8 °C au plus frais à 17,9 °C au plus chaud d’une journée moyenne, soit 0,6 °C de plus que la normale 1991-2020. Moins d’un jour de gel par an, 1 jour à 30 °C ou plus. 329 mm de pluie, en 37 jours. 5,9 h de soleil par jour.\",\"Été (juin à août) : 20,9 °C en moyenne, de 17,1 °C au plus frais à 24,7 °C au plus chaud d’une journée moyenne, soit 0,7 °C de plus que la normale 1991-2020. 10 jours à 30 °C ou plus, 12 nuits sans descendre sous 20 °C. 257 mm de pluie, en 28 jours. 7,1 h de soleil par jour.\",\"Automne (septembre à novembre) : 16,3 °C en moyenne, de 12,1 °C au plus frais à 20,5 °C au plus chaud d’une journée moyenne, soit 0,8 °C de plus que la normale 1991-2020. Moins d’un jour de gel par an, 4 jours à 30 °C ou plus, 2 nuits sans descendre sous 20 °C. 506 mm de pluie, en 37 jours. 5,0 h de soleil par jour.\"],\"limite\":\"Une station mesure l’air en site dégagé. En ville dense il fait plus chaud, surtout la nuit (îlot de chaleur urbain) ; une cour, une rue ou un versant diffèrent encore.\",\"indice_air_europeen\":\"33\",\"pm2_5\":\"2.9 µg/m³\",\"pm10\":\"12.6 µg/m³\"},\"vent\":{\"annee\":{\"vitesse_moyenne\":\"3,4 m/s\",\"calme\":\"6 %\",\"vient_surtout_de\":[\"O (12 % du temps)\",\"ONO (11 % du temps)\",\"NO (10 % du temps)\"]},\"hiver\":{\"vitesse_moyenne\":\"3,8 m/s\",\"calme\":\"6 %\",\"vient_surtout_de\":[\"S (14 % du temps)\",\"O (10 % du temps)\",\"SSO (9 % du temps)\"]},\"printemps\":{\"vitesse_moyenne\":\"3,4 m/s\",\"calme\":\"6 %\",\"vient_surtout_de\":[\"O (13 % du temps)\",\"ONO (12 % du temps)\",\"NO (11 % du temps)\"]},\"été\":{\"vitesse_moyenne\":\"2,9 m/s\",\"calme\":\"8 %\",\"vient_surtout_de\":[\"NO (18 % du temps)\",\"ONO (17 % du temps)\",\"NNO (13 % du temps)\"]},\"automne\":{\"vitesse_moyenne\":\"3,5 m/s\",\"calme\":\"5 %\",\"vient_surtout_de\":[\"O (12 % du temps)\",\"S (10 % du temps)\",\"ONO (8 % du temps)\"]},\"source\":\"ERA5 via Open-Meteo, modèle météo (maille d’environ 25 km)\",\"periode\":\"2021-2025\",\"nature\":\"modèle météo, pas une mesure\"}}",
+   "sources": [
+    {
+     "kind": "donnee",
+     "parcelId": "64102 BY 0154",
+     "label": "Soleil : calcul astronomique de Polis"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "64102 BY 0154",
+     "label": "IGN, RGE ALTI",
+     "url": "https://geoservices.ign.fr/rgealti"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "64102 BY 0154",
+     "label": "© Contributeurs OpenStreetMap",
+     "url": "https://www.openstreetmap.org/copyright",
+     "status": "rayon de 500 m"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "64102 BY 0154",
+     "label": "Météo-France, données climatologiques",
+     "url": "https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/REF_STATION/FICHECLIM_64024001.pdf",
+     "status": "2016-2025"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "64102 BY 0154",
+     "label": "Open-Meteo (ERA5, CAMS)",
+     "url": "https://open-meteo.com"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "64102 BY 0154",
+     "label": "ERA5 via Open-Meteo, modèle météo (maille d’environ 25 km)",
+     "url": "https://open-meteo.com/en/docs/historical-weather-api",
+     "status": "2021-2025"
+    }
+   ]
+  },
+  "cartes_disponibles {}": {
+   "texte": "{\"bati\":[\"Pleins et vides\",\"Usages du bâti\",\"Hauteurs du bâti\",\"Densité bâtie\",\"Époques du bâti\",\"Rues et largeurs\"],\"Environnement\":[\"Bruit routier, jour et nuit\",\"Bruit routier, la nuit\",\"Arbres de la Ville de Paris\",\"Arbres et haies vus du ciel\",\"Espaces verts et accès\",\"Air : dioxyde d’azote 2025\"],\"Transports\":[\"Stations, arrêts et lignes\",\"Transports accessibles à pied\",\"Fréquence des transports\",\"Aménagements cyclables\"],\"Population\":[\"Densité de population\",\"Moins de 18 ans\",\"65 ans et plus\",\"Personnes vivant seules\",\"Ménages propriétaires\",\"Niveau de vie moyen\"],\"Risques\":[\"Inondation : plan réglementaire\",\"Inondation : études d’aléa\",\"Remontée de nappe et caves\",\"Carrières et mouvements de terrain\",\"Retrait-gonflement des argiles\",\"Sols pollués, anciens sites\",\"Installations classées\"],\"ou\":\"Étape Cartes. Une carte peut manquer là où aucune donnée n’existe.\"}"
+  }
+ }
+}

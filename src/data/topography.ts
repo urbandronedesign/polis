@@ -1,13 +1,13 @@
 /**
- * Topography — elevation + slope/aspect from IGN RGE ALTI. We sample a small
- * cross (centre + N/S/E/W) and take finite differences; `computeSlope` is pure
- * and unit-tested, the fetch is best-effort (keyless IGN altimetry service).
+ * Topography: altitude and mean slope of the ground, from the same IGN grid as the workshop (LiDAR HD, else RGE ALTI;
+ * one altitude every 2.5 m). A slope depends on the distance it is taken over: a kerb or a bank gives 8 % over 10 m on
+ * a site that falls by 3 %. So a plane is fitted to every altitude within `REACH`, and the text says over how much ground.
  */
 
 import { cached } from './cache';
 
-const ALTI =
-  '/api/alti/altimetrie/1.0/calcul/alti/rest/elevation.json?resource=ign_rge_alti_wld';
+/** Metres around the centre of the parcel. */
+export const REACH = 30;
 
 export interface SlopeResult {
   slopePct: number;
@@ -15,55 +15,55 @@ export interface SlopeResult {
   aspectDeg: number;
 }
 
-/** Slope % + aspect from a 4-neighbour elevation cross, spacing in metres. */
-export function computeSlope(
-  elevN: number,
-  elevS: number,
-  elevE: number,
-  elevW: number,
-  spacingM: number,
-): SlopeResult {
-  const dzdx = (elevE - elevW) / (2 * spacingM); // rise per metre eastward
-  const dzdy = (elevN - elevS) / (2 * spacingM); // rise per metre northward
-  const slope = Math.sqrt(dzdx * dzdx + dzdy * dzdy);
-  // Aspect: downhill direction, clockwise from North.
-  let aspect = (Math.atan2(-dzdy, -dzdx) * 180) / Math.PI; // math angle of downhill
-  aspect = 90 - aspect; // to compass bearing
-  aspect = ((aspect % 360) + 360) % 360;
-  return { slopePct: Math.round(slope * 1000) / 10, aspectDeg: Math.round(aspect) };
+/** Heights on a square, row 0 = north, column 0 = west, as `Ground` of the workshop. */
+export interface HeightGrid { z: ArrayLike<number>; n: number; half: number }
+
+/**
+ * Least-squares plane within `reach` metres of the centre. `steady`: the plane explains over half of the relief;
+ * otherwise (a hollow, a bank, steps) one direction would be false.
+ */
+export function fitSlope({ z, n, half }: HeightGrid, reach = REACH): SlopeResult & { steady: boolean } {
+  const step = (2 * half) / (n - 1);
+  const at: [number, number, number][] = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const [x, y] = [c * step - half, half - r * step];
+      if (Math.hypot(x, y) <= reach) at.push([x, y, z[r * n + c]]);
+    }
+  }
+  const mean = (i: number) => at.reduce((s, p) => s + p[i], 0) / at.length;
+  const [mx, my, mz] = [mean(0), mean(1), mean(2)];
+  let [xx, yy, xy, xz, yz, zz] = [0, 0, 0, 0, 0, 0];
+  for (const p of at) {
+    const [x, y, h] = [p[0] - mx, p[1] - my, p[2] - mz];
+    xx += x * x; yy += y * y; xy += x * y; xz += x * h; yz += y * h; zz += h * h;
+  }
+  const det = xx * yy - xy * xy;
+  const [a, b] = det ? [(xz * yy - yz * xy) / det, (yz * xx - xz * xy) / det] : [0, 0];
+  return {
+    slopePct: Math.round(Math.hypot(a, b) * 1000) / 10,
+    aspectDeg: Math.round((Math.atan2(-a, -b) * 180) / Math.PI + 360) % 360,
+    steady: zz > 0 && (a * xz + b * yz) / zz > 0.5,
+  };
 }
 
 export interface Topography {
   elevationM: number;
   slope: SlopeResult;
+  /** False: the ground does not fall one way; no direction should be shown. */
+  steady?: boolean;
+  /** "LiDAR HD" or "RGE ALTI". */
+  source?: string;
 }
 
-async function fetchElevations(lons: number[], lats: number[]): Promise<number[]> {
-  const url = `${ALTI}&lon=${lons.join('|')}&lat=${lats.join('|')}`;
-  const json = await getJson<{ elevations: { z: number }[] }>(url);
-  return json.elevations.map((e) => e.z);
-}
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`IGN altimetry ${res.status}`);
-  return (await res.json()) as T;
-}
-
-/** Elevation + slope/aspect at a point (10 m sampling cross). */
-export async function topographyAt(lon: number, lat: number, spacingM = 10): Promise<Topography | null> {
-  const dLat = spacingM / 111_320;
-  const dLon = spacingM / (111_320 * Math.cos((lat * Math.PI) / 180));
+/** Altitude and mean slope at a point; null when IGN does not answer or has no altitude there. */
+export async function topographyAt(lon: number, lat: number): Promise<Topography | null> {
   // Failures are caught outside the cache: a passing outage must not stick for a month.
-  return cached(`topo2:${lon.toFixed(6)},${lat.toFixed(6)}`, 30 * 24 * 60 * 60 * 1000, async () => {
-    // order: centre, N, S, E, W
-    const lons = [lon, lon, lon, lon + dLon, lon - dLon];
-    const lats = [lat, lat + dLat, lat - dLat, lat, lat];
-    const [z, zN, zS, zE, zW] = await fetchElevations(lons, lats);
-    if ([z, zN, zS, zE, zW].some((v) => v === undefined || v < -1000)) return null;
-    return {
-      elevationM: Math.round(z * 10) / 10,
-      slope: computeSlope(zN, zS, zE, zW, spacingM),
-    };
+  return cached(`topo3:${lon.toFixed(6)},${lat.toFixed(6)}`, 30 * 24 * 60 * 60 * 1000, async (): Promise<Topography | null> => {
+    const [{ fetchGround, groundAt }, { makeFrame }] = await Promise.all([import('../volume/site3d'), import('../volume/frame')]);
+    const ground = await fetchGround(makeFrame(lon, lat));
+    if (!ground) throw new Error('IGN : altitudes non récupérées');
+    const { steady, ...slope } = fitSlope(ground);
+    return { elevationM: Math.round(groundAt(ground, [0, 0]) * 10) / 10, slope, steady, source: ground.source };
   }).catch(() => null);
 }

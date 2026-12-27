@@ -6,9 +6,10 @@ import { signedArea, type Pt } from './frame';
 import type { Project } from './model';
 import { groundAt, type Ground, type Site3D } from './site3d';
 import { translate } from './shape';
+import type { Roof } from './lod2';
 
 /** A block standing between two altitudes (m NGF). Outline counter-clockwise, courtyards clockwise. */
-export interface Solid { rings: Pt[][]; base: number; top: number; own: boolean; box: [number, number, number, number] }
+export interface Solid { rings: Pt[][]; base: number; top: number; own: boolean; box: [number, number, number, number]; roof?: Roof }
 
 /** Under this height (degrees) shadows run out of the drawing: none are drawn, and it is said. */
 export const LOWEST = 4;
@@ -23,7 +24,8 @@ const solid = (rings: Pt[][], base: number, top: number, own: boolean): Solid =>
 export function solidsOf(site: Site3D | null, showExisting: boolean): Solid[] {
   return (site?.neighbours ?? []).filter((n) => showExisting || !n.onParcel).map((n) => {
     const base = Number.isFinite(n.groundZ) ? n.groundZ : site!.ground ? groundAt(site!.ground, n.ring[0]) : 0;
-    return solid([n.ring, ...n.holes], base, base + (n.height ?? 0), n.onParcel);
+    const s = solid([n.ring, ...n.holes], base, base + (n.height ?? 0), n.onParcel);
+    return n.roof && n.roof.method !== 'bloc' ? { ...s, roof: n.roof } : s;
   });
 }
 export const projectSolids = (p: Project): Solid[] =>

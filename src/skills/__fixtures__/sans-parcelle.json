@@ -1,0 +1,15 @@
+{
+ "releve": "2026-12-27",
+ "note": "Réponses réelles des outils quand aucune parcelle n’est ouverte.",
+ "resultats": {
+  "parcelle_actuelle {}": {
+   "texte": "Aucune parcelle ouverte. Demandez une adresse à l’utilisateur, ou invitez-le à cliquer sur la carte."
+  },
+  "synthese_site {}": {
+   "texte": "Aucune parcelle ouverte. Demandez une adresse à l’utilisateur, ou invitez-le à cliquer sur la carte."
+  },
+  "donnees_site {}": {
+   "texte": "Aucune parcelle ouverte. Demandez une adresse à l’utilisateur, ou invitez-le à cliquer sur la carte."
+  }
+ }
+}

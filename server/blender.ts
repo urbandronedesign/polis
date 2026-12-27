@@ -1,24 +1,35 @@
 /**
  * Turns a .blend file into a .glb in metres with the Blender installed on this computer.
- * A .blend comes from anyone: Blender runs without the scripts it may hold, without the user's own
- * settings and add-ons, on a copy in a temporary folder deleted afterwards, one file at a time.
+ * A .blend comes from anyone. Blender works on a copy, in a box without network, without the user's files and with a
+ * memory limit (sandbox.ts), without the scripts the file may hold and without the user's own settings and add-ons.
  */
 
-import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { scanBlend, type Finding } from './blendScan';
+import { runBoxed } from './sandbox';
 
 export const MAX_BLEND = 100 * 1024 * 1024;
 const MAX_GLB = 200 * 1024 * 1024;
-const MAX_SECONDS = 120;
+const MAX_SECONDS = 240;
+/** Enough for a detailed building; a school laptop has 8 to 16 GB. */
+export const MAX_MEMORY = 3 * 1024 ** 3;
 
 const NO_BLENDER = 'Blender n’est pas installé sur cet ordinateur : Polis ne peut pas lire un fichier .blend. Dans Blender, faites Fichier › Exporter › glTF 2.0 (.glb), puis importez le .glb.';
 const OTHER_COMPUTER = 'Les fichiers .blend se convertissent seulement dans Polis ouvert sur son propre ordinateur, pas par le réseau du labo. Dans Blender, faites Fichier › Exporter › glTF 2.0 (.glb), puis importez le .glb.';
+
+const NO_BOX = 'Blender n’a pas pu être lancé dans l’espace isolé qui protège cet ordinateur (il doit être installé dans Program Files). Dans Blender, faites Fichier › Exporter › glTF 2.0 (.glb), puis importez le .glb.';
+const FOUND: Record<Finding, [number, string]> = {
+  'not-blend': [400, 'Ce fichier n’est pas un fichier Blender (.blend), ou il est abîmé.'],
+  'too-big': [413, 'Fichier trop lourd une fois décompressé. Dans Blender, exportez le bâtiment seul en glTF (.glb).'],
+  library: [422, 'Ce .blend utilise des fichiers liés, qui ne sont pas dedans. Dans Blender : Objet › Relations › Rendre local › Tout, puis enregistrez ; ou exportez en glTF 2.0 (.glb).'],
+  network: [422, 'Ce .blend cite un dossier réseau (\\\\serveur\\…) : il est refusé par sécurité. Dans Blender, exportez-le en glTF 2.0 (.glb), qui contient tout, puis importez le .glb.'],
+};
 
 class Stop extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -65,8 +76,11 @@ for image in list(bpy.data.images):
             missing += 1
         bpy.data.images.remove(image)
 
+# Copies laid out by geometry nodes exist only when Blender works them out.
+copies = sum(1 for i in bpy.context.evaluated_depsgraph_get().object_instances
+             if i.is_instance and i.parent and i.parent.type != 'EMPTY' and i.parent.instance_type == 'NONE')
 options = dict(export_format='GLB', use_visible=True, export_apply=True, export_yup=True, export_animations=False,
-               export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
+               export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False, export_gn_mesh=True)
 known = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
 bpy.ops.export_scene.gltf(filepath=out, **{k: v for k, v in options.items() if k in known})
 
@@ -86,47 +100,46 @@ if abs(scale - 1) > 1e-9:
     rest = data[20 + size:]
     with open(out, 'wb') as f:
         f.write(struct.pack('<4sIIII', b'glTF', 2, 20 + len(text) + len(rest), len(text), 0x4E4F534A) + text + rest)
-print('POLIS:MISSING=%d' % missing)
+# An older Blender cannot export them: say so.
+print('POLIS:MISSING=%d,COPIES=%d' % (missing, 0 if 'export_gn_mesh' in known else copies))
 `;
 
 /** What Blender needs from the environment, and nothing private. */
-function environment(dir: string): NodeJS.ProcessEnv {
-  const kept = ['SystemRoot', 'SystemDrive', 'windir', 'ProgramData', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'LANG'];
+function environment(dir: string): Record<string, string> {
+  const kept = ['SystemRoot', 'SystemDrive', 'windir', 'ProgramData', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'];
   return {
     ...Object.fromEntries(kept.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))),
-    TEMP: dir, TMP: dir, TMPDIR: dir, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir,
+    TEMP: dir, TMP: dir, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir,
     // Start-up scripts of the user's own Blender would run even with factory settings.
     BLENDER_USER_RESOURCES: dir,
-  } as NodeJS.ProcessEnv;
+  };
+}
+
+const FOLDER = /^polis-blender-[A-Za-z0-9]{6}$/;
+const MARK = '.polis';
+const OLD = 24 * 3_600_000;
+
+/** Copies left by a Polis that was stopped in the middle of a conversion. Only folders with our mark, or empty ones, a day old. */
+export async function sweep(root = tmpdir(), now = Date.now()): Promise<number> {
+  let gone = 0;
+  for (const name of (await readdir(root).catch(() => [])).filter((f) => FOLDER.test(f))) {
+    const dir = path.join(root, name);
+    try {
+      const s = await lstat(dir); // a link to somewhere else is not followed
+      if (!s.isDirectory() || now - Math.max(s.mtimeMs, s.birthtimeMs) < OLD) continue;
+      if (await lstat(path.join(dir, MARK)).then((m) => m.isFile(), () => false)) await rm(dir, { recursive: true, force: true });
+      else await rmdir(dir);
+      gone++;
+    } catch { /* in use, or not empty: left alone */ }
+  }
+  return gone;
 }
 
 /** Exported for the tests: a fixed list, no shell. */
 export const blenderArguments = (script: string, input: string, output: string): string[] =>
   ['--background', '--factory-startup', '--disable-autoexec', '-noaudio', '--python-exit-code', '3', '--python', script, '--', input, output];
 
-function run(exe: string, dir: string, args: string[], signal: AbortSignal): Promise<{ code: number | null; log: string }> {
-  return new Promise((resolve, reject) => {
-    const p = spawn(exe, args, { cwd: dir, env: environment(dir), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let log = '';
-    const add = (c: Buffer) => { log = (log + c.toString('utf8')).slice(-20_000); };
-    p.stdout.on('data', add);
-    p.stderr.on('data', add);
-    const kill = () => p.kill('SIGKILL');
-    signal.addEventListener('abort', kill, { once: true });
-    if (signal.aborted) kill();
-    p.on('error', reject);
-    // "close" and not "exit": its files are released by then.
-    p.on('close', (code) => {
-      signal.removeEventListener('abort', kill);
-      resolve({ code, log });
-    });
-  });
-}
-
-/** BLENDER, or the same compressed (Zstandard since 3.0, gzip before). */
-const isBlend = (b: Buffer): boolean => b.subarray(0, 7).toString('latin1') === 'BLENDER' || b.readUInt32BE(0) === 0x28b52ffd || b.readUInt16BE(0) === 0x1f8b;
-
-async function receive(req: IncomingMessage, file: string, max: number, signal: AbortSignal): Promise<void> {
+async function receive(req: IncomingMessage, file: string, max: number, scan: typeof scanBlend, signal: AbortSignal): Promise<void> {
   let size = 0;
   const count = new Transform({
     transform(chunk: Buffer, _enc, done) {
@@ -135,14 +148,8 @@ async function receive(req: IncomingMessage, file: string, max: number, signal: 
     },
   });
   await pipeline(req, count, createWriteStream(file, { flags: 'wx' }), { signal });
-  const head = Buffer.alloc(8);
-  const f = await open(file);
-  try {
-    await f.read(head, 0, 8, 0);
-  } finally {
-    await f.close();
-  }
-  if (size < 100 || !isBlend(head)) throw new Stop(400, 'Ce fichier n’est pas un fichier Blender (.blend).');
+  const found = await scan(file, signal);
+  if (found) throw new Stop(...FOUND[found]);
 }
 
 const tooBig = (max: number) => new Stop(413, `Fichier trop gros : ${Math.round(max / 1024 / 1024)} Mo au plus.`);
@@ -154,31 +161,48 @@ export interface BlenderOptions {
   find?: () => Promise<string | null>;
   maxBytes?: number;
   seconds?: number;
+  memory?: number;
+  /** Tests only: shows that the box holds without the search that comes before it. */
+  scan?: typeof scanBlend;
+  /** Tests only: the same conversion without the box, to show what the box prevents. */
+  box?: typeof runBoxed;
 }
 
+const MUCH_MEMORY = 1.5 * 1024 ** 3;
+
 /** POST /api/blender, body: the .blend file. Answers the .glb, or a sentence to show. */
-export function blenderRoute({ shared = false, find = findBlender, maxBytes = MAX_BLEND, seconds = MAX_SECONDS }: BlenderOptions = {}) {
+export function blenderRoute({ shared = false, find = findBlender, maxBytes = MAX_BLEND, seconds = MAX_SECONDS, memory = MAX_MEMORY, scan = scanBlend, box = runBoxed }: BlenderOptions = {}) {
+  if (!shared) void sweep();
   let busy = false;
 
-  async function convert(req: IncomingMessage, res: ServerResponse): Promise<{ glb: Buffer; missing: string }> {
+  async function convert(req: IncomingMessage, res: ServerResponse): Promise<{ glb: Buffer; missing: string; copies: string }> {
     const exe = await find();
     if (!exe) throw new Stop(501, NO_BLENDER);
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(new Stop(504, `Conversion arrêtée après ${seconds} s : fichier trop lourd. Dans Blender, exportez le bâtiment seul en glTF (.glb).`)), seconds * 1000);
+    const timer = setTimeout(() => stop.abort(new Stop(504, `Conversion arrêtée après ${seconds} s : fichier trop lourd, ou ordinateur très occupé. Dans Blender, exportez le bâtiment seul en glTF (.glb).`)), seconds * 1000);
     res.on('close', () => { if (!res.writableEnded) stop.abort(new Stop(499, 'Import annulé.')); });
     const dir = await mkdtemp(path.join(tmpdir(), 'polis-blender-'));
     try {
       const [input, output, script] = ['modele.blend', 'modele.glb', 'convertir.py'].map((f) => path.join(dir, f));
-      await receive(req, input, maxBytes, stop.signal);
+      await writeFile(path.join(dir, MARK), '');
+      await receive(req, input, maxBytes, scan, stop.signal);
       await writeFile(script, SCRIPT);
-      const { code, log } = await run(exe, dir, blenderArguments(script, input, output), stop.signal);
+      const { code, log, peak } = await box({ exe, args: blenderArguments(script, input, output), dir, env: environment(dir), memory, seconds, signal: stop.signal });
       stop.signal.throwIfAborted();
+      if (code === null) {
+        console.error('blender:', log.trim().slice(-500));
+        throw new Stop(501, NO_BOX);
+      }
+      // What it asked for counts, also when it was refused.
+      if (code !== 0 && peak >= memory * 0.95) throw new Stop(413, `Conversion arrêtée : ce fichier demande plus de ${Math.round(memory / 1024 ** 3)} Go de mémoire. Dans Blender, exportez le bâtiment seul en glTF (.glb).`);
+      // Under its limit but far above what an ordinary file takes: the computer itself had no more to give.
+      if (code !== 0 && peak >= MUCH_MEMORY) throw new Stop(413, 'La mémoire de cet ordinateur n’a sans doute pas suffi. Fermez d’autres programmes et recommencez, ou exportez le bâtiment seul en glTF (.glb).');
       if (log.includes('POLIS:UNREADABLE')) throw new Stop(422, 'Blender n’a pas pu ouvrir ce fichier : il est abîmé, ou fait avec une version de Blender plus récente que celle de cet ordinateur.');
-      const missing = /POLIS:MISSING=(\d+)/.exec(log)?.[1];
-      const size = await stat(output).then((s) => s.size, () => 0);
+      const [, missing, copies] = /POLIS:MISSING=(\d+),COPIES=(\d+)/.exec(log) ?? [];
+      const size = await lstat(output).then((s) => (s.isFile() ? s.size : 0), () => 0);
       if (code !== 0 || missing === undefined || !size) throw new Stop(502, 'La conversion par Blender a échoué. Dans Blender, faites Fichier › Exporter › glTF 2.0 (.glb), puis importez le .glb.');
       if (size > MAX_GLB) throw new Stop(413, 'Modèle trop lourd une fois converti. Simplifiez-le ou exportez le bâtiment seul.');
-      return { glb: await readFile(output), missing };
+      return { glb: await readFile(output), missing, copies };
     } catch (e) {
       throw stop.signal.aborted ? stop.signal.reason : e;
     } finally {
@@ -197,10 +221,11 @@ export function blenderRoute({ shared = false, find = findBlender, maxBytes = MA
       busy = true;
       try {
         // Answered once the copy is deleted.
-        const { glb, missing } = await convert(req, res);
+        const { glb, missing, copies } = await convert(req, res);
         res.setHeader('Content-Type', 'model/gltf-binary');
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Polis-Missing', missing);
+        res.setHeader('X-Polis-Copies', copies);
         res.end(glb);
       } finally {
         busy = false;

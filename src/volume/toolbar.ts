@@ -68,8 +68,14 @@ export function createToolbar(model: Model) {
     },
     onfocus: () => measure.select(),
   });
+  // What Entrée and Échap do, for fingers: shown only while a shape is being drawn (touch.css).
+  const shut = el('button', { class: 'btn primary', type: 'button', onclick: () => {
+    if (!tools?.close()) say('Il faut au moins trois coins.', true);
+  } }, 'Fermer la forme');
+  const giveUp = el('button', { class: 'btn', type: 'button', onclick: () => tools?.cancel() }, 'Annuler le tracé');
+  const ends = el('div', { class: 'vw-ends', hidden: true }, shut, giveUp);
   const root = el('div', { class: 'vw-tools', role: 'toolbar', 'aria-label': 'Outils de dessin 3D' },
-    el('div', {}, ...picks.map((x) => x.b), floor, erase, el('label', { class: 'vw-measure' }, 'Mesure', measure)), hint);
+    el('div', {}, ...picks.map((x) => x.b), floor, erase, el('label', { class: 'vw-measure' }, 'Mesure', measure)), ends, hint);
 
   let project = model.project;
   const state = () => {
@@ -82,7 +88,7 @@ export function createToolbar(model: Model) {
       hooks.onMeasure('');
     }
   };
-  const hooks: Omit<ToolHooks, 'onHover'> = {
+  const hooks: ToolHooks = {
     onTool(t) {
       for (const x of picks) {
         x.b.classList.toggle('on', x.t === t);
@@ -90,6 +96,11 @@ export function createToolbar(model: Model) {
       }
     },
     onHint: (t) => say(t),
+    onDrawing(corners) {
+      ends.hidden = !corners;
+      shut.hidden = !picks.find((x) => x.t === 'poly')!.b.classList.contains('on');
+      shut.disabled = corners < 3;
+    },
     onMeasure: (t) => { if (document.activeElement !== measure) measure.value = t; },
   };
 

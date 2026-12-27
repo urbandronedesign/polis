@@ -124,6 +124,19 @@ describe('a side figure is never the rule', () => {
   });
 });
 
+describe('sectors of zones A and N', () => {
+  // The same words in a zone U: figures of zones A and N stay off until a town is checked (readings.ts, A_OR_N).
+  it('a share of the existing building is not a share of the plot (Tours)', () => {
+    const t = 'UB-ARTICLE 9 : EMPRISE AU SOL DES CONSTRUCTIONS\nL\'extension des constructions à usage d\'habitation est autorisée dans la limite de 40% de l\'emprise au sol du bâtiment existant sans toutefois dépasser 100m².';
+    expect(offered(t, 'UBp', 'ces')).toEqual([]);
+  });
+  it('a title that ends with "secteur UBp" is not for UBl, nor is a worked example (after Bayonne, N 10)', () => {
+    const t = 'UB 10 - HAUTEUR MAXIMUM DES CONSTRUCTIONS\n10.2. Règle de hauteur secteur UBp\nLa hauteur au-dessus de la ligne de flottaison ne pourra dépasser 6m.\nArticle 10 : Hauteur des toitures\nExemple zone UB, article 10.4.2. La hauteur ne peut dépasser 3 m.';
+    expect(offered(t, 'UBl', 'hauteur_max_m')).toEqual([]);
+    expect(offered(t, 'UBp', 'hauteur_max_m')).toEqual([6]);
+  });
+});
+
 describe('the chapter, not the contents page', () => {
   const body = (z: string) => `DISPOSITIONS APPLICABLES A LA ZONE ${z}\n${'Texte du règlement de la zone. '.repeat(250)}\n`;
   it.each([['ellipses', '………………'], ['a bare page number', ' 45'], ['nothing', '']])('entries followed by %s', (_, tail) => {
@@ -160,3 +173,12 @@ it('Paris: the 25 m ceiling is not opposed to the filets', () => {
   expect(say([31])).not.toContain('ne s’applique pas');
 });
 
+
+describe('a table with one "non réglementé" cell', () => {
+  it('is not "non réglementé" for the zone: it is read in the document (Saint-Malo, UR 2.3)', () => {
+    const t = 'UR-ARTICLE 13 : ESPACES LIBRES\nPart de pleine terre\nS ≤ 200 m² Non réglementé\n201 ≤ S ≤ 500 m²\n40 %\ndont la moitié\nen pleine terre\n30 %\ndont la moitié\nen pleine terre\n30 % 15 % 15 %';
+    const kinds = readChapter(t, 'UR').readings.filter((r) => r.key === 'pleine_terre_pct').map((r) => r.kind);
+    expect(kinds).toContain('a_lire');
+    expect(kinds).not.toContain('non_reglemente');
+  });
+});

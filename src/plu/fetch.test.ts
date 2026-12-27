@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchParcelDossier } from './fetch';
+import { NOT_VERIFIED } from '../data/cities';
 import bayonne from './__fixtures__/bayonne-cy-329.json';
 
 /**
@@ -78,7 +79,7 @@ describe('fetchParcelDossier', () => {
     expect(d.tierA.documentType).toBe('PLUi');
     expect(d.tierA.approvalDate).toBeUndefined();
     expect(d.parcel.id).toBe('69383 BH 0034');
-    expect(d.warnings).toEqual([]);
+    expect(d.warnings).toEqual([NOT_VERIFIED]);
     expect(d.reglementFile).toEqual({ partition: 'DU_200046977', nomfic: '200046977_reglement_20261109.pdf' });
   });
 
@@ -111,7 +112,7 @@ describe('fetchParcelDossier', () => {
     });
     const d = (await lookup())!;
     expect(d.zones!.map((z) => [z.zoneCode, z.limitOnly])).toEqual([['URm1', false], ['N', true]]);
-    expect(d.warnings).toEqual([]);
+    expect(d.warnings).toEqual([NOT_VERIFIED]);
   });
 
   it('finds carte communale sectors in their own layer (Louvières)', async () => {
@@ -154,5 +155,17 @@ describe('fetchParcelDossier', () => {
     const { tierA } = (await lookup())!;
     expect(tierA.prescriptions).toEqual(['Hauteur (Secteur C4)', 'Hauteur Max-13', 'hauteur par niveaux, hors tout (R+1+C)']);
     expect(tierA.servitudes).toEqual(['PM1 · Enveloppe des zonages réglementaires']);
+  });
+
+  it('says "Lecture non vérifiée" for the Marais, not for a PSMV that is not read, and names a PSMV in full', async () => {
+    const psmv = { ...lyonZone, libelle: 'US', partition: 'PSMV_75056', idurba: '75056_PSMV_20131218', nomfic: 'r.pdf' };
+    const open = async (id: object, zone = psmv) => (await serve({ parcelle: [parcel(id)], 'zone-urba': [feature(zone)], document: [feature({ gpu_doc_id: zone.gpu_doc_id, du_type: 'PSMV' })] }).lookup())!;
+    const marais = await open({ code_dep: '75', nom_com: 'Paris', code_com: '056', code_arr: '104', code_insee: '75056' });
+    expect(marais.parcel.id).toMatch(/^75104/);
+    expect(marais.warnings![0]).toBe(NOT_VERIFIED);
+    expect(marais.warnings!.join()).toContain('Site patrimonial couvert par un plan de sauvegarde et de mise en valeur (PSMV)');
+    const other = await open({});
+    expect(other.tierA.documentType).toBe('PSMV');
+    expect(other.warnings).not.toContain(NOT_VERIFIED);
   });
 });

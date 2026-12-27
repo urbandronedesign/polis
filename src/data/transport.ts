@@ -6,6 +6,7 @@
 
 import { cached } from './cache';
 import { haversineM } from './geometry';
+import { firstAnswer } from './hedge';
 
 // haversineM now lives in geometry.ts (shared with the parcel-nearest fallback);
 // re-exported here for callers/tests that import it from this module.
@@ -63,21 +64,14 @@ out body;`;
     `transit2:${lon.toFixed(5)},${lat.toFixed(5)},${radiusM}`,
     7 * 24 * 60 * 60 * 1000,
     async () => {
-      let json: { elements?: OverpassElement[]; remark?: string } | null = null;
-      for (const endpoint of OVERPASS_ENDPOINTS) {
-        try {
-          const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: q });
-          if (!res.ok) continue;
-          const answer = (await res.json()) as { elements?: OverpassElement[]; remark?: string };
-          // Overpass reports a timeout inside a 200 answer, with an incomplete list.
-          if (!answer.elements || /error/i.test(answer.remark ?? '')) continue;
-          json = answer;
-          break;
-        } catch {
-          /* try the next mirror */
-        }
-      }
-      if (!json) throw new Error('OpenStreetMap (Overpass) indisponible');
+      const json = await firstAnswer(OVERPASS_ENDPOINTS.map((endpoint) => async (signal) => {
+        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: q, signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const answer = (await res.json()) as { elements?: OverpassElement[]; remark?: string };
+        // Overpass reports a timeout inside a 200 answer, with an incomplete list.
+        if (!answer.elements || /error/i.test(answer.remark ?? '')) throw new Error('réponse incomplète');
+        return answer;
+      })).catch(() => { throw new Error('OpenStreetMap (Overpass) indisponible'); });
       const stops = json.elements!
         .filter((e) => e.tags)
         .map((e) => ({

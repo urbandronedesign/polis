@@ -8,6 +8,7 @@ import { createApi } from './api';
 import { SERVICES } from './proxy';
 import { KeyStore } from './secrets';
 import { serve, type Serving } from './serve';
+import { createSession } from './session';
 
 let dir = '';
 let polis: Serving;
@@ -25,7 +26,8 @@ function ask(url: string, { headers = {}, method = 'GET', body = '' }: { headers
     }).on('error', reject).end(body);
   });
 }
-const page = { 'sec-fetch-site': 'same-origin' };
+const SECRET = 's'.repeat(40);
+const page: http.OutgoingHttpHeaders = { 'sec-fetch-site': 'same-origin' };
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'polis-serve-'));
@@ -44,8 +46,10 @@ beforeAll(async () => {
   });
   await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
   const at = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
-  const api = createApi({ '/api/one': at, '/api/one-fallback': at, '/api/dead': 'http://127.0.0.1:1' }, new KeyStore(path.join(dir, 'data')));
-  polis = await serve(dist, 0, api);
+  const session = createSession({ secret: SECRET });
+  const api = createApi({ '/api/one': at, '/api/one-fallback': at, '/api/dead': 'http://127.0.0.1:1' }, new KeyStore(path.join(dir, 'data')), undefined, { session });
+  polis = await serve(dist, 0, session, api);
+  Object.assign(page, session.pass(new URL(polis.url).host));
 });
 afterAll(() => {
   polis.close();
@@ -56,11 +60,11 @@ afterAll(() => {
 
 describe('the built page', () => {
   it('is served with a policy that lets only its own scripts run', async () => {
-    const r = await ask('/', { headers: { 'sec-fetch-site': 'none' } });
+    const r = await ask('/', { headers: { ...page, 'sec-fetch-site': 'none' } });
     expect(r.status).toBe(200);
     expect(r.text).toContain('Polis');
     expect(r.headers['content-security-policy']).toContain("script-src 'self'");
-    for (const same of ['/INDEX.HTML', '/index%2ehtml', '/?x=1']) expect((await ask(same)).headers['content-security-policy']).toContain('frame-ancestors');
+    for (const same of ['/INDEX.HTML', '/index%2ehtml', '/?x=1']) expect((await ask(same, { headers: page })).headers['content-security-policy']).toContain('frame-ancestors');
     expect((await ask('/assets/a.js')).headers['content-type']).toBe('text/javascript');
   });
   it.each(['/../secret.txt', '/%2e%2e/secret.txt', '/..%5csecret.txt', '/assets/..%2f..%2fsecret.txt', '/assets', '/none.js', '/%', '/%00'])('gives nothing for %s', async (url) => {
@@ -82,7 +86,7 @@ describe('/api', () => {
     }
   });
   it('passes a request on, without what identifies this computer', async () => {
-    const r = await ask('/api/one/a/b?q=1%202', { method: 'POST', body: 'hello', headers: { ...page, cookie: 'c=1', referer: 'http://localhost/', accept: 'text/x', 'content-length': 5 } });
+    const r = await ask('/api/one/a/b?q=1%202', { method: 'POST', body: 'hello', headers: { ...page, cookie: `c=1; ${page.cookie}`, referer: 'http://localhost/', accept: 'text/x', 'content-length': 5 } });
     const got = JSON.parse(r.text) as { url: string; method: string; body: string; headers: http.IncomingHttpHeaders };
     expect(got).toMatchObject({ url: '/a/b?q=1%202', method: 'POST', body: 'hello' });
     expect(got.headers.accept).toBe('text/x');

@@ -30,7 +30,12 @@ beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'polis-lab-'));
   mkdirSync(path.join(dir, 'dist'));
   writeFileSync(path.join(dir, 'dist', 'index.html'), 'THE APP');
-  upstream = http.createServer((q, r) => void r.end(JSON.stringify({ url: q.url, cookie: q.headers.cookie })));
+  upstream = http.createServer(async (q, r) => {
+    let body = '';
+    for await (const c of q) body += c;
+    if (q.url === '/api/tags') return void r.end(JSON.stringify({ models: [{ name: 'gemma:4b', size: 3e9 }, { name: 'copie:latest', size: 380, remote_host: 'https://ollama.com:443' }] }));
+    r.end(JSON.stringify({ url: q.url, cookie: q.headers.cookie, ...(body && { body }) }));
+  });
   await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
   const at = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
   polis = await serveLab(path.join(dir, 'dist'), { address: ADDRESS, code: CODE, llm: { url: `${at}/v1`, model: 'assistant', name: 'Qwen' } }, 0, { listenOn: '127.0.0.1', services: { '/api/ollama': at, '/api/one': at } });
@@ -88,6 +93,13 @@ describe('sharing with the lab', () => {
     expect(JSON.parse((await ask('/api/llm/v1/models', { headers: { cookie } })).text).url).toBe('/v1/models');
     expect((await ask('/api/ollama/api/tags', { headers: { cookie } })).status).toBe(200);
     for (const url of ['/api/llm/admin', '/api/llm/v1/../admin', '/api/ollama/api/delete', '/api/ollama/api/pull', '/api/ollama//api/pull']) expect((await ask(url, { headers: { cookie } })).status).toBe(403);
+  });
+  it('lets visitors use the models of this computer, not its Ollama account', async () => {
+    const chat = (body: string, at = 'chat') => ask(`/api/ollama/api/${at}`, { method: 'POST', headers: { cookie, origin: `http://${host}` }, body });
+    expect(JSON.parse((await ask('/api/ollama/api/tags', { headers: { cookie } })).text).models.map((m: { name: string }) => m.name)).toEqual(['gemma:4b']);
+    expect(JSON.parse((await chat('{"model":"gemma:4b","stream":true}')).text)).toEqual({ url: '/api/chat', body: '{"model":"gemma:4b","stream":true}' });
+    for (const m of ['copie', 'copie:latest', 'gpt-oss:120b-cloud', 'inconnu']) for (const at of ['chat', 'generate', 'show']) expect((await chat(JSON.stringify({ model: m }), at)).status, m).toBe(403);
+    for (const b of ['{"model":"gemma:4b","MODEL":"copie"}', '{"name":"copie"}', '{"model":"gemma:4b","name":"copie"}', '[]', 'x', '']) expect((await chat(b)).status, b).toBe(400);
   });
   it('does not name the model server when it is down, and wants a model name', async () => {
     const down = await serveLab(path.join(dir, 'dist'), { address: ADDRESS, code: CODE, llm: { url: 'http://127.0.0.1:1', model: 'm' } }, 0, { listenOn: '127.0.0.1' });

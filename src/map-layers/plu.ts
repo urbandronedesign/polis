@@ -1,0 +1,284 @@
+/**
+ * The PLU on the map: only shapes the Géoportail de l'urbanisme (or the City of Paris) publishes, with the text it
+ * publishes. Nothing is computed from them, and nothing drawn here is a confirmed rule: the règlement decides.
+ */
+
+import { INK, PALE, PAPER, type Klass } from '../context/classes';
+import type { Box, Poly } from '../context/geo';
+import { NotCovered, type ThemeRow } from '../context/theme';
+import { plain } from '../context/themes/risques/brgm';
+import { city } from '../context/themes/risques/others';
+import { gapTo, inAny, middle } from '../context/themes/risques/shapes';
+import { gpuFeatures, prescriptionLabel, servitudeLabel, type Feature, type Geometry, type GpuZoneProps, type PrescriptionProps, type ServitudeProps } from '../data/apicarto';
+import { filetText } from '../plu/parisRules';
+import { polygons, type Frame, type Pt } from '../volume/frame';
+import { flattened, outline, shareOf } from './geometry';
+import { PARIS_SETS } from './links';
+import { blankDrawing, type Drawing, type MapLayer, type Place, type Reading } from './model';
+import { platePicture, shortened, textPicture } from './pictures';
+import { toLine } from './themes';
+
+export const TO_CHECK = 'À vérifier dans le document officiel : ni avis juridique, ni règle confirmée.';
+const GPU = 'Géoportail de l’urbanisme (GPU), par l’API Carto de l’IGN, Licence Ouverte 2.0.';
+const PARIS = 'Ville de Paris, open data PLU bioclimatique, ODbL, sans valeur réglementaire.';
+const num = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+
+const inParis = (code: string) => code.startsWith('75');
+
+export const COLOR = { zone: INK, prescription: '#a8003c', servitude: INK };
+
+/** Lines too, which `polygons` leaves out. */
+export function linesOf(g: Geometry | { type: string; coordinates: unknown }, f: Frame): Pt[][] {
+  const all = g.type === 'LineString' ? [g.coordinates as number[][]] : g.type === 'MultiLineString' ? (g.coordinates as number[][][]) : [];
+  return all.map((l) => l.map((c) => f.toLocal(c)));
+}
+const pointsOf = (g: { type: string; coordinates: unknown }, f: Frame): Pt[] =>
+  (g.type === 'Point' ? [g.coordinates as number[]] : g.type === 'MultiPoint' ? (g.coordinates as number[][]) : []).map((c) => f.toLocal(c));
+
+const boxGeometry = (f: Frame, b: Box): Geometry =>
+  ({ type: 'Polygon', coordinates: [[[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x0, b.y0]].map((p) => f.toLonLat(p as Pt))] });
+
+const kept = new Map<string, Promise<unknown>>();
+/** In memory while Polis runs (too heavy for the browser's storage); a failure is forgotten. */
+function once<T>(key: string, get: () => Promise<T>): Promise<T> {
+  const p = (kept.get(key) as Promise<T> | undefined) ?? get();
+  kept.set(key, p);
+  p.catch(() => kept.delete(key));
+  return p;
+}
+const inBox = <P>(layer: string, place: Place, view: Box) =>
+  once(`${layer} ${place.frame.lon0},${place.frame.lat0} ${view.x1}`, () => gpuFeatures<P>(layer, boxGeometry(place.frame, view)));
+/** Same question as the right panel, so both name the same things. */
+const onParcel = <P>(layer: string, place: Place) =>
+  once(`${layer} ${place.dossier.parcel.idu ?? place.dossier.parcel.id}`, () => gpuFeatures<P>(layer, place.dossier.parcel.geometry));
+
+interface DocProps { idurba?: string | null; datappro?: string | null; partition?: string | null }
+const TYPES: Record<string, string> = { PLU: 'PLU', PLUI: 'PLUi', POS: 'POS', CC: 'carte communale', PSMV: 'PSMV' };
+/**
+ * The act one published shape belongs to: a square may hold a PLUi and a PSMV. The date inside `idurba` is that of the
+ * last procedure, not of an approval: it is a "version". Public-utility servitudes have no `idurba`: they are other acts.
+ */
+export function actOf(p: DocProps): string {
+  const day = (v?: string | null) => { const m = /^(\d{4})(\d\d)(\d\d)$/.exec(v ?? ''); return m && `${m[3]}/${m[2]}/${m[1]}`; };
+  const [, type, version] = /^\w+?_([A-Za-z]+)_(\d{8})/.exec(p.idurba ?? '') ?? [];
+  if (type) {
+    const [approved, dated] = [day(p.datappro), day(version)];
+    return `${TYPES[type.toUpperCase()] ?? type}${approved ? `, approuvé le ${approved}` : dated ? `, version du ${dated}` : ''}`;
+  }
+  return /_SUP_/.test(p.partition ?? '') ? `acte de servitude, publié sous « ${p.partition} », date non donnée` : 'document non précisé par le GPU';
+}
+const listed = (acts: Iterable<string>) => [...new Set(acts)].join(' ; ');
+const sample = (color: string, width: number, dash = '') => (x: number, y: number, w: number, h: number) =>
+  `<path d="M${x} ${y + h / 2}h${w}" fill="none" stroke="${color}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+
+/** The thing whose limit is nearest, or that holds the point, smallest first. */
+interface Item { label: string; key: string; acts: Set<string>; polys: Poly[]; lines: Pt[][]; points: Pt[] }
+export function readItems(items: Item[], p: Pt, reach: number): Reading | null {
+  const hit = items.filter((i) => inAny(p, i.polys) || i.lines.some((l) => toLine(l, p) <= reach) || i.points.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= reach));
+  if (!hit.length) return null;
+  const all = hit.map((i) => i.label);
+  return { ...(hit.some((i) => i.acts.size) && { date: `Document : ${listed(hit.flatMap((i) => [...i.acts]))}` }), text: `${all.slice(0, 6).join(' + ')}${all.length > 6 ? ` + ${all.length - 6} autre${all.length > 7 ? 's' : ''}` : ''}`, key: hit[0].key };
+}
+
+/** Asked for the studied parcel only: next door, silence would read as "nothing else applies here". */
+const ELSEWHERE = (what: string): Reading => ({ text: `${what} connues pour la parcelle étudiée seulement.`, aside: true });
+export const onlyOn = (parcel: Poly[], what: string, read: (p: Pt) => Reading | null) => (p: Pt): Reading | null => (inAny(p, parcel) ? read(p) : ELSEWHERE(what));
+
+export function group<P extends object>(features: Feature<P>[], label: (p: P) => string, f: Frame): Item[] {
+  const by = new Map<string, Item>();
+  for (const x of features) {
+    if (!x.geometry) continue;
+    const key = label(x.properties);
+    const it = by.get(key) ?? { key, label: plain(key), acts: new Set<string>(), polys: [], lines: [], points: [] };
+    it.acts.add(actOf(x.properties as DocProps));
+    it.polys.push(...polygons(x.geometry, f));
+    it.lines.push(...linesOf(x.geometry, f));
+    it.points.push(...pointsOf(x.geometry, f));
+    by.set(key, it);
+  }
+  return [...by.values()];
+}
+
+/** Over this share of the square, a limit follows every street and hides the plan: it is named, and drawn only when pointed at. */
+const EVERYWHERE = 0.2;
+
+/** Outlines with their name, and a list of what covers most of the square. */
+function limits(items: Item[], view: Box, color: string, dash: number[] | undefined, place: Place, width = 2): Drawing {
+  const d = blankDrawing();
+  const wide: string[] = [];
+  // Names keep off the parcel and its number.
+  const clear = 22 + Math.max(...place.parcel.flatMap((p) => p.ring.map((q) => Math.hypot(...q))));
+  const drawn: { i: Item; near: Pt; m: number }[] = [];
+  for (const i of items) {
+    const lines = [...outline(i.polys, view), ...i.lines];
+    if (lines.length && shareOf(i.polys, view) > EVERYWHERE) {
+      d.strokes.push({ color, width: 0, opacity: 0, lines, key: i.key });
+      wide.push(i.label);
+    } else if (lines.length) {
+      d.strokes.push({ color: PAPER, width: 4.5, opacity: 0.8, lines, key: i.key }, { color, width, dash, opacity: 1, lines, key: i.key });
+      const near = nearest(lines, [0, 0], clear);
+      drawn.push({ i, ...near });
+    }
+    for (const at of i.points) d.dots.push({ at, color, r: 5, ring: PAPER, key: i.key });
+    if (!lines.length && !i.points.length) wide.push(i.label);
+  }
+  drawn.sort((a, b) => a.m - b.m).forEach(({ i, near }, rank) => d.marks.push({ at: near, svg: textPicture(shortened(i.label, 42), { size: 11, color }), rank, key: i.key }));
+  const shown = drawn.length + items.filter((i) => i.points.length).length;
+  if (shown) d.rows.push({ c: { id: 'limite', label: 'Limite, avec son nom', fill: color }, value: String(shown), swatch: sample(color, 0.7, dash ? '2.4 .9' : '') });
+  if (wide.length) d.rows.push({ c: { id: 'partout', label: `Très étendu, tracé non affiché (cliquez son nom dans le panneau) : ${wide.slice(0, 3).map((x) => shortened(x, 60)).join(' ; ')}${wide.length > 3 ? ` ; et ${wide.length - 3} autres, voir « Source et limites »` : ''}`, fill: color }, value: '', swatch: (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" fill-opacity=".18"/>` });
+  if (wide.length > 3 || wide.some((x) => x.length > 60)) d.notes.push(`Très étendus : ${wide.join(' ; ')}.`);
+  if (!items.length) d.notes.push('Le GPU n’en publie aucune sur cette parcelle.');
+  d.notes.push('Demandé pour la parcelle étudiée seulement : les parcelles voisines peuvent en avoir d’autres.', TO_CHECK);
+  if (items.length) { const acts = [...new Set(items.flatMap((i) => [...i.acts]))]; d.notes.push(`Document${acts.length > 1 ? 's' : ''} : ${acts.slice(0, 6).join(' ; ')}${acts.length > 6 ? ` ; et ${acts.length - 6} autres` : ''}.`); }
+  return d;
+}
+/** Middle of the nearest segment, at `from` metres or more when there is one. */
+function nearest(lines: Pt[][], p: Pt, from = 0): { near: Pt; m: number } {
+  let best = { near: lines[0][0], m: Infinity };
+  for (const l of lines) for (let i = 1; i < l.length; i++) {
+    const at: Pt = [(l[i][0] + l[i - 1][0]) / 2, (l[i][1] + l[i - 1][1]) / 2];
+    const m = Math.hypot(at[0] - p[0], at[1] - p[1]);
+    if (m >= from && m < best.m) best = { near: at, m };
+  }
+  return best.m === Infinity && from ? nearest(lines, p) : best;
+}
+
+export const zones: MapLayer = {
+  id: 'plu-zones', group: 'Règles (PLU)', title: 'Zonage', source: GPU, form: 'ligne', reach: 600, on: true, over: 1,
+  missing: 'Zonage autour de la parcelle : non récupéré',
+  async load(place, view) {
+    let raw = await inBox<GpuZoneProps>('zone-urba', place, view);
+    if (!raw.length) raw = await inBox<GpuZoneProps>('secteur-cc', place, view);
+    const items = group(raw, (p) => `${p.libelle || 'zone sans nom'}\n${p.libelong ?? ''}`, place.frame)
+      .map((i) => { const [code, long] = i.key.split('\n'); return { ...i, key: code, code, label: `Zone ${code}${long ? ` : ${plain(long)}` : ''}` }; });
+    const d = blankDrawing();
+    const lines = items.flatMap((i) => outline(i.polys, view).map((l) => ({ l, key: i.key })));
+    d.strokes.push({ color: PAPER, width: 5, opacity: 0.85, lines: lines.map((x) => x.l) }, { color: COLOR.zone, width: 2, dash: [5, 1.4, 1, 1.4], opacity: 1, lines: lines.map((x) => x.l) });
+    let rank = 0;
+    for (const i of items) for (const poly of i.polys) {
+      const m = middle([poly], view);
+      if (m && m.width > 25 && !(inAny([0, 0], [poly]) && Math.hypot(...m.at) < 60)) d.marks.push({ at: m.at, svg: platePicture(i.code, COLOR.zone), rank: rank++ - m.width, key: i.key });
+    }
+    const codes = [...new Set(items.map((i) => i.code))];
+    d.rows = codes.length ? [{ c: { id: 'zone', label: `Limite de zone. Zones ici : ${codes.join(', ')}`, fill: INK }, value: '', swatch: sample(INK, 0.6, '2.6 .7 .5 .7') }] : [];
+    const { tierA } = place.dossier;
+    d.total = tierA.isRnu ? 'Parcelle : pas de document local, le RNU s’applique' : `Parcelle : ${tierA.zoneCode ? `zone ${tierA.zoneCode}` : 'zone non déterminée'}`;
+    d.notes = [...(items.length ? [] : ['Le GPU ne publie aucune zone ici. Cela ne veut pas dire « pas de règle ».']), TO_CHECK, ...(items.length ? [`Documents dans le cadre : ${listed(items.flatMap((i) => [...i.acts]))}.`] : [])];
+    return { drawing: d, at: new Date(), read: (p) => { const i = items.find((x) => inAny(p, x.polys)); return i ? { date: `Document : ${listed(i.acts)}`, text: i.label, key: i.key, url: i.code === tierA.zoneCode ? tierA.citation.url : undefined } : null; } };
+  },
+};
+
+export const prescriptions: MapLayer = {
+  id: 'plu-prescriptions', group: 'Règles (PLU)', title: 'Prescriptions sur la parcelle', source: GPU, form: 'ligne', reach: 600,
+  missing: 'Prescriptions : non récupérées. Cela ne veut pas dire « aucune »',
+  async load(place, view) {
+    const got = (await Promise.all(['prescription-surf', 'prescription-lin', 'prescription-pct'].map((l) => onParcel<PrescriptionProps>(l, place)))).flat();
+    const items = group(got, prescriptionLabel, place.frame);
+    return { drawing: limits(items, view, COLOR.prescription, undefined, place), at: new Date(), read: (p, reach) => onlyOn(place.parcel, 'Prescriptions', (q) => readItems(items, q, reach))(p) };
+  },
+};
+
+export const servitudes: MapLayer = {
+  id: 'plu-servitudes', group: 'Règles (PLU)', title: 'Servitudes sur la parcelle (SUP)', source: GPU, form: 'ligne', reach: 600,
+  missing: 'Servitudes : non récupérées. Cela ne veut pas dire « aucune »',
+  async load(place, view) {
+    const got = (await Promise.all(['assiette-sup-s', 'assiette-sup-l', 'assiette-sup-p'].map((l) => onParcel<ServitudeProps>(l, place)))).flat();
+    const items = group(got, servitudeLabel, place.frame);
+    return { drawing: limits(items, view, COLOR.servitude, [9, 4], place, 1.4), at: new Date(), read: (p, reach) => onlyOn(place.parcel, 'Servitudes', (q) => readItems(items, q, reach))(p) };
+  },
+};
+
+// ---- Heights written on the plan ----
+
+const RAMP = ['#84b9f3', '#519ced', '#257de0', '#1b64be', '#0f4a96', '#0a2a57'];
+/** "16", "20.5", "31 m": a plain number, which only serves to order the colours. */
+export const written = (s: string): number | null => (/^\d+([.,]\d+)?( ?m)?$/.test(s.trim()) ? parseFloat(s.replace(',', '.')) : null);
+/** One class per text of the plan. Numbers go from pale to dark; any other text stays grey, to be read in the plan's key. */
+export function heightClasses(texts: string[]): Klass[] {
+  const all = [...new Set(texts)];
+  const numbers = all.filter((t) => written(t) !== null).sort((a, b) => written(a)! - written(b)!);
+  const step = (i: number) => RAMP[numbers.length <= RAMP.length ? i : Math.floor((i * RAMP.length) / numbers.length)];
+  return [...numbers.map((t, i) => ({ id: t, label: `« ${t} »`, fill: step(i) })), ...all.filter((t) => written(t) === null).sort().map((t) => ({ id: t, label: `« ${t} »`, fill: PALE, unknown: true }))];
+}
+
+export const heights: MapLayer = {
+  id: 'plu-hauteurs', group: 'Règles (PLU)', title: 'Hauteurs inscrites au plan', source: `${GPU} À Paris : ${PARIS}`, form: 'surface', slot: 'surface', reach: 300,
+  missing: 'Hauteurs au plan : non récupérées',
+  async load(place, view) {
+    const paris = place.codeInsee.startsWith('75');
+    const d = blankDrawing();
+    let zonesOf: { text: string; act: string; polys: Poly[] }[];
+    if (paris) {
+      if (place.dossier.tierA.documentType === 'PSMV') d.notes.push('Site patrimonial couvert par un plan de sauvegarde et de mise en valeur (PSMV) : ses hauteurs sont sur ses propres plans, que Polis ne lit pas.');
+      zonesOf = (await once(`hauteurs ${place.frame.lon0},${place.frame.lat0}`, () => city('plub_hauteur', place.frame, view)))
+        .flatMap(({ v, polys }) => (typeof v.hauteur === 'number' ? [{ text: `${num(v.hauteur)} m`, act: 'PLU bioclimatique, données de la Ville de Paris', polys }] : []));
+    } else {
+      zonesOf = (await inBox<PrescriptionProps>('prescription-surf', place, view)).filter((f) => f.properties.typepsc === '39')
+        .map((f) => ({ text: (f.properties.txt?.trim() || plain(prescriptionLabel(f.properties))), act: actOf(f.properties as DocProps), polys: polygons(f.geometry, place.frame) }));
+    }
+    const classes = heightClasses(zonesOf.map((z) => z.text));
+    d.legend = paris ? 'Plafond des hauteurs, en mètres' : 'Texte du plan, tel que publié';
+    for (const c of classes) d.fills.push({ color: c.fill, dashed: c.unknown, polys: zonesOf.filter((z) => z.text === c.id).flatMap((z) => z.polys), key: 'hauteur' });
+    d.fills = flattened(d.fills, view);
+    d.rows = classes.map((c): ThemeRow => ({ c, value: '' }));
+    let rank = 0;
+    for (const z of zonesOf) for (const p of z.polys) { const m = middle([p], view); if (m && m.width > 12) d.marks.push({ at: m.at, svg: textPicture(z.text, { size: 12, bold: true }), rank: rank++ - m.width }); }
+    const here = [...new Set(zonesOf.filter((z) => gapTo(place.parcel, z.polys) === 0).map((z) => z.text))];
+    d.total = here.length ? `Au contact de la parcelle : ${here.join(', ')}` : undefined;
+    if (!zonesOf.length) d.notes.push('Aucune hauteur publiée sous forme de zone ici. Elle peut être écrite dans le règlement : non déterminé par ce plan.');
+    d.notes.push('Citation du plan, pas une règle confirmée : d’autres articles peuvent abaisser ou relever cette valeur.', TO_CHECK);
+    return { drawing: d, at: new Date(), source: paris ? PARIS : GPU, read: (p) => { const z = zonesOf.filter((x) => inAny(p, x.polys)); return z.length ? { date: `Document : ${listed(z.map((x) => x.act))}`, text: `Inscrit au plan : ${[...new Set(z.map((x) => `« ${x.text} »`))].join(', ')} (à vérifier)`, key: 'hauteur' } : null; } };
+  },
+};
+
+/** Paris: coloured lines of the plan attached to this parcel, already fetched with it. */
+export const filets: MapLayer = {
+  id: 'plu-filets', group: 'Règles (PLU)', title: 'Filets de couleur (Paris)', source: PARIS, form: 'ligne', reach: 600, on: true, where: inParis, over: 2,
+  missing: 'Filets : non récupérés',
+  async load({ dossier, frame, codeInsee }) {
+    const d = blankDrawing();
+    if (!codeInsee.startsWith('75')) throw new NotCovered('Les filets de couleur n’existent qu’au PLU de Paris.');
+    if (!dossier.paris) throw new Error(dossier.tierA.documentType === 'PSMV' ? 'le plan du PSMV n’est pas lu par Polis' : 'la Ville de Paris ne répond pas');
+    const all = dossier.paris.filets.filter((f) => f.line.length > 1).map((f) => ({ line: f.line.map((c) => frame.toLocal(c)), text: filetText(f) }));
+    for (const { line, text } of all) {
+      d.strokes.push({ color: PAPER, width: 7, opacity: 0.9, lines: [line], key: 'filet' }, { color: COLOR.prescription, width: 4, opacity: 1, lines: [line], key: 'filet' });
+      const at = nearest([line], [0, 0]).near;
+      d.marks.push({ at, svg: textPicture(`Filet, au plan : ${text.split(' : ')[0]}`, { size: 12, bold: true }), anchor: 'top', shift: [0, 5], rank: 0, key: 'filet' });
+    }
+    if (all.length) d.rows = [{ c: { id: 'filet', label: 'Filet rattaché à la parcelle', fill: COLOR.prescription }, value: String(all.length), swatch: sample(COLOR.prescription, 1.1) }];
+    d.notes = [...(all.length ? [] : ['Aucun filet rattaché à cette parcelle dans les données de la Ville.']), 'Tous les filets sont tracés du même trait plein : la couleur et le motif officiels sont écrits à côté.', TO_CHECK];
+    return { drawing: d, at: new Date(), read: (p, reach) => { const f = all.find((x) => toLine(x.line, p) <= reach); return f ? { text: `Filet de couleur : ${f.text} (à vérifier au plan)`, key: 'filet' } : null; } };
+  },
+};
+
+export const parisProtections: MapLayer = {
+  id: 'plu-paris', group: 'Règles (PLU)', title: 'Protections et secteurs (Paris)', source: PARIS, form: 'ligne', reach: 300, where: inParis,
+  missing: 'Protections du PLU de Paris : non récupérées',
+  async load(place, view) {
+    if (!place.codeInsee.startsWith('75')) throw new NotCovered('Ces données ne couvrent que Paris. Ailleurs, voyez « Prescriptions sur la parcelle ».');
+    const failed: string[] = [];
+    const items = (await Promise.all(PARIS_SETS.map(async ([id, name, title]) => {
+      try {
+        const got = await once(`${id} ${place.frame.lon0},${place.frame.lat0}`, () => city(id, place.frame, view));
+        return got.map(({ v, polys }): Item & { title: string } => {
+          const more = id === 'plub_hmc' && typeof v.ht_hmc === 'number' ? ` : ${num(v.ht_hmc)} m${v.hmc === 'NGF' ? ' NGF' : ''}` : id === 'plub_oap_perim' && v.nom_oap ? ` : ${String(v.nom_oap)}` : id === 'plub_fuseau' && v.fuseau ? ` : ${String(v.fuseau)}` : id === 'plub_sectpart' && v.texte_sp ? ` : ${String(v.texte_sp)}` : '';
+          return { key: id, label: `${name}${more}`, title: title + (id === 'plub_hmc' ? more : ''), acts: new Set<string>(), polys, lines: [], points: [] };
+        });
+      } catch { failed.push(name); return []; }
+    }))).flat();
+    if (failed.length === PARIS_SETS.length) throw new Error('la Ville de Paris ne répond pas');
+    const d = blankDrawing();
+    items.sort((a, b) => gapTo(place.parcel, a.polys) - gapTo(place.parcel, b.polys));
+    items.forEach((i, rank) => {
+      const lines = outline(i.polys, view);
+      if (!lines.length) return;
+      d.strokes.push({ color: COLOR.prescription, width: 1.6, opacity: 1, lines, key: i.key });
+      const m = middle(i.polys, view);
+      // Dozens of plots of one sector: named once.
+      if (m && !(i.key.startsWith('plub_srv') && items.findIndex((x) => x.key.startsWith('plub_srv')) < rank)) d.marks.push({ at: m.at, svg: textPicture(i.title, { size: 11, color: COLOR.prescription }), rank, key: i.key });
+    });
+    d.rows = PARIS_SETS.flatMap(([id, name]) => { const n = items.filter((i) => i.key === id).length; return n ? [{ c: { id, label: name, fill: COLOR.prescription }, value: String(n), swatch: sample(COLOR.prescription, 0.6) }] : []; });
+    d.notes = [...(failed.length ? [`Non récupérés, donc non dessinés : ${failed.join(', ')}.`] : []), 'Le nom est écrit dans chaque périmètre ; un seul trait pour tous.', TO_CHECK];
+    return { drawing: d, at: new Date(), read: (p, reach) => readItems(items, p, reach) };
+  },
+};

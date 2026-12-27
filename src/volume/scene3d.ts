@@ -9,11 +9,11 @@ import { edge, inside } from './shape';
 import { testLevels, type Model } from './model';
 import { createTools, type Mark, type ToolHooks } from './tools3d';
 import type { Pt } from './frame';
-import { groundAt, HALF, type Ground, type Site3D } from './site3d';
-import type { SunGrid } from './sunhours';
+import { HALF, type Site3D, type Neighbour } from './site3d';
 import { clipRing } from '../context/geo';
 import { CARD, type Tree } from './maquette';
-import { boardMesh, capMeshes, crownRadius, dropGroup, reliefMesh, treeMeshes } from './maquette-scene';
+import { roofMesh } from './lod2';
+import { boardMesh, capMeshes, dropGroup, reachOf, reliefMesh, treeMeshes, type Woods } from './maquette-scene';
 import { axes, type Cut } from './section';
 import type { Solid } from './shade';
 import { createSoftLight } from './softlight';
@@ -23,6 +23,25 @@ const SUN_DISTANCE = 600;
 const SHADOW_HALF = 170;
 /** Still for this long (ms) before the soft light of the card model is worked out. */
 const STILL = 160;
+/** Same shape, with the faces looking up in a group of their own (1), so roofs can have their own tone. */
+function topsApart(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  const [pos, nor] = [g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array];
+  const [walls, tops]: number[][] = [[], []];
+  for (let i = 0; i < pos.length; i += 9) (nor[i + 1] > 0.5 ? tops : walls).push(i);
+  const order = [...walls, ...tops];
+  const [p, n] = [new Float32Array(pos.length), new Float32Array(pos.length)];
+  order.forEach((from, k) => { p.set(pos.subarray(from, from + 9), k * 9); n.set(nor.subarray(from, from + 9), k * 9); });
+  g.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  out.addGroup(0, walls.length * 3, 0);
+  out.addGroup(walls.length * 3, tops.length * 3, 1);
+  return out;
+}
+
 const BOARD_BOX = { x0: -HALF, y0: -HALF, x1: HALF, y1: HALF };
 
 /** The ground is drawn first, so that a layer can lie on it without being cut by its bumps (transit-scene.ts). */
@@ -85,6 +104,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     ground: new THREE.MeshLambertMaterial({ color: colour(dark ? '--hairline-2' : '--surface-2') }),
     neighbour: new THREE.MeshLambertMaterial({ color: colour(dark ? '--faint' : '--surface') }),
     existing: new THREE.MeshLambertMaterial({ color: colour(dark ? '--muted' : '--hairline-2') }),
+    neighbourRoof: new THREE.MeshLambertMaterial({ color: colour(dark ? '--faint' : '--surface') }),
+    existingRoof: new THREE.MeshLambertMaterial({ color: colour(dark ? '--muted' : '--hairline-2') }),
     building: new THREE.MeshLambertMaterial({ color: colour('--accent') }),
     picked: new THREE.MeshBasicMaterial({ color: colour('--marginal'), polygonOffset: true, polygonOffsetFactor: -2 }),
     line: new THREE.LineBasicMaterial({ color: colour('--accent') }),
@@ -101,6 +122,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   scene.add(context, project, decor, woods);
   const study = { background: scene.background as THREE.Color, ground: mats.ground.color.clone(), neighbour: mats.neighbour.color.clone(), existing: mats.existing.color.clone(), edges: mats.edges.color.clone() };
   let card: { base: THREE.CanvasTexture; trees: Tree[] } | null = null;
+  let wood: Woods = { essences: false, pick: null, winter: false };
   let soft: ReturnType<typeof createSoftLight> | null = null;
   let last: { site: Site3D | null; showExisting: boolean } = { site: null, showExisting: false };
   let volumes: THREE.Mesh[] = [];
@@ -162,22 +184,42 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       m.renderOrder = GROUND_ORDER;
       context.add(m);
     }
-    for (const [mat, list] of [
-      [mats.neighbour, site?.neighbours.filter((n) => !n.onParcel)],
-      [mats.existing, showExisting ? site?.neighbours.filter((n) => n.onParcel) : []],
+    for (const [mat, top, all] of [
+      [mats.neighbour, mats.neighbourRoof, site?.neighbours.filter((n) => !n.onParcel)],
+      [mats.existing, mats.existingRoof, showExisting ? site?.neighbours.filter((n) => n.onParcel) : []],
     ] as const) {
-      const geos = (list ?? []).flatMap((n) => {
+      const list = all ?? [];
+      // A roof across the edge of the board can't be cut cleanly: that building stays a block.
+      const whole = (n: Neighbour) => n.roof && n.roof.method !== 'bloc' && !(card && n.ring.some((p) => Math.abs(p[0]) > HALF || Math.abs(p[1]) > HALF));
+      const shaped = list.flatMap((n) => (whole(n) ? [n.roof!] : []));
+      if (shaped.length) {
+        const r = roofMesh(shaped, z0);
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(r.roof.length + r.walls.length);
+        pos.set(r.roof);
+        pos.set(r.walls, r.roof.length);
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.computeVertexNormals();
+        geo.addGroup(0, r.roof.length / 3, 1);
+        geo.addGroup(r.roof.length / 3, r.walls.length / 3, 0);
+        const m = new THREE.Mesh(geo, [mat, top]);
+        m.castShadow = m.receiveShadow = true;
+        const lines = new THREE.BufferGeometry();
+        lines.setAttribute('position', new THREE.BufferAttribute(r.edges, 3));
+        context.add(m, new THREE.LineSegments(lines, mats.edges));
+      }
+      const geos = list.filter((n) => !whole(n)).flatMap((n) => {
         const base = Number.isFinite(n.groundZ) ? n.groundZ - z0 : 0;
         // On the card model, buildings stop at the edge of the board.
         const [ring, holes] = card ? [clipRing(n.ring, BOARD_BOX), n.holes.map((h) => clipRing(h, BOARD_BOX)).filter((h) => h.length > 2)] : [n.ring, n.holes];
         return ring.length > 2 ? [prism(ring, base - 1, base + (n.height ?? 0.2), holes)] : [];
       });
       if (!geos.length) continue;
-      const all = mergeGeometries(geos);
+      const blocks = topsApart(mergeGeometries(geos));
       geos.forEach((x) => x.dispose());
-      const m = new THREE.Mesh(all, mat);
+      const m = new THREE.Mesh(blocks, [mat, top]);
       m.castShadow = m.receiveShadow = true;
-      context.add(m, new THREE.LineSegments(new THREE.EdgesGeometry(all, 30), mats.edges));
+      context.add(m, new THREE.LineSegments(new THREE.EdgesGeometry(blocks, 30), mats.edges));
     }
     drawDecor();
     render(true);
@@ -197,12 +239,12 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     if (!card) return dropGroup(woods);
     // A tree standing where the project is drawn would stick out of it; one across the section would show as a hollow shell.
     const free = card.trees.filter((t) => (last.showExisting || !model.project.blocks.some((b) => inside(t.at, b.outline)))
-      && (!cut || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > crownRadius(t.height)));
+      && (!cut || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > reachOf(t)));
     const now = free.map((t) => card!.trees.indexOf(t)).join();
     if (now === planted && woods.children.length) return;
     planted = now;
     dropGroup(woods);
-    woods.add(treeMeshes(free, last.site?.ground ?? null, z0));
+    woods.add(treeMeshes(free, last.site?.ground ?? null, z0, wood));
   }
 
   // --- the site cut open -----------------------------------------------------
@@ -241,6 +283,32 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     render(true);
   }
 
+  /** Colour by species, species pointed at, leaves on or off. */
+  function setWoods(next: Woods): void {
+    if (next.essences === wood.essences && next.pick === wood.pick && next.winter === wood.winter) return;
+    wood = next;
+    if (!card) return;
+    spoiled = true;
+    planted = '';
+    drawTrees();
+    render(true);
+  }
+
+  /** The tree under a pixel of the page, unless a building stands before it. */
+  function treeAt(x: number, y: number): Tree | null {
+    if (!card || posing) return null;
+    const b = canvas.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
+    if (cut && cut.plane.distanceToPoint(ray.ray.origin) < 0) ray.near = ray.ray.distanceToPlane(cut.plane) ?? Infinity;
+    const crowns = woods.children.flatMap((g) => g.children).filter((o) => o.userData.trees);
+    const hit = ray.intersectObjects(crowns, false)[0];
+    if (!hit) return null;
+    ray.far = hit.distance;
+    if (ray.intersectObjects([...volumes, ...meshes(context)], false).length) return null;
+    return (hit.object.userData.trees as Tree[])[hit.instanceId!] ?? null;
+  }
+
   /** Card model: white blocks, painted base, trees, soft light. Null: the plain study view. */
   function setCard(next: { base: HTMLCanvasElement; trees: Tree[] } | null): void {
     spoiled = true;
@@ -261,9 +329,11 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     mats.ground.color.copy(card ? new THREE.Color('#fff') : study.ground);
     mats.neighbour.color.copy(card ? new THREE.Color(CARD.block) : study.neighbour);
     mats.existing.color.copy(card ? new THREE.Color(CARD.existing) : study.existing);
+    mats.neighbourRoof.color.copy(card ? new THREE.Color(CARD.roof) : study.neighbour);
+    mats.existingRoof.color.copy(card ? new THREE.Color(CARD.existingRoof) : study.existing);
     mats.edges.color.copy(card ? new THREE.Color(CARD.edge) : study.edges);
     // Shade from both faces: the plain view only needs the far one, but light would then creep in under the walls.
-    for (const m of [mats.neighbour, mats.existing, mats.building]) m.shadowSide = card ? THREE.DoubleSide : null;
+    for (const m of [mats.neighbour, mats.existing, mats.neighbourRoof, mats.existingRoof, mats.building]) m.shadowSide = card ? THREE.DoubleSide : null;
     ambient.intensity = card ? 2.7 : 1.5;
     const half = card ? HALF * Math.SQRT2 : SHADOW_HALF;
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half });
@@ -316,12 +386,19 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     }
   }
 
+  /** The drawn project is put aside while the view shows the site without it. */
+  let absent = false;
+  function setAbsent(on: boolean): void {
+    if (absent === on) return;
+    absent = on;
+    update();
+  }
   function update(): void {
     spoiled = true;
     emptyGroup(project);
     const p = model.project;
     const y = p.baseZ - z0;
-    volumes = p.blocks.map((b) => {
+    volumes = (absent ? [] : p.blocks).map((b) => {
       const m = new THREE.Mesh(prism(b.outline, y + b.from, y + topOf(b), b.holes, b.from > 0), mats.building);
       m.castShadow = m.receiveShadow = true;
       m.userData.block = b.id;
@@ -332,7 +409,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     for (const t of testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
     const s = model.selected;
     const b = s && p.blocks.find((x) => x.id === s.block);
-    if (s && b) {
+    if (s && b && !absent) {
       if (s.wall === undefined) project.add(new THREE.Mesh(flatFace(ringsOf(b), y + topOf(b)), mats.picked));
       else {
         const w = edge(ringsOf(b)[s.ring ?? 0], s.wall);
@@ -346,40 +423,6 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   }
 
   /** Drapes the sun-hours map on the ground; unlit, so its colours match the legend exactly. */
-  let sunGround: Ground | null = null;
-  let sunDatum = z0;
-  let sunMap: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
-  function setSunMap(m: { grid: SunGrid; canvas: HTMLCanvasElement } | null, ground: Ground | null): void {
-    const tex = sunMap?.material.map as THREE.CanvasTexture | undefined;
-    if (m && tex && sunGround === ground && sunDatum === z0) {
-      // Same cells, new colours: this path runs on every step of a drag.
-      tex.image = m.canvas;
-      tex.needsUpdate = true;
-      return render();
-    }
-    if (sunMap) {
-      scene.remove(sunMap);
-      sunMap.geometry.dispose();
-      sunMap.material.map?.dispose();
-      sunMap.material.dispose();
-      sunMap = null;
-    }
-    if (m) {
-      sunGround = ground;
-      sunDatum = z0;
-      const { x0, y1, cell, cols, rows } = m.grid;
-      const geo = new THREE.PlaneGeometry(cols * cell, rows * cell, cols, rows).rotateX(-Math.PI / 2).translate(x0 + (cols * cell) / 2, 0, -(y1 - (rows * cell) / 2));
-      const p = geo.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setY(i, (ground ? groundAt(ground, [p.getX(i), -p.getZ(i)]) - z0 : 0) + 0.12);
-      const fresh = new THREE.CanvasTexture(m.canvas);
-      fresh.colorSpace = THREE.SRGBColorSpace;
-      fresh.magFilter = fresh.minFilter = THREE.NearestFilter;
-      fresh.generateMipmaps = false;
-      sunMap = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: fresh, alphaTest: 0.5, toneMapped: false }));
-      scene.add(sunMap);
-    }
-    render();
-  }
 
   function setSun(v: [number, number, number]): void {
     spoiled = true;
@@ -424,13 +467,16 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     pixelSize: (at) => (2 * camera.position.distanceTo(at) * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight),
     volumes: () => volumes,
     context: () => meshes(context),
-    sunMap: () => sunMap,
     base: () => model.project.baseZ - z0,
     holdCamera: (held) => { orbit.enabled = !held; },
+    // The controls were off when this finger landed. Told to them alone: for the rest of the page it is no new press.
+    giveFinger: (e) => { (orbit as unknown as { _onPointerDown(e: PointerEvent): void })._onPointerDown(e); },
     drawButtons: (on) => {
       orbit.mouseButtons = on
         ? { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE }
         : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      // One finger draws; two always move the view.
+      orbit.touches = { ONE: on ? null : THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     },
   });
 
@@ -461,9 +507,11 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     stage,
     update,
     setSite,
+    setAbsent,
     setSun,
-    setSunMap,
     setCard,
+    setWoods,
+    treeAt,
     setCut,
     faceCut,
     /** Ground position of what is under a pixel of the page, taken just inside the face that is hit. */
@@ -536,7 +584,6 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       dropGroup(decor);
       dropGroup(caps);
       tools.dispose();
-      setSunMap(null, null);
       orbit.dispose();
       emptyGroup(context);
       emptyGroup(project);

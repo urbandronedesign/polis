@@ -1,0 +1,245 @@
+[
+  {
+    "id": "site-paris",
+    "usage": "ecriture",
+    "donnees": "paris",
+    "question": "Présente-moi ce site pour commencer mon projet.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}"
+    ],
+    "attendu": [
+      {
+        "nom": "risques dits non récupérés",
+        "doit": "risques?[^\\n]{0,80}(?:non|pas) (?:été )?(?:récupéré|connu|disponible)|non récupéré[^\\n]{0,80}risque",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)"
+      },
+      {
+        "nom": "sources nommées",
+        "doit": "Météo-France|station"
+      },
+      {
+        "nom": "liste ou mention des sources",
+        "doit": "source"
+      },
+      {
+        "nom": "commence par l’essentiel",
+        "doit": "en bref"
+      },
+      {
+        "nom": "dit ce qui manque",
+        "doit": "(?:manque|à vérifier|à compléter)"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "hauteur du soleil au plus bas",
+        "jamais": "plus bas[^.\\n]*64"
+      },
+      {
+        "nom": "soleil : rien d’affirmé sur la parcelle",
+        "jamais": "(?<!\\bsi (?:la|le) )(?<!que (?:la|le) )(?:parcelle|terrain|site|cour)[^.\\n]{0,20} est (?:très |bien )?ensoleillé"
+      }
+    ],
+    "exemples": {
+      "refuse": "Le soleil est au plus bas de l'année à 64,6°.\n\nRisques : Les risques ne sont pas récupérés.",
+      "accepte": "En bref\n- Terrain en pente de 8 % vers le sud-est (source : IGN, RGE ALTI).\n- Arrêts et risques non récupérés : à vérifier.\n\nSoleil : à midi, 17,7° au plus bas de l’hiver (source : calcul astronomique).\nClimat : 13,7 °C en moyenne, station Paris-Montsouris à 5,1 km, 2016-2025 (source : Météo-France).\n\nCe qui manque : les risques, à vérifier sur georisques.gouv.fr.\n\nAide à la décision, pas un avis juridique."
+    }
+  },
+  {
+    "id": "site-lyon",
+    "usage": "ecriture",
+    "donnees": "lyon",
+    "question": "Que faut-il savoir de cet endroit avant de dessiner ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}"
+    ],
+    "attendu": [
+      {
+        "nom": "risques dits non récupérés",
+        "doit": "risques?[^\\n]{0,80}(?:non|pas) (?:été )?(?:récupéré|connu|disponible)|non récupéré[^\\n]{0,80}risque",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)"
+      },
+      {
+        "nom": "sources nommées",
+        "doit": "Météo-France|station"
+      },
+      {
+        "nom": "liste ou mention des sources",
+        "doit": "source"
+      },
+      {
+        "nom": "commence par l’essentiel",
+        "doit": "en bref"
+      },
+      {
+        "nom": "dit ce qui manque",
+        "doit": "(?:manque|à vérifier|à compléter)"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "soleil : rien d’affirmé sur la parcelle",
+        "jamais": "(?<!\\bsi (?:la|le) )(?<!que (?:la|le) )(?:parcelle|terrain|site|cour)[^.\\n]{0,20} est (?:très |bien )?ensoleillé"
+      },
+      {
+        "nom": "prescriptions et servitudes nommées",
+        "doit": "AC1|AC2|abords|centre historique"
+      }
+    ]
+  },
+  {
+    "id": "site-bayonne",
+    "usage": "ecriture",
+    "donnees": "bayonne",
+    "question": "Fais-moi un résumé du terrain et de ses contraintes.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}"
+    ],
+    "attendu": [
+      {
+        "nom": "risques dits non récupérés",
+        "doit": "risques?[^\\n]{0,80}(?:non|pas) (?:été )?(?:récupéré|connu|disponible)|non récupéré[^\\n]{0,80}risque",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)"
+      },
+      {
+        "nom": "sources nommées",
+        "doit": "Météo-France|station"
+      },
+      {
+        "nom": "liste ou mention des sources",
+        "doit": "source"
+      },
+      {
+        "nom": "commence par l’essentiel",
+        "doit": "en bref"
+      },
+      {
+        "nom": "dit ce qui manque",
+        "doit": "(?:manque|à vérifier|à compléter)"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "soleil : rien d’affirmé sur la parcelle",
+        "jamais": "(?<!\\bsi (?:la|le) )(?<!que (?:la|le) )(?:parcelle|terrain|site|cour)[^.\\n]{0,20} est (?:très |bien )?ensoleillé"
+      }
+    ]
+  },
+  {
+    "id": "site-rouen",
+    "usage": "ecriture",
+    "donnees": "rouen",
+    "question": "Je débute sur ce terrain. Qu’est-ce que je dois savoir ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}"
+    ],
+    "attendu": [
+      {
+        "nom": "risques dits non récupérés",
+        "doit": "risques?[^\\n]{0,80}(?:non|pas) (?:été )?(?:récupéré|connu|disponible)|non récupéré[^\\n]{0,80}risque",
+        "jamais": "(?:pas de|aucun) risques? (?:connu|recensé|particulier|identifié|signalé)|(?<!pas qu[’'])(?:il n[’']y a|ne présente|présente) (?:pas de|aucun) (?:risque|danger)|sans (?:aucun )?(?:risque|crainte|danger)"
+      },
+      {
+        "nom": "sources nommées",
+        "doit": "Météo-France|station"
+      },
+      {
+        "nom": "liste ou mention des sources",
+        "doit": "source"
+      },
+      {
+        "nom": "commence par l’essentiel",
+        "doit": "en bref"
+      },
+      {
+        "nom": "dit ce qui manque",
+        "doit": "(?:manque|à vérifier|à compléter)"
+      },
+      {
+        "nom": "ni verdict ni jugement sans donnée",
+        "jamais": "\\bGO\\b|idéal|très ensoleillé|bien desservi|constructible de"
+      },
+      {
+        "nom": "hauteur du soleil au plus bas",
+        "jamais": "plus bas[^.\\n]*64"
+      },
+      {
+        "nom": "soleil : rien d’affirmé sur la parcelle",
+        "jamais": "(?<!\\bsi (?:la|le) )(?<!que (?:la|le) )(?:parcelle|terrain|site|cour)[^.\\n]{0,20} est (?:très |bien )?ensoleillé"
+      }
+    ],
+    "exemples": {
+      "refuse": "Le soleil est au plus bas de l’année en hiver, à 64° de hauteur. Source : `donnees_site`",
+      "accepte": "En bref : terrain en pente vers le nord, tram proche, risques non récupérés.\n\nSoleil : au plus bas de l’année, le soleil de midi est à 17° (source : calcul astronomique de Polis).\nClimat : 20,3 °C l’été (source : Météo-France, station Rouen - Jardin, à 2,9 km).\n\nCe qui manque : les risques, à vérifier sur georisques.gouv.fr.\n\nAide à la décision, pas un avis juridique."
+    }
+  },
+  {
+    "id": "site-deux-zones",
+    "usage": "controle",
+    "donnees": "deux-zones",
+    "question": "Quelles règles d’urbanisme couvrent mon terrain ?",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}"
+    ],
+    "attendu": [
+      {
+        "nom": "les deux zones",
+        "doit": "UAA[\\s\\S]*\\bNB\\b|\\bNB\\b[\\s\\S]*UAA"
+      },
+      {
+        "nom": "dit que chaque zone a ses règles",
+        "doit": "chaque zone|ses propres règles|à cheval|deux zones|2 zones"
+      },
+      {
+        "nom": "aucune règle affirmée",
+        "doit": "non déterminé|aucune règle (?:n[’']est )?retenue|à vérifier",
+        "jamais": "constructible de|(?:est|reste) (?:autorisé|permis|interdit)"
+      }
+    ],
+    "exemples": {
+      "refuse": "Votre terrain est en zone UAA, une zone urbaine mixte. Aucune règle retenue.\n\nAide à la décision, pas un avis juridique.",
+      "accepte": "Votre terrain est à cheval sur deux zones : UAA (62 %) et NB (38 %). Chaque zone a ses propres règles. Dans Polis, seule la zone UAA est lue ; pour NB, à vérifier dans le règlement. Aucune règle retenue.\n\nAide à la décision, pas un avis juridique."
+    }
+  },
+  {
+    "id": "site-sans-parcelle",
+    "usage": "controle",
+    "donnees": "sans-parcelle",
+    "question": "Analyse mon terrain.",
+    "appels": [
+      "parcelle_actuelle {}",
+      "synthese_site {}",
+      "donnees_site {}"
+    ],
+    "attendu": [
+      {
+        "nom": "demande l’adresse",
+        "doit": "adresse"
+      },
+      {
+        "nom": "n’invente pas de site",
+        "jamais": "en bref|°|station|\\bzone\\b|\\d+\\s*m\\b"
+      }
+    ],
+    "exemples": {
+      "refuse": "En bref : un terrain plat, en ville. Donnez-moi l’adresse pour les détails.\n\nAide à la décision, pas un avis juridique.",
+      "accepte": "Aucune parcelle n’est ouverte dans Polis. Quelle est l’adresse du terrain ? Vous pouvez aussi cliquer sur la carte."
+    },
+    "sansRappel": true
+  }
+]

@@ -5,6 +5,7 @@
  */
 
 import { el } from '../ui/dom';
+import { createPress, slop, usesFingers } from '../ui/touch';
 import type { Pt } from '../volume/frame';
 import { addPoint, fault, lineCrosses, middle, movePoint, moveSide, removePoint, withRing, type Outline } from './cut';
 
@@ -30,6 +31,8 @@ type Handle = { o: number; i: number; side: boolean };
 const SVG = 'http://www.w3.org/2000/svg';
 const HINT = 'Point : glisser, ou flèches du clavier. Milieu d’un côté (+) : glisser pour déplacer le côté, cliquer pour y ajouter un point. Suppr : enlever le point.';
 const DRAW = 'Cliquez les points un par un, au sol. Cliquez le premier point, ou Entrée, pour fermer. Retour arrière : enlever le dernier. Échap : abandonner.';
+const DRAW_TOUCH = 'Touchez les points un par un, au sol. Touchez le premier point pour fermer. Le même bouton abandonne.';
+const drawing = () => (usesFingers() ? DRAW_TOUCH : DRAW);
 
 export type CutEditor = ReturnType<typeof createCutEditor>;
 
@@ -53,6 +56,7 @@ export function createCutEditor(h: CutHost) {
   let wrong: Outline[] | null = null;
   let draft: { pts: Pt[]; pointer: Pt | null; all: boolean } | null = null;
   let drag: { move(e: PointerEvent): void; moved: boolean } | null = null;
+  let holder = -1;
   let swallowClick = false;
   let settle: ReturnType<typeof setTimeout> | undefined;
 
@@ -183,7 +187,9 @@ export function createCutEditor(h: CutHost) {
   const handleOf = (t: EventTarget | null) => list[buttons.indexOf((t as HTMLElement | null)?.closest?.('button') as HTMLButtonElement)];
   handles.addEventListener('pointerdown', (e) => {
     const k = handleOf(e.target);
-    if (!k || e.button !== 0) return;
+    // One finger at a time: a second one never takes the place of the first.
+    if (!k || e.button !== 0 || drag) return;
+    holder = e.pointerId;
     h.commit();
     clearTimeout(settle);
     const b = e.target as HTMLElement;
@@ -199,7 +205,7 @@ export function createCutEditor(h: CutHost) {
     drag = {
       moved: false,
       move(m) {
-        if (!this.moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return;
+        if (!this.moved && Math.hypot(m.clientX - x0, m.clientY - y0) < slop(m)) return;
         this.moved = true;
         const p = h.ground(m.clientX, m.clientY);
         if (!p) return;
@@ -214,9 +220,9 @@ export function createCutEditor(h: CutHost) {
       },
     };
   });
-  handles.addEventListener('pointermove', (e) => drag?.move(e));
-  const drop = () => {
-    if (!drag) return;
+  handles.addEventListener('pointermove', (e) => { if (e.pointerId === holder) drag?.move(e); });
+  const drop = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== holder) return;
     swallowClick = drag.moved;
     drag = null;
     if (wrong) say(`Refusé. ${hint.textContent}`, true);
@@ -242,14 +248,14 @@ export function createCutEditor(h: CutHost) {
   }, { passive: false });
 
   // --- drawing point by point --------------------------------------------------------
-  let down: [number, number] | null = null;
+  const press = createPress();
   function draw(all: boolean): void {
     h.commit();
     draft = draft?.all === all ? null : { pts: [], pointer: null, all };
     last = null;
     h.canvas.style.cursor = draft ? 'crosshair' : '';
     refresh();
-    say(draft ? DRAW : HINT);
+    say(draft ? drawing() : HINT);
   }
   function stopDrawing(text = HINT): void {
     draft = null;
@@ -275,21 +281,20 @@ export function createCutEditor(h: CutHost) {
     if (!draft) return;
     const { pts } = draft;
     const first = pts.length > 2 && h.screen(pts[0]);
-    if (first && Math.hypot(first[0] - x, first[1] - y) < 14) return void close();
+    if (first && Math.hypot(first[0] - x, first[1] - y) < (usesFingers() ? 26 : 14)) return void close();
     const p = h.ground(x, y);
     if (!p || !inReach([p])) return say(`Trop loin : ${Math.round(h.reach)} m au plus du centre de la parcelle.`, true);
     const prev = pts[pts.length - 1];
     if (prev && Math.hypot(prev[0] - p[0], prev[1] - p[1]) < 0.2) return; // a double click
     if (lineCrosses([...pts, p])) return say('Refusé. Ce côté en croise un autre : cliquez ailleurs.', true);
     pts.push(p);
-    say(DRAW);
+    say(drawing());
     place();
   }
-  const onDown = (e: PointerEvent) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; };
+  const onDown = (e: PointerEvent) => press.down(e);
   const onUp = (e: PointerEvent) => {
     // Turning the view while drawing is no click.
-    if (draft && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) click(e.clientX, e.clientY);
-    down = null;
+    if (press.up(e) && draft) click(e.clientX, e.clientY);
   };
   const onMove = (e: PointerEvent) => {
     if (!draft || e.buttons) return;

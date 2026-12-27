@@ -394,6 +394,7 @@ select.inp {
   .vw-views { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr auto; }
   .vw-views[data-mode='plan'], .vw-views[data-mode='scene'] { grid-template-rows: 1fr auto; }
 }
+.no-project .p-front { visibility: hidden; }
 .p-sun { image-rendering: pixelated; pointer-events: none; }
 .p-parcel.bare { fill: none; }
 .vw-tools { position: absolute; top: 10px; left: 10px; z-index: 2; display: grid; gap: 6px; max-width: calc(100% - 20px); }
@@ -502,3 +503,22 @@ select.inp {
 .rv-cut button:hover::before { background: #ffd23f; color: #1c1b16; }
 .rv-cut button:focus-visible { outline: 2px solid #1c1b16; outline-offset: -3px; box-shadow: 0 0 0 2px #fff; }
 /* end of the editable cut */
+.rcase { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
+.rcase input { margin-top: 3px; }
+
+/* Trees of the workshop: card at the pointer, list of species in the panel */
+.vw-tree { width: max-content; max-width: 300px; white-space: normal; padding: 8px 10px; }
+.vw-tree[hidden] { display: none; }
+.vw-treecard { display: grid; gap: 2px; font-size: 13px; }
+.vw-treecard p { margin: 0; font-size: 12px; }
+.vw-treecard .vw-remark { border-left: 3px solid var(--marginal); padding-left: 6px; }
+.vw-panel [role='status'] > .vw-treecard { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--hairline-2); border-radius: var(--r-chip); }
+.vw-species { display: grid; gap: 2px; }
+.vw-sp { display: grid; grid-template-columns: 18px 60px minmax(0, 1fr) auto; gap: 6px; align-items: center; min-height: 32px; padding: 3px 6px; border: 1px solid transparent; border-radius: var(--r-chip); background: none; color: var(--ink); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.vw-spnum { text-align: right; }
+.vw-spnum .muted { display: block; font-size: 11px; }
+.vw-sp svg { background: #fff; border-radius: 50%; }
+.vw-sp:hover { border-color: var(--hairline-2); }
+.vw-sp.on { background: var(--accent-tint); border-color: var(--accent); }
+.vw-spname em { display: block; color: var(--muted); }
+.p-tree { font-size: 10.5px; fill: #1c1b16; stroke: #fff; }

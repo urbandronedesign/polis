@@ -29,9 +29,9 @@ export function cacheGet<T>(key: string): T | undefined {
   if (s) {
     const raw = s.getItem(PREFIX + key);
     e = raw ? (JSON.parse(raw) as Entry<T>) : undefined;
-  } else {
-    e = memory.get(key) as Entry<T> | undefined;
   }
+  // Also where a full localStorage sends what it cannot hold.
+  e ??= memory.get(key) as Entry<T> | undefined;
   if (!e) return undefined;
   if (Date.now() - e.t > e.ttl) {
     cacheDel(key);
@@ -46,8 +46,11 @@ export function cacheSet<T>(key: string, value: T, ttl = 30 * DAY): void {
   if (s) {
     try {
       s.setItem(PREFIX + key, JSON.stringify(e));
+      memory.delete(key);
       return;
     } catch {
+      // An older answer left there would be read first.
+      s.removeItem(PREFIX + key);
       /* quota — fall through to memory */
     }
   }

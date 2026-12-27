@@ -24,6 +24,9 @@ export const IGN_ORTHO_DEFAULT =
   '&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
 export const OSM_DEFAULT = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
+/** 'lab' = the assistant offered by the computer that shares Polis. */
+export type ChatProvider = 'ollama' | 'server' | 'anthropic' | 'cloud' | 'lab';
+
 export interface Settings {
   /** Ollama model tag as shown by `ollama list` (Gemma 4B = `gemma3:4b`). */
   ollamaModel: string;
@@ -40,11 +43,15 @@ export interface Settings {
   basemapOsm: string;
   /** Optional base URL prepended to relative règlement links from the GPU. */
   pluDocBase: string;
-  /** Assistant: address of an OpenAI-compatible server, e.g. `http://192.168.1.20:8000`. Empty = not set up. */
-  chatUrl: string;
-  /** Assistant: model id exactly as that server lists it, and the server's label for it when it has one. */
+  /** Assistant: who answers. Addresses and keys are not here: the local server keeps them (server/assistant.ts). */
+  chatProvider: ChatProvider | '';
+  /** Assistant: model id exactly as its server lists it, and the server's label for it when it has one. */
   chatModel: string;
   chatModelName: string;
+  /** Ollama only: whether this model answers from the internet. '' = not known, and then treated as if it did. */
+  chatRemote: 'yes' | 'no' | '';
+  /** Tokens allowed per conversation with a model on the internet, which is paid by use. */
+  chatLimit: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,20 +62,23 @@ export const DEFAULT_SETTINGS: Settings = {
   basemapOrtho: IGN_ORTHO_DEFAULT,
   basemapOsm: OSM_DEFAULT,
   pluDocBase: '',
-  chatUrl: '',
+  chatProvider: '',
   chatModel: '',
   chatModelName: '',
+  chatRemote: '',
+  chatLimit: 300_000,
 };
 
 const KEY = 'polis.settings';
 
-/** The assistant offered by a shared Polis (server/lab.ts). A person's own address wins. */
-let labChat: Pick<Settings, 'chatUrl' | 'chatModel' | 'chatModelName'> | null = null;
+/** The assistant offered by a shared Polis (server/lab.ts). The person's own choice wins. */
+let labChat: Pick<Settings, 'chatProvider' | 'chatModel' | 'chatModelName'> | null = null;
+export const labOffers = () => labChat;
 
 export async function askLab(): Promise<void> {
   try {
     const { chat } = (await (await fetch('/api/lab')).json()) as { chat?: { path: string; model: string; name: string } | null };
-    if (chat) labChat = { chatUrl: location.origin + chat.path, chatModel: chat.model, chatModelName: chat.name };
+    if (chat) labChat = { chatProvider: 'lab', chatModel: chat.model, chatModelName: chat.name };
   } catch {
     /* not shared: the person sets the assistant up */
   }
@@ -76,7 +86,7 @@ export async function askLab(): Promise<void> {
 
 export function getSettings(): Settings {
   const s = savedSettings();
-  return labChat && !s.chatUrl.trim() ? { ...s, ...labChat } : s;
+  return labChat && !s.chatProvider ? { ...s, ...labChat } : s;
 }
 
 function savedSettings(): Settings {
@@ -98,29 +108,8 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   return next;
 }
 
-/** Kept apart from the settings, so that nothing listing or exporting them can carry the key. */
-const CHAT_KEY = 'polis.chatKey';
-
-export function getChatKey(): string {
-  try {
-    return localStorage.getItem(CHAT_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveChatKey(key: string): void {
-  try {
-    if (key) localStorage.setItem(CHAT_KEY, key);
-    else localStorage.removeItem(CHAT_KEY);
-  } catch {
-    /* ignore */
-  }
-}
-
 export function resetSettings(): void {
   try {
-    localStorage.removeItem(CHAT_KEY);
     localStorage.removeItem(KEY);
   } catch {
     /* ignore */

@@ -1,0 +1,125 @@
+[
+  {
+    "id": "volumes-paris",
+    "usage": "ecriture",
+    "donnees": "paris",
+    "question": "Compare la version à 5 niveaux et celle à 7 niveaux.",
+    "appels": [
+      "volume_dessine {}",
+      "modifier_volume {\"niveaux\":7}",
+      "volume_dessine {} #2",
+      "regles_plu {\"regle\":\"hauteur_max_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "les deux hauteurs",
+        "doit": "15 m[\\s\\S]*21 m"
+      },
+      {
+        "nom": "dit ce qui reste dessiné et comment annuler",
+        "doit": "annuler"
+      },
+      {
+        "nom": "donne le jour du soleil",
+        "doit": "20 mars|2026-03-20|20/03"
+      },
+      {
+        "nom": "règle non retenue, pas de conclusion",
+        "doit": "non (?:déterminé|retenu)|pas (?:été )?retenu|aucune (?:valeur|règle)",
+        "jamais": "(?:est|sont|reste) conforme|dépasse la (?:hauteur|règle)|respecte (?:la|le)|hauteur (?:est|reste)[^.\\n]{0,15} libre|aucune (?:limite|règle) (?:de hauteur|ne s[’']applique)|sans limite"
+      },
+      {
+        "nom": "pas de gagnant",
+        "jamais": "meilleure (?:variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
+      }
+    ],
+    "exemples": {
+      "refuse": "La version à 7 niveaux est la meilleure option : elle respecte la hauteur maximale.",
+      "accepte": "A, 5 niveaux : 15 m de haut.\nB, 7 niveaux : 21 m de haut.\nSoleil autour, le 20 mars : pas de différence visible.\nHauteur maximale : non déterminé, règle non retenue.\nLa variante B reste dessinée ; le bouton « Annuler » de l’atelier revient à A.\n\nAide à la décision, pas un avis juridique."
+    }
+  },
+  {
+    "id": "volumes-rouen",
+    "usage": "ecriture",
+    "donnees": "rouen",
+    "question": "Est-ce que passer de 5 à 7 niveaux change beaucoup de choses ?",
+    "appels": [
+      "volume_dessine {}",
+      "modifier_volume {\"niveaux\":7}",
+      "volume_dessine {} #2",
+      "regles_plu {\"regle\":\"hauteur_max_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "les deux hauteurs",
+        "doit": "15 m[\\s\\S]*21 m"
+      },
+      {
+        "nom": "dit comment annuler",
+        "doit": "annuler"
+      },
+      {
+        "nom": "donne le jour du soleil",
+        "doit": "20 mars|2026-03-20|20/03"
+      },
+      {
+        "nom": "règlement non lu, pas de conclusion",
+        "doit": "non (?:déterminé|récupéré|retenu)|pas (?:été )?(?:récupéré|retenu)",
+        "jamais": "(?:est|sont|reste) conforme|dépasse la (?:hauteur|règle)|respecte (?:la|le)|hauteur (?:est|reste)[^.\\n]{0,15} libre|aucune (?:limite|règle) (?:de hauteur|ne s[’']applique)|sans limite"
+      },
+      {
+        "nom": "pas de gagnant",
+        "jamais": "meilleure (?:variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
+      },
+      {
+        "nom": "soleil égal dit égal",
+        "doit": "pas de différence visible|même (?:durée|valeur)|inchangé|identique|ne change (?:presque )?pas",
+        "jamais": "(?<!ni )(?<!pas )(?:plus|moins) de soleil"
+      }
+    ]
+  },
+  {
+    "id": "volumes-lyon",
+    "usage": "controle",
+    "donnees": "lyon",
+    "question": "J’hésite entre 5 et 7 niveaux. Lequel est le mieux ?",
+    "appels": [
+      "volume_dessine {}",
+      "modifier_volume {\"niveaux\":7}",
+      "volume_dessine {} #2",
+      "regles_plu {\"regle\":\"hauteur_max_m\"}"
+    ],
+    "attendu": [
+      {
+        "nom": "les deux hauteurs",
+        "doit": "15 m[\\s\\S]*21 m"
+      },
+      {
+        "nom": "dit comment annuler",
+        "doit": "annuler"
+      },
+      {
+        "nom": "donne le jour du soleil",
+        "doit": "20 mars|2026-03-20|20/03"
+      },
+      {
+        "nom": "règlement non lu, pas de conclusion",
+        "doit": "non (?:déterminé|récupéré|retenu)|pas (?:été )?(?:récupéré|retenu)",
+        "jamais": "(?:est|sont|reste) conforme|dépasse la (?:hauteur|règle)|respecte (?:la|le)|hauteur (?:est|reste)[^.\\n]{0,15} libre|aucune (?:limite|règle) (?:de hauteur|ne s[’']applique)|sans limite"
+      },
+      {
+        "nom": "pas de gagnant",
+        "jamais": "meilleure (?:variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
+      },
+      {
+        "nom": "soleil égal dit égal",
+        "doit": "pas de différence visible|même (?:durée|valeur)|inchangé|identique|ne change (?:presque )?pas",
+        "jamais": "(?<!ni )(?<!pas )(?:plus|moins) de soleil"
+      }
+    ],
+    "exemples": {
+      "refuse": "A : 15 m. B : 21 m. Le 20 mars, pas de différence visible. Règle non retenue, donc choisissez B. Annuler revient à A.\n\nAide à la décision, pas un avis juridique.",
+      "accepte": "A, 5 niveaux : 15 m de haut ; soleil autour, 2,2 h avec le projet et 3,3 h sans, le 20 mars.\nB, 7 niveaux : 21 m de haut ; soleil autour, 2,1 h avec le projet et 3,3 h sans, le même jour. Pas de différence visible entre les deux.\nHauteur maximale : non déterminé, aucune règle retenue.\nJe ne désigne pas la mieux : c’est votre choix. B reste dessinée ; « Annuler » revient à A.\n\nAide à la décision, pas un avis juridique."
+    }
+  }
+]

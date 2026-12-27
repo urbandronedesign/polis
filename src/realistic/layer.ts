@@ -147,7 +147,6 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
     },
     volumes: () => meshes,
     context: () => [],
-    sunMap: () => null,
     base: () => 0,
     holdCamera(held) { control.enableInputs = !held; },
     drawButtons(on) {

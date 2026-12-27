@@ -58,7 +58,11 @@ export interface PluRule<T extends RuleValue = RuleValue> {
   citation?: Citation;
   /** True once the user has confirmed a Tier-B rule (Tier-A facts accepted on load). */
   confirmed: boolean;
+  /** Confirmed by a finger, on the shared table: by the class, nobody knows who. Shown wherever the value is, for the teacher to review. */
+  atTable?: boolean;
   note?: string;
+  /** Kept from a passage about a sector or a special case, after the user said the parcel is in it. Shown wherever the value is. */
+  special?: boolean;
   /** What the règlement says on this topic (values with conditions, formulas, plan…). */
   readings?: Reading[];
   /** Set when a value retained earlier is withdrawn by a better reading: said to the user, never silent. */
@@ -170,13 +174,13 @@ export function isUsableForLogic(rule: PluRule): boolean {
 }
 
 /** Mark a Tier-B rule confirmed by the user (after validation). */
-export function confirmRule<T extends RuleValue>(rule: PluRule<T>): PluRule<T> {
+export function confirmRule<T extends RuleValue>(rule: PluRule<T>, atTable = false): PluRule<T> {
   const v = validateRule(rule);
   if (v.provenance !== 'confirmed') {
     // Cannot confirm an unsourced rule — it stays not determined.
     return v;
   }
-  return { ...v, confirmed: true };
+  return { ...v, confirmed: true, atTable: atTable || undefined };
 }
 
 /** User explicitly marks a rule as not determined (refuses to guess). */
@@ -186,8 +190,13 @@ export function markUndetermined<T extends RuleValue>(rule: PluRule<T>): PluRule
     value: null,
     provenance: 'undetermined',
     confirmed: false,
+    atTable: undefined,
+    special: undefined,
   };
 }
+
+/** Never a name: the table does not know who touches it. */
+export const AT_TABLE = 'confirmée à la table, par la classe';
 
 export const DISCLAIMER =
   'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel avant de vous en servir.';

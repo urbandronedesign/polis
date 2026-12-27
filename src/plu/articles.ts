@@ -44,7 +44,7 @@ const TOPICS: [Topic, RegExp][] = [
   ['stationnement', /stationnement/i],
   ['espaces_verts', /espaces?\s+(?:libres|verts)|(?<!im)plantations?|pleine\s+terre|non\s+b[âa]tis?|biotope|v[ée]g[ée]talis/i],
   ['aspect', /aspect|fa[çc]ades?|toitures?|qualit[ée]\s+(?:urbaine|architecturale)/i],
-  ['destinations', /destinations?|occupations?|utilisations?|usages?\s+des\s+sols/i],
+  ['destinations', /destinations?|occupations?|utilisations?|usages?\s+(?:des\s+sols|et\s+affectations?)/i],
 ];
 
 /** Some PDFs break words ("HAUTEUR M AXIM ALE"), so titles are matched without spaces. */
@@ -136,8 +136,15 @@ export function splitArticles(chapter: string, firstPage?: number): Article[] {
 }
 
 /** Zone code carried by an article reference: "UBP 6" → "UBP", "2.2.1" → null. */
-function refZone(ref: string): string | null {
+export function refZone(ref: string): string | null {
   return /^([0-9]?(?:AU|U|A|N)[A-Za-z]{0,4})[ .-]?\d/.exec(ref)?.[1] ?? null;
+}
+
+/** May an article "AU 6" or "UA 6" be zone 1AUa's, or UAb's? "NE 6" and "2AU 6" are not. Without a code, it is the chapter's. */
+export function sameZone(code: string | null, zone: string): boolean {
+  if (!code) return true;
+  const [c, z] = [code.toLowerCase(), zone.toLowerCase()];
+  return z.startsWith(c) || c.startsWith(z) || (/^au/.test(c) && z.replace(/^\d/, '').startsWith(c));
 }
 
 /**

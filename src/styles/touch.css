@@ -1,0 +1,48 @@
+/* Fingers. `data-input="touch"` is set by src/ui/touch.ts once a finger has pressed, and removed by the mouse:
+   a page used with a mouse looks exactly as before. Loaded after app.css and chat-dock.css; the selectors here
+   are heavier than those of the styles loaded later. */
+
+/* Every target at least 44 px: 32 mm on the 85-inch table at 150 %. */
+:root[data-input='touch'] :is(button, select, summary, textarea, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file'])) { min-height: 44px; }
+:root[data-input='touch'] :is(button, select) { min-width: 44px; }
+:root[data-input='touch'] label:has(> :is([type='checkbox'], [type='radio'])) { min-height: 44px; }
+:root[data-input='touch'] :is([type='checkbox'], [type='radio']) { width: 22px; height: 22px; flex: none; }
+:root[data-input='touch'] summary { align-items: center; }
+:root[data-input='touch'] .actions { gap: 12px; }
+/* A finger sliding on a slider or a button neither scrolls nor selects; a double tap does not zoom the page. */
+:root[data-input='touch'] :is(button, summary, label, select) { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+:root[data-input='touch'] [type='range'] { touch-action: none; }
+:root[data-input='touch'] { overscroll-behavior: none; }
+
+:root[data-input='touch'] .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+:root[data-input='touch'] .maplibregl-ctrl-group button .maplibregl-ctrl-icon { background-size: 34px; }
+:root[data-input='touch'] .ml-rows .ml-choice { grid-template-columns: 1fr 44px; }
+:root[data-input='touch'] .ml-spread { width: 44px; }
+/* Above the basemap buttons, now taller. */
+:root[data-input='touch'] .ml-facts { bottom: 90px; }
+:root[data-input='touch'] .ml-card { padding-right: 48px; }
+:root[data-input='touch'] .rv-cut button { top: -22px; left: -22px; width: 44px; height: 44px; }
+:root[data-input='touch'] .vw-tools > div { gap: 6px; }
+:root[data-input='touch'] .chat-handle { inset: -22px 0 auto; height: 44px; }
+:root[data-input='touch'] .chat-handle::before { top: 24px; }
+
+/* What Entrée and Échap do while a shape is drawn. */
+.vw-tools > .vw-ends { display: none; }
+:root[data-input='touch'] .vw-tools > .vw-ends:not([hidden]) { display: flex; width: fit-content; }
+.vw-ends [hidden] { display: none; }
+
+/* A long press reads the note a mouse reads by resting on a button. */
+.touch-note { position: fixed; z-index: 90; max-width: 340px; padding: 8px 12px; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--faint); border-radius: var(--r-chip); box-shadow: var(--shadow); pointer-events: none; }
+.touch-note[hidden] { display: none; }
+
+/* Slide, then touch (src/ui/deliberate.ts) */
+.dl-card { position: fixed; inset: auto; box-sizing: border-box; width: min(440px, calc(100vw - 16px)); display: grid; gap: 14px; margin: 0; padding: 14px; box-shadow: var(--shadow); border: 1px solid var(--faint); border-left: 3px solid var(--accent); border-radius: var(--r-input); background: var(--surface); color: var(--ink); }
+.dl-card p { margin: 0; }
+.dl-what { font-weight: 600; }
+.dl-top { display: flex; justify-content: flex-end; }
+.dl-card .dl-yes { min-width: 150px; min-height: 48px; }
+.dl-track { position: relative; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 18px; border: 1px solid var(--faint); border-radius: 28px; background: var(--surface-2); color: var(--muted); touch-action: none; user-select: none; -webkit-user-select: none; }
+.dl-knob { position: absolute; left: calc(50% - 24px); top: 3px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-btn-ink); font-size: 20px; }
+.dl-say { font-size: 14px; min-height: 3em; }
+.dl-row { display: flex; gap: 12px; justify-content: space-between; }
+.dl-row .btn { min-height: 44px; }

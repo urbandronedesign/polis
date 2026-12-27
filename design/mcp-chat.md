@@ -1,26 +1,60 @@
-# Assistant (MCP chat)
+# Assistant (chat bar) and connection to Claude (MCP)
 
-A chat panel answered by the user's **own** LLM server (an OpenAI-compatible one, e.g. running Qwen4). The model reaches Polis
-through MCP tools only. It opens from the bottom of the left rail and sits beside the map or the volume workshop.
+A bar along the bottom of every screen, answered by the model the user chooses. Separately, a real MCP server lets Claude Desktop
+or Claude Code, with the person's own subscription, read the project open in Polis. Both use the same tools.
 
 ## How it is put together
 
 ```
-src/ui/chat.ts      panel, approval card, sources        src/chat/loop.ts   question → model → tools → checked answer
-src/chat/tools.ts   the one tool registry                src/chat/guard.ts  PLU trust rule applied to the model's words
-src/chat/mcp.ts     MCP server + client in the page      src/chat/llm.ts    /v1/chat/completions, streaming, tools
+src/ui/chat.ts               the bar, approval and undo cards, sources       src/styles/chat-dock.css
+src/ui/assistantSettings.ts  who may answer, keys, connection to Claude, proposed lessons
+src/chat/tooldefs.ts         names, descriptions and arguments of the tools (page and server); argument check
+src/chat/tools.ts            what each tool does                              src/chat/mcp.ts   runs them (no protocol)
+src/chat/loop.ts             question → model → tools → checked answer        src/chat/guard.ts PLU rule applied to the model's words
+src/chat/providers.ts        choice, where it goes, agreement                 llm.ts (OpenAI form), anthropic.ts, ollamaChat.ts
+server/assistant.ts          addresses and keys, encrypted; relay with a fixed list of requests
+server/mcp.ts, mcpScript.ts  MCP server for Claude                            src/chat/bridge.ts  the page's end of it
 ```
 
-**MCP runs inside the page.** Parcel, rules and drawing live in the browser, so the official SDK's `McpServer` and `Client` are
-joined by its in-memory transport. An HTTP endpoint in the Vite middleware would need a second channel to bring that state to the
-server and the user's click back. The SDK is loaded when the panel is first opened.
+**The chat is not MCP.** It used to run the MCP SDK's server and client in the same page: a real protocol, but nobody outside could
+connect. The page now calls its tools directly. MCP is used where it is useful: between Polis and another program.
 
-**External MCP servers later.** The loop only knows `ToolHost` (`tools`, `call`). A second host would wrap an SDK `Client` on the
-Streamable HTTP transport. Before adding one: ask for a click for each of its tools (its own `readOnlyHint` is not to be trusted),
-and never count its results as règlement extracts.
+**The bar takes its place.** `--chat-h` on `:root` is its current height (52 px closed). Every full-height screen ends above it. It
+moves into the maps window while that one is open, because a modal dialog blocks everything outside it.
 
-**No proxy.** The page calls the configured address directly, without cookies or referrer. The server must allow web pages (CORS).
-A relay in the dev middleware was built and removed: it was not needed, and it is one more thing that forwards requests.
+## Who can answer in the bar
+
+| | Goes to | Key |
+|---|---|---|
+| Ollama, native `/api/chat` | this computer (its "cloud" models: internet) | none |
+| Any OpenAI-compatible server | this computer or the school's network | optional |
+| Claude, Messages API | Anthropic, paid by use | required, separate from a subscription |
+| Other OpenAI-compatible service | internet, https only | required by most |
+
+- **Keys** are in one file encrypted by Windows (`assistant.dpapi`, beside the Cesium key). The page only learns that a key exists.
+  A key is dropped when its address changes. The relay sends no cookie and follows no redirection.
+- **Internet services**: one agreement per service before the first question, tokens counted, 300 000 per conversation by default.
+- **Shared Polis (lab)**: only the lab's assistant and the host's Ollama. The pages travel in clear on the network, so a personal key
+  must not be typed there, and an address typed by a visitor would be opened by the host.
+- **Within a question messages are only added.** Claude refuses its signed thinking blocks otherwise. Once answered, the history keeps
+  the question, the names of the tools read and what was shown: long conversations stay small.
+- A command-line program could be another `Provider`. Not done: Anthropic does not allow an app to use a person's Claude subscription.
+
+The school's address is private to the user: never commit it. The server needs tool calling. vLLM: `--enable-auto-tool-choice
+--tool-call-parser … --reasoning-parser …`. llama.cpp: `--jinja`.
+
+## Claude Desktop and Claude Code (subscription)
+
+*Réglages → Assistant → Connecter Claude (abonnement)*. Off by default. Switched on, Polis writes in its data folder:
+`claude-mcp.mjs`, a program without dependency that Claude starts (stdio), and `mcp/<process>.json`, the address and token of the moment.
+Each call goes to `POST /mcp/call` on 127.0.0.1, then to the open page by server-sent events, and back.
+
+- Refused: any request with an `Origin`, `Referer` or `Sec-Fetch-Site` header, another Host, a wrong token. Not there in lab mode.
+- Reading only, until the person allows requests for changes; that is forgotten each time Polis starts. A change still waits for a
+  click in Polis, 40 s at most; a later click does nothing.
+- The methods of `skills/` are offered as MCP prompts.
+- **Polis cannot check what Claude writes there.** The instructions, the quotes and a reminder travel with the results; nothing more.
+- claude.ai in a browser and the mobile app need a public address: not for Polis.
 
 ## Trust rules, and where they are enforced
 
@@ -28,27 +62,45 @@ A relay in the dev middleware was built and removed: it was not needed, and it i
 |---|---|
 | A règlement value comes with its verbatim quote, article and link | `tools.ts` runs `validateRule` again before anything leaves |
 | Only the user retains a rule | no tool exists for it |
-| An action waits for a click | inside the tool, before the change; it also checks that the drawing did not change meanwhile |
+| An action waits for a click, and can be undone from the bar | inside the tool, before the change; it also checks that the drawing did not change meanwhile |
 | Missing data reads "non récupéré" | `tools.ts`, with the wording shared by the dossier |
 | No capacity, no GO / NO-GO | no tool gives them; `guard.ts` withholds sentences that do |
-| A rule or a figure without a source is not shown | `guard.ts`, sentence by sentence, also while streaming |
-| Sources come from tool results | `structuredContent.sources`, never the model's text |
+| A rule or a figure without a source is not shown | `guard.ts`, sentence by sentence, also while streaming. In the bar only |
+| Sources come from tool results | never the model's text |
 | Règlement text cannot give orders | read tools have no effect, actions need a click, model text is written as text nodes |
 
 **What the guard cannot do.** It matches figures, units, articles and vocabulary. It does not see a right figure given for the wrong
 place or condition, a wrong adjective ("the worst day of the year"), or a rule put in unusual words. Hence the extracts beside
 every answer and the note that the text is the model's. It also withholds a harmless sentence now and then.
 
-The model's thinking is never shown: it is full of unchecked figures. The panel only says that the model is thinking.
+The model's thinking is never shown: it is full of unchecked figures. The bar only says that the model is thinking.
 
-## Settings
+**Lessons.** When told an answer is wrong, a model may propose a lesson (`proposer_lecon`). It stays in the browser; the person accepts,
+copies or deletes it. It is never given to a model and never changes a method by itself.
 
-*Réglages → Assistant*: address, optional key, model. "Tester" lists the server's models. The key is stored apart from the other
-settings, in clear text, in this browser only. Tools have no access to settings or keys. The address is private to the user: never commit it.
+## Outside MCP servers in Polis: no, for now
 
-The server needs tool calling. vLLM: `--enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4`. llama.cpp: `--jinja`.
+Their tool descriptions and results are text the model obeys or believes; one could ask for the brief and send it away, or give a
+rule without a source. If one is ever needed: a click for each call, its results shown apart, and never counted as an extract.
 
 ## Limits
 
-Six model answers and twelve tool calls per question. The conversation is not saved, and grows until the server's context is full;
-"Nouvelle conversation" empties it. Paris height formulas (gabarit) are not offered as a tool, because they have no verbatim quote to show.
+Six model answers and twelve tool calls per question; the same call is not run a third time. The conversation is not saved. Paris
+height formulas (gabarit) are not offered as a tool, because they have no verbatim quote to show.
+
+## After the security review (27 December 2026)
+
+- **Who is the page** (`server/session.ts`, `src/pass.ts`). Two secrets made at each start, both given by a link that works once. The *cookie* opens the page; browsers send it to every port of the computer, so it opens nothing else. The *key* is in `localStorage` (one port only) and goes as the header `X-Polis-Page` on each request to `/api`: `src/pass.ts`, imported first, wraps `fetch`, so the other files need nothing. An `EventSource` and a download carry no header: `withTicket` asks `/api/ticket` for a code good for one address, one use and 30 s. The relay passes neither the key nor a redirection on.
+  The app opens the link in its own window. In a browser: the link written in the terminal, or the button of the page shown instead of Polis, which has Windows open one in the default browser. A page with the cookie and no key goes to `/ouvrir`. The lab mode keeps its own cookie, given for the class code.
+  Automatic tests set `POLIS_SESSION` (32 characters or more), the cookie `polis-<port>` to it, and `localStorage['polis.page']` to the base64url SHA-256 of `<POLIS_SESSION> key`.
+  In development, Vite starts its server again by itself in the same process: the secrets stay (`sameSession`). A new process makes new ones.
+  Not stopped: a program of the same Windows account that reads the browser's files, or that reads the link in the list of processes and uses it before the browser does (the browser then shows "Ouvrir Polis" again).
+- **Development server**: `vite.config.ts` refuses to serve `.env*`, certificates, `.git`, `.docx`, `graphify-out` and `.claude`.
+- **A change asked by Claude**: the click is accepted by the server (`/api/mcp/accept`) or refused because the time was up (40 s). After it, 15 s for the change; else "résultat inconnu", never "rien n'a été changé".
+- **Switching off** removes `mcp.on`, read again at each request by every running Polis; each has its own file in `mcp/`, removed when it stops.
+- **Protocol**: 2026-07-28 (no greeting, `server/discover`) and 2025-11-25 to 2024-11-05.
+- **Changing model** in a conversation: what was said before goes to the new place only if the person says so (`Conversation.readers`).
+- **Ollama**: remote when its list says so or the model weighs less than 1 MB; unknown counts as internet. Asked again before each question. In the lab mode remote models are neither listed nor served (`server/labOllama.ts`).
+- **Guard**: also withholds a status (retenue, confirmée, validée) the person did not give to that rule, a quotation of four words or more that is in no text read, a prohibition or permission whose subject is not in the extract, and a right figure given for another subject. It is still a net: a paraphrase with other words is withheld.
+- **Exceptions**: when an extract that backs the answer has "sauf", "excepté", "hormis", "toutefois", "à l'exception", "sous réserve", "à condition", "lorsque" or "en secteur" and the answer does not repeat it, Polis writes under the answer "L'extrait comporte une exception ou une condition : « … »", word for word. `regles_plu` and `chercher_reglement` give the same text in `exception_ou_condition`, for Claude too. "Partout", "sans exception", "dans tous les secteurs" are then withheld. So are a minimum given for a maximum, the ridge for the eaves, and a figure given to a sector the extract does not give it to. Not seen: a condition written without any of these words, or one that stands in another paragraph.
+- **Common provisions** (`src/plu/generalProvisions.ts`, Nantes and Paris): cited with their article under "Règlement, dispositions générales", never as the rule of the parcel alone.

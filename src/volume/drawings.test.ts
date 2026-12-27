@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { capMeshes } from './maquette-scene';
 import { planMasse, reliefLines, sectionBody, siteSection, type DrawingInput } from './drawings';
-import { crossings, firstCut, onBoard, sliceSite } from './section';
+import { axes, crossings, facing, firstCut, onBoard, sliceSite } from './section';
 import { buildingAt, joined, standingOn } from './groups';
 import type { Pt } from './frame';
 import { oneBlock } from './model';
@@ -52,7 +52,8 @@ describe('drawings', () => {
     const svg = planMasse(input);
     expect(svg).toContain('width="420mm"');
     expect(svg).toContain('matrix(2 0 0 -2');
-    for (const t of ['Échelle 1:500', '+12,00', '50,00 NGF', 'non vérifié au PLU', 'OpenStreetMap', '1 bâtiment sans', 'Rues, parcs et arbres : non']) expect(svg.replace(/<\/text><text[^>]*>/g, ' ')).toContain(t);
+    for (const t of ['Échelle 1:500', '+12,00', '50,00 NGF', 'non vérifié au PLU', '1 bâtiment sans', 'Rues, parcs et arbres : non']) expect(svg.replace(/<\/text><text[^>]*>/g, ' ')).toContain(t);
+    expect(svg).not.toContain('OpenStreetMap'); // nothing of it is drawn here: only sources that answered are named
     expect(svg).not.toMatch(/NaN|undefined|Infinity/);
   });
   it('puts the street on the left of the first section, and says where one looks', () => {
@@ -157,4 +158,16 @@ describe('buildings taken together', () => {
   it('takes a row, and stops at the street', () => expect(joined(all, 0).sort()).toEqual([0, 1, 2]));
   it('takes what stands on a parcel', () => expect(standingOn(all, [sq(9, -5, 23)])).toEqual([1, 2]));
   it('finds the building under a point', () => { expect(buildingAt(all, [45, 5])).toBe(3); expect(buildingAt(all, [35, 5])).toBe(-1); });
+});
+
+describe('first section', () => {
+  it('crosses the nearest street squarely, wherever its line starts', () => {
+    const street: Pt[] = [[-40, -30], [40, 10]];
+    const { u } = axes(firstCut([0, 0], facing([0, 0], [[[-50, 80], [50, 80]], street])));
+    expect(Math.abs(u[0] * 80 + u[1] * 40)).toBeLessThan(1e-6);
+    // A façade line beside the parcel still gives the street's own direction.
+    const aside = axes(firstCut([0, 0], facing([0, 0], [[[5, -10], [15, -10]]])));
+    expect(Math.abs(aside.u[0])).toBeLessThan(1e-6);
+    expect(facing([0, 0], [[[0, 200], [50, 200]]])).toBeUndefined();
+  });
 });

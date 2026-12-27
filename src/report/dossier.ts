@@ -17,9 +17,11 @@ import climateCss from '../styles/climate.css?raw';
 import { siteSynthesis } from '../site/synthesis';
 import { planText } from '../plu/planText';
 import { parisCalculations } from '../plu/parisRules';
+import { isUnreadPsmv } from '../plu/psmv';
+import { givesFigures, NO_FIGURES } from '../plu/unchecked';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
-import { DISCLAIMER, type PluRule } from '../plu/rules';
+import { AT_TABLE, DISCLAIMER, type PluRule } from '../plu/rules';
 import type { BriefReview } from '../agent/review';
 
 export type Block =
@@ -122,9 +124,10 @@ export function buildDossier(
     const confirmed = dossier.rules.filter((r) => r.confirmed && r.provenance === 'confirmed');
     const undetermined = dossier.rules.filter((r) => r.provenance === 'undetermined');
     const ruleBlocks: Block[] = [];
+    if (!isUnreadPsmv(dossier) && !givesFigures(dossier) && dossier.rules.some((r) => r.readings?.length)) ruleBlocks.push({ kind: 'text', text: NO_FIGURES });
     if (confirmed.length) {
       for (const r of confirmed) {
-        ruleBlocks.push({ kind: 'kv', label: r.label, value: fmtRuleValue(r), source: ruleCite(r) });
+        ruleBlocks.push({ kind: 'kv', label: r.label, value: `${fmtRuleValue(r)}${r.special ? ' (secteur ou cas particulier, déclaré applicable par l’utilisateur)' : ''}${r.atTable ? ` (${AT_TABLE})` : ''}`, source: ruleCite(r) });
         if (r.citation?.quote)
           ruleBlocks.push({ kind: 'quote', text: r.citation.quote, cite: ruleCite(r) });
       }
@@ -203,11 +206,11 @@ function siteSections(site: SiteData): Section[] {
   if (site.topography) {
     const t = site.topography;
     out.push({
-      heading: 'Topographie (RGE ALTI)',
+      heading: `Topographie (IGN${t.source ? `, ${t.source}` : ''})`,
       blocks: [
         { kind: 'kv', label: 'Altitude', value: `${t.elevationM} m` },
-        { kind: 'kv', label: 'Pente', value: `${t.slope.slopePct} %` },
-        { kind: 'kv', label: 'Exposition', value: `${t.slope.aspectDeg}°` },
+        { kind: 'kv', label: 'Pente moyenne sur 60 m', value: `environ ${Math.round(t.slope.slopePct)} %` },
+        { kind: 'kv', label: 'Exposition', value: t.steady === false ? 'pas de direction nette' : `${t.slope.aspectDeg}°` },
       ],
     });
   }

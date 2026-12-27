@@ -20,7 +20,9 @@ import {
   type ParcelFeature,
 } from '../data/apicarto';
 import { polygonAreaM2 } from '../data/geometry';
+import { cityOf, NOT_VERIFIED } from '../data/cities';
 import type { Definition } from './definitions';
+import { isUnreadPsmv } from './psmv';
 import { parisPlan, type ParisPlan, type PlanFact } from '../data/parisHeights';
 import type { Citation } from './rules';
 import { blankRuleSet } from './catalog';
@@ -44,7 +46,7 @@ export interface ParcelDossier {
   zones?: GpuZone[];
   /** What the architect must know before relying on `tierA` (straddled zones, failed checks…). */
   warnings?: string[];
-  /** Limits read on the graphic documents (Paris heights) — cited, to check on the plan. */
+  /** What the city publishes from its graphic documents (Paris, Nantes) — cited, to check on the plan. */
   planFacts?: PlanFact[];
   /** Paris only: plan data behind the formulas and the volume workshop. */
   paris?: ParisPlan;
@@ -151,8 +153,10 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
 
   if (parcel.distanceM !== undefined) {
     warnings.push(
-      `Le point est hors parcelle (voie publique) : parcelle la plus proche retenue, à ` +
-        `${parcel.distanceM.toFixed(1)} m. Vérifiez la référence cadastrale.`,
+      parcel.distanceM < 0.5
+        ? 'Le point tombe sur la limite de la parcelle : parcelle la plus proche retenue. Vérifiez la référence cadastrale.'
+        : 'Le point est hors parcelle (voie publique) : parcelle la plus proche retenue, à ' +
+          `${parcel.distanceM.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m. Vérifiez la référence cadastrale.`,
     );
   }
   warnings.push(...zoneWarnings(zones));
@@ -198,11 +202,37 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
   try {
     if (documentType !== 'PSMV') paris = (await parisPlan(parcel)) ?? undefined;
     else if (parcel.codeInsee.startsWith('75')) {
-      warnings.push('Site patrimonial (PSMV) : hauteurs, filets et protections sont sur les plans du PSMV, que Polis ne lit pas.');
+      warnings.push('Site patrimonial couvert par un plan de sauvegarde et de mise en valeur (PSMV) : hauteurs, filets et protections sont sur les plans du PSMV, que Polis ne lit pas.');
     }
   } catch {
     warnings.push('Plafond des hauteurs, filets et secteurs non vérifiés (open data de la Ville de Paris indisponible).');
   }
+
+  // Another city with its own data (src/data/cities.ts): only where its own document applies.
+  const city = cityOf(parcel.codeInsee);
+  let cityFacts: PlanFact[] | undefined;
+  if (city && zone?.partition === city.partition) {
+    try {
+      cityFacts = await city.planFacts(parcel);
+    } catch {
+      warnings.push(`Hauteurs, reculs dessinés, normes de stationnement et feuilles des plans non vérifiées (open data de ${city.name} indisponible).`);
+    }
+    const fix = city.officialText;
+    if (fix) {
+      tierA.prescriptions = tierA.prescriptions.map(fix);
+      tierA.planRules = tierA.planRules?.map((r) => ({ ...r, text: fix(r.text) }));
+    }
+    tierA.planRules = [...(tierA.planRules ?? []), ...(cityFacts ?? []).flatMap((f) => (f.beside ?? []).map((key) => ({ key, text: `${f.label} : ${f.value}`, said: true as const })))];
+    const dataDate = cityFacts?.map((f) => /données du (\d{2}\/\d{2}\/\d{4})/.exec(f.source)?.[1]).find(Boolean);
+    warnings.unshift(...city.documentNotes(zone.documentId, zone.raw.idurba, dataDate, zone.zoneCode));
+  } else if (city && documentType === 'PSMV') {
+    warnings.push(`Site patrimonial couvert par un plan de sauvegarde et de mise en valeur (PSMV) : ses règles sont dans son propre règlement et sur ses plans, que Polis ne lit pas. Le règlement du PLUm de ${city.name} ne s’applique pas ici.`);
+  }
+
+  // Said in every town but Paris, and in the Marais (a PSMV), wherever a règlement can be read.
+  const written = !!zone && !isRnu && documentType !== 'CC';
+  const unread = isUnreadPsmv({ parcel, tierA });
+  if (written && !unread && (documentType === 'PSMV' || !parcel.codeInsee.startsWith('75')) && !warnings.includes(NOT_VERIFIED)) warnings.unshift(NOT_VERIFIED);
 
   const geometryAreaM2 = polygonAreaM2(parcel.geometry);
   const { partition, nomfic } = zone?.raw ?? {};
@@ -214,7 +244,7 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     tierA,
     zones,
     warnings,
-    planFacts: paris?.facts,
+    planFacts: paris?.facts ?? cityFacts,
     paris,
     // A carte communale only has a "rapport de présentation": nothing to extract.
     reglementFile: partition && nomfic && documentType !== 'CC' ? { partition, nomfic } : undefined,

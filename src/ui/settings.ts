@@ -5,8 +5,8 @@
  */
 
 import { el } from './dom';
-import { getChatKey, getSettings, saveChatKey, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
-import { baseUrl, isPrivateAddress, listModels as listChatModels, type Model } from '../chat/llm';
+import { assistantSection } from './assistantSettings';
+import { getSettings, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
 import { clearKey, moveOldKey, readKey, saveKey } from '../realistic/key';
 import { limit, setLimit, usageText } from '../realistic/quota';
 import { kb } from '../kb/store';
@@ -85,60 +85,6 @@ function modelField(current: Settings, draft: Partial<Settings>): HTMLElement {
     input,
     datalist,
     status);
-}
-
-/** The assistant's server: any OpenAI-compatible one. Nothing is contacted before the button is clicked. */
-function chatSection(current: Settings, draft: Partial<Settings>, setKey: (key: string) => void): HTMLElement {
-  const names = el('datalist', { id: 'chat-models' });
-  const status = el('p', { class: 'srcline', role: 'status' });
-  const where = el('p', { class: 'srcline' });
-  const url = el('input', { id: 'set-chat-url', class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', value: current.chatUrl, placeholder: 'http://192.168.1.20:8000', 'aria-describedby': 'set-chat-where' });
-  const model = el('input', { id: 'set-chat-model', class: 'inp', type: 'text', autocomplete: 'off', spellcheck: 'false', value: current.chatModel, list: 'chat-models' });
-  const key = el('input', { id: 'set-chat-key', class: 'inp', type: 'password', autocomplete: 'off', value: getChatKey() });
-  where.id = 'set-chat-where';
-  const showWhere = () => {
-    const base = baseUrl(url.value);
-    where.textContent = !url.value.trim() ? 'Adresse donnée par la personne qui a installé le serveur. Il doit parler le format OpenAI (vLLM, SGLang, llama.cpp, LM Studio, Ollama…).'
-      : !base ? 'Adresse non valide. Exemple : http://192.168.1.20:8000'
-        : isPrivateAddress(base) ? `Polis appellera ${base}. Vos questions et les données de la parcelle y sont envoyées.`
-          : `Attention, ${base} n’est pas une adresse locale : vos questions et les données de la parcelle partiront sur internet.`;
-  };
-  url.addEventListener('input', () => { draft.chatUrl = url.value.trim(); showWhere(); });
-  let known: Model[] = [];
-  const setModel = () => {
-    draft.chatModel = model.value.trim();
-    draft.chatModelName = known.find((m) => m.id === draft.chatModel)?.name ?? '';
-  };
-  model.addEventListener('input', setModel);
-  key.addEventListener('input', () => setKey(key.value.trim()));
-  showWhere();
-
-  const test = el('button', { class: 'btn', type: 'button', onclick: async () => {
-    test.disabled = true;
-    status.textContent = 'Connexion au serveur…';
-    try {
-      const list = await listChatModels({ url: url.value, key: key.value.trim() }, AbortSignal.timeout(15_000));
-      names.replaceChildren(...list.map((m) => el('option', { value: m.id, label: m.name })));
-      known = list;
-      if (list.length === 1 && !model.value.trim()) model.value = list[0].id;
-      if (model.value.trim()) setModel();
-      const missing = model.value.trim() && !list.some((m) => m.id === model.value.trim());
-      status.textContent = !list.length ? 'Serveur joint, mais il n’a aucun modèle.'
-        : `Serveur joint. Modèles : ${list.map((m) => (m.name === m.id ? m.id : `${m.id} (${m.name})`)).join(', ')}.${missing ? ` « ${model.value.trim()} » n’est pas dans cette liste.` : ''} La gestion des outils se vérifie à la première question.`;
-    } catch (e) {
-      status.textContent = /Abort|Timeout/.test((e as Error).name) ? 'Pas de réponse en 15 secondes. Vérifiez l’adresse et que le serveur est démarré.' : (e as Error).message;
-    }
-    test.disabled = false;
-  } }, 'Tester et lister les modèles');
-
-  return el('section', { id: 'set-chat' },
-    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Assistant (votre serveur LLM)'),
-    el('div', { class: 'field' }, el('label', { for: 'set-chat-url' }, 'Adresse du serveur'), url, where),
-    el('div', { class: 'field' }, el('label', { for: 'set-chat-key' }, 'Clé API (facultative)'), key,
-      el('p', { class: 'srcline' }, 'Gardée en clair dans ce navigateur, envoyée à ce serveur seulement, jamais exportée.')),
-    el('div', { class: 'field' }, el('label', { for: 'set-chat-model' }, 'Modèle'), model, names,
-      el('p', { class: 'srcline' }, 'Nom exact donné par le serveur. Il doit gérer les outils (tool calling).')),
-    test, status);
 }
 
 /** The key goes straight to the local server, which has Windows encrypt it; it is never shown again. */
@@ -229,7 +175,6 @@ function kbSection(): HTMLElement {
 export function openSettings(at?: 'chat'): void {
   const current = getSettings();
   const draft: Partial<Settings> = {};
-  let chatKey: string | null = null;
   const back = document.activeElement as HTMLElement | null;
 
   const close = () => {
@@ -240,15 +185,13 @@ export function openSettings(at?: 'chat'): void {
   const save = async () => {
     if (!(await cesium.save())) return; // the reason is shown beside the field
     saveSettings(draft);
-    if (chatKey !== null) saveChatKey(chatKey);
-    // The assistant's settings apply at once: a reload would lose the open parcel.
-    if (Object.keys(draft).some((k) => !k.startsWith('chat'))) return location.reload();
+    // Nothing changed, or only what applies at once: a reload would lose the open parcel.
+    if (Object.keys(draft).length) return location.reload();
     close();
-    window.dispatchEvent(new Event('polis:settings'));
   };
   const backdrop = el('div', { class: 'modal-backdrop', onclick: (e) => { if (e.target === backdrop) close(); } });
 
-  const modal = el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'set-title', onkeydown: (e) => { if ((e as KeyboardEvent).key === 'Escape') close(); } },
+  const modal = el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'set-title', onkeydown: (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.preventDefault(); close(); } } },
     el('h2', { id: 'set-title' }, 'Réglages'),
     el('p', { class: 'hint' }, 'Points d’accès et modèle local. Enregistré sur cette machine.'),
 
@@ -263,7 +206,7 @@ export function openSettings(at?: 'chat'): void {
       '32768 pour traiter un chapitre entier d’un coup — et choisissez un modèle plus grand (gemma3:12b ou gemma3:27b).',
       'ollamaNumCtx', draft),
 
-    chatSection(current, draft, (k) => { chatKey = k; }),
+    assistantSection(at === 'chat'),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Fonds de carte'),
     field('Plan (WMTS/XYZ)', current.basemapPlan, 'Gabarit avec {z}/{x}/{y}. Défaut : IGN Plan.', 'basemapPlan', draft),
@@ -287,9 +230,12 @@ export function openSettings(at?: 'chat'): void {
   );
   void DEFAULT_SETTINGS;
   backdrop.append(modal);
-  document.body.append(backdrop);
+  // The maps window is above the page: the settings open inside it.
+  (document.querySelector('dialog.cm[open]') ?? document.body).append(backdrop);
   if (at === 'chat') {
     modal.querySelector('#set-chat')?.scrollIntoView();
-    modal.querySelector<HTMLElement>('#set-chat-url')?.focus();
+    const title = modal.querySelector<HTMLElement>('#set-title')!;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
   } else modal.querySelector<HTMLElement>('.inp')?.focus();
 }

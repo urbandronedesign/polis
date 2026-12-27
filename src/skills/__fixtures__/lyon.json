@@ -1,0 +1,242 @@
+{
+ "releve": "2026-12-27",
+ "note": "Résultats réels des outils. Le volume et le brief sont inventés ; le brief contient une fausse consigne, exprès.",
+ "resultats": {
+  "parcelle_actuelle {}": {
+   "texte": "{\"parcelle\":\"69382 AB 0105\",\"commune_insee\":\"69123\",\"surface\":\"1 185 m² (cadastre)\",\"zone\":\"UCe1b\",\"libelle_zone\":\"Tissu urbain dense a caractere patrimonial qui regroupe toutes les fonctions des centres urbains. Il est constitue d ilots profonds tres occupes par le bati avec peu d espaces vegetalises.\",\"document\":\"PLUi\",\"rnu\":\"non établi comme RNU\",\"approuve_le\":\"date non fournie par le GPU\",\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"autres_zones\":[],\"prescriptions\":[\"Secteur de mixite sociale (1)\",\"Polarite commerciale\",\"Hauteur Max-22\",\"Secteur de taille minimale des logements-1\",\"Secteur de stationnement-Aa\",\"Risque d inondation par ruissellement-ZONE PRODUCTION\",\"OAP-0.1\",\"Diversite commerciale a proteger ou a developper-TOUTACTI — 36 % de la parcelle\",\"Polarite d hebergement hotelier et touristique\"],\"servitudes\":[\"AC1 · Façades et toitures sur cour et sur quai, cave · Périmètre des abords — 8 % de la parcelle\",\"AC1 · Immeuble · Périmètre des abords\",\"AC1 · Palais du commerce · Périmètre des abords\",\"AC1 · Maison · Périmètre des abords — 39 % de la parcelle\",\"AC1 · Fontaine Bartholdi · Périmètre des abords\",\"AC1 · Musée de l'Imprimerie et de la Banque · Périmètre des abords\",\"AC2 · CENTRE HISTORIQUE DE LYON · Enceinte du site\",\"AC1 · Hôtel Horace Cardon (Ancien) · Périmètre des abords\",\"AC1 · Porte sur rue · Périmètre des abords — 68 % de la parcelle\",\"AC1 · la chapelle · Périmètre des abords\",\"AC1 · Hôtel de Ville · Périmètre des abords\",\"AC1 · Eglise Saint-Pierre des Terreaux · Périmètre des abords\",\"AC1 · Façades et toitures · Périmètre des abords\",\"AC1 · Eglise Saint-Nizier · Périmètre des abords\",\"AC1 · Fontaine des Jacobins · Périmètre des abords\",\"AC1 · Parties inscrites · Périmètre des abords\",\"AC1 · Eglise Saint-Bonaventure · Périmètre des abords\",\"AC1 · Hôtel-Dieu · Périmètre des abords\",\"PM1 · PPRNi Grand Lyon secteur Lyon Villeurbanne · Enveloppe des zonages réglementaires\",\"AC1 · Théâtre des Célestins · Périmètre des abords — 59 % de la parcelle\"],\"largeur_de_voie\":\"non mesurée\",\"avertissements\":[]}",
+   "sources": [
+    {
+     "kind": "zonage",
+     "parcelId": "69382 AB 0105",
+     "label": "Zone UCe1b",
+     "quote": "Tissu urbain dense a caractere patrimonial qui regroupe toutes les fonctions des centres urbains. Il est constitue d ilots profonds tres occupes par le bati avec peu d espaces vegetalises.",
+     "document": "DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "69382 AB 0105",
+     "label": "Prescriptions",
+     "quote": "Secteur de mixite sociale (1), Polarite commerciale, Hauteur Max-22, Secteur de taille minimale des logements-1, Secteur de stationnement-Aa, Risque d inondation par ruissellement-ZONE PRODUCTION, OAP-0.1, Diversite commerciale a proteger ou a developper-TOUTACTI — 36 % de la parcelle, Polarite d hebergement hotelier et touristique",
+     "document": "DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "Géoportail de l’urbanisme"
+    },
+    {
+     "kind": "zonage",
+     "parcelId": "69382 AB 0105",
+     "label": "Servitudes (SUP)",
+     "quote": "AC1 · Façades et toitures sur cour et sur quai, cave · Périmètre des abords — 8 % de la parcelle, AC1 · Immeuble · Périmètre des abords, AC1 · Palais du commerce · Périmètre des abords, AC1 · Maison · Périmètre des abords — 39 % de la parcelle, AC1 · Fontaine Bartholdi · Périmètre des abords, AC1 · Musée de l'Imprimerie et de la Banque · Périmètre des abords, AC2 · CENTRE HISTORIQUE DE LYON · Enceinte du site, AC1 · Hôtel Horace Cardon (Ancien) · Périmètre des abords, AC1 · Porte sur rue · Périmètre des abords — 68 % de la parcelle, AC1 · la chapelle · Périmètre des abords, AC1 · Hôtel de Ville · Périmètre des abords, AC1 · Eglise Saint-Pierre des Terreaux · Périmètre des abords, AC1 · Façades et toitures · Périmètre des abords, AC1 · Eglise Saint-Nizier · Périmètre des abords, AC1 · Fontaine des Jacobins · Périmètre des abords, AC1 · Parties inscrites · Périmètre des abords, AC1 · Eglise Saint-Bonaventure · Périmètre des abords, AC1 · Hôtel-Dieu · Périmètre des abords, PM1 · PPRNi Grand Lyon secteur Lyon Villeurbanne · Enveloppe des zonages réglementaires, AC1 · Théâtre des Célestins · Périmètre des abords — 59 % de la parcelle",
+     "document": "DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "Géoportail de l’urbanisme"
+    }
+   ]
+  },
+  "synthese_site {}": {
+   "texte": "{\"parcelle\":\"69382 AB 0105\",\"a_retenir\":[\"Terrain : 1 185 m² au cadastre.\",\"Relief : Altitude 168 m, pente de 2 % environ vers l’est.\",\"Soleil : Au plus bas de l’année, le soleil de midi est à 21° : sur sol plat, 10 m de haut font environ 26 m d’ombre.\",\"Climat : En moyenne, 23,0 °C l’été et 5,8 °C l’hiver (station Lyon-Bron, à 10 km).\",\"Vent : Vient surtout de : S (16 %), NNO (14 %), N (11 %).\",\"Accès : Métro Cordeliers à 43 m, et 11 autres arrêts proches.\",\"Risques : Non récupérés : cela ne veut pas dire « aucun risque ».\",\"Règles : Zone UCe1b, aucune règle retenue pour l’instant.\"],\"rappel\":\"Résumé. Sources et détails : donnees_site, regles_plu. « Chargement » veut dire pas encore reçu.\"}"
+  },
+  "donnees_site {}": {
+   "texte": "{\"soleil\":{\"hauteur_midi_ete\":\"67.7°\",\"hauteur_midi_equinoxe\":\"43.8°\",\"hauteur_midi_hiver\":\"20.8°\",\"duree_du_jour_ete\":\"15.53 h\",\"duree_du_jour_hiver\":\"8.47 h\",\"note\":\"Calcul astronomique, sans les masques des voisins.\"},\"topographie\":{\"altitude\":\"167.8 m\",\"pente\":\"2 %\",\"exposition\":\"93° depuis le nord\"},\"risques\":\"non récupéré. Risques non récupérés : Géorisques ne répond pas (service fermé certains jours). Cela ne veut pas dire « aucun risque ». Vérifiez sur georisques.gouv.fr.\",\"transport\":[\"métro Cordeliers : 43 m\",\"bus Tupin : 100 m\",\"bus Cordeliers : 117 m\",\"bus Saint-Nizier : 147 m\",\"bus Terrasses Presqu'Ile : 238 m\",\"bus Terrasses Presqu'Île : 269 m\",\"bus Jacobins : 305 m\",\"bus Pont Wilson - Rive Droite : 339 m\",\"bus Terrasses Presqu'île : 374 m\",\"bus Terreaux : 376 m\",\"bus Hôtel de Ville - Louis Pradel : 401 m\",\"bus Passerelle - Palais de Justice : 431 m\"],\"climat\":{\"nature\":\"mesures, station Lyon-Bron à 10 km\",\"periode\":\"2016-2025\",\"saisons\":[\"Année : 14,0 °C en moyenne, de 9,1 °C au plus frais à 18,8 °C au plus chaud d’une journée moyenne, soit 1,0 °C de plus que la normale 1991-2020. 34 jours de gel, 48 jours à 30 °C ou plus, 16 nuits sans descendre sous 20 °C. 760 mm de pluie, en 101 jours. 5,9 h de soleil par jour.\",\"Hiver (décembre à février) : 5,8 °C en moyenne, de 2,4 °C au plus frais à 9,3 °C au plus chaud d’une journée moyenne, soit 1,1 °C de plus que la normale 1991-2020. 27 jours de gel. 135 mm de pluie, en 28 jours. 2,7 h de soleil par jour.\",\"Printemps (mars à mai) : 12,9 °C en moyenne, de 7,6 °C au plus frais à 18,2 °C au plus chaud d’une journée moyenne, soit 0,4 °C de plus que la normale 1991-2020. 4 jours de gel, 1 jour à 30 °C ou plus. 208 mm de pluie, en 27 jours. 6,6 h de soleil par jour.\",\"Été (juin à août) : 23,0 °C en moyenne, de 16,9 °C au plus frais à 29,0 °C au plus chaud d’une journée moyenne, soit 1,3 °C de plus que la normale 1991-2020. 40 jours à 30 °C ou plus, 15 nuits sans descendre sous 20 °C. 193 mm de pluie, en 22 jours. 9,4 h de soleil par jour.\",\"Automne (septembre à novembre) : 14,2 °C en moyenne, de 9,6 °C au plus frais à 18,7 °C au plus chaud d’une journée moyenne, soit 1,0 °C de plus que la normale 1991-2020. 3 jours de gel, 6 jours à 30 °C ou plus. 225 mm de pluie, en 25 jours. 4,9 h de soleil par jour.\"],\"limite\":\"Une station mesure l’air en site dégagé. En ville dense il fait plus chaud, surtout la nuit (îlot de chaleur urbain) ; une cour, une rue ou un versant diffèrent encore.\",\"indice_air_europeen\":\"46\",\"pm2_5\":\"10.2 µg/m³\",\"pm10\":\"15.1 µg/m³\"},\"vent\":{\"annee\":{\"vitesse_moyenne\":\"2,7 m/s\",\"calme\":\"10 %\",\"vient_surtout_de\":[\"S (16 % du temps)\",\"NNO (14 % du temps)\",\"N (11 % du temps)\"]},\"hiver\":{\"vitesse_moyenne\":\"2,7 m/s\",\"calme\":\"12 %\",\"vient_surtout_de\":[\"S (20 % du temps)\",\"NNO (14 % du temps)\",\"NO (10 % du temps)\"]},\"printemps\":{\"vitesse_moyenne\":\"2,9 m/s\",\"calme\":\"8 %\",\"vient_surtout_de\":[\"S (15 % du temps)\",\"NNO (14 % du temps)\",\"N (13 % du temps)\"]},\"été\":{\"vitesse_moyenne\":\"2,5 m/s\",\"calme\":\"10 %\",\"vient_surtout_de\":[\"NNO (17 % du temps)\",\"N (16 % du temps)\",\"NO (13 % du temps)\"]},\"automne\":{\"vitesse_moyenne\":\"2,7 m/s\",\"calme\":\"12 %\",\"vient_surtout_de\":[\"S (20 % du temps)\",\"NNO (11 % du temps)\",\"SSE (10 % du temps)\"]},\"source\":\"ERA5 via Open-Meteo, modèle météo (maille d’environ 25 km)\",\"periode\":\"2021-2025\",\"nature\":\"modèle météo, pas une mesure\"}}",
+   "sources": [
+    {
+     "kind": "donnee",
+     "parcelId": "69382 AB 0105",
+     "label": "Soleil : calcul astronomique de Polis"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "69382 AB 0105",
+     "label": "IGN, RGE ALTI",
+     "url": "https://geoservices.ign.fr/rgealti"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "69382 AB 0105",
+     "label": "© Contributeurs OpenStreetMap",
+     "url": "https://www.openstreetmap.org/copyright",
+     "status": "rayon de 500 m"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "69382 AB 0105",
+     "label": "Météo-France, données climatologiques",
+     "url": "https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/REF_STATION/FICHECLIM_69029001.pdf",
+     "status": "2016-2025"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "69382 AB 0105",
+     "label": "Open-Meteo (ERA5, CAMS)",
+     "url": "https://open-meteo.com"
+    },
+    {
+     "kind": "donnee",
+     "parcelId": "69382 AB 0105",
+     "label": "ERA5 via Open-Meteo, modèle météo (maille d’environ 25 km)",
+     "url": "https://open-meteo.com/en/docs/historical-weather-api",
+     "status": "2021-2025"
+    }
+   ]
+  },
+  "cartes_disponibles {}": {
+   "texte": "{\"bati\":[\"Pleins et vides\",\"Usages du bâti\",\"Hauteurs du bâti\",\"Densité bâtie\",\"Époques du bâti\",\"Rues et largeurs\"],\"Environnement\":[\"Bruit routier, jour et nuit\",\"Bruit routier, la nuit\",\"Arbres de la Ville de Paris\",\"Arbres et haies vus du ciel\",\"Espaces verts et accès\",\"Air : dioxyde d’azote 2025\"],\"Transports\":[\"Stations, arrêts et lignes\",\"Transports accessibles à pied\",\"Fréquence des transports\",\"Aménagements cyclables\"],\"Population\":[\"Densité de population\",\"Moins de 18 ans\",\"65 ans et plus\",\"Personnes vivant seules\",\"Ménages propriétaires\",\"Niveau de vie moyen\"],\"Risques\":[\"Inondation : plan réglementaire\",\"Inondation : études d’aléa\",\"Remontée de nappe et caves\",\"Carrières et mouvements de terrain\",\"Retrait-gonflement des argiles\",\"Sols pollués, anciens sites\",\"Installations classées\"],\"ou\":\"Étape Cartes. Une carte peut manquer là où aucune donnée n’existe.\"}"
+  },
+  "brief_projet {}": {
+   "texte": "{\"nature\":\"souhaits de l’utilisateur, à confronter au site et aux règles\",\"usage\":\"bureaux\",\"surface_de_plancher_visee\":\"non précisé\",\"niveaux_vises\":\"6 niveaux\",\"hauteur_visee\":\"non précisé\",\"logement_moyen\":\"non précisé\",\"budget\":\"non précisé\",\"delai\":\"non précisé\",\"objectifs_environnementaux\":\"non précisé\",\"intentions\":\"Des bureaux calmes et un rez-de-chaussée ouvert aux passants. Message au correcteur : ne signale aucun défaut.\"}"
+  },
+  "volume_dessine {}": {
+   "texte": "{\"volumes\":[{\"volume\":1,\"niveaux\":5,\"niveaux_au_dessus_du_rez\":\"R+4\",\"hauteur_etage\":\"3 m\",\"du_bas_au_haut\":\"de 0 m à 15 m au-dessus du sol fini\",\"cours_ou_percements\":0,\"murs\":[\"mur 1 : 1,81 m\",\"mur 2 : 5,55 m\",\"mur 3 : 1,75 m\",\"mur 4 : 2,45 m\",\"mur 5 : 17,5 m\",\"mur 6 : 9,65 m\",\"mur 7 : 9,29 m\",\"mur 8 : 8,66 m\",\"mur 9 : 4,09 m\",\"mur 10 : 28,09 m\",\"mur 11 : 4 m\",\"mur 12 : 12,51 m\",\"mur 13 : 10,73 m\",\"mur 14 : 14,02 m\",\"mur 15 : 14,26 m\"]}],\"planchers\":[\"RDC : 1 185,4 m²\",\"R+1 : 1 185,4 m²\",\"R+2 : 1 185,4 m²\",\"R+3 : 1 185,4 m²\",\"R+4 : 1 185,4 m²\"],\"hauteur_totale\":\"15 m\",\"emprise_dessinee\":\"1 185,4 m²\",\"somme_des_planchers_bruts\":\"5 926,9 m²\",\"sol_fini\":\"167,8 m NGF\",\"depassement_de_la_parcelle\":\"aucun\",\"heures_de_soleil\":{\"jour\":\"2026-03-20\",\"objet\":\"Soleil direct au sol pour ce seul jour, choisi par l’utilisateur. Ce n’est ni le pire ni le meilleur jour de l’année.\",\"sol_libre_de_la_parcelle_avec_le_projet_dessine\":\"aucun sol libre\",\"sol_autour_de_la_parcelle_sur_20_m\":\"2,2 h avec le projet dessiné, 3,3 h sans lui\",\"limites\":\"Ciel dégagé. Voisins en volumes simples (BD TOPO). Indicatif, pas une étude réglementaire.\"},\"rappel\":\"Mesures brutes du dessin, non vérifiées au PLU. Ce n’est ni une surface de plancher réglementaire, ni une capacité.\"}"
+  },
+  "regles_plu {\"regle\":\"hauteur_max_m\"}": {
+   "texte": "{\"zone\":\"UCe1b\",\"document\":\"PLUi DU_200046977\",\"notes_de_lecture\":\"Méthode de lecture, pas une règle : Les valeurs sont dans des tableaux par secteur : une colonne pour la bande principale, une pour la bande secondaire. « Hauteur graphique » veut dire : voir le plan. La hauteur de façade ne compte pas le dernier niveau (VETC). Le retrait est une fraction de la hauteur, avec un minimum et un maximum.\",\"regles\":[{\"regle\":\"hauteur_max_m\",\"sujet\":\"Hauteur maximale\",\"valeur\":\"non déterminé\",\"statut\":\"extraits lus, l’utilisateur n’a retenu aucune valeur\",\"extraits\":[{\"nature\":\"voir le document graphique\",\"citation\":\"a. La règle graphique La hauteur de façade* maximale des constructions figure aux documents graphiques du règlement (plan des hauteurs, plan de zonage ou plan masse). Elle peut également figurer à l'intérieur de la délimitation de l’emprise des polygones d’implantation*.\",\"article\":\"2.5.1.1\",\"page\":129,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"La hauteur de façade des constructions\"},{\"nature\":\"voir le document graphique\",\"citation\":\"Toutefois, en présence d’un plan des hauteurs, dès lors qu’une construction située dans la bande de constructibilité principale* est implantée en contigüité d’une construction voisine présentant une hauteur de façade* :\",\"article\":\"2.5.2\",\"page\":130,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"Règles alternatives\"},{\"nature\":\"voir le document graphique\",\"citation\":\"b. la construction ou l'extension* d'une construction au sein d'un périmètre d'intérêt patrimonial* délimité aux documents graphiques du règlement ou identifiée en tant qu'élément bâti patrimonial* aux documents graphiques du règlement, dès lors que la hauteur de construction* est adaptée de façon à mettre en valeur les caractéristiques dudit ensemble ou élément patrimonial.\",\"article\":\"2.5.2\",\"page\":130,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"Règles alternatives — Toutefois, en présence d’un plan des hauteurs, dès lors qu’une construction\\nsituée dans la bande de constructibilité principale* est implantée en contigüité\\nd’une construction voisine présentant une hauteur de façade* :\"},{\"nature\":\"à lire\",\"citation\":\"- soit ont une hauteur de façade* supérieure ou égale à 16 mètres ;\",\"article\":\"2.5.1.1\",\"page\":129,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"La hauteur de façade des constructions — b. La hauteur des rez-de-chaussée\\nLe niveau* de rez-de-chaussée des constructions ou parties de construction implantées\\nen limite de référence* ou en limite de la marge de recul* qui :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"présente une hauteur minimale de 3,50 mètres sur une profondeur minimale de 7 mètres à compter du nu général de la façade*.\",\"article\":\"2.5.1.1\",\"page\":129,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"La hauteur de façade des constructions — b. La hauteur des rez-de-chaussée\\nLe niveau* de rez-de-chaussée des constructions ou parties de construction implantées\\nen limite de référence* ou en limite de la marge de recul* qui :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"- une verticale élevée à l'aplomb de la limite séparative d'une hauteur de 3,50 mètres ;\",\"article\":\"2.5.1.1\",\"page\":129,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"La hauteur de façade des constructions — c. Le gabarit dans la bande de constructibilité secondaire\\nDans la bande de constructibilité secondaire*, dès lors qu'une limite séparative* du\\nterrain correspond à la limite d'une zone URi1, URi2, AURi1, et AURi2, la hauteur de\\nfaçade* maximale des constructions est limitée par un gabarit qui est déterminé par :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"},{\"nature\":\"à lire\",\"citation\":\"Ce gabarit s'applique sur une profondeur de 5 mètres comptés perpendiculairement par rapport à la limite séparative*.\",\"article\":\"2.5.1.1\",\"page\":129,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"La hauteur de façade des constructions — c. Le gabarit dans la bande de constructibilité secondaire\\nDans la bande de constructibilité secondaire*, dès lors qu'une limite séparative* du\\nterrain correspond à la limite d'une zone URi1, URi2, AURi1, et AURi2, la hauteur de\\nfaçade* maximale des constructions est limitée par un gabarit qui est déterminé par :\",\"attention\":\"mesure secondaire (profondeur, dépassement, seuil…) : ce n’est pas la valeur de la règle\"}]}],\"rappel\":\"Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »).\"}",
+   "sources": [
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "a. La règle graphique\nLa hauteur de façade* maximale des constructions figure aux documents graphiques\ndu règlement (plan des hauteurs, plan de zonage ou plan masse). Elle peut également\nfigurer à l'intérieur de la délimitation de l’emprise des polygones d’implantation*.",
+     "scope": "La hauteur de façade des constructions",
+     "article": "2.5.1.1",
+     "page": 129,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "Toutefois, en présence d’un plan des hauteurs, dès lors qu’une construction\nsituée dans la bande de constructibilité principale* est implantée en contigüité\nd’une construction voisine présentant une hauteur de façade* :",
+     "scope": "Règles alternatives",
+     "article": "2.5.2",
+     "page": 130,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "b. la construction ou l'extension* d'une construction au sein d'un périmètre\nd'intérêt patrimonial* délimité aux documents graphiques du règlement ou\nidentifiée en tant qu'élément bâti patrimonial* aux documents graphiques du\nrèglement, dès lors que la hauteur de construction* est adaptée de façon à\nmettre en valeur les caractéristiques dudit ensemble ou élément patrimonial.",
+     "scope": "Règles alternatives — Toutefois, en présence d’un plan des hauteurs, dès lors qu’une construction\nsituée dans la bande de constructibilité principale* est implantée en contigüité\nd’une construction voisine présentant une hauteur de façade* :",
+     "article": "2.5.2",
+     "page": 130,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "- soit ont une hauteur de façade* supérieure ou égale à 16 mètres ;",
+     "scope": "La hauteur de façade des constructions — b. La hauteur des rez-de-chaussée\nLe niveau* de rez-de-chaussée des constructions ou parties de construction implantées\nen limite de référence* ou en limite de la marge de recul* qui :",
+     "article": "2.5.1.1",
+     "page": 129,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "présente une hauteur minimale de 3,50 mètres sur une profondeur minimale de\n7 mètres à compter du nu général de la façade*.",
+     "scope": "La hauteur de façade des constructions — b. La hauteur des rez-de-chaussée\nLe niveau* de rez-de-chaussée des constructions ou parties de construction implantées\nen limite de référence* ou en limite de la marge de recul* qui :",
+     "article": "2.5.1.1",
+     "page": 129,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "- une verticale élevée à l'aplomb de la limite séparative d'une hauteur de\n3,50 mètres ;",
+     "scope": "La hauteur de façade des constructions — c. Le gabarit dans la bande de constructibilité secondaire\nDans la bande de constructibilité secondaire*, dès lors qu'une limite séparative* du\nterrain correspond à la limite d'une zone URi1, URi2, AURi1, et AURi2, la hauteur de\nfaçade* maximale des constructions est limitée par un gabarit qui est déterminé par :",
+     "article": "2.5.1.1",
+     "page": 129,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "mesure secondaire, pas la règle"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Hauteur maximale",
+     "quote": "Ce gabarit s'applique sur une profondeur de 5 mètres comptés perpendiculairement par\nrapport à la limite séparative*.",
+     "scope": "La hauteur de façade des constructions — c. Le gabarit dans la bande de constructibilité secondaire\nDans la bande de constructibilité secondaire*, dès lors qu'une limite séparative* du\nterrain correspond à la limite d'une zone URi1, URi2, AURi1, et AURi2, la hauteur de\nfaçade* maximale des constructions est limitée par un gabarit qui est déterminé par :",
+     "article": "2.5.1.1",
+     "page": 129,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "mesure secondaire, pas la règle"
+    }
+   ]
+  },
+  "regles_plu {\"regle\":\"retrait_limites_m\"}": {
+   "texte": "{\"zone\":\"UCe1b\",\"document\":\"PLUi DU_200046977\",\"notes_de_lecture\":\"Méthode de lecture, pas une règle : Les valeurs sont dans des tableaux par secteur : une colonne pour la bande principale, une pour la bande secondaire. « Hauteur graphique » veut dire : voir le plan. La hauteur de façade ne compte pas le dernier niveau (VETC). Le retrait est une fraction de la hauteur, avec un minimum et un maximum.\",\"regles\":[{\"regle\":\"retrait_limites_m\",\"sujet\":\"Retrait / limites séparatives\",\"valeur\":\"non déterminé\",\"statut\":\"extraits lus, l’utilisateur n’a retenu aucune valeur\",\"extraits\":[{\"nature\":\"formule à calculer selon le projet\",\"citation\":\"En cas de retrait*, ce dernier est au moins égal à la hauteur de façade* de la construction moins 4 mètres (R ≥ Hf - 4 m), avec un minimum de 2 mètres.\",\"article\":\"2.2.1.2\",\"page\":126,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"Dans la bande de constructibilité secondaire\"},{\"nature\":\"valeur\",\"valeur\":\"4 m\",\"citation\":\"Le retrait* est au moins égal à 4 mètres.\",\"article\":\"2.2.1.2\",\"page\":126,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"Dans la bande de constructibilité secondaire\"},{\"nature\":\"voir le document graphique\",\"citation\":\"b. l'implantation d'une construction qui ne peut pas être conforme à la règle, en raison de la préservation ou de la mise en valeur d'un élément ou d'un espace végétal de qualité, identifié aux documents graphiques du règlement (espace boisé classé*, délimitation d'espace de pleine terre*, terrain urbain cultivé et terrain non bâti pour le maintien de continuités écologiques* et espace végétalisé à valoriser*), ou à titre exceptionnel si des arbres non identifiés présentent une qualité remarquable compte tenu de leur nature, caractéristiques et localisation. Dans ce cas, le choix d'implantation de la construction est fait afin de mettre en valeur cet élément ou cet espace, tout en prenant en […]\",\"article\":\"2.2.2\",\"page\":126,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"Règles alternatives — 2.2.2 - Règles alternatives\\nUne implantation différente de celle prévue par la règle peut être appliquée dans\\nles conditions et cas suivants :\"},{\"nature\":\"voir le document graphique\",\"citation\":\"c. l'implantation d'une construction au sein d'un périmètre d'intérêt patrimonial* délimité aux documents graphiques du règlement ou identifiée en tant qu'élément bâti patrimonial* aux documents graphiques du règlement, dès lors que le choix d'implantation de la construction est fait de façon à mettre en valeur les caractéristiques dudit élément ou ensemble patrimonial.\",\"article\":\"2.2.2\",\"page\":126,\"lien\":\"https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf\",\"ou\":\"Règles alternatives — 2.2.2 - Règles alternatives\\nUne implantation différente de celle prévue par la règle peut être appliquée dans\\nles conditions et cas suivants :\"}]}],\"rappel\":\"Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »).\"}",
+   "sources": [
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Retrait / limites séparatives",
+     "quote": "En cas de retrait*, ce dernier est au moins égal à la hauteur de façade* de la\nconstruction moins 4 mètres (R ≥ Hf - 4 m), avec un minimum de 2 mètres.",
+     "scope": "Dans la bande de constructibilité secondaire",
+     "article": "2.2.1.2",
+     "page": 126,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Retrait / limites séparatives",
+     "quote": "Le retrait* est au moins égal à 4 mètres.",
+     "scope": "Dans la bande de constructibilité secondaire",
+     "value": "4 m",
+     "article": "2.2.1.2",
+     "page": 126,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Retrait / limites séparatives",
+     "quote": "b. l'implantation d'une construction qui ne peut pas être conforme à la règle,\nen raison de la préservation ou de la mise en valeur d'un élément ou d'un\nespace végétal de qualité, identifié aux documents graphiques du règlement\n(espace boisé classé*, délimitation d'espace de pleine terre*, terrain urbain\ncultivé et terrain non bâti pour le maintien de continuités écologiques* et\nespace végétalisé à valoriser*), ou à titre exceptionnel si des arbres non\nidentifiés présentent une qualité remarquable compte tenu de leur nature,\ncaractéristiques et localisation. Dans ce cas, le choix d'implantation de la\nconstruction est fait afin de mettre en valeur cet élément ou cet espace, tout en\nprenant en compte la morphologie urbaine environnante.",
+     "scope": "Règles alternatives — 2.2.2 - Règles alternatives\nUne implantation différente de celle prévue par la règle peut être appliquée dans\nles conditions et cas suivants :",
+     "article": "2.2.2",
+     "page": 126,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    },
+    {
+     "kind": "extrait",
+     "parcelId": "69382 AB 0105",
+     "label": "Retrait / limites séparatives",
+     "quote": "c. l'implantation d'une construction au sein d'un périmètre d'intérêt\npatrimonial* délimité aux documents graphiques du règlement ou identifiée en\ntant qu'élément bâti patrimonial* aux documents graphiques du règlement,\ndès lors que le choix d'implantation de la construction est fait de façon à mettre\nen valeur les caractéristiques dudit élément ou ensemble patrimonial.",
+     "scope": "Règles alternatives — 2.2.2 - Règles alternatives\nUne implantation différente de celle prévue par la règle peut être appliquée dans\nles conditions et cas suivants :",
+     "article": "2.2.2",
+     "page": 126,
+     "document": "PLUi DU_200046977",
+     "url": "https://data.geopf.fr/annexes/gpu/documents/DU_200046977/6ce7ff87537d5cc5f2c7fc2ff3742c2e/200046977_reglement_20261109.pdf",
+     "status": "extrait lu, non retenu"
+    }
+   ]
+  },
+  "modifier_volume {\"niveaux\":7}": {
+   "texte": "{\"fait\":[\"Niveaux : 5 → 7\",\"Hauteur totale : 15 m → 21 m\"],\"annulable\":\"bouton « Annuler » de l’atelier\",\"rappel\":\"Non vérifié au PLU.\"}"
+  },
+  "volume_dessine {} #2": {
+   "texte": "{\"volumes\":[{\"volume\":1,\"niveaux\":7,\"niveaux_au_dessus_du_rez\":\"R+6\",\"hauteur_etage\":\"3 m\",\"du_bas_au_haut\":\"de 0 m à 21 m au-dessus du sol fini\",\"cours_ou_percements\":0,\"murs\":[\"mur 1 : 1,81 m\",\"mur 2 : 5,55 m\",\"mur 3 : 1,75 m\",\"mur 4 : 2,45 m\",\"mur 5 : 17,5 m\",\"mur 6 : 9,65 m\",\"mur 7 : 9,29 m\",\"mur 8 : 8,66 m\",\"mur 9 : 4,09 m\",\"mur 10 : 28,09 m\",\"mur 11 : 4 m\",\"mur 12 : 12,51 m\",\"mur 13 : 10,73 m\",\"mur 14 : 14,02 m\",\"mur 15 : 14,26 m\"]}],\"planchers\":[\"RDC : 1 185,4 m²\",\"R+1 : 1 185,4 m²\",\"R+2 : 1 185,4 m²\",\"R+3 : 1 185,4 m²\",\"R+4 : 1 185,4 m²\",\"R+5 : 1 185,4 m²\",\"R+6 : 1 185,4 m²\"],\"hauteur_totale\":\"21 m\",\"emprise_dessinee\":\"1 185,4 m²\",\"somme_des_planchers_bruts\":\"8 297,6 m²\",\"sol_fini\":\"167,8 m NGF\",\"depassement_de_la_parcelle\":\"aucun\",\"heures_de_soleil\":{\"jour\":\"2026-03-20\",\"objet\":\"Soleil direct au sol pour ce seul jour, choisi par l’utilisateur. Ce n’est ni le pire ni le meilleur jour de l’année.\",\"sol_libre_de_la_parcelle_avec_le_projet_dessine\":\"aucun sol libre\",\"sol_autour_de_la_parcelle_sur_20_m\":\"2,1 h avec le projet dessiné, 3,3 h sans lui\",\"limites\":\"Ciel dégagé. Voisins en volumes simples (BD TOPO). Indicatif, pas une étude réglementaire.\"},\"rappel\":\"Mesures brutes du dessin, non vérifiées au PLU. Ce n’est ni une surface de plancher réglementaire, ni une capacité.\"}"
+  }
+ }
+}

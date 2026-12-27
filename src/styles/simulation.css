@@ -1,0 +1,66 @@
+/* Simulations over time in the workshop (src/simulation). Colours of the maps themselves are fixed, in classes.ts. */
+.sm { display: grid; gap: 18px; }
+.sm-map .inp { width: 100%; padding-right: 26px; font-family: var(--font-ui); }
+.sm .vw-field select.inp { padding-right: 24px; font-size: 13px; }
+.sm-means { width: 100%; margin: 8px 0; table-layout: fixed; }
+.sm-means :is(td, thead th:not(:first-child)) { padding-left: 6px; }
+.sm-means thead th:first-child { width: 34%; }
+.sm-means thead th { font-size: 12px; }
+.sm .vw-field:has(select) { grid-template-columns: 58px 1fr; }
+.sm-status:empty { display: none; }
+.sm [hidden] { display: none; }
+
+/* Date and hour */
+.sm-bar { grid-column: 1 / -1; border-top: 1px solid var(--hairline); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 14px; background: var(--surface); }
+.sm-bar .inp { width: auto; min-height: 32px; padding: 4px 8px; font-size: 13px; box-shadow: none; }
+.sm-bar select.inp { width: auto; max-width: 250px; padding-right: 26px; font-family: var(--font-ui); }
+.sm-play { display: inline-flex; align-items: center; gap: 6px; min-width: 122px; min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.sm-play svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sm-what { display: inline-flex; gap: 6px; }
+.sm-slide { position: relative; flex: 1 1 240px; min-width: 200px; padding-bottom: 15px; }
+/* The middle of the slider's thumb runs 8px inside each end. */
+.sm-track { position: relative; }
+.sm-track input { position: relative; display: block; width: 100%; height: 22px; margin: 0; background: none; }
+.sm-light { position: absolute; top: 3px; bottom: 3px; background: var(--marginal-tint); border-inline: 1px solid var(--marginal); }
+.sm-ends { position: absolute; inset: auto 8px 0; height: 14px; font-size: 11px; color: var(--muted); }
+.sm-ends span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.sm-hour { min-width: 44px; font-size: 15px; font-weight: 600; text-align: right; }
+
+/* Key under the views */
+.sm-legend { gap: 6px 18px; max-height: 150px; overflow-y: auto; }
+.sm-title { display: grid; }
+.sm-title strong { font-weight: 600; }
+.sm-title .mono { color: var(--muted); }
+.sm-classes { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.sm-foot { flex-basis: 100%; margin: 0; color: var(--muted); }
+
+/* Charts */
+.sm-chart { display: block; width: 100%; max-width: 360px; height: auto; margin: 4px 0; overflow: visible; }
+.sm-chart text { fill: var(--muted); font-size: 11px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.sm-chart .sm-tick { font-size: 9.5px; }
+.sm-chart .sm-name { font-family: var(--font-ui); fill: var(--ink); }
+.sm-chart .sm-value { fill: var(--ink); text-anchor: end; }
+.sm-grid { stroke: var(--hairline); stroke-width: 1; }
+.sm-zero { stroke: var(--faint); stroke-width: 1; }
+.sm-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sm-bar24 { fill: var(--accent); }
+.sm-cursor { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 2; pointer-events: none; }
+.sm-said { margin: 2px 0 0; font-size: 12px; }
+:root { --sm-sun: #b07a2c; --sm-part: #dcc08c; --sm-none: #5e594c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --sm-sun: #e0ac5b; --sm-part: #8a6a36; --sm-none: #3b372b; } }
+:root[data-theme='dark'] { --sm-sun: #e0ac5b; --sm-part: #8a6a36; --sm-none: #3b372b; }
+.sm-sun, .sm-c-full { fill: var(--sm-sun); }
+.sm-c-part { fill: var(--sm-part); }
+.sm-c-none { fill: var(--sm-none); }
+.sm-b-full { background: var(--sm-sun); } .sm-b-part { background: var(--sm-part); } .sm-b-none { background: var(--sm-none); }
+.sm-lost { fill: url(#sm-hatch); stroke: var(--muted); stroke-width: 1; }
+.sm-hatch { stroke: var(--muted); stroke-width: 1.2; }
+.sm-here { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.sm-calm { fill: var(--surface-2); }
+.sm-line.sm-in-sun { stroke: var(--sm-sun); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.sm-line.sm-in-shade { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 1.5 3; }
+.sm-felt-range { fill: var(--ink); }
+.sm-key-line { display: inline-block; width: 20px; margin-right: 6px; vertical-align: 3px; border-top: 2.4px solid var(--ink); }
+.sm-k-range { height: 9px; border: 0; background: var(--ink); vertical-align: -1px; }
+.sm-k-in-sun { border-top: 2px dashed var(--sm-sun); }
+.sm-k-in-shade { border-top: 2px dotted var(--muted); }

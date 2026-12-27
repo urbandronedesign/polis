@@ -1,13 +1,25 @@
 import { defineConfig, type Plugin } from 'vite';
 import { createApi } from './server/api';
 import { cesiumAssets } from './server/cesiumAssets';
+import { oddPath } from './server/oddPath';
+import { sameSession } from './server/session';
 
 // The local server's routes (/api), the same as in the desktop app: see server/api.ts.
 function localApi(): Plugin {
   return {
     name: 'polis-api',
     configureServer(server) {
-      server.middlewares.use(createApi());
+      server.middlewares.use((req, res, next) => {
+        if (!oddPath(req.url ?? '/')) return next();
+        res.statusCode = 403;
+        res.end();
+      });
+      const session = sameSession();
+      server.middlewares.use(createApi(undefined, undefined, undefined, { session }));
+      server.httpServer?.once('listening', () => {
+        const at = server.httpServer!.address();
+        if (at && typeof at === 'object') setTimeout(() => server.config.logger.info(`  \x1b[36m[Polis]\x1b[0m À ouvrir la première fois (marche une fois) : ${session.link(`localhost:${at.port}`)}`));
+      });
 
       // Non-blocking Ollama presence check on startup — tells the user on THIS
       // machine whether the local LLM is ready for rule extraction / brief review.
@@ -37,6 +49,8 @@ export default defineConfig({
   optimizeDeps: { exclude: ['rhino3dm'] },
   server: {
     port: 5173,
+    // The first four are Vite's own. A working copy inside .claude must still be served.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.docx', '**/graphify-out/**', ...(process.cwd().includes('.claude') ? [] : ['**/.claude/**'])] },
     // Working copies and built apps are not this app's source; watching an .exe being built stops the server.
     watch: { ignored: ['.claude', 'release'].map((d) => `${process.cwd().replace(/\\/g, '/')}/${d}/**`) },
   },

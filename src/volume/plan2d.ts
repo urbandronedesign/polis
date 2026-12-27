@@ -1,6 +1,7 @@
 /** 2D plan (SVG, metres, north up). Reads the model; edits go back through it. */
 
-import { byId, pushWall, ringsOf, shift } from './blocks';
+import { byId, ownChange, pushWall, ringsOf, shift, type Block } from './blocks';
+import { isTouch, leapt, path, slop } from '../ui/touch';
 import { edge } from './shape';
 import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
@@ -10,9 +11,10 @@ import { modelLayers, projectLayers, type DrawnModel, shadeGroup, siteLayers } f
 import type { Decor, Tree } from './maquette';
 import type { Solid } from './shade';
 import { axes, type Cut } from './section';
+import { keyOf, treeMarks } from './tree-draw';
 
 /** What the plan masse needs besides the project. */
-export interface PlanArt { solids: Solid[]; decor: Decor; trees: Tree[]; sun: [number, number, number]; models: DrawnModel[] }
+export interface PlanArt { solids: Solid[]; decor: Decor; trees: Tree[]; sun: [number, number, number]; models: DrawnModel[]; codes: Map<string, string>; pick: string | null; winter: boolean; roots: boolean }
 
 export interface PlanData {
   parcel: Pt[];
@@ -34,7 +36,11 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   const art = document.createElementNS(NS, 'g');
   art.setAttribute('class', 'p-art');
   const over = document.createElementNS(NS, 'g');
-  svg.append(art, back, front, over);
+  // Trees by themselves: the detail of a crown depends on the zoom.
+  const woods = document.createElementNS(NS, 'g');
+  woods.setAttribute('class', 'p-art');
+  front.setAttribute('class', 'p-front');
+  svg.append(art, back, woods, front, over);
   let cut: { line: Cut; moved(line: Cut): void } | null = null;
   /** The section line: ends to pull, line to slide, arrows towards what is seen. */
   function drawCut(): void {
@@ -66,9 +72,24 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   function drawArt(): void {
     if (!artOn() || !still || !brought) return art.replaceChildren();
     const p = projectLayers(model.project, look!.solids, data.site?.ground ?? null, look!.sun, pen);
-    art.innerHTML = still.base + shadeGroup(still.ground + p.ground + brought.ground) + still.roofs + shadeGroup(still.roofShade + p.roofShade + brought.roofShade) + brought.body + p.body + still.trees;
+    art.innerHTML = still.base + shadeGroup(still.ground + p.ground + brought.ground) + still.roofs + still.ridges + shadeGroup(still.roofShade + p.roofShade + brought.roofShade) + brought.body + p.body;
   }
-  const placeArt = () => art.setAttribute('transform', `matrix(${scale} 0 0 ${-scale} ${X([0, 0])} ${Y([0, 0])})`);
+  const placeArt = () => { for (const g of [art, woods]) g.setAttribute('transform', `matrix(${scale} 0 0 ${-scale} ${X([0, 0])} ${Y([0, 0])})`); };
+  let woodsAt = 0;
+  /** Trunks are 3.4 px wide at any zoom; crowns from 7 px of radius. */
+  function drawWoods(): void {
+    woodsAt = artOn() ? scale : 0;
+    woods.innerHTML = artOn() ? treeMarks(look!.trees, { line: 1.25, thin: { line: 0.8, opacity: 0.6 }, dot: Math.max(0.2, 1.7 / scale), least: 7 / scale, pick: look!.pick, roots: look!.roots ? '4 3' : undefined }) : '';
+  }
+  /** Codes in the crowns wide enough to hold one, on screen. */
+  function drawCodes(): void {
+    if (!artOn() || !look!.codes.size) return;
+    for (const t of look!.trees) {
+      const [x, y] = [X(t.at), Y(t.at)];
+      if (!t.crown || t.crown.radius * scale < 20 || x < 0 || y < 0 || x > w || y > h || (look!.pick && keyOf(t) !== look!.pick)) continue;
+      add(back, 'text', { x, y: y - 6, class: 'p-note p-tree' }, look!.codes.get(keyOf(t)) ?? '');
+    }
+  }
   let cx = 0;
   let cy = 0;
   let scale = 8; // pixels per metre
@@ -76,7 +97,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   let h = 1;
   const X = (p: Pt) => (p[0] - cx) * scale + w / 2;
   const Y = (p: Pt) => h / 2 - (p[1] - cy) * scale;
-  const world = (e: PointerEvent | WheelEvent): Pt => {
+  const world = (e: { clientX: number; clientY: number }): Pt => {
     const b = svg.getBoundingClientRect();
     return [(e.clientX - b.left - w / 2) / scale + cx, (h / 2 - (e.clientY - b.top)) / scale + cy];
   };
@@ -94,6 +115,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   function drawBack(): void {
     back.replaceChildren();
     placeArt();
+    if (woodsAt !== (artOn() ? scale : 0)) drawWoods();
     if (map) {
       const { grid: g, url } = map;
       const o: Pt = [g.x0, g.y1];
@@ -110,6 +132,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       const m: Pt = [(f.line[0][0] + f.line[f.line.length - 1][0]) / 2, (f.line[0][1] + f.line[f.line.length - 1][1]) / 2];
       add(back, 'text', { x: X(m), y: Y(m) + 16, class: 'p-note' }, `filet ${f.name}`);
     }
+    drawCodes();
     // Scale bar
     const m = [1, 2, 5, 10, 20, 50, 100].find((v) => v * scale > 60) ?? 100;
     add(back, 'path', { d: `M14 ${h - 18}v5h${m * scale}v-5`, class: 'p-scale' });
@@ -172,14 +195,24 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
 
   // --- pointer ---------------------------------------------------------------
   let move: ((e: PointerEvent) => void) | null = null;
-  svg.addEventListener('pointerdown', (e) => {
-    const t = e.target as SVGElement;
+  /** What a press is on: the attributes of the drawing, or what is nearest to a finger. */
+  type Grip = { cut?: string; side?: string; block?: string; ring?: string; wall?: string; body?: string };
+  let owner: number | null = null;
+  let letGo: (() => void) | null = null;
+
+  function begin(e: PointerEvent, t: Grip): void {
     const from = world(e);
     const start = model.project.blocks;
-    svg.setPointerCapture(e.pointerId);
-    if (t.dataset.cut && cut) {
+    const mine = ownChange(start);
+    /** Only what this drag moves; what changed elsewhere meanwhile stays. */
+    const live = (next: Block[]) => model.drag({ blocks: mine(model.project.blocks, next).blocks });
+    const on = t.wall ? t.block : t.body;
+    if (on && model.isHeld(Number(on))) return;
+    owner = e.pointerId;
+    if (on) letGo = model.hold(Number(on));
+    if (t.cut && cut) {
       const { a, b } = cut.line;
-      const held = t.dataset.cut;
+      const held = t.cut;
       move = (m) => {
         const q = world(m);
         const d: Pt = [q[0] - from[0], q[1] - from[1]];
@@ -190,26 +223,26 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
         drawCut();
         cut!.moved(line);
       };
-    } else if (t.dataset.side) {
-      const i = Number(t.dataset.side);
+    } else if (t.side) {
+      const i = Number(t.side);
       const s = model.project.testSides;
       model.edit({ testSides: s.includes(i) ? s.filter((k) => k !== i) : [...s, i] });
-    } else if (t.dataset.wall) {
-      const [block, ring, wall] = [t.dataset.block, t.dataset.ring, t.dataset.wall].map(Number);
+    } else if (t.wall) {
+      const [block, ring, wall] = [t.block, t.ring, t.wall].map(Number);
       const { out } = edge(ringsOf(byId(start, block)!)[ring], wall);
       model.select({ block, ring, wall });
       move = (m) => {
         const q = world(m);
         const d = (q[0] - from[0]) * out[0] + (q[1] - from[1]) * out[1];
         const next = pushWall(start, block, ring, wall, Math.round(d * 20) / 20);
-        if (next) model.drag({ blocks: next });
+        if (next) live(next);
       };
-    } else if (t.dataset.body) {
-      const block = Number(t.dataset.body);
+    } else if (t.body) {
+      const block = Number(t.body);
       model.select({ block });
       move = (m) => {
         const q = world(m);
-        model.drag({ blocks: shift(start, block, q[0] - from[0], q[1] - from[1]) });
+        live(shift(start, block, q[0] - from[0], q[1] - from[1]));
       };
     } else {
       const c = [cx, cy];
@@ -221,19 +254,139 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
         drawFront();
       };
     }
+  }
+  const stop = () => {
+    move = null;
+    owner = null;
+    letGo?.();
+    letGo = null;
+    model.endDrag();
+  };
+
+  // Fingers: one pulls or slides the plan, two together move and zoom it. A second one never takes the place of the first.
+  const fingers = new Map<number, Pt | null>();
+  let tap: { at: Pt; grip: Grip } | null = null;
+  let pinch: { ids: [number, number]; ground: Pt; apart: number; scale: number } | null = null;
+  const REACH = 22;
+  /** What is under a finger, 22 px around: a line is thinner than a fingertip. */
+  function gripAt(e: PointerEvent): Grip {
+    const own = (e.target as SVGElement).dataset as Grip;
+    if (own.cut || own.side) return own;
+    const p = world(e);
+    /** Pixels from the finger to a line. */
+    const far = (a: Pt, b: Pt) => {
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy) * scale;
+    };
+    if (cut) {
+      const { a, b } = cut.line;
+      const [da, db] = [a, b].map((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) * scale);
+      if (Math.min(da, db) < REACH + 4) return { cut: da < db ? 'a' : 'b' };
+      if (far(a, b) < REACH) return { cut: 'line' };
+    }
+    let best: Grip | null = null;
+    let d = REACH;
+    for (const b of model.project.blocks) {
+      const inside = own.body === String(b.id) || own.block === String(b.id);
+      const [xs, ys] = [0, 1].map((k) => b.outline.map((q) => q[k]));
+      // Inside, walls leave at least half of the volume to be moved by.
+      const deep = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * scale / 4;
+      ringsOf(b).forEach((r, ring) => r.forEach((_, i) => {
+        const w = edge(r, i);
+        const k = far(w.a, w.b);
+        if (k < d && (!inside || k < deep)) { d = k; best = { block: String(b.id), ring: String(ring), wall: String(i) }; }
+      }));
+    }
+    if (best) return best;
+    if (model.project.testRule) {
+      const i = data.parcel.findIndex((a, k) => far(a, data.parcel[(k + 1) % data.parcel.length]) < REACH);
+      if (i >= 0 && !own.body) return { side: String(i) };
+    }
+    return own.wall ? { body: own.block } : own;
+  }
+  function startPinch(): void {
+    const [[i, a], [j, b]] = [...fingers] as [number, Pt | null][];
+    if (!a || !b) return;
+    pinch = { ids: [i, j], ground: world({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 }), apart: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), scale };
+  }
+  function movePinch(): void {
+    const [a, b] = pinch!.ids.map((i) => fingers.get(i));
+    if (!a || !b) return;
+    scale = Math.min(80, Math.max(1, (pinch!.scale * Math.hypot(a[0] - b[0], a[1] - b[1])) / pinch!.apart));
+    const now = world({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+    cx += pinch!.ground[0] - now[0];
+    cy += pinch!.ground[1] - now[1];
+    drawBack();
+    drawFront();
+  }
+  function touchDown(e: PointerEvent): void {
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (fingers.size > 2) return;
+    if (fingers.size === 1) {
+      tap = { at: [e.clientX, e.clientY], grip: gripAt(e) };
+      // A limit of the parcel is ticked by a tap, once it is sure to be one.
+      if (!tap.grip.side) begin(e, tap.grip);
+      return;
+    }
+    // Something already being pulled goes on alone.
+    if (owner !== null && !tap && !panning) return;
+    tap = null;
+    stop();
+    startPinch();
+  }
+  let panning = false;
+  function touchMove(e: PointerEvent): void {
+    const from = fingers.get(e.pointerId);
+    if (!from) return;
+    if (leapt(from, path(e))) {
+      // Two contacts taken for one another: this one is not believed again until it lifts.
+      fingers.set(e.pointerId, null);
+      if (pinch?.ids.includes(e.pointerId)) pinch = null;
+      if (owner === e.pointerId) stop();
+      tap = null;
+      return;
+    }
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch) return movePinch();
+    if (tap && Math.hypot(e.clientX - tap.at[0], e.clientY - tap.at[1]) >= slop(e)) {
+      const { cut: c, side, wall, body } = tap.grip;
+      panning = !(c || side || wall || body);
+      tap = null;
+      onHover(null, 0, 0);
+    }
+    if (!tap && owner === e.pointerId) move?.(e);
+  }
+  function touchUp(e: PointerEvent, lost = false): void {
+    fingers.delete(e.pointerId);
+    if (pinch?.ids.includes(e.pointerId)) pinch = null;
+    if (tap && !lost && !fingers.size) {
+      if (tap.grip.side) begin(e, tap.grip);
+      // Reads what a mouse reads by passing over it.
+      const b = svg.getBoundingClientRect();
+      onHover(world(e), e.clientX - b.left, e.clientY - b.top);
+    }
+    if (owner === e.pointerId) stop();
+    if (!fingers.size) { tap = null; panning = false; }
+  }
+
+  svg.addEventListener('pointerdown', (e) => {
+    if (!isTouch(e) && owner !== null) return;
+    svg.setPointerCapture(e.pointerId);
+    if (isTouch(e)) touchDown(e);
+    else begin(e, (e.target as SVGElement).dataset as Grip);
   });
   svg.addEventListener('pointermove', (e) => {
+    if (isTouch(e)) return touchMove(e);
+    if (owner !== null && owner !== e.pointerId) return;
     if (move) return move(e);
     const b = svg.getBoundingClientRect();
     onHover(world(e), e.clientX - b.left, e.clientY - b.top);
   });
-  svg.addEventListener('pointerleave', () => onHover(null, 0, 0));
-  const stop = () => {
-    move = null;
-    model.endDrag();
-  };
-  svg.addEventListener('pointerup', stop);
-  svg.addEventListener('pointercancel', stop);
+  // A finger that lifts leaves too: what it read stays until the next touch.
+  svg.addEventListener('pointerleave', (e) => { if (!isTouch(e)) onHover(null, 0, 0); });
+  svg.addEventListener('pointerup', (e) => { if (isTouch(e)) touchUp(e); else if (owner === null || owner === e.pointerId) stop(); });
+  svg.addEventListener('pointercancel', (e) => { if (isTouch(e)) touchUp(e, true); else stop(); });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
     const at = world(e);
@@ -248,10 +401,21 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   return {
     update() { drawArt(); drawFront(); },
     /** Ground point under a pixel of the page. */
-    at: (clientX: number, clientY: number): Pt => world({ clientX, clientY } as PointerEvent),
+    at: (clientX: number, clientY: number): Pt => world({ clientX, clientY }),
     setCut(next: typeof cut) {
       cut = next;
       drawCut();
+    },
+    /** The tree under a pixel of the page: within its crown, or 8 px of its trunk; the nearest trunk wins. */
+    treeAt(clientX: number, clientY: number): Tree | null {
+      if (!artOn()) return null;
+      const p = world({ clientX, clientY });
+      let [best, far]: [Tree | null, number] = [null, Infinity];
+      for (const t of look!.trees) {
+        const d = Math.hypot(t.at[0] - p[0], t.at[1] - p[1]);
+        if (d < far && d <= Math.max(8 / scale, t.crown && t.crown.radius * scale >= 7 ? t.crown.radius : 0)) [best, far] = [t, d];
+      }
+      return best;
     },
     /** Shows a square of at least this many metres around the parcel. */
     widen(metres: number) {
@@ -265,7 +429,8 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     /** Plan masse look; null for the plain plan. */
     setArt(next: PlanArt | null) {
       look = next;
-      still = next && siteLayers(next.solids, next.decor, next.trees, data.site?.ground ?? null, next.sun, pen, true);
+      still = next && siteLayers(next.solids, next.decor, next.trees, data.site?.ground ?? null, next.sun, pen, true, { dot: 0, winter: next.winter });
+      woodsAt = -1;
       brought = next && modelLayers(next.models, next.solids, data.site?.ground ?? null, next.sun, pen);
       drawArt();
       drawBack();

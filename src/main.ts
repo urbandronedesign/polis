@@ -4,9 +4,12 @@
  * retrieval → grounded Tier-B extraction → one-at-a-time confirm gate.
  */
 
+import './pass'; // first: it adds the page's key to every request to /api
 import { mountHistory } from './ui/history';
+import { watchInput } from './ui/touch';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { createMap, type BaseLayer } from './map/map';
+import type { Layers } from './map-layers/control';
 import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
 import { hourlyTempAt, windAt } from './data/wind';
@@ -24,14 +27,15 @@ import { renderRulesPanel, renderSitePanel, renderSynthesis, renderEmpty, render
 import { renderBrief, type BriefHandlers } from './ui/brief';
 import { openSettings } from './ui/settings';
 import { openWorkshopHandle } from './volume/handle';
-import type { ChatPanel } from './ui/chat';
 import { askLab, getSettings } from './config';
+import { choicesOf, withChoices } from './kb/choices';
 import { kb } from './kb/store';
-import { findZoneChapter } from './kb/chunk';
-import { checkRetained, rereadZone } from './plu/reread';
-import { PAGE_BREAK } from './plu/pdfText';
+import { restoreRules } from './plu/reread';
+import { reglementReader } from './plu/reglement';
+import { isUnreadPsmv, PSMV_MESSAGE } from './plu/psmv';
+import { givesFigures, NO_LOCAL_AI, setsAside } from './plu/unchecked';
 import { keyDefinitions } from './plu/definitions';
-import { readChapter, retainReading, withReadings, READER_VERSION } from './plu/readings';
+import { retainReading } from './plu/readings';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
 import { SHOW_CAPACITY } from './config';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
@@ -96,81 +100,39 @@ function rerender(): void {
     renderSitePanel(dock, state.dossier, handlers, state.site);
   }
   if (document.getElementById('workshop')) setRail('volume'); // site data can arrive while it is open
+  syncLayers();
+}
+
+let layers: Promise<Layers> | null = null;
+/** The layers of the map are loaded with the first parcel. They follow the panel, never the other way round. */
+function syncLayers(siteLost = false): void {
+  layers ??= import('./map-layers/control').then((m) => new Promise<Layers>((done) => parcelMap.whenReady(() => done(m.mountLayers({
+    stage: document.querySelector<HTMLElement>('.stage')!, dock, map: parcelMap, onStudy: (lon, lat) => void selectAt(lon, lat), goTo,
+  })))));
+  layers.then((l) => { if (state.dossier) l.update(state.dossier, state.site, siteLost); })
+    .catch((e: Error) => { console.warn('Couches', e); });
 }
 
 const handlers: DossierHandlers = {
-  async onFetchReglement(url) {
-    if (!state.dossier) return;
-    const ta = reglementBox();
-    if (ta) ta.value = 'Récupération du document…';
-
-    // Parse the PDF once per document: reuse the KB-cached text if we have it.
-    const gpuDocId = state.dossier.tierA.gpuDocId;
-    const cached = gpuDocId ? await kb.getCachedText(gpuDocId) : undefined;
-    if (cached?.includes(PAGE_BREAK)) return presentReglement(cached);
-
-    // No cache → we need a URL (the pasted one, the GPU link, or the KB memo).
-    let target = url ?? state.dossier.tierA.citation.url;
-    const base = getSettings().pluDocBase;
-    if (target && base && !/^https?:\/\//i.test(target)) {
-      target = base.replace(/\/$/, '') + '/' + target.replace(/^\//, '');
-    }
-    if (!target) {
-      if (ta) ta.value = '';
-      alert('Indiquez l’URL du règlement, ou utilisez « Récupérer via le GPU ».');
-      return;
-    }
-    const src = await fetchReglementText(target);
-    if (!src.text) {
-      if (ta) ta.value = '';
-      alert(src.note ?? 'Règlement non récupéré — collez le texte de l’article.');
-      return;
-    }
-    if (src.text.length < 3000) {
-      // A one-page note pointing elsewhere (e.g. Annecy) is not a règlement: don't cache it.
-      if (ta) ta.value = src.text;
-      alert('Ce document est trop court pour être un règlement. Lisez-le : il renvoie sans doute vers un autre site.');
-      return;
-    }
-    if (gpuDocId) {
-      void kb.saveDocument({ gpuDocId, communes: [state.dossier.parcel.codeInsee], reglementUrl: target });
-    }
-    presentReglement(src.text);
-  },
-  async onFetchFromGpu() {
-    if (!state.dossier) return;
-    const gpuDocId = state.dossier.tierA.gpuDocId;
-    if (!gpuDocId) {
-      alert('Le Géoportail de l’urbanisme n’a pas de document pour cette parcelle : il n’y a pas de règlement à récupérer ici.');
-      return;
-    }
-    const ta = reglementBox();
-    const cached = await kb.getCachedText(gpuDocId);
-    if (cached?.includes(PAGE_BREAK)) return presentReglement(cached);
-    if (ta) ta.value = 'Récupération depuis le GPU (fichier officiel, quelques secondes)…';
-    const src = await reglementFromGpu(gpuDocId, state.dossier.reglementFile);
-    if (!src.text) {
-      if (ta) ta.value = '';
-      alert(src.note ?? 'Règlement GPU non récupéré.');
-      return;
-    }
-    presentReglement(src.text);
-  },
+  onFetchReglement: (url) => reader.fetchFromUrl(url),
+  onFetchFromGpu: () => reader.fetchFromGpu(),
   onRead(text) {
     if (!text.trim()) return alert('Récupérez le règlement, ou collez le texte de l’article.');
-    if (!readRules(text)) {
+    if (!reader.read(text)) {
       alert('Aucun article numéroté reconnu dans ce texte. Collez l’article avec son titre (ex. « ARTICLE UA 7 … »).');
     }
   },
-  onRetain(key, index) {
+  onRetain(key, index, applies, atTable) {
     const d = state.dossier;
     if (!d) return;
     const source = { documentTitle: d.tierA.partition, url: d.tierA.citation.url };
-    d.rules = d.rules.map((r) => (r.key === key ? retainReading(r, index, source) : r));
+    d.rules = d.rules.map((r) => (r.key === key ? retainReading(r, index, source, applies, atTable) : r));
     persistZoneToKb();
     rerender();
   },
   async onExtract(text) {
+    if (state.dossier && isUnreadPsmv(state.dossier)) return alert(PSMV_MESSAGE);
+    if (state.dossier && !givesFigures(state.dossier)) return alert(NO_LOCAL_AI);
     if (!text.trim()) {
       alert('Collez d’abord le texte de l’article à analyser.');
       return;
@@ -184,9 +146,9 @@ const handlers: DossierHandlers = {
     }
     await runExtraction(text);
   },
-  onConfirm(key) {
+  onConfirm(key, atTable) {
     if (!state.dossier) return;
-    state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? confirmRule(r) : r));
+    state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? confirmRule(r, atTable) : r));
     persistZoneToKb();
     rerender();
   },
@@ -328,88 +290,47 @@ for (const type of ['dragover', 'drop'] as const) {
   });
 }
 
-async function runExtraction(text: string): Promise<void> {
-  if (!state.dossier) return;
-  if (!(await ollamaAvailable())) {
-    alert('Ollama introuvable. Lancez `ollama serve` puis réessayez.');
-    rerender();
-    return;
-  }
-  renderLoading(dock, 'Extraction des règles (Ollama/Gemma)…');
-  try {
-    const rules = await extractRules(
-      text,
-      { documentTitle: state.dossier.tierA.partition, url: state.dossier.tierA.citation.url },
-      {
-        onProgress: (done, total) =>
-          renderLoading(dock, `Extraction des règles (Gemma) — fenêtre ${done}/${total}…`),
-      },
-    );
-    // Merge: keep already-confirmed rules, take newly extracted determined ones.
-    const prev = new Map(state.dossier.rules.map((r) => [r.key, r] as const));
-    state.dossier.rules = rules.map((r) => {
-      const p = prev.get(r.key);
-      return p && p.confirmed ? p : { ...r, readings: p?.readings };
-    });
-    persistZoneToKb(); // one extraction → shared for every parcel in this zone
-  } catch (e) {
-    alert(`Extraction échouée : ${(e as Error).message}`);
-  }
-  rerender();
+function runExtraction(text: string): Promise<void> {
+  return reader.extract(async (d, open) => {
+    if (!(await ollamaAvailable())) {
+      if (open()) {
+        alert('Ollama introuvable. Lancez `ollama serve` puis réessayez.');
+        rerender();
+      }
+      return null;
+    }
+    if (!open()) return null;
+    renderLoading(dock, 'Extraction des règles (Ollama/Gemma)…');
+    try {
+      return await extractRules(text, { documentTitle: d.tierA.partition, url: d.tierA.citation.url }, {
+        onProgress: (done, total) => { if (open()) renderLoading(dock, `Extraction des règles (Gemma) — fenêtre ${done}/${total}…`); },
+      });
+    } catch (e) {
+      if (open()) {
+        alert(`Extraction échouée : ${(e as Error).message}`);
+        rerender();
+      }
+      return null;
+    }
+  });
 }
 
-/** Zone chapter last loaded from a document (gives pasted-back text its page numbers). */
-let loadedChapter: { text: string; firstPage?: number } | null = null;
-
-/** Instant, LLM-free reading of a zone chapter. False when no article was recognised. */
-function readRules(text: string): boolean {
-  const d = state.dossier;
-  if (!d) return false;
-  const firstPage = loadedChapter?.text === text ? loadedChapter.firstPage : undefined;
-  const { readings } = readChapter(text, d.tierA.zoneCode ?? '', firstPage);
-  if (!readings.length) return false;
-  // Compare with what was retained from an older reading before replacing it.
-  // A single pasted article says nothing about the other rules: those stay as chosen.
-  const whole = loadedChapter?.text === text;
-  d.rules = withReadings(whole ? checkRetained(d.rules, readings) : d.rules, readings);
-  if (whole || !d.rules.some((r) => r.confirmed)) d.readerVersion = READER_VERSION;
-  persistZoneToKb();
-  rerender();
-  const ta = reglementBox();
-  if (ta) ta.value = text;
-  return true;
-}
+/** Fetching and reading the règlement, always for the dossier it started with. */
+const reader = reglementReader({
+  current: () => state.dossier,
+  cachedText: (id) => kb.getCachedText(id),
+  saveText: (id, text) => void kb.saveCachedText(id, text),
+  saveUrl: (gpuDocId, codeInsee, reglementUrl) => void kb.saveDocument({ gpuDocId, communes: [codeInsee], reglementUrl }),
+  fromGpu: reglementFromGpu,
+  fromUrl: fetchReglementText,
+  docBase: () => getSettings().pluDocBase,
+  box: (text) => { const ta = reglementBox(); if (ta) ta.value = text; },
+  say: (message) => alert(message),
+  changed: () => { persistZoneToKb(); rerender(); },
+});
 
 function reglementBox(): HTMLTextAreaElement | null {
   return document.getElementById('reglement-text') as HTMLTextAreaElement | null;
-}
-
-/**
- * Common post-fetch step: cache the full text per document, narrow it to this
- * zone's chapter (so it fits the local model), and load it into the paste box.
- */
-function presentReglement(fullText: string): void {
-  const d = state.dossier;
-  if (!d) return;
-  const gpuDocId = d.tierA.gpuDocId;
-  if (gpuDocId) void kb.saveCachedText(gpuDocId, fullText);
-  d.definitions = keyDefinitions(fullText);
-  const zoneCode = d.tierA.zoneCode;
-  const chapter = zoneCode
-    ? findZoneChapter(fullText, zoneCode)
-    : { text: fullText, matchedCode: null, whole: true };
-  const ta = reglementBox();
-  if (ta) ta.value = chapter.text;
-  loadedChapter = { text: chapter.text, firstPage: 'firstPage' in chapter ? chapter.firstPage : undefined };
-  if (chapter.whole) {
-    // Never read rules from the wrong part of the document.
-    alert(
-      `Chapitre de la zone ${zoneCode ?? ''} introuvable dans ce document. Aucune règle lue. ` +
-        'Ouvrez le document et collez le chapitre de votre zone.',
-    );
-  } else if (!readRules(chapter.text)) {
-    alert(`Chapitre de la zone ${chapter.matchedCode} trouvé, mais aucun article numéroté reconnu.`);
-  }
 }
 
 /** Persist the current zone's rule snapshot to the KB (process a PLU once). */
@@ -419,16 +340,21 @@ function persistZoneToKb(): void {
   const { gpuDocId, zoneCode, zoneLabel } = d.tierA;
   if (gpuDocId && zoneCode) {
     void kb.saveZone(gpuDocId, zoneCode, d.rules, zoneLabel, d.readerVersion);
+    void kb.saveParcel(d.parcel.id, gpuDocId, zoneCode, choicesOf(d.rules));
   }
 }
 
 // --- parcel selection ------------------------------------------------------
 
-async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null> {
+async function selectAt(lon: number, lat: number, signal?: AbortSignal): Promise<ParcelDossier | null> {
   renderLoading(dock, 'Recherche de la parcelle et du zonage…');
   parcelMap.flyTo(lon, lat);
   try {
     const dossier = await fetchParcelDossier(lon, lat);
+    if (signal?.aborted) { // asked by the assistant, then stopped: what was open stays
+      rerender();
+      return null;
+    }
     if (!dossier) {
       renderLoading(dock, 'Aucune parcelle cadastrale à ce point.');
       return null;
@@ -439,12 +365,14 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
     const { gpuDocId, zoneCode } = dossier.tierA;
     if (gpuDocId && zoneCode) {
       const known = await kb.getZone(gpuDocId, zoneCode);
-      if (known && known.rules.some((r) => r.provenance === 'confirmed' || r.review)) {
-        const fresh = rereadZone(known.rules, known.readerVersion, await kb.getCachedText(gpuDocId), zoneCode);
+      if (known && known.rules.some((r) => r.provenance === 'confirmed' || r.review || r.readings?.length)) {
+        const fresh = restoreRules(dossier, withChoices(known.rules, await kb.choices(dossier.parcel.id, gpuDocId, zoneCode)), known.readerVersion, await kb.getCachedText(gpuDocId));
         dossier.rules = fresh.rules;
         dossier.readerVersion = fresh.readerVersion;
-        dossier.kbReused = true;
-        if (fresh.rules !== known.rules) void kb.saveZone(gpuDocId, zoneCode, fresh.rules, known.libelong, fresh.readerVersion);
+        dossier.kbReused = !setsAside(dossier);
+        if (fresh.readerVersion !== known.readerVersion) {
+          void kb.saveZone(gpuDocId, zoneCode, fresh.rules, known.libelong, fresh.readerVersion);
+        }
       }
       // Remember the règlement URL the studio found for this document (GPU's
       // link is often empty) so it prefills on later parcels of the same PLU.
@@ -452,7 +380,7 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
       if (knownDoc?.reglementUrl && !dossier.tierA.citation.url) {
         dossier.tierA.citation.url = knownDoc.reglementUrl;
       }
-      void kb.saveParcel(dossier.parcel.id, gpuDocId, zoneCode);
+      void kb.saveParcel(dossier.parcel.id, gpuDocId, zoneCode, dossier.kbReused ? choicesOf(dossier.rules) : undefined);
       void kb.saveDocument({
         gpuDocId,
         communes: [dossier.parcel.codeInsee],
@@ -475,7 +403,6 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
     state.brief = null;
     state.review = null;
     parcelMap.showParcel(dossier.parcel.geometry);
-    parcelMap.showTransit([]);
     rerender();
     // Site data (Milestone B) loads in the background; sun is instant, the rest
     // fills in as providers answer. Re-render when ready.
@@ -485,7 +412,6 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
       .then((site) => {
         if (state.dossier === dossier) {
           state.site = site;
-          parcelMap.showTransit(site.transport ?? []);
           rerender();
           void wind.then((w) => {
             if (state.site !== site) return;
@@ -513,6 +439,7 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
           line.className = 'missing';
           line.textContent = 'Données du site non récupérées. Cherchez de nouveau l’adresse pour réessayer.';
         }
+        if (state.dossier === dossier) syncLayers(true);
       });
     return dossier;
   } catch (e) {
@@ -521,7 +448,11 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
   }
 }
 
-parcelMap.onPick((lon, lat) => void selectAt(lon, lat));
+// Before any parcel, a click chooses one. After, it reads the map; the card offers to study another parcel.
+parcelMap.onPick((lon, lat) => {
+  if (!state.dossier) return void selectAt(lon, lat);
+  void layers?.then((l) => l.pick(lon, lat));
+});
 
 // --- search ----------------------------------------------------------------
 
@@ -599,34 +530,24 @@ document.querySelectorAll<HTMLButtonElement>('.baselayer [data-base]').forEach((
   });
 });
 
+watchInput();
 mountHistory(document.querySelector<HTMLElement>('.stage')!, document.querySelector<HTMLElement>('.baselayer')!, parcelMap);
 
 document.getElementById('gear')?.addEventListener('click', () => openSettings());
 
 // --- assistant -------------------------------------------------------------
 
-const chatBox = document.getElementById('chat') as HTMLElement;
-const chatToggle = document.getElementById('chat-toggle') as HTMLButtonElement;
-let chat: Promise<ChatPanel> | null = null;
-
-function showChat(on: boolean): void {
-  chatBox.hidden = !on;
-  document.body.classList.toggle('chat-open', on);
-  chatToggle.classList.toggle('on', on);
-  chatToggle.setAttribute('aria-expanded', String(on));
-  if (!on) return chatToggle.focus();
-  // The panel and the MCP SDK are only loaded when the assistant is first opened.
-  chat ??= lab.then(() => import('./ui/chat')).then((m) => m.createChat(chatBox, {
-    dossier: () => state.dossier,
-    site: () => state.site,
-    workshop: openWorkshopHandle,
-    reglementText: (id) => kb.getCachedText(id),
-    geocode: (q) => geocode(q),
-    openParcel: async (lon, lat) => void (await selectAt(lon, lat)),
-  }, () => showChat(false)));
-  chat.then((c) => c.open()).catch((e: Error) => { chat = null; showChat(false); alert(`Assistant indisponible : ${e.message}`); });
-}
-chatToggle.addEventListener('click', () => showChat(chatBox.hidden));
+// The bar at the bottom is always there; its code comes after the map's.
+void lab.then(() => import('./ui/chat')).then((m) => m.createChat(document.getElementById('chat')!, {
+  dossier: () => state.dossier,
+  site: () => state.site,
+  brief: () => state.brief ?? (state.dossier && loadBrief(state.dossier.parcel.id)),
+  workshop: openWorkshopHandle,
+  reglementText: (id) => kb.getCachedText(id),
+  geocode: (q) => geocode(q),
+  openParcel: async (lon, lat, signal) => void (await selectAt(lon, lat, signal)),
+  show: (step) => document.querySelector<HTMLElement>(`.rail-step[data-step="${step}"]`)?.click(),
+}));
 
 /** The site first (Site, Règles), the project second (Brief, Volume). Nothing is locked: the order is a guide. */
 function goTo(step: View | 'volume'): void {

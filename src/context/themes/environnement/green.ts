@@ -1,6 +1,7 @@
 /** Parks, gardens, woods and lawns from OpenStreetMap, and above all who may enter. */
 
 import { ccw, open, type Frame, type Pt } from '../../../volume/frame';
+import { firstAnswer } from '../../../data/hedge';
 import { PAPER, type Klass } from '../../classes';
 import { areaIn, clipRing, joinLines, type Poly } from '../../geo';
 import { theme, type ThemeRequest } from '../../theme';
@@ -64,16 +65,12 @@ export function readGreens(j: unknown, frame: Frame): Answer {
 }
 
 export async function overpass(query: string): Promise<unknown> {
-  let last: unknown;
   // Same two servers as src/data/transport.ts, through the local server.
-  for (const base of ['/api/overpass', '/api/overpass-fallback']) {
-    try {
-      const j = await json('OpenStreetMap', `${base}/api/interpreter`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query });
-      if ((j as { remark?: string }).remark) throw new Error('OpenStreetMap : réponse incomplète');
-      return j;
-    } catch (e) { last = e; }
-  }
-  throw last;
+  return firstAnswer(['/api/overpass', '/api/overpass-fallback'].map((base) => async (signal) => {
+    const j = await json('OpenStreetMap', `${base}/api/interpreter`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query, signal });
+    if ((j as { remark?: string }).remark) throw new Error('OpenStreetMap : réponse incomplète');
+    return j;
+  }));
 }
 
 /** `more`: other things to ask for in the same request. */

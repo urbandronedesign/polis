@@ -444,7 +444,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     if (n !== null) {
       layer = createLayer(kept.C, kept.viewer, input.frame);
       const view = layer;
-      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], volumes: () => (showVolume && !editor ? view.stage.volumes() : []), hooks: { ...toolbar.hooks, onHover: () => {} } });
+      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], volumes: () => (showVolume && !editor ? view.stage.volumes() : []), hooks: toolbar.hooks });
       toolbar.connect(tools);
       toolbar.root.hidden = false;
     }

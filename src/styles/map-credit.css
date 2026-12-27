@@ -1,0 +1,3 @@
+/* One line for all producers: right of the scale bar, under the buttons */
+.map-credit { position: absolute; left: 160px; right: 14px; bottom: 3px; z-index: 3; margin: 0; padding: 1px 6px; width: fit-content; max-width: calc(100% - 174px); margin-left: auto; font-size: 11px; line-height: 1.3; color: var(--ink); background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 3px; }
+.map-credit a { color: inherit; }

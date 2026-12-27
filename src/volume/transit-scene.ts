@@ -8,6 +8,7 @@ import { el } from '../ui/dom';
 import type { Pt } from './frame';
 import { colour, GROUND_ORDER, type Stage3D } from './scene3d';
 import { groundAt, type Ground } from './site3d';
+import { createPress, isTouch } from '../ui/touch';
 import { REACH, type Route } from './transit-data';
 import { groundRing, without, type Blocks } from './transit-far';
 import { edges, lay, resample, strands, type Ribbon } from './transit-ribbons';
@@ -322,13 +323,16 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
     cancelAnimationFrame(asked);
     // While something is drawn, pushed or turned, the layer keeps out of the way.
     if (e.buttons) return onHover(null, 0, 0);
+    read(e);
+  }
+  function read(e: PointerEvent): void {
     asked = requestAnimationFrame(() => {
       const box = stage.canvas.getBoundingClientRect();
       const [x, y] = [e.clientX - box.left, e.clientY - box.top];
       ray.setFromCamera(new THREE.Vector2((x / box.width) * 2 - 1, 1 - (y / box.height) * 2), stage.camera);
       if (ray.intersectObjects(stage.volumes(), false).length) return onHover(null, 0, 0);
       let best: Target = null;
-      let d = 14;
+      let d = isTouch(e) ? 26 : 14;
       for (const s of data.stops) {
         for (const up of isBus(s) ? [1] : [1, MAST]) {
           const p = project(at3(s.at, up), box.width, box.height);
@@ -365,7 +369,13 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
     }
     return best;
   }
-  const leave = () => { cancelAnimationFrame(asked); onHover(null, 0, 0); };
+  const leave = (e: PointerEvent) => { if (isTouch(e)) return; cancelAnimationFrame(asked); onHover(null, 0, 0); };
+  // A finger does not pass over things: its tap reads them.
+  const tap = createPress();
+  const down = (e: PointerEvent) => { if (isTouch(e)) tap.down(e); };
+  const up = (e: PointerEvent) => { if (isTouch(e) && tap.up(e)) read(e); };
+  stage.canvas.addEventListener('pointerdown', down, { passive: true });
+  stage.canvas.addEventListener('pointerup', up, { passive: true });
   stage.canvas.addEventListener('pointermove', point, { passive: true });
   stage.canvas.addEventListener('pointerleave', leave);
 
@@ -422,6 +432,8 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
       orbit.removeEventListener('change', watch);
       stage.canvas.removeEventListener('pointermove', point);
       stage.canvas.removeEventListener('pointerleave', leave);
+      stage.canvas.removeEventListener('pointerdown', down);
+      stage.canvas.removeEventListener('pointerup', up);
       if (home) {
         camera.position.copy(home.position);
         orbit.target.copy(home.target);

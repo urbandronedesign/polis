@@ -1,6 +1,7 @@
 /** Requests of the transport maps. Every doubt is an error: a hole in an answer would read as "no stop here". */
 
 import type { Frame } from '../../../volume/frame';
+import { firstAnswer } from '../../../data/hedge';
 import type { Box } from '../../geo';
 
 const kept = new Map<string, Promise<unknown>>();
@@ -79,14 +80,9 @@ export function osmAnswer(j: unknown): OsmAnswer {
 }
 
 export async function overpass(query: string): Promise<OsmAnswer> {
-  let last: unknown;
   // Same two servers as src/data/transport.ts, through the local server.
-  for (const base of ['/api/overpass', '/api/overpass-fallback']) {
-    try {
-      return osmAnswer(await json('OpenStreetMap', `${base}/api/interpreter`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query }));
-    } catch (e) { last = e; }
-  }
-  throw last;
+  return firstAnswer(['/api/overpass', '/api/overpass-fallback'].map((base) => async (signal) =>
+    osmAnswer(await json('OpenStreetMap', `${base}/api/interpreter`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query, signal }))));
 }
 
 const IDF = new Set(['75', '77', '78', '91', '92', '93', '94', '95']);

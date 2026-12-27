@@ -12,6 +12,8 @@
  * reviews every extracted rule regardless (the trust gate).
  */
 
+import { sameZone } from '../plu/articles';
+import { isPlum, plumRulesZone } from '../plu/nantes';
 import { PAGE_BREAK, pageAt } from '../plu/pdfText';
 
 // Zone-chapter heading patterns (capture group = zone code). The CNIG-standard
@@ -47,11 +49,14 @@ export function scanHeadings(text: string): Heading[] {
   return out;
 }
 
-/** Candidate codes from specific to broad: UCe1b → UCe1 → UCe → UC. */
+/** Zones A and N have one letter, and only their own sectors come under them: "Ad" and "Nl", never "AUc" nor "NATU". */
+const UNDER_ONE_LETTER = /^[AN](?=[a-z])/;
+
+/** Candidate codes from specific to broad: UCe1b → UCe1 → UCe → UC; Acl1 → Acl → Ac → A. */
 export function zoneCandidates(code: string): string[] {
   const out = [code];
   let c = code.slice(0, -1);
-  while (c.length >= 2) {
+  while (c.length >= (UNDER_ONE_LETTER.test(code) ? 1 : 2)) {
     out.push(c);
     c = c.slice(0, -1);
   }
@@ -115,12 +120,52 @@ function chapterByFirstArticle(text: string, code: string): number | null {
   return last ? last.index + (/[\n\f]/.test(last[0][0]) ? 1 : 0) : null;
 }
 
+/**
+ * One letter is little to go by: the chapter of zone A is kept for "Ad" only if it speaks of a sector Ad
+ * (or Acl, for Acl1; "Ne sont admis…" is not a sector Ne). Otherwise the sector has its rules elsewhere, or nowhere in this text.
+ */
+function speaksOf(chapter: string, zoneCode: string): boolean {
+  const codes = zoneCandidates(zoneCode).filter((c) => c.length > 1).map(escaped).join('|');
+  return new RegExp(`(?:[Ss]ecteurs?|[Zz]ones?|SECTEURS?|ZONES?)\\b[^.;:]{0,80}(?<![A-Za-z0-9])(?:${codes})(?![a-zà-ÿ'’-]|\\s+(?:sont|est|peu[tv]|doi|seront|sera)\\w*)`).test(chapter);
+}
+
 function cap(text: string, maxChars: number): string {
   return text.length > maxChars ? text.slice(0, maxChars) : text;
 }
 
+/** "TITRE V : DISPOSITIONS APPLICABLES AUX ZONES NATURELLES ET AGRICOLES": no zone U or AU goes past it. */
+const OTHER_TITLE = /(?:^|[\n\f])TITRE\s+[IVX\d]+\b[^.…]{0,80}?ZONES?\s+(?:NATURELLES?|AGRICOLES?)\b(?![^\n]{0,40}\.{4})/g;
+function titleAfter(text: string, code: string, from: number): number {
+  if (!/^\d?A?U/.test(code)) return text.length;
+  OTHER_TITLE.lastIndex = from;
+  return OTHER_TITLE.exec(text)?.index ?? text.length;
+}
+
+/**
+ * "ARTICLE 2AU 1 :" or "Article 1 - 1AUY -" after the last article of this zone: another zone begins, though no heading
+ * says so (Troyes, Colmar).
+ */
+const ARTICLE_OF = /(?:^|[\n\f])[ \t]*A(?:RTI ?CLE|rticle)[ \t]+(?:((?:\d?AU|U|A|N)[A-Za-z]{0,4})[ \t.]*(\d{1,2})(?![\d.])|(\d{1,2})[ \t]*[-–][ \t]*((?:\d?AU|U|A|N)[A-Za-z]{0,4}))[ \t]*[-–:]/g;
+/** "B - ZONE 2AU", "Chapitre 2. Dispositions applicables à la zone 1AUY", "ZONE 2AU : …". */
+const ZONE_LINE = /(?:^|[\n\f])[^\n\f]{0,60}?(?:(?<![A-Za-z])ZONE|[àÀA]\s+la\s+zone)\s+((?:\d?AU|U|A|N)[A-Za-z0-9]{0,4})[ \t]*(?=[\n\f:–-]|$)/g;
+function beforeOtherZone(chapter: string, zone: string): string {
+  if (!/^\d?A?U/.test(zone)) return chapter;
+  const heads = [...chapter.matchAll(ARTICLE_OF)].map((m) => ({ at: m.index, mine: sameZone(m[1] ?? m[4], zone), first: Number(m[2] ?? m[3]) === 1 }));
+  const last = heads.map((h) => h.mine).lastIndexOf(true);
+  const next = last < 0 ? undefined : heads.slice(last + 1).find((h) => h.first);
+  if (!next) return chapter;
+  // Its title and presentation stand before its first article.
+  const from = heads[last].at + 1;
+  const between = chapter.slice(from, next.at);
+  const title = [...between.matchAll(ZONE_LINE)].find((m) => !sameZone(m[1], zone));
+  return chapter.slice(0, title ? from + title.index : next.at);
+}
+
 /** Characters: about two pages. */
 const A_CHAPTER = 5000;
+
+/** Is `sub` this zone or one of its sub-zones? "AUc" begins like "A" and is another zone. */
+const isUnder = (sub: string, code: string) => sub.toLowerCase().startsWith(code.toLowerCase()) && !(code.length === 1 && /^AU/.test(sub));
 
 /**
  * The chapter a zone's heading opens. The same words also stand in lists of zones, contents
@@ -134,7 +179,7 @@ function chapterFrom(text: string, headings: Heading[], code: string): { start: 
   for (const start of headings) {
     if (best && best.end - best.start.index >= A_CHAPTER) break;
     if (start.code.toLowerCase() !== c) continue;
-    const end = headings.find((h) => h.index > start.index && !h.code.toLowerCase().startsWith(c))?.index ?? text.length;
+    const end = Math.min(headings.find((h) => h.index > start.index && !isUnder(h.code, code))?.index ?? text.length, titleAfter(text, code, start.index));
     if (!best || end - start.index > best.end - best.start.index) best = { start, end };
   }
   return best;
@@ -145,14 +190,16 @@ function chapterFrom(text: string, headings: Heading[], code: string): { start: 
  * (capped) text when no heading matches. Sub-zone headings under the matched
  * chapter (e.g. UCe1b inside a UC chapter) are kept, not treated as the end.
  */
-export function findZoneChapter(text: string, zoneCode: string, maxChars = 400_000): ZoneChapter {
+export function findZoneChapter(text: string, zone: string, maxChars = 400_000): ZoneChapter {
+  const zoneCode = isPlum(text) ? plumRulesZone(zone) : zone;
+  const trusted = (code: string, start: number, end: number) => code.length > 1 || code === zoneCode || speaksOf(text.slice(start, end), zoneCode);
   // Real chapters only (drop table-of-contents entries).
   const headings = scanHeadings(text).filter((h) => !h.isToc);
   for (const c of zoneCode ? zoneCandidates(zoneCode) : []) {
     const r = chapterByRunningHeader(text, c);
     const titled = r && chapterFrom(text, headings, c);
     // A header printed only on the pages of a table is inside the real chapter.
-    if (r && !(titled && titled.start.index <= r.start && titled.end >= r.end && titled.end - titled.start.index > 2 * (r.end - r.start))) {
+    if (r && trusted(c, r.start, r.end) && !(titled && titled.start.index <= r.start && titled.end >= r.end && titled.end - titled.start.index > 2 * (r.end - r.start))) {
       return {
         text: cap(text.slice(r.start, r.end), maxChars),
         matchedCode: c,
@@ -174,12 +221,12 @@ export function findZoneChapter(text: string, zoneCode: string, maxChars = 400_0
     return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
   }
 
-  const found = zoneCandidates(zoneCode).map((c) => chapterFrom(text, headings, c)).find(Boolean);
+  const found = zoneCandidates(zoneCode).map((c) => chapterFrom(text, headings, c)).find((f) => f && trusted(f.start.code, f.start.index, f.end));
   if (!found) return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
   const { start, end } = found;
   const matched = start.code;
   return {
-    text: cap(text.slice(start.index, end).trim(), maxChars),
+    text: cap(beforeOtherZone(text.slice(start.index, end), zoneCode).trim(), maxChars),
     matchedCode: matched,
     whole: false,
     // +1: the match may begin on the line/page break that precedes the heading.

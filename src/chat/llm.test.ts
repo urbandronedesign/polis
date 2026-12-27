@@ -1,4 +1,5 @@
-import { baseUrl, collector, httpError, isPrivateAddress, splitThinking, sseReader } from './llm';
+import { baseUrl, isPrivateAddress } from './address';
+import { collector, httpError, splitThinking, sseReader } from './llm';
 
 describe('address', () => {
   it('accepts what people paste and keeps the version path', () => {

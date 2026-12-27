@@ -1,11 +1,13 @@
 /**
- * MCP, inside the page: a real McpServer (the Polis tools) and a real Client (the chat),
- * joined by the SDK's in-memory transport. The chat only knows the client, so an external
- * MCP server can later be another `ToolHost` built on an HTTP transport (design/mcp-chat.md).
+ * The Polis tools, ready to be called: arguments checked, result cut to a size a small model can hold,
+ * errors turned into words. Used by the chat, and by the page when Claude asks through MCP
+ * (server/mcp.ts): both get exactly the same tools, checks and clicks.
+ *
+ * There is no protocol here. The chat and its tools live in the same page, so nothing is gained by
+ * speaking MCP between them; the real MCP server, for other programs, is in server/mcp.ts.
  */
 
-import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
+import { badArguments } from './tooldefs';
 import { ToolError, type ChatSource, type PolisTool } from './tools';
 import type { LlmTool } from './llm';
 
@@ -20,48 +22,37 @@ export interface ToolHost {
 /** Enough for a small context window; the tools already cap their lists below this. */
 const MAX_RESULT = 14_000;
 
-export function createServer(tools: PolisTool[]): McpServer {
-  const server = new McpServer({ name: 'polis', version: '0.1.0' });
-  for (const t of tools) {
-    server.registerTool(t.name, {
-      title: t.title,
-      description: t.description,
-      inputSchema: fromJsonSchema<Record<string, unknown>>(t.input),
-      annotations: { readOnlyHint: !t.action, destructiveHint: false, openWorldHint: t.name === 'chercher_adresse' },
-    }, async (args, ctx) => {
-      try {
-        const { data, sources = [] } = await t.run(args, ctx.mcpReq.signal);
-        return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: { sources } };
-      } catch (e) {
-        // Our own refusals are written for the model; anything else stays vague and shows in the console.
-        if (!(e instanceof ToolError)) console.error(`Outil ${t.name}`, e);
-        return { content: [{ type: 'text', text: e instanceof ToolError ? e.message : 'L’outil a échoué : donnée non récupérée.' }], isError: true };
-      }
-    });
-  }
-  return server;
+/** What a tool sends to an outside service, for the person to see. The other tools send nothing. */
+export const sentOut = (name: string, args: Record<string, unknown>): string =>
+  name === 'chercher_adresse' && typeof args.adresse === 'string' ? `texte envoyé à l’IGN : « ${args.adresse.replace(/\s+/g, ' ').slice(0, 160)} »` : '';
+
+/** Site data has its source beside it, not in it: a model only gets text, so it is written out, or it would invent one. */
+export function withSources(r: { text: string; sources: { kind: string; label: string; url?: string; status?: string }[] }): string {
+  const lines = r.sources.filter((s) => s.kind === 'donnee').map((s) => [s.label, s.status, s.url].filter(Boolean).join(' · '));
+  return lines.length ? `${r.text}\n\nSources :\n${[...new Set(lines)].map((l) => `- ${l}`).join('\n')}` : r.text;
 }
 
 export async function connectPolis(tools: PolisTool[]): Promise<ToolHost> {
-  const client = new Client({ name: 'polis-chat', version: '0.1.0' });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([createServer(tools).connect(b), client.connect(a)]);
-  const listed = (await client.listTools()).tools;
+  const failed = (text: string): CallResult => ({ text, failed: true, sources: [] });
   return {
-    tools: listed.map((t) => ({
-      title: t.title ?? t.name,
-      action: t.annotations?.readOnlyHint !== true,
-      spec: { type: 'function', function: { name: t.name, description: t.description ?? '', parameters: t.inputSchema } },
+    tools: tools.map((t) => ({
+      title: t.title, action: t.action,
+      spec: { type: 'function', function: { name: t.name, description: t.description, parameters: t.input } },
     })),
     async call(name, args, signal) {
-      // No time limit of its own: an action waits for the user's click, and Stop aborts it.
-      const r = await client.callTool({ name, arguments: args }, { signal, timeout: 2 ** 31 - 1 });
-      const text = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n');
-      return {
-        text: text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)} […coupé : précisez la demande]` : text,
-        failed: r.isError === true,
-        sources: (r.structuredContent as { sources?: ChatSource[] } | undefined)?.sources ?? [],
-      };
+      const t = tools.find((x) => x.name === name);
+      if (!t) return failed(`Outil inconnu : ${name}.`);
+      const bad = badArguments(t.input, args);
+      if (bad) return failed(`Arguments refusés : ${bad}.`);
+      try {
+        const { data, sources = [] } = await t.run(args, signal);
+        const text = JSON.stringify(data);
+        return { text: text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)} […coupé : précisez la demande]` : text, failed: false, sources };
+      } catch (e) {
+        // Our own refusals are written for the model; anything else stays vague and shows in the console.
+        if (!(e instanceof ToolError)) console.error(`Outil ${name}`, e);
+        return failed(e instanceof ToolError ? e.message : 'L’outil a échoué : donnée non récupérée.');
+      }
     },
   };
 }

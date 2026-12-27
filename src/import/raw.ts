@@ -1,8 +1,9 @@
 /** What a model file holds once read, whatever its format, and the limits it must keep to. */
 
-import type { Texture } from 'three';
-
 export type UpAxis = 'y' | 'z';
+
+/** An image of the file, decoded; it can go from a worker to the page. */
+export interface Picture { id: string; bitmap: ImageBitmap; wrap: [number, number]; offset: [number, number]; repeat: [number, number]; rotation: number }
 
 /** Triangles sharing one colour, in the file's own axes and units. */
 export interface Part {
@@ -18,7 +19,7 @@ export interface Part {
   /** sRGB, 0xrrggbb. */
   colour: number;
   opacity: number;
-  map?: Texture | null;
+  map?: Picture | null;
 }
 
 export interface Raw {
@@ -40,11 +41,16 @@ export const MAX_TRIANGLES = 3_000_000;
 
 export const DAMAGED = 'Ce fichier est abîmé ou n’est pas dans le format annoncé par son nom.';
 
+/** Objects, empty ones included. */
+export const MAX_OBJECTS = 50_000;
+export const TOO_MANY = `Modèle découpé en trop d’éléments : plus de ${MAX_OBJECTS / 1000} 000. Joignez les objets dans votre logiciel 3D, ou importez le bâtiment seul.`;
+
 /** Counted before anything is copied: a small file can repeat one object millions of times. */
 export function counter(): (triangles: number) => void {
   let sum = 0;
   return (triangles) => {
-    sum += triangles;
+    // An empty object still takes time, and can be repeated too.
+    sum += Math.max(1, triangles);
     if (sum > MAX_TRIANGLES) throw new BadModel(`Modèle trop lourd : plus de ${MAX_TRIANGLES / 1e6} millions de triangles. Importez le bâtiment seul, sans mobilier ni végétation.`);
   };
 }
