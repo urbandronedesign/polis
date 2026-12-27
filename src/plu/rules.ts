@@ -190,5 +190,4 @@ export function markUndetermined<T extends RuleValue>(rule: PluRule<T>): PluRule
 }
 
 export const DISCLAIMER =
-  'Advisory decision-support — not legal advice. Confirm every rule against the ' +
-  'official document before it feeds capacity or feasibility.';
+  'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel avant de vous en servir.';

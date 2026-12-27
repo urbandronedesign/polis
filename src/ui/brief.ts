@@ -32,18 +32,24 @@ const VERDICT_LABEL: Record<RoughVerdict, string> = {
   indeterminate: 'Indéterminé',
 };
 
+/** Label tied to its field; the unit keeps its case (m², not M²). */
+function labelled(label: string, input: HTMLElement, unit = ''): HTMLElement {
+  input.id = `brief-${label.toLowerCase().replace(/[^a-zà-ÿ]+/g, '-')}`;
+  return el('div', { class: 'field' },
+    el('label', { for: input.id }, label, unit && el('span', { class: 'unit' }, ` (${unit})`)), input);
+}
+
 function numField(label: string, value: number | null, unit: string, on: (v: number | null) => void): HTMLElement {
   const input = el('input', {
     class: 'inp',
     type: 'number',
     value: value ?? '',
-    placeholder: unit,
     oninput: (e) => {
       const raw = (e.target as HTMLInputElement).value;
       on(raw === '' ? null : Number(raw));
     },
   });
-  return el('div', { class: 'field' }, el('label', {}, `${label}${unit ? ` (${unit})` : ''}`), input);
+  return labelled(label, input, unit);
 }
 
 function textField(label: string, value: string, rows: number, on: (v: string) => void): HTMLElement {
@@ -54,7 +60,7 @@ function textField(label: string, value: string, rows: number, on: (v: string) =
     oninput: (e) => on((e.target as HTMLTextAreaElement).value),
   }) as HTMLTextAreaElement;
   ta.value = value;
-  return el('div', { class: 'field' }, el('label', {}, label), ta);
+  return labelled(label, ta);
 }
 
 function useField(value: BriefUse, on: (v: BriefUse) => void): HTMLElement {
@@ -67,7 +73,7 @@ function useField(value: BriefUse, on: (v: BriefUse) => void): HTMLElement {
     if (k === value) opt.selected = true;
     sel.append(opt);
   }
-  return el('div', { class: 'field' }, el('label', {}, 'Destination'), sel);
+  return labelled('Destination', sel);
 }
 
 function flagCard(f: RedFlag): HTMLElement {
@@ -79,7 +85,7 @@ function flagCard(f: RedFlag): HTMLElement {
 function renderReview(review: BriefReview): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
   const cap = review.capacity;
-  box.append(el('p', { class: 'eyebrow' }, 'Revue du brief (indicative)'));
+  box.append(el('h3', { class: 'eyebrow' }, 'Revue du brief (indicative)'));
   if (cap) box.append(
     el('div', { style: 'display:flex;align-items:center;gap:10px;margin-bottom:8px' },
       el('span', { class: `verdict-badge ${cap.verdict}` }, VERDICT_LABEL[cap.verdict]),
@@ -123,7 +129,7 @@ export function renderBrief(
     el('p', { class: 'eyebrow' }, 'Brief client'),
     el('h2', {}, brief.parcelId),
     useField(brief.use, (v) => handlers.onChange({ use: v })),
-    numField('SdP cible', brief.targetGfaM2, 'm²', (v) => handlers.onChange({ targetGfaM2: v })),
+    numField('Surface de plancher visée', brief.targetGfaM2, 'm²', (v) => handlers.onChange({ targetGfaM2: v })),
     el('div', { class: 'field-row' },
       numField('Logement moyen', brief.avgUnitShabM2, 'm² SHAB', (v) => handlers.onChange({ avgUnitShabM2: v })),
       numField('Niveaux', brief.targetStoreys, 'R+n', (v) => handlers.onChange({ targetStoreys: v }))),

@@ -318,7 +318,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
                 sol_libre_de_la_parcelle_avec_le_projet_dessine: sun.parcel ? `${fr(sun.parcel.mean)} h` : 'aucun sol libre',
                 repartition_de_ce_sol_libre: sun.parcel?.shares.map((v, i) => `${BREAKS[i + 1] ? `${BREAKS[i]} à ${BREAKS[i + 1]} h` : `${BREAKS[i]} h et plus`} : ${Math.round(v * 100)} %`),
                 sol_autour_de_la_parcelle_sur_20_m: sun.around ? `${fr(sun.around.with)} h avec le projet dessiné, ${fr(sun.around.without)} h sans lui` : NOT_FETCHED,
-                limites: 'Ciel dégagé, sans arbres ni toits en pente. Indicatif, pas une étude réglementaire.',
+                limites: `Ciel dégagé. ${sun.limits ?? ''} Indicatif, pas une étude réglementaire.`,
               };
         return {
           data: {

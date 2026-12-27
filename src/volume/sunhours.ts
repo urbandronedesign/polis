@@ -1,9 +1,10 @@
 /**
- * Hours of direct sun on the ground over one day, from straight prisms. Pure
- * geometry: no weather, trees, pitched roofs or relief shadows.
+ * Hours of direct sun on the ground over one day: neighbours as straight prisms or,
+ * where LiDAR exists, as measured from above. Pure geometry: no weather.
  */
 
 import type { Pt } from './frame';
+import { hitRelief, type Relief } from './roofs';
 import { ringsOf, topOf, type Block } from './blocks';
 import { groundAt, type Ground, type Neighbour } from './site3d';
 import { sunPosition, sunVector } from './sunpos';
@@ -35,10 +36,11 @@ export interface SunGrid {
   max: number;
 }
 
-export function occluders(neighbours: Neighbour[], withExisting: boolean): Occluder[] {
+/** `measured`: heights come from the survey, so buildings whose height BD TOPO does not know count too. */
+export function occluders(neighbours: Neighbour[], withExisting: boolean, measured = false): Occluder[] {
   return neighbours
-    .filter((n) => n.height !== null && Number.isFinite(n.groundZ) && (withExisting || !n.onParcel))
-    .map((n) => ({ rings: [n.ring, ...n.holes], top: n.groundZ + n.height! }));
+    .filter((n) => (measured || (n.height !== null && Number.isFinite(n.groundZ))) && (withExisting || !n.onParcel))
+    .map((n) => ({ rings: [n.ring, ...n.holes], top: n.groundZ + (n.height ?? 0) }));
 }
 
 /** The project's volumes. Those on the lowest floor go down to the ground, whatever its slope. */
@@ -175,7 +177,7 @@ function cast(g: Cells, z: Float32Array, zMin: number, top: number, w: Float64Ar
 
 /** The slow part, done once per site and day, in short slices. Null when `cancelled()` turns true. */
 export async function prepareSun(
-  parcel: Pt[], blocks: Occluder[], suns: [number, number, number][], ground: Ground | null, flatZ: number, cancelled: () => boolean = () => false,
+  parcel: Pt[], blocks: Occluder[], suns: [number, number, number][], ground: Ground | null, flatZ: number, cancelled: () => boolean = () => false, relief: Relief | null = null,
 ): Promise<SunBase | null> {
   const g = sunGridFor(parcel);
   const n = g.cols * g.rows;
@@ -198,7 +200,13 @@ export async function prepareSun(
     }
     const layer = shade.subarray(k * n, (k + 1) * n);
     layer.set(built);
-    blocks.forEach((b, j) => cast(g, z, zMin, b.top, walls[j], suns[k], layer));
+    if (!relief) blocks.forEach((b, j) => cast(g, z, zMin, b.top, walls[j], suns[k], layer));
+    else {
+      for (let i = 0; i < n; i++) {
+        // Starts a little ahead: the measured wall may overlap the free cell at its foot.
+        if (!layer[i] && hitRelief(relief, [...cellCentre(g, i % g.cols, Math.floor(i / g.cols)), z[i] + 0.1], suns[k], 0.75) !== null) layer[i] = 1;
+      }
+    }
   }
   return { g, suns, z, zMin, built, shade };
 }

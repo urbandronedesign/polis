@@ -69,9 +69,9 @@ describe('buildDossier + renderers', () => {
 
   it('always carries the not-legal-advice disclaimer', () => {
     const model = buildDossier(dossier([confirmedRule()]), null, NOW);
-    expect(model.disclaimer.toLowerCase()).toContain('not legal advice');
-    expect(toMarkdown(model)).toContain('not legal advice');
-    expect(toPrintHtml(model)).toContain('not legal advice');
+    expect(model.disclaimer.toLowerCase()).toContain('pas un avis juridique');
+    expect(toMarkdown(model)).toContain('pas un avis juridique');
+    expect(toPrintHtml(model)).toContain('pas un avis juridique');
   });
 
   it('folds in site sections when present', () => {

@@ -24,7 +24,7 @@ import { renderBrief, type BriefHandlers } from './ui/brief';
 import { openSettings } from './ui/settings';
 import { openWorkshopHandle } from './volume/handle';
 import type { ChatPanel } from './ui/chat';
-import { getSettings } from './config';
+import { askLab, getSettings } from './config';
 import { kb } from './kb/store';
 import { findZoneChapter } from './kb/chunk';
 import { checkRetained, rereadZone } from './plu/reread';
@@ -40,6 +40,7 @@ import { moveOldKey } from './realistic/key';
 
 // Earlier versions left the Cesium key readable in the browser.
 void moveOldKey().catch(() => {});
+const lab = askLab();
 
 const dock = document.getElementById('dock') as HTMLElement;
 const mapEl = document.getElementById('map') as HTMLElement;
@@ -197,6 +198,13 @@ const handlers: DossierHandlers = {
     rerender();
   },
   onVolume: () => openVolume(),
+  onMaps() {
+    const p = state.dossier?.parcel;
+    if (!p) return;
+    void import('./context/view')
+      .then((m) => m.openContextMaps({ parcel: p.geometry, label: `${p.commune ?? ''} · parcelle ${p.id}`, codeInsee: p.codeInsee }))
+      .catch((e: Error) => alert(`Cartes indisponibles : ${e.message}`));
+  },
   onSaveProject: () => saveNow(),
   onOpenProject: () => chooseProject(),
   onPrint() {
@@ -221,7 +229,7 @@ function openVolume(): void {
 }
 
 function openBrief(): void {
-  if (!state.dossier) return;
+  if (!state.dossier) return alert('Choisissez d’abord une parcelle.');
   if (!state.brief) {
     state.brief = loadBrief(state.dossier.parcel.id) ?? blankBrief(state.dossier.parcel.id);
   }
@@ -477,8 +485,13 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
           });
         }
       })
-      .catch(() => {
-        /* providers already fail soft; leave the "loading" line */
+      .catch((e: Error) => {
+        console.warn('Site data', e);
+        const line = [...document.querySelectorAll<HTMLElement>('.dock p, .dock div')].find((x) => !x.children.length && /^Chargement/.test(x.textContent ?? ''));
+        if (state.dossier === dossier && line) {
+          line.className = 'missing';
+          line.textContent = 'Données du site non récupérées. Cherchez de nouveau l’adresse pour réessayer.';
+        }
       });
     return dossier;
   } catch (e) {
@@ -492,6 +505,21 @@ parcelMap.onPick((lon, lat) => void selectAt(lon, lat));
 // --- search ----------------------------------------------------------------
 
 let searchTimer: number | undefined;
+searchInput.addEventListener('keydown', (e) => {
+  const list = [...searchResults.children] as HTMLElement[];
+  if (searchResults.hidden || !list.length) return;
+  const at = list.findIndex((x) => x.ariaSelected === 'true');
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    list[Math.max(at, 0)].click();
+  } else if (e.key === 'Escape') searchResults.hidden = true;
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const next = e.key === 'ArrowDown' ? (at + 1) % list.length : (at <= 0 ? list.length : at) - 1;
+    list.forEach((x, k) => { x.ariaSelected = String(k === next); });
+  }
+});
+
 searchInput.addEventListener('input', () => {
   window.clearTimeout(searchTimer);
   const q = searchInput.value;
@@ -535,6 +563,7 @@ document.querySelectorAll<HTMLButtonElement>('.baselayer [data-base]').forEach((
   btn.addEventListener('click', () => {
     document.querySelectorAll('.baselayer [data-base]').forEach((b) => b.classList.remove('on'));
     btn.classList.add('on');
+    document.querySelectorAll('.baselayer [data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
     parcelMap.setBase(btn.dataset.base as BaseLayer);
   });
 });
@@ -556,7 +585,7 @@ function showChat(on: boolean): void {
   chatToggle.setAttribute('aria-expanded', String(on));
   if (!on) return chatToggle.focus();
   // The panel and the MCP SDK are only loaded when the assistant is first opened.
-  chat ??= import('./ui/chat').then((m) => m.createChat(chatBox, {
+  chat ??= lab.then(() => import('./ui/chat')).then((m) => m.createChat(chatBox, {
     dossier: () => state.dossier,
     site: () => state.site,
     workshop: openWorkshopHandle,
@@ -574,6 +603,8 @@ document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (!state.dossier) return;
     const step = btn.dataset.step;
+    // The workshop covers the dossier and the brief: going there closes it (the drawing is saved).
+    if (step !== 'volume') openWorkshopHandle()?.close();
     if (step === 'brief' || step === 'feasibility') openBrief();
     else if (step === 'volume') openVolume();
     else {

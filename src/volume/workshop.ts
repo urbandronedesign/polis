@@ -6,13 +6,16 @@ import { centroid } from '../data/geometry';
 import { windAt } from '../data/wind';
 import { windSection } from '../ui/wind';
 import { filetText } from '../plu/parisRules';
-import { makeFrame, outerRings, signedArea, type Pt } from './frame';
+import { makeFrame, outerRings, polygons, signedArea, type Pt } from './frame';
 import { edge, setWallLength, startOutline, stepWall } from './shape';
 import { MAX_LEVELS, createModel, floorAreaOf, footprintOf, heightOf, oneBlock, testLevels, upgrade, type Project } from './model';
 import { type Block, areaOf, byId, floorsOf, isolate, outsideOf, remove, resize, ringsOf, setRing, tangled, topOf } from './blocks';
 import { createToolbar } from './toolbar';
 import { fetchGround, fetchNeighbours, groundAt, type Site3D } from './site3d';
 import { keep } from '../data/keep';
+import { dxfName, siteDxf } from '../dxf/site';
+import { fetchSurvey, reliefOf, surface, type Survey } from './roofs';
+import { limit, opened, usageText } from '../realistic/quota';
 import { setWorkshopHandle } from './handle';
 import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
@@ -41,6 +44,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const parts = outerRings(dossier.parcel.geometry, frame).sort((a, b) => signedArea(b) - signedArea(a));
   const parcel = parts[0];
   if (!parcel) return onClose();
+  const filets = (dossier.paris?.filets ?? []).map((f) => ({ line: f.line.map((p) => frame.toLocal(p)), name: filetText(f).split(' :')[0] }));
+  const streetPoint = filets.find((f) => f.line.length)?.line[0];
 
   const key = `polis.volume.${dossier.parcel.id}`;
   const corners = parcel.map((p) => p.map((v) => v.toFixed(2)).join()).join(' ');
@@ -69,6 +74,31 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         }
       },
     }, label));
+  // The count is on the button: opening Google's city spends a monthly allowance.
+  const google = el('button', { class: 'btn', onclick: () => {
+    if (covered) return;
+    covered = true;
+    const back = () => {
+      covered = false;
+      countOnButton();
+    };
+    void import('../realistic/view').then((m) => {
+      // Same model: what is changed there is changed here. This screen is hidden meanwhile, so it is redrawn once, on return.
+      m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, street: streetPoint, model }, () => {
+        back();
+        refresh();
+        google.focus();
+      });
+    }).catch((err: Error) => {
+      back();
+      alert(`Vue Google indisponible : ${err.message}`);
+    });
+  } });
+  const countOnButton = () => {
+    google.textContent = `Vue Google (${opened()}/${limit()})`;
+    google.title = `Ville 3D de Google, avec votre clé Cesium. ${usageText()}.`;
+  };
+  countOnButton();
   const root = el('div', { id: 'workshop', class: 'vw', role: 'region', 'aria-label': 'Atelier volume' },
     el('header', { class: 'vw-bar' },
       el('button', { class: 'btn', onclick: () => close() }, 'Retour au dossier'),
@@ -76,18 +106,17 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'), notice,
       el('span', { style: 'flex:1' }),
       el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => onSave() }, 'Enregistrer le projet'),
-      el('button', { class: 'btn', title: 'Modèle 3D de Google, avec votre clé Cesium', onclick: (e) => {
-        const from = e.currentTarget as HTMLElement;
-        void import('../realistic/view').then((m) => {
-          // Same model: what is changed there is changed here. This screen is hidden meanwhile, so it is redrawn once, on return.
-          covered = true;
-          m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, model }, () => {
-            covered = false;
-            refresh();
-            from.focus();
-          });
-        }).catch((err: Error) => alert(`Vue réaliste indisponible : ${err.message}`));
-      } }, 'Vue réaliste'),
+      el('button', { class: 'btn', title: 'Parcelle, voisins, terrain et volume pour Rhino ou AutoCAD, en mètres', onclick: () => {
+        if (!site) {
+          notice.textContent = 'Voisins et terrain en cours de chargement : réessayez dans quelques secondes.';
+          return;
+        }
+        const text = siteDxf({ parcelId: dossier.parcel.id, frame, parcel: polygons(dossier.parcel.geometry, frame), site, project: model.project, date: new Date() });
+        const url = URL.createObjectURL(new Blob([text], { type: 'application/dxf' }));
+        el('a', { href: url, download: dxfName(dossier.parcel.id) }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } }, 'Exporter en DXF'),
+      google,
       ...modes, undo, redo),
     views, panel);
   document.body.append(root);
@@ -96,7 +125,6 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   let covered = false;
   let site: Site3D | null = null;
   let siteNote = 'Chargement des voisins et du terrain (IGN)…';
-  const filets = (dossier.paris?.filets ?? []).map((f) => ({ line: f.line.map((p) => frame.toLocal(p)), name: filetText(f).split(' :')[0] }));
   // Hover value, shared by both views.
   let grid: SunGrid | null = null;
   const tipFor = (host: HTMLElement) => {
@@ -119,7 +147,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   sceneBox.append(toolbar.root);
   let scene: ReturnType<typeof createScene>;
   try {
-    scene = createScene(sceneBox, model, parcel, filets.find((f) => f.line.length)?.line[0], { ...toolbar.hooks, onHover: tipFor(sceneBox) });
+    scene = createScene(sceneBox, model, parcel, streetPoint, { ...toolbar.hooks, onHover: tipFor(sceneBox) });
     toolbar.connect(scene.tools);
   } catch {
     plan.dispose();
@@ -127,6 +155,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     alert('La vue 3D n’a pas pu démarrer : WebGL est indisponible dans ce navigateur.');
     return onClose();
   }
+
+  /** Roofs around as measured by IGN, for the sun map only; null until received, or where there are none. */
+  let survey: Survey | null = null;
+  let treesCount = false;
 
   // --- panel -----------------------------------------------------------------
   let day = today();
@@ -179,20 +211,26 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     mapOn = !mapOn;
     prepareMap();
   } }, 'Afficher la carte');
+  const treesBox = el('label', { class: 'rv-check', hidden: true },
+    el('input', { type: 'checkbox', onchange: (e) => { treesCount = (e.target as HTMLInputElement).checked; prepareMap(); } }), 'Compter les arbres');
   const mapNote = el('p', { class: 'srcline', role: 'status' });
-  const mapBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Heures de soleil au sol (indicatif)'), mapButton, mapNote);
+  const mapBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Heures de soleil au sol (indicatif)'), mapButton, treesBox, mapNote);
   // Over the views, so the figures stay in sight while the volume is edited.
   const legend = el('div', { class: 'vw-legend', hidden: true });
   views.append(legend);
+
+  const sunLimits = () => (!survey ? 'Voisins comptés comme des blocs à toit plat. Sans arbres ni relief lointain.'
+    : `Ombres calculées sur les toits mesurés par IGN (LiDAR HD, ${survey.flown ? new Date(`${survey.flown}T12:00`).toLocaleDateString('fr-FR') : 'date inconnue'}), plus précis que les blocs dessinés. ${treesCount ? 'Arbres opaques, tels que mesurés ce jour-là : en hiver, trop maigres pour un feuillage d’été.' : 'Sans arbres.'} Sans relief lointain, ni bâtiment plus récent que cette mesure ou que la BD TOPO.`);
 
   function drawMap(): void {
     mapButton.textContent = mapOn ? 'Masquer la carte' : 'Afficher la carte';
     mapButton.setAttribute('aria-pressed', String(mapOn));
     legend.hidden = !mapOn || !grid;
+    treesBox.hidden = !mapOn || !survey;
     mapNote.textContent = !mapOn ? 'La carte suit le bâtiment pendant que vous le modifiez.'
       : !site ? 'En attente des bâtiments voisins…'
         : !grid ? 'Calcul…'
-          : `Journée du ${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')}, ciel dégagé, pas de 10 min, soleil au-dessus de ${MIN_ALTITUDE}°. Sans arbres, toits en pente ni relief lointain. Ce n’est pas une étude d’ensoleillement réglementaire.`;
+          : `Journée du ${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')}, ciel dégagé, pas de 10 min, soleil au-dessus de ${MIN_ALTITUDE}°. ${sunLimits()} Ce n’est pas une étude d’ensoleillement réglementaire.`;
     if (!mapOn || !grid) return;
     const sum = parcelSummary(grid, parcel);
     const around = bare && aroundMeans(grid, bare, parcel);
@@ -229,7 +267,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     drawMap();
     if (!mapOn || !site) return;
     const { neighbours, ground } = site;
-    void prepareSun(parcel, occluders(neighbours, showExisting), daySun(parisTime(day, 0), lon, lat), ground, model.project.baseZ, () => closed || run !== baseRun)
+    const relief = survey && ground ? reliefOf(surface(survey, ground, neighbours, showExisting ? null : parts, treesCount)) : null;
+    void prepareSun(parcel, occluders(neighbours, showExisting, !!relief), daySun(parisTime(day, 0), lon, lat), ground, model.project.baseZ, () => closed || run !== baseRun, relief)
       .then((b) => {
         if (!b || closed || run !== baseRun) return;
         base = b;
@@ -242,7 +281,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const windBox = el('section', {}, el('p', { class: 'srcline' }, 'Vent : chargement…'));
   void windAt(dossier.parcel.codeInsee, lon, lat)
     .then((w) => windBox.replaceChildren(windSection(w)))
-    .catch(() => windBox.replaceChildren(el('p', { class: 'srcline' }, 'Vent : données non récupérées.')));
+    .catch(() => windBox.replaceChildren(el('p', { class: 'missing' }, 'Vent : données non récupérées.')));
   panel.append(projectBox, sunBox, mapBox, windBox, siteBox);
 
 
@@ -408,10 +447,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     const flat = site.neighbours.filter((x) => x.height === null).length;
     siteNote = [
       a.status === 'fulfilled'
-        ? `${site.neighbours.length} bâtiments BD TOPO, hauteurs approximatives (écart de plusieurs mètres possible)${flat ? ` ; ${flat} sans hauteur, dessinés à plat` : ''}.`
+        ? `${site.neighbours.length} bâtiments BD TOPO, hauteurs approximatives en 3D (écart de plusieurs mètres possible${flat ? ` ; ${flat} sans hauteur, dessinés à plat` : ''}).`
         : 'Voisins indisponibles (service IGN) : les ombres des voisins manquent.',
       ground ? `Terrain ${ground.source}.` : 'Terrain indisponible : sol dessiné plat.',
-      'Cadastre indicatif, ce n’est pas un bornage. Arbres et toitures en pente non représentés.',
+      'Cadastre indicatif, ce n’est pas un bornage. Arbres et toitures en pente non dessinés.',
     ].join(' ');
     if (ground) {
       const z = Math.round((parcel.reduce((s, p) => s + groundAt(ground, p), 0) / parcel.length) * 20) / 20;
@@ -425,6 +464,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       if (!saved || !saved.project.baseZ) model.drag({ baseZ: z });
     }
     model.forgetDrag();
+    // Without the outlines, no roof could be told from a tree, and nothing would cast shade.
+    if (ground && site.neighbours.length) {
+      void fetchSurvey(frame, site.neighbours, ground).catch(() => null).then((r) => {
+        if (closed || !r) return;
+        survey = r;
+        if (mapOn) prepareMap();
+      });
+    }
     scene.setSite(site, showExisting);
     scene.update();
     plan.refresh();
@@ -444,7 +491,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     outside: () => outsideOf(model.project.blocks, parts),
     sun: () => (!mapOn ? { state: 'off', day }
       : !grid || model.project !== gridFor ? { state: 'waiting', day }
-        : { state: 'ready', day, parcel: parcelSummary(grid, parcel), around: bare && aroundMeans(grid, bare, parcel) }),
+        : { state: 'ready', day, parcel: parcelSummary(grid, parcel), around: bare && aroundMeans(grid, bare, parcel), limits: sunLimits() }),
+    close,
   });
 
   function close(): void {
@@ -465,7 +513,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   drawMap();
   drawSite();
   if (import.meta.env.DEV) {
-    Object.assign(window, { __volume: { model, plan, scene, parcel, setSun: scene.setSun, ready: () => site !== null, frame, grid: () => grid, site: () => site } });
+    Object.assign(window, { __volume: { model, plan, scene, parcel, setSun: scene.setSun, ready: () => site !== null, frame, grid: () => grid, site: () => site, survey: () => survey } });
   }
 }
 

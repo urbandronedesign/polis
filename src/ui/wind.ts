@@ -95,7 +95,7 @@ export function windSection(d: WindData): HTMLElement {
   const chips = ['Année', ...SEASONS].map((label, i) =>
     el('button', { class: 'chip', type: 'button', onclick: () => show(i === 0 ? null : i - 1) }, label));
   box.append(
-    el('p', { class: 'eyebrow' }, d.measured ? 'Vent (mesuré en station)' : 'Vent (modèle météo)'),
+    el('h3', { class: 'eyebrow' }, d.measured ? 'Vent (mesuré en station)' : 'Vent (modèle météo)'),
     el('div', { class: 'wr-chips', role: 'group', 'aria-label': 'Saison' }, ...chips),
     body,
     el('p', { class: 'srcline' }, 'Un pétale montre d’où vient le vent. ', el('a', { href: d.url, target: '_blank' }, d.source),

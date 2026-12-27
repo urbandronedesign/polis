@@ -6,16 +6,16 @@
 
 import { el, clear } from './dom';
 import type { ParcelDossier } from '../plu/fetch';
-import { DISCLAIMER, type PluRule } from '../plu/rules';
+import type { PluRule } from '../plu/rules';
 import { READER_VERSION, type Reading } from '../plu/readings';
-import { pendingConfirmations, undeterminedRules } from '../plu/trust';
+import { undeterminedRules } from '../plu/trust';
 import type { SiteData } from '../site/site';
 import { renderSite } from './site';
 import { parisCalculations } from '../plu/parisRules';
 
 export interface DossierHandlers {
-  onFetchReglement(url?: string): void;
-  onFetchFromGpu(): void;
+  onFetchReglement(url?: string): void | Promise<void>;
+  onFetchFromGpu(): void | Promise<void>;
   onRead(text: string): void;
   onRetain(key: string, index: number): void;
   onExtract(text: string): void;
@@ -23,18 +23,25 @@ export interface DossierHandlers {
   onUndetermined(key: string): void;
   onStreetWidth(m: number | null): void;
   onVolume(): void;
+  onMaps(): void;
   onPrint(): void;
   onDownloadMd(): void;
   onSaveProject(): void;
   onOpenProject(): void;
 }
 
+/** Always in sight at the foot of the dossier (MASTER §5). */
+const LEGAL = 'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel.';
+
+/** French decimals: "0,4". */
+const num = (v: unknown) => (typeof v === 'number' ? String(v).replace('.', ',') : String(v));
+
 function fmtRuleValue(rule: PluRule): string {
   if (rule.value === null) return '— non déterminé';
   if (Array.isArray(rule.value)) return rule.value.join(', ');
   if (rule.unit === '%') return `${(Number(rule.value) * 100).toFixed(0)} %`;
-  if (rule.unit) return `${rule.value} ${rule.unit}`;
-  return String(rule.value);
+  if (rule.unit) return `${num(rule.value)} ${rule.unit}`;
+  return num(rule.value);
 }
 
 export function renderEmpty(dock: HTMLElement, onOpenProject: () => void): void {
@@ -51,7 +58,7 @@ export function renderEmpty(dock: HTMLElement, onOpenProject: () => void): void 
 
 export function renderLoading(dock: HTMLElement, msg: string): void {
   clear(dock);
-  dock.append(el('p', { class: 'eyebrow' }, 'Chargement'), el('p', { class: 'muted' }, msg));
+  dock.append(el('p', { class: 'eyebrow' }, 'Chargement'), el('p', { class: 'muted', role: 'status' }, msg));
 }
 
 /** Tier-A: machine-sourced cited facts (zoning, document, prescriptions, SUP). */
@@ -80,8 +87,8 @@ function renderTierA(dossier: ParcelDossier): HTMLElement {
   }
 
   box.append(
-    el('p', { class: 'eyebrow', style: 'margin-top:16px' }, 'Zonage (Tier A · cité)'),
-    prov('confirmed', 'Zone', tierA.zoneCode ?? '— non déterminé'),
+    el('h3', { class: 'eyebrow', style: 'margin-top:16px' }, 'Zonage · source officielle'),
+    tierA.zoneCode ? prov('confirmed', '✓ Zone', tierA.zoneCode) : prov('undetermined', 'Zone', '— non déterminé'),
   );
   const cite = el('div', { class: 'srcline' },
     `${tierA.documentType}${tierA.approvalDate ? ` · approuvé ${tierA.approvalDate}` : ''}`);
@@ -91,25 +98,24 @@ function renderTierA(dossier: ParcelDossier): HTMLElement {
   for (const p of dossier.planFacts ?? []) {
     box.append(kv(p.label, p.value), el('div', { class: 'srcline' }, 'À vérifier au plan · ', el('a', { href: p.url, target: '_blank' }, p.source)));
   }
-  if (tierA.prescriptions.length) box.append(kv('Prescriptions', tierA.prescriptions.join(', ')));
-  if (tierA.servitudes.length) box.append(kv('Servitudes (SUP)', tierA.servitudes.join(', ')));
+  if (tierA.prescriptions.length) box.append(kvList('Prescriptions', tierA.prescriptions));
+  if (tierA.servitudes.length) box.append(kvList('Servitudes d’utilité publique (SUP)', tierA.servitudes));
   return box;
 }
 
 /** The Tier-B confirm gate — one determined rule at a time. */
 function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
-  const box = el('section', { style: 'margin-top:18px' });
+  const box = el('section', { style: 'margin-top:26px', tabindex: -1, 'data-gate': '' });
   const determined = dossier.rules.filter((r) => r.tier === 'B' && r.provenance === 'confirmed');
   const pending = determined.filter((r) => !r.confirmed);
 
-  box.append(el('p', { class: 'eyebrow' }, 'Règlement (Tier B · à confirmer)'));
+  box.append(el('h2', {}, 'Règlement'));
 
   if (!determined.length) {
+    const read = dossier.rules.some((r) => r.readings?.length);
     box.append(
-      el('p', { class: 'muted' }, dossier.rules.some((r) => r.readings?.length)
-        ? 'Aucune règle retenue pour l’instant : choisissez ci-dessous.'
-        : 'Aucune règle lue pour l’instant.'),
-      renderReglementControls(dossier, handlers),
+      el('p', { class: 'muted' }, read ? 'Aucune règle retenue pour l’instant : choisissez ci-dessous.' : 'Aucune règle lue pour l’instant.'),
+      read ? foldedControls(dossier, handlers) : renderReglementControls(dossier, handlers),
     );
     return box;
   }
@@ -121,7 +127,7 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
   }
   box.append(
     el('div', { class: 'counter' },
-      `${determined.length - pending.length}/${determined.length} confirmées`),
+      `${determined.length - pending.length} sur ${determined.length} confirmées`),
     strip,
   );
 
@@ -134,9 +140,9 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
   box.append(
     el('div', { style: 'display:flex;justify-content:space-between;align-items:center' },
       el('strong', {}, current.label),
-      el('span', { class: 'tier' }, 'Tier B · extrait')),
-    el('div', { class: 'prov confirmed' },
-      el('div', { class: 'plabel' }, 'Valeur extraite'),
+      el('span', { class: 'tier' }, 'à confirmer')),
+    el('div', { class: 'prov pending' },
+      el('div', { class: 'plabel' }, '? Valeur extraite'),
       el('div', { class: 'pval' }, fmtRuleValue(current))),
     el('div', {},
       current.citation
@@ -144,7 +150,8 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
             current.citation.quote,
             el('span', { class: 'cite' },
               `${current.citation.article ? `art. ${current.citation.article}` : ''}` +
-              `${current.citation.page ? ` · p. ${current.citation.page}` : ''}`))
+              `${current.citation.page ? ` · p. ${current.citation.page}` : ''}`,
+              ...docLink(current.citation.url ?? dossier.tierA.citation.url)))
         : null),
     el('div', { class: 'actions' },
       el('button', { class: 'btn primary', onclick: () => handlers.onConfirm(current.key) }, 'Confirmer'),
@@ -152,6 +159,9 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
   );
   return box;
 }
+
+/** Every quote leads to the official document (MASTER §5). */
+const docLink = (url?: string): (Node | string)[] => (url ? [' · ', el('a', { href: url, target: '_blank' }, 'document')] : []);
 
 const KIND_FR: Record<Reading['kind'], string> = {
   value: 'Valeur',
@@ -162,19 +172,21 @@ const KIND_FR: Record<Reading['kind'], string> = {
   a_lire: 'À lire',
 };
 
-function renderReading(rule: PluRule, r: Reading, index: number, handlers: DossierHandlers): HTMLElement {
+function renderReading(rule: PluRule, r: Reading, index: number, url: string | undefined, handlers: DossierHandlers): HTMLElement {
   const shown = r.kind === 'value' ? fmtRuleValue({ ...rule, value: r.value ?? null }) : KIND_FR[r.kind];
+  const kept = rule.confirmed && rule.value === r.value && rule.citation?.quote === r.quote;
   return el('div', { class: 'reading' },
     el('div', { class: 'rval' }, shown),
     r.scope ? el('div', { class: 'rscope' }, r.scope) : null,
     el('blockquote', { class: 'quote' }, r.quote,
-      el('span', { class: 'cite' }, `art. ${r.article}${r.page ? ` · p. ${r.page} du PDF` : ''}`)),
+      el('span', { class: 'cite' }, `art. ${r.article}${r.page ? ` · p. ${r.page} du PDF` : ''}`, ...docLink(url))),
     r.kind === 'value'
       ? el('button', {
           class: 'btn',
-          'aria-label': `Retenir ${shown} pour ${rule.label}`,
+          'data-id': `${rule.key} ${index}`,
+          'aria-label': `${kept ? 'Valeur retenue : ' : 'Retenir '}${shown} pour ${rule.label}`,
           onclick: () => handlers.onRetain(rule.key, index),
-        }, `Retenir ${shown}`)
+        }, kept ? `✓ ${shown} retenu` : `Retenir ${shown}`)
       : null);
 }
 
@@ -189,7 +201,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
   const rules = dossier.rules.filter((r) => r.readings?.length);
   if (!rules.length) return null;
   const box = el('section', { style: 'margin-top:18px' },
-    el('p', { class: 'eyebrow' }, 'Lecture du règlement'),
+    el('h3', { class: 'eyebrow' }, 'Lecture du règlement'),
     el('p', { class: 'srcline' },
       'Extraits exacts, sans IA. Ouvrez une règle et retenez la valeur qui s’applique à votre projet.'));
   for (const rule of rules) {
@@ -219,11 +231,11 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
       d.append(el('div', { class: 'actions' },
         el('button', { class: 'btn', onclick: () => handlers.onUndetermined(rule.key) }, 'Annuler ce choix')));
     }
-    for (const x of own) d.append(renderReading(rule, x.r, x.i, handlers));
+    for (const x of own) d.append(renderReading(rule, x.r, x.i, dossier.tierA.citation.url, handlers));
     const group = (title: string, list: typeof all) => {
       if (!list.length) return;
       const o = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, `${title} (${list.length})`)));
-      for (const x of list) o.append(renderReading(rule, x.r, x.i, handlers));
+      for (const x of list) o.append(renderReading(rule, x.r, x.i, dossier.tierA.citation.url, handlers));
       d.append(o);
     };
     group('Autres mesures citées, qui ne donnent pas la règle', detail);
@@ -247,7 +259,7 @@ function renderParis(dossier: ParcelDossier, handlers: DossierHandlers): HTMLEle
     },
   });
   const box = el('section', { style: 'margin-top:18px' },
-    el('p', { class: 'eyebrow' }, 'Formules Paris (indicatif)'),
+    el('h3', { class: 'eyebrow' }, 'Formules Paris (indicatif)'),
     el('label', { class: 'srcline', for: 'street-width' }, 'Largeur de voie face au terrain (prospect P), en mètres. À mesurer sur votre plan.'),
     input);
   for (const c of calcs) {
@@ -268,6 +280,25 @@ function renderDefinitions(dossier: ParcelDossier): HTMLElement | null {
   return box;
 }
 
+/** Once the règlement is read, the way to read it again must not push the rules off the screen. */
+function foldedControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
+  return el('details', { class: 'rule' },
+    el('summary', {}, el('span', {}, 'Relire ou coller le règlement')), renderReglementControls(dossier, handlers));
+}
+
+/** The button says it is working until the document is there. */
+async function whileBusy(button: HTMLButtonElement, action: () => void | Promise<void>): Promise<void> {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Récupération…';
+  try {
+    await action();
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
 function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
   const wrap = el('div', { style: 'margin-top:10px' });
   // URL of the règlement document. Prefilled from the GPU link when present
@@ -276,13 +307,15 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
     class: 'inp',
     type: 'text',
     value: dossier.tierA.citation.url ?? '',
-    placeholder: 'URL du règlement (PDF/HTML)…',
+    placeholder: 'https://…',
+    'aria-label': 'Adresse web du règlement (PDF ou page)',
     style: 'font-size:12px;margin-bottom:8px',
   }) as HTMLInputElement;
   const ta = el('textarea', {
     id: 'reglement-text',
     class: 'inp',
     rows: 6,
+    'aria-label': 'Texte de l’article à lire',
     placeholder: '…ou collez ici le texte de l’article de règlement à analyser',
     style: 'font-size:12px;resize:vertical;min-height:110px',
   }) as HTMLTextAreaElement;
@@ -291,16 +324,16 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
   if (dossier.tierA.gpuDocId) {
     wrap.append(
       el('div', { class: 'actions' },
-        el('button', { class: 'btn primary', onclick: () => handlers.onFetchFromGpu() },
-          'Récupérer via le GPU (auto)')),
+        el('button', { class: 'btn primary', onclick: (e) => void whileBusy(e.currentTarget as HTMLButtonElement, () => handlers.onFetchFromGpu()) },
+          'Récupérer via le GPU')),
       el('p', { class: 'srcline', style: 'margin:4px 0 8px' },
-        'Télécharge le règlement en vigueur (fichier officiel IGN). Ou par URL :'),
+        'Télécharge le règlement en vigueur depuis le Géoportail de l’urbanisme (GPU). Sinon, donnez son adresse web :'),
     );
   }
   wrap.append(
     urlInput,
     el('div', { class: 'actions' },
-      el('button', { class: 'btn', onclick: () => handlers.onFetchReglement(urlInput.value.trim() || undefined) },
+      el('button', { class: 'btn', onclick: (e) => void whileBusy(e.currentTarget as HTMLButtonElement, () => handlers.onFetchReglement(urlInput.value.trim() || undefined)) },
         'Récupérer par URL'),
       dossier.tierA.citation.url &&
         el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')),
@@ -323,7 +356,7 @@ function renderUndetermined(dossier: ParcelDossier): HTMLElement | false {
   const und = undeterminedRules(dossier.rules).filter((r) => r.tier === 'B' && !r.readings?.length);
   if (!und.length) return false;
   const box = el('section', { style: 'margin-top:18px' });
-  box.append(el('p', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
+  box.append(el('h3', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
   for (const r of und) {
     box.append(
       el('div', { class: 'prov undetermined' },
@@ -340,14 +373,18 @@ export function renderDossier(
   handlers: DossierHandlers,
   site?: SiteData | null,
 ): void {
+  const back = remember(dock, dossier.parcel.id);
   clear(dock);
-  dock.append(renderTierA(dossier));
+  const parcel = renderTierA(dossier);
+  const jump = el('nav', { class: 'dock-jump', 'aria-label': 'Aller à' });
+  dock.append(jump, parcel);
+  let rules: HTMLElement | null = null;
   if (dossier.kbReused) {
     dock.append(
       el('div', { class: 'banner-kb' },
-        el('strong', {}, '↺ Base studio — '),
-        'règles réutilisées de la base de connaissance (PLU déjà traité pour cette zone). ' +
-        'Citations et confirmations conservées ; revérifiez en cas de doute.'),
+        el('strong', {}, 'Règles déjà lues — '),
+        'ce PLU a déjà été lu sur cet ordinateur pour cette zone. ' +
+        'Les extraits et vos choix sont repris : revérifiez-les pour cette parcelle.'),
     );
     if (dossier.readerVersion !== READER_VERSION) {
       dock.append(el('div', { class: 'banner-kb', role: 'status' },
@@ -357,7 +394,8 @@ export function renderDossier(
   }
   // A carte communale has no règlement to read (its file is a rapport de présentation).
   if (!dossier.tierA.isRnu && dossier.tierA.documentType !== 'CC') {
-    dock.append(renderConfirmGate(dossier, handlers));
+    rules = renderConfirmGate(dossier, handlers);
+    dock.append(rules);
     const readings = renderReadings(dossier, handlers);
     if (readings) dock.append(readings);
     const defs = renderDefinitions(dossier);
@@ -368,32 +406,87 @@ export function renderDossier(
     if (und) dock.append(und);
     // Once at least one rule is extracted, keep the règlement controls handy.
     if (dossier.rules.some((r) => r.provenance === 'confirmed')) {
-      dock.append(renderReglementControls(dossier, handlers));
+      dock.append(foldedControls(dossier, handlers));
     }
   }
-  if (site) dock.append(renderSite(site));
-  else dock.append(el('p', { class: 'srcline', style: 'margin-top:16px' }, 'Chargement des données du site…'));
+  const place = site ? renderSite(site) : el('section', {}, el('p', { class: 'srcline', style: 'margin-top:16px' }, 'Chargement des données du site…'));
+  dock.append(place);
 
   // Export bar (Milestone C) — cited dossier → PDF / Markdown.
-  dock.append(
-    el('div', { class: 'actions', style: 'margin-top:18px;border-top:1px solid var(--hairline);padding-top:14px' },
+  const out = el('section', { style: 'margin-top:26px;border-top:1px solid var(--hairline);padding-top:16px' },
+    el('h2', {}, 'Projet et export'),
+    el('div', { class: 'actions' },
       el('button', { class: 'btn primary', onclick: () => handlers.onPrint() }, 'Exporter en PDF'),
       el('button', { class: 'btn', onclick: () => handlers.onDownloadMd() }, 'Markdown'),
-      el('button', { class: 'btn', onclick: () => handlers.onVolume() }, 'Atelier volume 2D + 3D')),
+      el('button', { class: 'btn', onclick: () => handlers.onVolume() }, 'Atelier volume 2D + 3D'),
+      el('button', { class: 'btn', title: 'Pleins et vides, usages, hauteurs, densité, époques, rues : à l’échelle, en SVG ou PDF', onclick: () => handlers.onMaps() }, 'Cartes pour planches')),
     el('div', { class: 'actions' },
       el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => handlers.onSaveProject() }, 'Enregistrer le projet'),
       el('button', { class: 'btn', title: 'Ctrl+O', onclick: () => handlers.onOpenProject() }, 'Ouvrir un projet…')),
     el('p', { class: 'srcline' }, 'Le fichier .polis contient la parcelle, le dessin, le brief et la largeur de voie. Ni clés, ni conversations, ni règles PLU : chacun les confirme lui-même.'),
   );
-  dock.append(el('p', { class: 'disclaimer' }, DISCLAIMER));
+  dock.append(out, el('p', { class: 'dock-legal' }, LEGAL));
+  for (const [label, target] of [['Parcelle', parcel], ['Règlement', rules], ['Site', place], ['Export', out]] as const) {
+    if (target) jump.append(el('button', { class: 'chip', type: 'button', onclick: () => {
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true }); // the keyboard goes on from there
+      target.scrollIntoView();
+    } }, label));
+  }
+  back();
+}
 
-  const _pending = pendingConfirmations(dossier.rules); // surfaced via progress strip
-  void _pending;
+/**
+ * The dossier is rebuilt when a rule is retained and when site data arrives. For the same
+ * parcel, what the reader had opened, typed, focused and scrolled to is put back.
+ */
+function remember(dock: HTMLElement, parcelId: string): () => void {
+  const same = dock.dataset.parcel === parcelId && !!dock.querySelector('.dock-jump');
+  dock.dataset.parcel = parcelId;
+  if (!same) return () => { dock.scrollTop = 0; };
+
+  const name = (d: Element) => d.querySelector(':scope > summary > span')?.textContent ?? '';
+  const path = (d: Element): string => {
+    const up = d.parentElement?.closest('details');
+    return `${up ? `${path(up)} > ` : ''}${name(d)}`;
+  };
+  const state = new Map([...dock.querySelectorAll('details')].map((d) => [path(d), d.open]));
+  const pasted = dock.querySelector<HTMLTextAreaElement>('#reglement-text')?.value ?? '';
+
+  const controls = () => [...dock.querySelectorAll<HTMLElement>('button, input, textarea, summary, a')];
+  const id = (e: HTMLElement) => e.dataset.id ?? `${e.tagName} ${e.id} ${e.getAttribute('aria-label') ?? e.textContent}`;
+  const at = document.activeElement as HTMLElement | null;
+  const inside = at && dock.contains(at) ? at : null;
+  // After a rule is confirmed the next one takes its place: a second Enter must not confirm it unread.
+  const gate = !!inside?.closest('[data-gate] > .actions');
+  const rank = inside ? controls().filter((e) => id(e) === id(inside)).indexOf(inside) : -1;
+  const wanted = inside && id(inside);
+  const group = inside?.closest('details');
+  const groupPath = group ? path(group) : null;
+  const top = inside?.getBoundingClientRect().top ?? 0;
+  const scroll = dock.scrollTop;
+
+  return () => {
+    for (const d of dock.querySelectorAll('details')) d.open ||= state.get(path(d)) ?? false;
+    const text = dock.querySelector<HTMLTextAreaElement>('#reglement-text');
+    if (text && pasted && !pasted.startsWith('Récupération')) text.value = pasted;
+    dock.scrollTop = scroll;
+    if (!wanted) return;
+    const next = gate ? dock.querySelector<HTMLElement>('[data-gate]')
+      : controls().filter((e) => id(e) === wanted)[rank]
+        ?? [...dock.querySelectorAll('details')].find((d) => path(d) === groupPath)?.querySelector('summary');
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    if (!gate) dock.scrollTop += next.getBoundingClientRect().top - top;
+  };
 }
 
 // --- small builders ---
+function kvList(k: string, items: string[]): HTMLElement {
+  return el('div', { class: 'kv long' }, el('span', { class: 'k' }, k), el('ul', {}, ...items.map((t) => el('li', {}, t))));
+}
 function kv(k: string, v: string): HTMLElement {
-  return el('div', { class: 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
+  return el('div', { class: v.length > 30 ? 'kv long' : 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
 }
 function prov(kind: 'confirmed' | 'undetermined' | 'assumption', label: string, value: string): HTMLElement {
   return el('div', { class: `prov ${kind}` },

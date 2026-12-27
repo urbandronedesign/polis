@@ -8,6 +8,7 @@ import { el } from './dom';
 import { getChatKey, getSettings, saveChatKey, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
 import { baseUrl, isPrivateAddress, listModels as listChatModels, type Model } from '../chat/llm';
 import { clearKey, moveOldKey, readKey, saveKey } from '../realistic/key';
+import { limit, setLimit, usageText } from '../realistic/quota';
 import { kb } from '../kb/store';
 import { downloadJson } from '../report/export';
 import { listModels } from '../llm/ollama';
@@ -15,6 +16,7 @@ import type { KbExport } from '../kb/types';
 
 function field(label: string, value: string, hint: string, key: keyof Settings, store: Partial<Settings>): HTMLElement {
   const input = el('input', {
+    id: `set-${key}`,
     class: 'inp',
     type: 'text',
     value,
@@ -23,13 +25,14 @@ function field(label: string, value: string, hint: string, key: keyof Settings, 
     },
   });
   return el('div', { class: 'field' },
-    el('label', {}, label),
+    el('label', { for: `set-${key}` }, label),
     input,
     hint ? el('div', { class: 'srcline' }, hint) : null);
 }
 
 function numField(label: string, value: number, hint: string, key: keyof Settings, store: Partial<Settings>): HTMLElement {
   const input = el('input', {
+    id: `set-${key}`,
     class: 'inp',
     type: 'number',
     value: String(value),
@@ -39,7 +42,7 @@ function numField(label: string, value: number, hint: string, key: keyof Setting
     },
   });
   return el('div', { class: 'field' },
-    el('label', {}, label),
+    el('label', { for: `set-${key}` }, label),
     input,
     hint ? el('div', { class: 'srcline' }, hint) : null);
 }
@@ -54,6 +57,7 @@ function modelField(current: Settings, draft: Partial<Settings>): HTMLElement {
   const listId = 'ollama-models';
   const datalist = el('datalist', { id: listId }) as HTMLDataListElement;
   const input = el('input', {
+    id: 'set-ollamaModel',
     class: 'inp',
     type: 'text',
     value: current.ollamaModel,
@@ -146,7 +150,7 @@ export function cesiumSection(onSaved?: () => void): { box: HTMLElement; save: (
     erase.hidden = !set;
     status.textContent = !set ? 'Aucune clé enregistrée. Collez-la ici, puis enregistrez.'
       : encrypted ? 'Clé enregistrée, chiffrée par Windows pour votre compte. Collez-en une autre pour la remplacer.'
-        : 'Clé gardée jusqu’à l’arrêt de Polis : le chiffrement n’existe que sous Windows.';
+        : 'Clé gardée en mémoire pour cette session seulement, jamais écrite sur le disque. Il faudra la redonner la prochaine fois.';
   };
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
     try {
@@ -160,14 +164,23 @@ export function cesiumSection(onSaved?: () => void): { box: HTMLElement; save: (
       return false;
     }
   };
-  const save = async () => {
+  let saving: Promise<boolean> | null = null;
+  /** A double click saves, and opens the view, only once. */
+  const save = () => (saving ??= (async () => {
     const key = input.value.trim();
     if (!key) return true;
     const ok = await run(() => saveKey(key));
     if (ok) onSaved?.();
     else input.focus();
     return ok;
-  };
+  })().finally(() => { saving = null; }));
+  const used = el('p', { class: 'srcline' }, `${usageText()}. Le total exact est dans votre compte Cesium.`);
+  const max = el('input', { id: 'set-cesium-limit', class: 'inp mono', type: 'number', min: 0, step: 10, value: limit(), onchange: () => {
+    // Emptied by mistake, it must not become 0 and close the view.
+    if (max.value.trim()) setLimit(Number(max.value));
+    max.value = String(limit());
+    used.textContent = `${usageText()}. Le total exact est dans votre compte Cesium.`;
+  } });
   erase.hidden = true;
   void run(moveOldKey);
   return {
@@ -175,7 +188,8 @@ export function cesiumSection(onSaved?: () => void): { box: HTMLElement; save: (
     box: el('div', { class: 'field' },
       el('label', { for: 'set-cesium' }, 'Clé Cesium ion'), input, status,
       el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => void save() }, 'Enregistrer la clé'), erase),
-      el('p', { class: 'srcline' }, 'Envoyée uniquement à Cesium quand vous ouvrez la vue réaliste. Une clé limitée au droit « assets:read » suffit.')),
+      el('p', { class: 'srcline' }, 'Envoyée uniquement à Cesium quand vous ouvrez la vue réaliste. Une clé limitée au droit « assets:read » suffit.'),
+      el('label', { for: 'set-cesium-limit' }, 'Ouvertures de Google par mois, au plus'), max, used),
   };
 }
 

@@ -12,21 +12,21 @@ Test place: 93 rue Sedaine, Paris 11e. No key was needed for any source below.
 - Its accounts, live collaboration, permissions and audit logs need servers. Polis stays on the student's computer; the `.polis` file is how work is shared.
 - Polis already goes further on two points: quoted PLU rules that a person confirms, and drawing volumes with live sun.
 
-**First step: an open 3D city.** It answers both requests at once: open data only, and far fewer Cesium requests.
+**First step, tried and dropped (27 December 2026): an open 3D city.** Open data has no façades, and at street level the result was not good enough to preview a project. Google's view, limited to the buildings near the parcel, is the preview; the workshop keeps plain blocks. IGN's measured roofs are used for the sun map only.
 
 ## 2. Aino's features, and what Polis does about each
 
 | Aino | Polis today | Decision | Open source |
 |---|---|---|---|
 | Address to site analysis | Yes: parcel, PLU, risks, transport, climate | Extend | IGN, INSEE, State |
-| 3D surroundings | Plain blocks, or Google | **Step 1** | IGN LiDAR HD + aerial photo **[T]** |
+| 3D surroundings | Plain blocks to draw; Google near the parcel to preview | **Done** (open city dropped) | BD TOPO; Google through Cesium |
 | Context maps: figure-ground, land use, density, streets | No | **Step 2** | BD TOPO: buildings with use, floors, date **[T]**; roads with width **[T]** |
 | Map export: PDF, PNG, SVG | Text dossier only | **Step 2** | – |
 | DXF and GeoJSON for CAD | No | **Step 3** | – |
-| Walking and cycling areas | Circles only | **Step 4** | IGN isochrones **[T]**, 0.2 s; cycling not checked |
+| Walking and cycling areas | Walking times to transport, cycling network | **Done** for walking | IGN isochrones **[T]**, 0.2 s; cycling not checked |
 | 15-minute city, amenities | Transport stops | **Step 4** | OpenStreetMap **[T]**; INSEE's official list to compare |
-| Population, age, income, housing | No | **Step 4** | INSEE 200 m squares **[T]** |
-| Noise, trees, flood, solar | Sun and commune risks | **Step 5** | See `site-data-plan.md` **[L]** |
+| Population, age, income, housing | Six maps, 2015 data | **Done**; 2021 to add | INSEE 200 m squares **[T]** |
+| Noise, trees, flood, solar | Six environment and seven risk maps | **Done**, except solar | See `site-data-plan.md` **[L]** |
 | Ask in plain language, get a map | Chat answers in text | **Step 6** | The school's Qwen server |
 | Templates | No | **Step 6** | – |
 | Your own files: GeoJSON, KML, CSV, DXF | No | **Step 7** | – |
@@ -45,43 +45,41 @@ Test place: 93 rue Sedaine, Paris 11e. No key was needed for any source below.
 
 | Measure | Effect |
 |---|---|
-| **Open 3D city by default** (step 1) | Zero Cesium requests for daily work |
+| **Plain blocks for daily work**, Google on its own button | Zero Cesium requests while drawing |
 | Google only on a separate button that says it uses one request | No accidental opening |
 | One opening kept while Polis runs | Already done: leaving and returning costs nothing |
-| Monthly counter and a limit you choose | A warning, then a stop. It counts this computer only; the true total is in the Cesium account |
+| Monthly counter and a limit you choose | Shown on the button, and it stops at the limit. The app and each browser count apart; the true total is in the Cesium account |
 | After three hours, ask before renewing | A forgotten window costs nothing |
 | My automatic tests use a stand-in city | Google only for a final check |
 
-The open city also has rights Google's lacks: it may be **measured, printed on boards and used for the sun map**, with its source shown.
+For anything measured or printed, use the workshop's blocks, the context maps or the DXF: Google's view is for looking only.
 
 ## 4. The steps
 
 Sizes: S, M, L. Each step is usable alone.
 
-### Step 1. Open 3D city (L)
-- Real roofs, courtyards and trees from LiDAR HD (50 cm), coloured by the aerial photo.
-- Walls drawn plainly from BD TOPO. **The trial showed why:** photos from above smear façades. This will never equal Google at street level.
-- Same drawing tools, parcel cleared, volume in place. The sun map then counts real roofs and trees; LiDAR is flown in winter, so bare trees read too thin and this must be stated.
-- Kept on the computer, so a site opens again without the internet. The trial used 4.4 MB for 400 × 400 m.
-- The Cesium counter, limit and renewal question.
-- **Accept when:** 93 rue Sedaine and one site outside Paris open with no key; dragging stays above 30 images/s on this PC; a week of normal work makes no Cesium request; where LiDAR is missing, Polis says so and shows plain blocks.
+### Step 1. 3D surroundings (done differently)
+- Dropped as a display: see section 1. Tested on 93 rue Sedaine and in Lyon.
+- Kept: the sun map uses IGN's measured roofs (LiDAR HD), with trees as an option. Where there is no survey, flat-topped blocks, and Polis says so.
+- Google's view shows the neighbours up to 50, 100 or 200 m, or the whole city. This makes it lighter; it does not change the number of openings counted.
+- Openings are counted before each request, with a monthly limit set in the settings.
 
-### Step 2. Context maps ready for boards (M)
+### Step 2. Context maps ready for boards (M): done, except green areas and PNG
 - Figure-ground, building use, heights, age, density, streets by width, green areas.
 - One graphic style, scale bar, north, legend, source and date on every map. A4 to A1, PDF, SVG and PNG at a true scale such as 1:1000.
 - **Accept when:** a printed 1:1000 map measures correctly with a ruler; unknown use or age is a separate category, never a guess.
 
-### Step 3. Export to CAD (M)
+### Step 3. Export to CAD (M): DXF done
 - DXF in metres, French Lambert-93 grid, one layer per theme: parcel, buildings with height, roads, contours, trees, and the student's volumes in 3D. GeoJSON for QGIS.
 - **Accept when:** it opens in Rhino and AutoCAD at the right size and place. You will need to check this one: I cannot run them here.
 
-### Step 4. People and daily life (M)
+### Step 4. People and daily life (M): transport, walking and population done; amenities not
 - 5, 10 and 15 minutes on foot along real streets.
 - What is inside: schools, shops, health, parks, stops, with what is missing. OpenStreetMap can be incomplete, so "none found" is not "none".
 - Residents, ages, household size, housing age and income in INSEE squares, with their year. INSEE marks some squares as estimated; Polis will show that.
 - **Accept when:** totals can be recomputed by hand for one site.
 
-### Step 5. Environment (M)
+### Step 5. Environment (M): noise, trees, green spaces, NO₂, floods and ground risks done
 - Noise bands, individual trees, quarries and floods, measured climate: steps 1 to 4 of `site-data-plan.md`, drawn as map layers.
 
 ### Step 6. Ask for a map, and templates (M)
@@ -95,5 +93,5 @@ Sizes: S, M, L. Each step is usable alone.
 
 ## 5. Decisions for you
 
-1. **Google's view:** keep it as an occasional option (my advice), or remove it so that Polis uses open data only?
+1. **Google's view:** decided, it stays as the preview, near the parcel only.
 2. **Order:** I put maps for boards before population data. Swap steps 2 and 4 if the course starts with social analysis.

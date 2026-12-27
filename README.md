@@ -19,6 +19,8 @@ and get an early **feasibility read** — before design starts. Local, single-us
 - **Parcel → PLU** — geocode or click a parcel; fetch zoning + applicable document (IGN **API Carto GPU**), then extract the règlement rules under a strict legal-trust contract.
 - **Legal trust** — every rule shows a **verbatim quote + article + link**, or is honestly marked **not determined**; you confirm each extracted rule; downstream logic uses **only confirmed rules**. Advisory — *not legal advice*.
 - **Site data** — sun/solar, risks (Géorisques), transport, topography (RGE ALTI), climate/air (Open-Meteo / NASA POWER) — assembled into a cited dossier.
+- **Maps for boards** — 29 maps to scale (SVG or PDF, A4 to A1): built fabric, environment, transport, population, risks. Each sheet prints its sources, dates and limits; what is not covered or not retrieved is never drawn as “nothing here”.
+- **Volume workshop** — draw and push/pull floors in 2D and 3D, live sun-hours map on roofs measured by IGN, DXF export, Google's 3D city as a preview (own Cesium key).
 - **Brief review** — enter the client's programme + goal; a **local agent** flags gaps, risks, and unrealistic goals against the dossier, including a rough capacity check.
 - **Feasibility** — the Python engine returns regulatory capacity + **bilan promoteur / residual land value** and **investment DCF/IRR**, with a **GO / MARGINAL / NO-GO** verdict, binding constraint, and sensitivity.
 
@@ -50,6 +52,7 @@ python -m polis_feasibility.cli polis_feasibility/examples/tilleuls.json    # sa
 npm run app            # build, then open the desktop window
 npm run app:build      # installer: release/Polis-Setup-<version>.exe (per user, no admin rights)
 npm run app:test       # drive the built app: search, 3D workshop, drawing kept after closing
+npm run lab            # after a build: share it with a few PCs of a private network, see design/lab-server.md
 npm start              # after a build: the same app in an ordinary browser, http://127.0.0.1:41730
 ```
 

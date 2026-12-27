@@ -13,12 +13,12 @@ export function mountHistory(stage: HTMLElement, bar: HTMLElement, map: ParcelMa
   const select = el('select', { class: 'inp', 'aria-label': 'Période' }, ...PERIODS.map((p) => el('option', { value: p.id }, p.label)));
   select.value = period.id;
   const slider = el('input', { type: 'range', min: 0, max: 100, step: 5, value: 100, 'aria-label': 'Fondu entre aujourd’hui et le passé' });
-  const alert = el('p', { class: 'vw-alert', role: 'status', hidden: true });
+  const alert = el('p', { role: 'status', hidden: true });
   const note = el('p', { class: 'srcline' });
   const panel = el(
     'section',
     { class: 'history', id: 'history', 'aria-label': 'Le site dans le passé', hidden: true },
-    el('p', { class: 'eyebrow' }, 'Le site dans le passé'),
+    el('h2', { class: 'eyebrow' }, 'Le site dans le passé'),
     select,
     el('div', { class: 'history-fade' }, el('span', {}, 'Aujourd’hui'), slider, el('span', {}, 'Passé')),
     alert,
@@ -33,6 +33,7 @@ export function mountHistory(stage: HTMLElement, bar: HTMLElement, map: ParcelMa
     const state = await coverageAt(p, c.lng, c.lat, map.map.getZoom());
     if (n !== check || !open) return;
     alert.hidden = state === 'yes';
+    alert.className = state === 'none' ? 'history-none' : 'missing';
     alert.textContent =
       state === 'none' ? 'Pas d’image ici pour cette période : vous voyez le fond actuel.' : 'Image non récupérée : le service IGN ne répond pas. Réessayez plus tard.';
   };

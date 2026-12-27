@@ -12,13 +12,23 @@
     <div id="app">
       <!-- Stepper rail (design/MASTER §6) -->
       <nav class="rail" aria-label="Étapes">
-        <button class="rail-step on" data-step="parcel" title="Parcelle">◧<span class="rail-n">1</span></button>
-        <button class="rail-step" data-step="dossier" title="Dossier">▤<span class="rail-n">2</span></button>
-        <button class="rail-step" data-step="brief" title="Brief">✎<span class="rail-n">3</span></button>
-        <button class="rail-step" data-step="volume" title="Atelier volume 2D + 3D" aria-label="Atelier volume 2D + 3D">◫<span class="rail-n">4</span></button>
-        <button class="rail-step" data-step="feasibility" title="Faisabilité">Σ<span class="rail-n">5</span></button>
-        <button id="chat-toggle" class="rail-chat" title="Assistant" aria-label="Assistant" aria-expanded="false" aria-controls="chat">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12Z" /><path d="M9 11h8M9 14.5h5" /></svg>
+        <button class="rail-step on" data-step="parcel" title="Parcelle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l9-4 7 6-4 10-11-3z" /></svg><span class="rail-label">Parcelle</span>
+        </button>
+        <button class="rail-step" data-step="dossier" title="Dossier Site + PLU">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" /></svg><span class="rail-label">Dossier</span>
+        </button>
+        <button class="rail-step" data-step="brief" title="Brief client">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM13 8l3 3" /></svg><span class="rail-label">Brief</span>
+        </button>
+        <button class="rail-step" data-step="volume" title="Atelier volume 2D + 3D">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg><span class="rail-label">Volume</span>
+        </button>
+        <button class="rail-step" data-step="feasibility" title="Faisabilité">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5H7l6 7-6 7h10" /></svg><span class="rail-label">Bilan</span>
+        </button>
+        <button id="chat-toggle" class="rail-chat" title="Assistant" aria-expanded="false" aria-controls="chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12Z" /><path d="M9 11h8M9 14.5h5" /></svg><span class="rail-label">Assistant</span>
         </button>
       </nav>
 
@@ -30,7 +40,7 @@
         <div id="map" class="map"></div>
         <form id="search" class="search" autocomplete="off">
           <input id="search-input" class="inp" type="text"
-                 placeholder="Adresse ou parcelle…  (⌘K)" aria-label="Rechercher une adresse" />
+                 placeholder="Adresse, puis choisir dans la liste (Ctrl K)" aria-label="Rechercher une adresse" />
           <ul id="search-results" class="search-results" hidden></ul>
         </form>
         <div class="baselayer" role="group" aria-label="Fond de carte">
@@ -38,11 +48,11 @@
           <button data-base="ortho" class="chip">Ortho</button>
           <button data-base="osm" class="chip">OSM</button>
         </div>
-        <button id="gear" class="gear" title="Réglages (points d’accès, modèle)" aria-label="Réglages">⚙</button>
+        <button id="gear" class="gear" title="Réglages (points d’accès, modèle)" aria-label="Réglages"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg></button>
       </main>
 
       <!-- Right dock: transient panel for the current step -->
-      <aside id="dock" class="dock" aria-live="polite">
+      <aside id="dock" class="dock" aria-label="Dossier de la parcelle">
         <div class="dock-empty">
           <p class="eyebrow">Parcelle</p>
           <p class="muted">Cliquez une parcelle sur la carte, ou cherchez une adresse pour lancer le dossier Site + PLU.</p>

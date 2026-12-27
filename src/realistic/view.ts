@@ -12,6 +12,7 @@ import type * as CesiumNS from 'cesium';
 import { el } from '../ui/dom';
 import { cesiumSection } from '../ui/settings';
 import { moveOldKey, readKey } from './key';
+import { LASTS_MS, countOpening, limit, opened, usageText } from './quota';
 import type { Frame, Pt } from '../volume/frame';
 import { floorAreaOf, heightOf, type Model } from '../volume/model';
 import { createToolbar } from '../volume/toolbar';
@@ -29,6 +30,8 @@ export interface RealisticInput {
   title: string;
   frame: Frame;
   parcel: Pt[][];
+  /** A point of the street side, when known: the view opens from there. */
+  street?: Pt;
   /** The workshop's model, shared: an edit here is an edit there. */
   model: Model;
 }
@@ -61,7 +64,22 @@ export function explainFailure(status: number | undefined, message = ''): string
 }
 
 /** Kept while the page is open: a new viewer would spend another session of the monthly quota. */
-let kept: { box: HTMLElement; C: Cesium; viewer: CesiumNS.Viewer; tiles: CesiumNS.Cesium3DTileset } | null = null;
+let kept: { at: number; box: HTMLElement; C: Cesium; viewer: CesiumNS.Viewer; tiles: CesiumNS.Cesium3DTileset } | null = null;
+
+/** Arrived but not shown yet, because the view was left meanwhile or could not start: used next time instead of another request. */
+let spare: { at: number; tiles: CesiumNS.Cesium3DTileset } | null = null;
+let asked: Promise<void> | null = null;
+
+/** One request at a time, whoever waits for it. */
+function ask(C: Cesium): Promise<void> {
+  return (asked ??= (async () => {
+    if (!countOpening()) throw new Error('Polis ne peut pas noter cette ouverture : la mémoire du navigateur est pleine ou fermée. Rien n’a été demandé à Google.');
+    const tiles = await C.Cesium3DTileset.fromIonAssetId(GOOGLE_ASSET, { showCreditsOnScreen: true });
+    spare = { at: Date.now(), tiles };
+  })().finally(() => { asked = null; }));
+}
+const full = () => `Limite atteinte : ${usageText()}. Pour la changer : Réglages ⚙, clé Cesium. L’atelier 3D reste utilisable sans limite.`;
+const old = (x: { at: number } | null) => !!x && Date.now() - x.at > LASTS_MS;
 
 export function openRealistic(input: RealisticInput, onClose: () => void): void {
   let closed = false;
@@ -74,6 +92,8 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   let clearSite = true;
   // Google's walls rarely stand exactly on the cadastral line: without a margin, slivers remain.
   let margin = 0.5;
+  /** Metres around the parcel; 0 = the whole city. */
+  let radius = 100;
 
   const status = el('p', { class: 'rv-status', role: 'status' }, 'Chargement de la vue 3D…');
   const host = el('div', { class: 'rv-host' });
@@ -84,7 +104,11 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     margin = Math.min(10, Math.max(0, Number((e.target as HTMLInputElement).value) || 0));
     draw();
   } });
+  const usage = el('p', { class: 'srcline' });
+  const reach = el('select', { id: 'rv-radius', class: 'inp', onchange: () => { radius = Number(reach.value); near(); } },
+    ...[[50, '50 m'], [100, '100 m'], [200, '200 m'], [0, 'Toute la ville']].map(([v, t]) => el('option', { value: v, ...(v === radius ? { selected: true } : {}) }, String(t))));
   const controls = el('div', { class: 'rv-panel', hidden: true },
+    el('div', { class: 'vw-field' }, el('label', { for: 'rv-radius' }, 'Voisins jusqu’à'), reach),
     check('Mon volume', showVolume, (v) => { showVolume = v; }),
     check('Vider la parcelle', clearSite, (v) => { clearSite = v; marginInput.disabled = !v; }),
     el('div', { class: 'vw-field' },
@@ -97,7 +121,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
         draw();
       } }),
       el('span', { class: 'muted' }, 'm')),
-    el('p', { class: 'srcline' }, 'Votre volume se modifie ici comme dans l’atelier. Ne mesurez pas et ne recopiez pas les bâtiments de Google. Ses conditions de Google interdisent aussi de la copier dans un document, imprimé ou numérique. La date des images n’est pas indiquée.'));
+    el('p', { class: 'srcline' }, 'Votre volume se modifie ici comme dans l’atelier. Ne mesurez pas et ne recopiez pas les bâtiments de Google. Les conditions de Google interdisent aussi d’en copier l’image dans un document, imprimé ou numérique. La date des images n’est pas indiquée.'), usage);
   const toolbar = createToolbar(model);
   toolbar.root.classList.add('rv-tools');
   toolbar.root.hidden = true;
@@ -131,6 +155,27 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     if (p.baseZ !== seen.baseZ) return draw();
     layer?.setVolumes(showVolume ? p.blocks : [], model.selected);
     tools?.refresh();
+  }
+
+  /** Keeps only what is near the parcel: Cesium does not download what lies wholly outside. */
+  function near(): void {
+    if (!kept || closed) return;
+    const { C, viewer, tiles } = kept;
+    const origin = (tiles as unknown as { clippingPlanesOriginMatrix: CesiumNS.Matrix4 }).clippingPlanesOriginMatrix;
+    const here = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0));
+    // One collection for good, changed in place: Cesium's renderer fails when it is replaced while tiles are drawn.
+    let planes = tiles.clippingPlanes;
+    if (!planes) {
+      planes = tiles.clippingPlanes = new C.ClippingPlaneCollection({
+        unionClippingRegions: true,
+        planes: Array.from({ length: 16 }, (_, i) => new C.ClippingPlane(new C.Cartesian3(-Math.cos((i * Math.PI) / 8), -Math.sin((i * Math.PI) / 8), 0), 100)),
+      });
+    }
+    planes.modelMatrix = C.Matrix4.multiply(C.Matrix4.inverse(origin, new C.Matrix4()), here, new C.Matrix4());
+    for (let i = 0; i < planes.length; i++) planes.get(i).distance = radius || 1e7;
+    // Fewer buildings leave room for finer ones.
+    tiles.maximumScreenSpaceError = radius && radius <= 200 ? 8 : 16;
+    viewer.scene.requestRender();
   }
 
   function draw(): void {
@@ -169,9 +214,10 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
 
   function frameCamera(): void {
     const { C, viewer } = kept!;
+    const s = input.street;
     const h = model.project.baseZ + (n ?? 45) + heightOf(model.project) / 2;
     const target = C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0, h);
-    viewer.camera.lookAt(target, new C.HeadingPitchRange(C.Math.toRadians(20), C.Math.toRadians(-38), 190));
+    viewer.camera.lookAt(target, new C.HeadingPitchRange(s && Math.hypot(...s) > 1 ? Math.atan2(-s[0], -s[1]) : C.Math.toRadians(20), C.Math.toRadians(-50), 130));
     viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
   }
 
@@ -195,12 +241,17 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     const token = (await readKey()).key;
     if (closed) return;
     if (!token) return askKey();
-    if (!kept) {
+    if (old(spare)) { spare!.tiles.destroy(); spare = null; }
+    const expired = kept && old(kept);
+    const renew = expired && opened() < limit() && confirm(`Cette ouverture de Google a plus de trois heures : les nouvelles parties de la ville risquent de ne plus se charger. En demander une autre ? (${usageText()})`);
+    if (!kept || renew) {
+      if (!spare && !asked && opened() >= limit()) return say(full());
       const C = await loadCesium();
       if (closed) return;
       C.Ion.defaultAccessToken = token;
-      const tiles = await C.Cesium3DTileset.fromIonAssetId(GOOGLE_ASSET, { showCreditsOnScreen: true });
-      if (closed) return tiles.destroy();
+      if (!spare) await ask(C);
+      if (closed || !spare) return;
+      const { at, tiles } = spare;
       const box = el('div', { class: 'rv-host' });
       host.append(box);
       const viewer = new C.Viewer(box, {
@@ -212,9 +263,14 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       });
       viewer.scene.backgroundColor = C.Color.fromCssColorString('#CFDDE8');
       viewer.scene.primitives.add(tiles);
-      kept = { box, C, viewer, tiles };
+      spare = null;
+      // The older one goes only now: had the request failed, it would still be there.
+      kept?.viewer.destroy();
+      kept?.box.remove();
+      kept = { at, box, C, viewer, tiles };
     } else host.append(kept.box);
     kept.viewer.resize();
+    near();
     frameCamera();
     if (n !== null) {
       layer = createLayer(kept.C, kept.viewer, input.frame);
@@ -226,10 +282,11 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     draw();
     if (import.meta.env.DEV) Object.assign(window, { __realistic: { layer, viewer: kept.viewer } });
     controls.hidden = false;
-    say(n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : kept.C.ClippingPolygonCollection.isSupported(kept.viewer.scene) ? '' : 'Cette carte graphique ne permet pas de vider la parcelle : le bâtiment existant reste visible.');
+    usage.textContent = `${usageText()}. Le total exact est dans votre compte Cesium.`;
+    say(expired && !renew && opened() >= limit() ? `Cette ouverture a plus de trois heures : des parties de la ville peuvent manquer. ${full()}` : n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : kept.C.ClippingPolygonCollection.isSupported(kept.viewer.scene) ? '' : 'Cette carte graphique ne permet pas de vider la parcelle : le bâtiment existant reste visible.');
     const { tiles } = kept;
     const failed = tiles.tileFailed.addEventListener(() => {
-      if (!closed) say('Certaines parties du modèle n’ont pas été reçues : l’image est incomplète.');
+      if (!closed) say(old(kept) ? (opened() < limit() ? 'Cette ouverture de Google a plus de trois heures : des parties de la ville manquent. Revenez à l’atelier et rouvrez la vue pour en demander une autre.' : `Cette ouverture a plus de trois heures : des parties de la ville manquent. ${full()}`) : 'Certaines parties du modèle n’ont pas été reçues : l’image est incomplète.');
     });
     stop = () => failed();
   }

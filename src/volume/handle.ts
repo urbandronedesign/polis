@@ -10,6 +10,8 @@ export interface SunReading {
   parcel?: { shares: number[]; mean: number } | null;
   /** Mean hours within 20 m around, with and without the project. */
   around?: { with: number; without: number } | null;
+  /** What this calculation counts and leaves out, as shown on screen. */
+  limits?: string;
 }
 
 export interface WorkshopHandle {
@@ -20,6 +22,7 @@ export interface WorkshopHandle {
   /** m² of the building outside the parcel. */
   outside(): number;
   sun(): SunReading;
+  close(): void;
 }
 
 let current: WorkshopHandle | null = null;
