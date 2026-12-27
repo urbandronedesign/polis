@@ -5,6 +5,7 @@ import { REACH } from '../data/topography';
 import { mainSectors, roseOf } from '../data/wind';
 import type { ParcelDossier } from '../plu/fetch';
 import type { PluRule } from '../plu/rules';
+import { rulesOf } from '../plu/typed';
 import { givesFigures } from '../plu/unchecked';
 import type { SiteData } from '../site/site';
 
@@ -50,7 +51,8 @@ export function factsOf(d: ParcelDossier, site: SiteData | null, lost = false, c
   const missing = (detail: string) => ({ value: 'non récupéré', detail, state: 'missing' as const });
   const of = (read: (s: SiteData) => { value: string; detail: string; state?: Fact['state'] }) => (site ? read(site) : lost ? missing('Données du site non récupérées.') : loading);
 
-  const b = d.rules.filter((r) => r.tier === 'B');
+  const b = rulesOf(d).filter((r) => r.tier === 'B');
+  const typed = b.filter((r) => r.typed).length;
   const kept = b.filter((r) => ruleState(r) === 'retenue').length;
   const wait = b.filter((r) => ['a-confirmer', 'a-revoir', 'lue'].includes(ruleState(r))).length;
   const { tierA } = d;
@@ -58,7 +60,7 @@ export function factsOf(d: ParcelDossier, site: SiteData | null, lost = false, c
   return [
     fact('regles', 'Règles retenues', 'Parcelle', '[data-gate]', tierA.isRnu ? { value: 'RNU', detail: 'Pas de document local : le Règlement National d’Urbanisme s’applique.' }
       : tierA.documentType === 'CC' ? { value: 'carte communale', detail: 'Carte communale : pas de règlement écrit.' }
-        : { value: `${kept} sur ${b.length}`, detail: `${kept} règle${kept > 1 ? 's' : ''} confirmée${kept > 1 ? 's' : ''} par vous, ${wait} ${givesFigures(d) ? `lue${wait > 1 ? 's' : ''} mais à confirmer` : 'à lire dans le règlement'}, ${b.length - kept - wait} non déterminée${b.length - kept - wait > 1 ? 's' : ''}.`, state: kept ? 'known' : 'none' }),
+        : { value: `${kept} sur ${b.length}`, detail: `${kept} règle${kept > 1 ? 's' : ''} confirmée${kept > 1 ? 's' : ''} sur cet ordinateur${typed ? `, dont ${typed} saisie${typed > 1 ? 's' : ''} par une personne` : ''}, ${wait} ${givesFigures(d) ? `lue${wait > 1 ? 's' : ''} mais à confirmer` : 'à lire dans le règlement'}, ${b.length - kept - wait} non déterminée${b.length - kept - wait > 1 ? 's' : ''}.`, state: kept ? 'known' : 'none' }),
     fact('relief', 'Relief', 'Parcelle', '[data-map="fait#relief"]', of((s) => {
       if (!s.topography) return missing('Le service altimétrique de l’IGN ne répond pas.');
       const { elevationM, slope, steady, source } = s.topography;
@@ -68,7 +70,7 @@ export function factsOf(d: ParcelDossier, site: SiteData | null, lost = false, c
         detail: `Altitude ${fr(elevationM, 1)} m. Pente moyenne du sol sur ${2 * REACH} m autour du centre de la parcelle : environ ${fr(slope.slopePct)} %${steady === false ? ', sans direction nette' : ''}. Elle change selon la distance de mesure : voyez les courbes de niveau. IGN${source ? `, ${source}` : ''}.`,
       };
     })),
-    fact('soleil', 'Soleil de midi', 'Parcelle', '[data-map="soleil-vent-pente#soleil"]', of(({ sun }) => ({
+    fact('soleil', 'Soleil de midi', 'Parcelle', '[data-map="soleil#soleil"]', of(({ sun }) => ({
       value: `${fr(sun.winterSolsticeNoonAltitudeDeg)}° à ${fr(sun.summerSolsticeNoonAltitudeDeg)}°`,
       detail: `Hauteur du soleil à midi solaire : ${fr(sun.winterSolsticeNoonAltitudeDeg, 1)}° le 21 décembre, ${fr(sun.summerSolsticeNoonAltitudeDeg, 1)}° le 21 juin. Calculé pour cette latitude, sans les masques.`,
     }))),

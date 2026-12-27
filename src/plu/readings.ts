@@ -144,7 +144,7 @@ const codesOf = (s: string) => (s.match(new RegExp(CODE, 'g')) ?? []).map(plain)
 const BUT = new RegExp(`^\\s*,?\\s*(?:except[ée]|sauf|hors)\\s+((?:${CODE}(?:\\s*(?:,|et)\\s*)?)+)`);
 
 /** Every "dans le(s) secteur(s) UP4, UP5" of a text, in any case, with "sauf …" told apart. */
-function clauses(text: string): Clause[] {
+export function clauses(text: string): Clause[] {
   const out: Clause[] = [];
   for (const m of text.matchAll(SECTOR_CLAUSE)) {
     const c: Clause = {
@@ -157,8 +157,8 @@ function clauses(text: string): Clause[] {
   return out;
 }
 /** Does a printed code cover the parcel's zone? "UB" covers UBc; "UA-2" does not cover UA-2+. */
-const covers = (code: string, zone: string) => zone === code || (zone.startsWith(code) && !code.includes('-'));
-const leavesOut = (c: Clause, zone: string) => c.but.some((x) => covers(x, zone)) || (c.except ? c.codes.some((x) => covers(x, zone)) : !c.only?.includes(zone) && !c.codes.some((x) => covers(x, zone)));
+export const covers = (code: string, zone: string) => zone === code || (zone.startsWith(code) && !code.includes('-'));
+export const leavesOut = (c: Clause, zone: string) => c.but.some((x) => covers(x, zone)) || (c.except ? c.codes.some((x) => covers(x, zone)) : !c.only?.includes(zone) && !c.codes.some((x) => covers(x, zone)));
 
 /** "IV – DANS LE SECTEUR UP4 …": the title of a part, which holds until the next one. */
 const PART = /^(?:\d{1,2}-\d{1,2}\s*[-–]\s*En\s+(?:zone|secteur)|[IVX]{1,4}(?:-\d{1,2})?\s*[-–]\s*[A-ZÀ-Ý]|DANS\s+(?:LES?|LA|TOUTE|TOUS)\b)/;
@@ -192,7 +192,7 @@ function measuresDistance(before: string): boolean {
 /** In a height article: how far things stand from each other, not how high. */
 const APART = /(?:\bdistance\b|implant[ée]e?s?\s+(?:[àa]\s+)?au\s+moins)(?:(?!hauteur)[^.;])*$/i;
 /** The figure is inside "si / lorsque / dont …": the case, not the rule. */
-const CONDITION = /(?:^|[\s(])(?:si|lorsqu\w*|quand|dont|n['’]exc[ée]dant)(?=[\s'’])[^.;:,]{0,140}$/i;
+export const CONDITION = /(?:^|[\s(])(?:si|lorsqu\w*|quand|dont|n['’]exc[ée]dant)(?=[\s'’])[^.;:,]{0,140}$/i;
 
 function metres(text: string, topic: 'hauteur' | 'voies' | 'limites', context: string, reject?: RegExp): { value: number; sectors?: string[]; at: number }[] {
   const out: { value: number; sectors?: string[]; at: number }[] = [];
@@ -306,7 +306,7 @@ const PRIMARY: Record<Topic, RuleKey> = {
 };
 
 /** Sector codes named at the head of a statement: "Secteurs UBc, UBe : …" → [ubc, ube]. */
-function sectorsNamed(s: string): string[] {
+export function sectorsNamed(s: string): string[] {
   const m = new RegExp(
     `^\\s*(?:[-–•>]\\s*)?(?:(?:[Dd]ans|[Ee]n)\\s+)?(?:[Ll]es?\\s+)?(?:(?:[Ss]ous-)?[Ss]ecteurs?|[Zz]ones?)?\\s*((?:${CODE}(?:\\s*(?:,|et)\\s*)?)+)(?![a-zà-ÿ'’])`,
   ).exec(s);
@@ -366,7 +366,7 @@ function indexedOut(intro: string, zone: string): boolean {
 
 /** Codes alone on a line, two or more: the head of a table's columns, or of a group of rows. Which figure is whose cannot be told. */
 const CODES_ONLY = new RegExp(`^(?:${CODE}[\\s,/]*){2,}$`);
-const tableCodes = (text: string) => text.split('\n').filter((l) => CODES_ONLY.test(l.trim())).flatMap(codesOf);
+export const tableCodes = (text: string) => text.split('\n').filter((l) => CODES_ONLY.test(l.trim())).flatMap(codesOf);
 
 /** PLUm: sentences that say nothing alone. The case ("Dans le cas d’une extension…") and its figures are quoted together. */
 const CASE = /^(?:■\s*Dans\s+le\s+cas\s+d[’']une\s+extension|Dispositions\s+sp[ée]cifiques\s+applicables|Tout\s+projet\s+de\s+construction\*?\s+neuve\s+doit|Dans\s+le\s+cas\s+de\s+terrains\s+d[’']angle)/;
@@ -692,5 +692,6 @@ export function retainReading(rule: PluRule, index: number, source: { documentTi
     note: r.scope,
     special: r.otherSector || undefined,
     review: undefined,
+    held: undefined,
   }, atTable);
 }

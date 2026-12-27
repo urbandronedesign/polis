@@ -1,4 +1,4 @@
-/** Roof shapes of the neighbours, from the heights already loaded for the sun map: no request of its own. */
+/** Roof shapes of the neighbours, from the heights loaded with the survey: no request of its own. */
 
 import type { Roof, RoofKind } from './lod2';
 import type { Survey } from './roofs';
@@ -7,8 +7,10 @@ import type { RoofJob } from './roof.worker';
 import { HALF, type Ground, type Neighbour } from './site3d';
 
 /** One entry per building, null where nothing could be worked out. */
-export function roofsFor(neighbours: Neighbour[], survey: Survey, ground: Ground | null, stop: AbortSignal): Promise<(Roof | null)[]> {
-  return new Promise((done, fail) => {
+export async function roofsFor(neighbours: Neighbour[], survey: Survey, ground: Ground | null, stop: AbortSignal): Promise<(Roof | null)[]> {
+  const national = (await survey.national) ?? null;
+  if (stop.aborted) throw new Error('arrêté');
+  const roofs = await new Promise<(Roof | null)[]>((done, fail) => {
     const worker = new Worker(new URL('./roof.worker.ts', import.meta.url), { type: 'module' });
     const end = (): void => worker.terminate();
     stop.addEventListener('abort', () => { end(); fail(new Error('arrêté')); }, { once: true });
@@ -16,11 +18,15 @@ export function roofsFor(neighbours: Neighbour[], survey: Survey, ground: Ground
     worker.onerror = (e) => { end(); fail(new Error(e.message)); };
     const job: RoofJob = {
       list: neighbours.map(({ id, ring, holes, height, groundZ, roofCode }) => ({ id, ring, holes, height, groundZ, roofCode })),
-      field: { z: survey.z, n: N, half: HALF }, ground,
+      field: { z: survey.z, n: N, half: HALF }, ground, national,
     };
     worker.postMessage(job);
   });
+  return national ? roofs : roofs.map((r) => (r && r.method !== 'bloc' ? { ...r, note: [r.note, LOCAL].filter(Boolean).join(' ; ') } : r));
 }
+
+/** Said of each roof when the national grid could not be had. */
+const LOCAL = 'mailles d’origine de l’IGN non récupérées : hauteurs relues autour de la parcelle, la forme peut changer d’une parcelle à l’autre';
 
 const NAMES: Record<RoofKind, string> = {
   plat: 'Toit plat', monopente: 'Toit à une pente', 'deux-pans': 'Toit à deux pans', croupe: 'Toit à croupes', mansarde: 'Toit mansardé', complexe: 'Toit composé', inconnu: 'Toit non déterminé',
@@ -39,6 +45,7 @@ export function describeRoof(roof: Roof | null | undefined): [string, string][] 
     ...slopes.map((f): [string, string] => [`Pan vers le ${WINDS[Math.round(f.azimuth! / 45) % 8]}`.replace('le est', 'l’est').replace('le ouest', 'l’ouest'), `${fr(f.slope, 0)}°, ${fr(f.area, 0)} m²`]),
     ['Couverture', roof.material ? `${roof.material} (déclarée, non vérifiée)` : 'non renseignée'],
     ['Accord avec le relevé', roof.rmse === null ? 'non mesuré' : `${fr(roof.coverage * 100, 0)} % du toit à moins de 50 cm`],
+    ['Hauteurs', roof.source],
     ...(roof.note ? [['Attention', roof.note] as [string, string]] : []),
   ];
 }

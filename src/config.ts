@@ -41,8 +41,6 @@ export interface Settings {
   basemapPlan: string;
   basemapOrtho: string;
   basemapOsm: string;
-  /** Optional base URL prepended to relative règlement links from the GPU. */
-  pluDocBase: string;
   /** Assistant: who answers. Addresses and keys are not here: the local server keeps them (server/assistant.ts). */
   chatProvider: ChatProvider | '';
   /** Assistant: model id exactly as its server lists it, and the server's label for it when it has one. */
@@ -61,7 +59,6 @@ export const DEFAULT_SETTINGS: Settings = {
   basemapPlan: IGN_PLAN_DEFAULT,
   basemapOrtho: IGN_ORTHO_DEFAULT,
   basemapOsm: OSM_DEFAULT,
-  pluDocBase: '',
   chatProvider: '',
   chatModel: '',
   chatModelName: '',

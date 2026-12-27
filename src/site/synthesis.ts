@@ -6,6 +6,8 @@
 import { mainSectors, roseOf } from '../data/wind';
 import type { StopKind } from '../data/transport';
 import type { ParcelDossier } from '../plu/fetch';
+import { WAITS_WHY } from '../plu/reread';
+import { rulesOf } from '../plu/typed';
 import { climateSentences } from '../ui/climate';
 import type { SiteData } from './site';
 
@@ -76,11 +78,15 @@ function risks(site: SiteData): Omit<Point, 'label'> {
 function rules(d: ParcelDossier): Omit<Point, 'label'> {
   if (d.tierA.isRnu) return { text: 'Pas de document local : le Règlement National d’Urbanisme s’applique.' };
   if (d.tierA.documentType === 'CC') return { text: 'Carte communale : pas de règlement écrit.' };
-  const review = d.rules.filter((r) => r.review).length;
-  const kept = d.rules.filter((r) => r.tier === 'B' && r.confirmed).length;
+  const all = rulesOf(d);
+  const waits = all.filter((r) => r.review?.why === WAITS_WHY).length;
+  const review = all.filter((r) => r.review).length - waits;
+  const kept = all.filter((r) => r.tier === 'B' && r.confirmed).length;
+  const typed = all.filter((r) => r.typed).length;
   return {
-    text: `${d.tierA.zoneCode ? `Zone ${d.tierA.zoneCode}` : 'Zone non déterminée'}, ${kept ? `${kept} règle${kept > 1 ? 's' : ''} retenue${kept > 1 ? 's' : ''}` : 'aucune règle retenue pour l’instant'}.` +
-      (review ? ` ${review} valeur${review > 1 ? 's' : ''} retirée${review > 1 ? 's' : ''}, à revoir.` : ''),
+    text: `${d.tierA.zoneCode ? `Zone ${d.tierA.zoneCode}` : 'Zone non déterminée'}, ${kept ? `${kept} règle${kept > 1 ? 's' : ''} retenue${kept > 1 ? 's' : ''}` : 'aucune règle retenue pour l’instant'}${typed ? `, dont ${typed} saisie${typed > 1 ? 's' : ''} par une personne` : ''}.` +
+      (review ? ` ${review} valeur${review > 1 ? 's' : ''} retirée${review > 1 ? 's' : ''}, à revoir.` : '') +
+      (waits ? ` ${waits} règle${waits > 1 ? 's' : ''} à vérifier : ouvrez les règles, puis « Récupérer via le GPU ».` : ''),
   };
 }
 

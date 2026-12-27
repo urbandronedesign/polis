@@ -31,7 +31,7 @@ export interface Stroke extends Common { color: string; width: number; dash?: nu
 export interface Dot extends Common { at: Pt; color: string; r: number; ring: string }
 /** A symbol or a text, as an SVG picture: the map style has no font of its own. */
 export interface Mark extends Common { at: Pt; svg: Picture; /** Drawn even over another one. */ always?: boolean; anchor?: 'center' | 'left' | 'bottom' | 'top'; shift?: [number, number]; /** Smaller goes first when room is short. */ rank: number }
-export interface Picture { id: string; w: number; h: number; body: string }
+export interface Picture { id: string; w: number; h: number; body: string; /** When it is only words: a sheet writes them again at its own size. */ text?: { text: string; size: number; bold: boolean; color: string; under?: string } }
 
 /** A row of the legend. With `pick`, a click keeps those shapes and fades the others; `under` lists what it holds. */
 export interface LegendRow extends ThemeRow { pick?: string; under?: { code: string; name: string; latin: string; value: string; pick: string }[] }

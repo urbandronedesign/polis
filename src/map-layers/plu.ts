@@ -4,16 +4,22 @@
  */
 
 import { INK, PALE, PAPER, type Klass } from '../context/classes';
-import type { Box, Poly } from '../context/geo';
+import { joinLines, type Box, type Poly } from '../context/geo';
 import { NotCovered, type ThemeRow } from '../context/theme';
+import { pieces } from '../context/themes/transports/draw';
 import { plain } from '../context/themes/risques/brgm';
 import { city } from '../context/themes/risques/others';
 import { gapTo, inAny, middle } from '../context/themes/risques/shapes';
 import { gpuFeatures, prescriptionLabel, servitudeLabel, type Feature, type Geometry, type GpuZoneProps, type PrescriptionProps, type ServitudeProps } from '../data/apicarto';
+import { cityOf } from '../data/cities';
+import { coveredShare, lengthBeside } from '../data/geometry';
+import { FRONTAGE_M, LINE_REACH_M } from '../data/nantesPlan';
+import type { ParcelDossier } from '../plu/fetch';
 import { filetText } from '../plu/parisRules';
+import { HEIGHT_TYPE } from '../plu/trust';
 import { polygons, type Frame, type Pt } from '../volume/frame';
-import { flattened, outline, shareOf } from './geometry';
-import { PARIS_SETS } from './links';
+import { flattened, onceEach, outline, shareOf } from './geometry';
+import { PARIS_SETS, planFactRef } from './links';
 import { blankDrawing, type Drawing, type MapLayer, type Place, type Reading } from './model';
 import { platePicture, shortened, textPicture } from './pictures';
 import { toLine } from './themes';
@@ -46,8 +52,10 @@ function once<T>(key: string, get: () => Promise<T>): Promise<T> {
   p.catch(() => kept.delete(key));
   return p;
 }
+/** A printed sheet asks for its own rectangle: never the answer kept for the map's square. */
+const spot = ({ frame }: Place, v: Box) => `${frame.lon0},${frame.lat0} ${v.x1.toFixed(1)},${v.y1.toFixed(1)}`;
 const inBox = <P>(layer: string, place: Place, view: Box) =>
-  once(`${layer} ${place.frame.lon0},${place.frame.lat0} ${view.x1}`, () => gpuFeatures<P>(layer, boxGeometry(place.frame, view)));
+  once(`${layer} ${spot(place, view)}`, () => gpuFeatures<P>(layer, boxGeometry(place.frame, view)));
 /** Same question as the right panel, so both name the same things. */
 const onParcel = <P>(layer: string, place: Place) =>
   once(`${layer} ${place.dossier.parcel.idu ?? place.dossier.parcel.id}`, () => gpuFeatures<P>(layer, place.dossier.parcel.geometry));
@@ -120,10 +128,16 @@ function limits(items: Item[], view: Box, color: string, dash: number[] | undefi
       drawn.push({ i, ...near });
     }
     for (const at of i.points) d.dots.push({ at, color, r: 5, ring: PAPER, key: i.key });
+    // On the parcel itself: named before anything else.
+    if (i.points.length) {
+      d.marks.push({ at: i.points[0], svg: textPicture(shortened(i.label, 42), { size: 12, bold: true, color }), shift: [0, 16], always: true, rank: -1e5, key: i.key });
+      d.rows.push({ c: { id: `point-${i.key}`, label: `Sur la parcelle : ${i.label}`, fill: color }, value: '', mark: 'dot' });
+    }
     if (!lines.length && !i.points.length) wide.push(i.label);
   }
   drawn.sort((a, b) => a.m - b.m).forEach(({ i, near }, rank) => d.marks.push({ at: near, svg: textPicture(shortened(i.label, 42), { size: 11, color }), rank, key: i.key }));
-  const shown = drawn.length + items.filter((i) => i.points.length).length;
+  if (drawn.length) d.notes.push(`Limites dessinées : ${drawn.map((x) => x.i.label).join(' ; ')}.`);
+  const shown = drawn.length;
   if (shown) d.rows.push({ c: { id: 'limite', label: 'Limite, avec son nom', fill: color }, value: String(shown), swatch: sample(color, 0.7, dash ? '2.4 .9' : '') });
   if (wide.length) d.rows.push({ c: { id: 'partout', label: `Très étendu, tracé non affiché (cliquez son nom dans le panneau) : ${wide.slice(0, 3).map((x) => shortened(x, 60)).join(' ; ')}${wide.length > 3 ? ` ; et ${wide.length - 3} autres, voir « Source et limites »` : ''}`, fill: color }, value: '', swatch: (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" fill-opacity=".18"/>` });
   if (wide.length > 3 || wide.some((x) => x.length > 60)) d.notes.push(`Très étendus : ${wide.join(' ; ')}.`);
@@ -152,8 +166,9 @@ export const zones: MapLayer = {
     const items = group(raw, (p) => `${p.libelle || 'zone sans nom'}\n${p.libelong ?? ''}`, place.frame)
       .map((i) => { const [code, long] = i.key.split('\n'); return { ...i, key: code, code, label: `Zone ${code}${long ? ` : ${plain(long)}` : ''}` }; });
     const d = blankDrawing();
-    const lines = items.flatMap((i) => outline(i.polys, view).map((l) => ({ l, key: i.key })));
-    d.strokes.push({ color: PAPER, width: 5, opacity: 0.85, lines: lines.map((x) => x.l) }, { color: COLOR.zone, width: 2, dash: [5, 1.4, 1, 1.4], opacity: 1, lines: lines.map((x) => x.l) });
+    // Two zones share their limit: drawn twice, its dashes would close up.
+    const lines = onceEach(items.flatMap((i) => outline(i.polys, view)));
+    d.strokes.push({ color: PAPER, width: 5, opacity: 0.85, lines }, { color: COLOR.zone, width: 2, dash: [5, 1.4, 1, 1.4], opacity: 1, lines });
     let rank = 0;
     for (const i of items) for (const poly of i.polys) {
       const m = middle([poly], view);
@@ -173,8 +188,12 @@ export const prescriptions: MapLayer = {
   missing: 'Prescriptions : non récupérées. Cela ne veut pas dire « aucune »',
   async load(place, view) {
     const got = (await Promise.all(['prescription-surf', 'prescription-lin', 'prescription-pct'].map((l) => onParcel<PrescriptionProps>(l, place)))).flat();
-    const items = group(got, prescriptionLabel, place.frame);
-    return { drawing: limits(items, view, COLOR.prescription, undefined, place), at: new Date(), read: (p, reach) => onlyOn(place.parcel, 'Prescriptions', (q) => readItems(items, q, reach))(p) };
+    // In Nantes the parcel's heights come from the city's data (see `besideRules`): the GPU's list can miss the street line.
+    const own = !!cityOf(place.codeInsee) && place.dossier.tierA.documentType !== 'PSMV';
+    const items = group(own ? got.filter((f) => f.properties.typepsc !== HEIGHT_TYPE) : got, prescriptionLabel, place.frame);
+    const drawing = limits(items, view, COLOR.prescription, undefined, place);
+    if (own) drawing.notes.unshift('Les hauteurs sont sur « Hauteurs inscrites au plan ».');
+    return { drawing, read: (p, reach) => onlyOn(place.parcel, 'Prescriptions', (q) => readItems(items, q, reach))(p), at: new Date() };
   },
 };
 
@@ -201,20 +220,80 @@ export function heightClasses(texts: string[]): Klass[] {
   return [...numbers.map((t, i) => ({ id: t, label: `« ${t} »`, fill: step(i) })), ...all.filter((t) => written(t) === null).sort().map((t) => ({ id: t, label: `« ${t} »`, fill: PALE, unknown: true }))];
 }
 
+interface HeightLine { text: string; act: string; lines: Pt[][] }
+/** Town without data of its own: both are said, one alone would look like the answer. `corner`: too short to be a street front. */
+export const heightsHere = (zone: string[], line: string[], corner: string[] = []): string | undefined => {
+  const said = [zone.length && zone.join(', ') + (line.length ? ' (zone)' : ''), line.length && `${line.join(', ')} (ligne du plan)`].filter(Boolean).join(' et ');
+  const near = corner.length ? `Au coin seulement : ${corner.join(', ')} (ligne, peut-être celle du voisin). ` : '';
+  return said || near ? `${said ? `Au contact de la parcelle : ${said}. ` : ''}${near}À vérifier.` : undefined;
+};
+const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
+/** The heights of the parcel in the very words of the right panel, from the same data: map, board and panel cannot disagree. */
+export function heightsSaid(d: ParcelDossier): { total: string; how?: string } {
+  const facts = d.planFacts ?? [];
+  const paris = d.parcel.codeInsee.startsWith('75');
+  if (d.tierA.documentType === 'PSMV') return { total: 'Parcelle : hauteurs du PSMV, sur ses propres plans, non lues par Polis' };
+  const own = facts.filter((f) => (paris ? /^(Plafond des hauteurs|Hauteur maximale des constructions|Filet de couleur|Emprise constructible)/ : /^Hauteur au plan/).test(f.label));
+  if (!own.length) return { total: 'Hauteurs de la parcelle : non récupérées' };
+  return {
+    total: `${own.map((f) => `${capital(f.label.replace(/^Hauteur au plan, /, ''))} : ${f.value}`).join('. ')}. À vérifier.`,
+    how: paris ? (d.paris?.filets.length ? 'En zone UG, un filet de couleur fixe le gabarit en bordure de voie, à la place du calcul par la largeur de la voie (UG.3.2.4, p. 72 à 74). Les limites de hauteur se cumulent (UG.3.2, p. 68).' : undefined)
+      : facts.filter((f) => f.label === 'Lire la hauteur sur rue').map((f) => `Hauteur sur rue : ${f.value}. Règlement du PLUm, texte du 6 février 2026.`)[0],
+  };
+}
+
+/** One tone and one weight per level, so that the lines are told apart in black and white. Metres (heritage sectors) are dashed. */
+export function lineStyle(text: string): { color: string; width: number; dash?: number[]; level: number } {
+  const r = /^R(?:\+(\d+))?/.exec(text.trim());
+  const metric = r ? null : written(text);
+  const level = r ? Number(r[1] ?? 0) : metric !== null ? metric / 3 : 1;
+  return { color: RAMP[level < 1 ? 1 : level < 2 ? 2 : level < 3 ? 3 : level < 5 ? 4 : 5], width: Math.min(8, 1.2 + 0.75 * level), level, ...(!r && { dash: [3, 1] }) };
+}
+/** A tick across the line where one height ends and another begins. */
+export function changes(all: { text: string; lines: Pt[][] }[], half = 4): Pt[][] {
+  const ends = all.flatMap(({ text, lines }) => lines.filter((l) => l.length > 1).flatMap((l) => [{ text, at: l[0], to: l[1] }, { text, at: l[l.length - 1], to: l[l.length - 2] }]));
+  const out: Pt[][] = [];
+  ends.forEach((a, i) => {
+    if (!ends.some((b, j) => j > i && b.text !== a.text && Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < 1.5)) return;
+    const m = Math.hypot(a.to[0] - a.at[0], a.to[1] - a.at[1]) || 1;
+    const [ux, uy] = [((a.to[1] - a.at[1]) / m) * half, (-(a.to[0] - a.at[0]) / m) * half];
+    out.push([[a.at[0] - ux, a.at[1] - uy], [a.at[0] + ux, a.at[1] + uy]]);
+  });
+  return out;
+}
+
 export const heights: MapLayer = {
   id: 'plu-hauteurs', group: 'Règles (PLU)', title: 'Hauteurs inscrites au plan', source: `${GPU} À Paris : ${PARIS}`, form: 'surface', slot: 'surface', reach: 300,
   missing: 'Hauteurs au plan : non récupérées',
   async load(place, view) {
     const paris = place.codeInsee.startsWith('75');
+    const { geometry } = place.dossier.parcel;
     const d = blankDrawing();
     let zonesOf: { text: string; act: string; polys: Poly[] }[];
+    let along: HeightLine[] = [];
+    let said: ReturnType<typeof heightsSaid> | { total?: string; how?: string } = {};
+    const own = paris || !!cityOf(place.codeInsee);
+    if (own) said = heightsSaid(place.dossier);
     if (paris) {
       if (place.dossier.tierA.documentType === 'PSMV') d.notes.push('Site patrimonial couvert par un plan de sauvegarde et de mise en valeur (PSMV) : ses hauteurs sont sur ses propres plans, que Polis ne lit pas.');
-      zonesOf = (await once(`hauteurs ${place.frame.lon0},${place.frame.lat0}`, () => city('plub_hauteur', place.frame, view)))
+      zonesOf = (await once(`hauteurs ${spot(place, view)}`, () => city('plub_hauteur', place.frame, view)))
         .flatMap(({ v, polys }) => (typeof v.hauteur === 'number' ? [{ text: `${num(v.hauteur)} m`, act: 'PLU bioclimatique, données de la Ville de Paris', polys }] : []));
     } else {
-      zonesOf = (await inBox<PrescriptionProps>('prescription-surf', place, view)).filter((f) => f.properties.typepsc === '39')
-        .map((f) => ({ text: (f.properties.txt?.trim() || plain(prescriptionLabel(f.properties))), act: actOf(f.properties as DocProps), polys: polygons(f.geometry, place.frame) }));
+      // Both or nothing: in Nantes the area says R+1+C and the line on the street R+3+C.
+      const [areas, lines] = await Promise.all(['prescription-surf', 'prescription-lin'].map((l) => inBox<PrescriptionProps>(l, place, view)));
+      const words = (f: Feature<PrescriptionProps>) => f.properties.txt?.trim() || plain(prescriptionLabel(f.properties));
+      along = lines.filter((f) => f.properties.typepsc === '39').map((f) => ({ text: words(f), act: actOf(f.properties as DocProps), lines: linesOf(f.geometry, place.frame) }));
+      if (!own) {
+        // Same measure as the panel in Nantes: an area counts by its share, a line by the length that runs along the parcel.
+        const tall = (all: Feature<PrescriptionProps>[]) => all.filter((f) => f.properties.typepsc === '39' && f.geometry);
+        const metres = new Map<string, number>();
+        for (const f of tall(lines)) { const m = lengthBeside(geometry, f.geometry, LINE_REACH_M); if (m) metres.set(words(f), (metres.get(words(f)) ?? 0) + m); }
+        const by = (front: boolean) => [...metres].filter(([, m]) => (m >= FRONTAGE_M) === front).map(([t]) => t);
+        said = { total: heightsHere([...new Set(tall(areas).filter((f) => coveredShare(geometry, [f.geometry]) >= 0.005).map(words))], by(true), by(false)) };
+        if (by(true).length) said.how = 'Une hauteur de zone et une hauteur de ligne : lisez dans le règlement laquelle s’applique, et où.';
+      }
+      zonesOf = areas.filter((f) => f.properties.typepsc === '39')
+        .map((f) => ({ text: words(f), act: actOf(f.properties as DocProps), polys: polygons(f.geometry, place.frame) }));
     }
     const classes = heightClasses(zonesOf.map((z) => z.text));
     d.legend = paris ? 'Plafond des hauteurs, en mètres' : 'Texte du plan, tel que publié';
@@ -223,13 +302,35 @@ export const heights: MapLayer = {
     d.rows = classes.map((c): ThemeRow => ({ c, value: '' }));
     let rank = 0;
     for (const z of zonesOf) for (const p of z.polys) { const m = middle([p], view); if (m && m.width > 12) d.marks.push({ at: m.at, svg: textPicture(z.text, { size: 12, bold: true }), rank: rank++ - m.width }); }
-    const here = [...new Set(zonesOf.filter((z) => gapTo(place.parcel, z.polys) === 0).map((z) => z.text))];
-    d.total = here.length ? `Au contact de la parcelle : ${here.join(', ')}` : undefined;
-    if (!zonesOf.length) d.notes.push('Aucune hauteur publiée sous forme de zone ici. Elle peut être écrite dans le règlement : non déterminé par ce plan.');
+    const texts = [...new Set(along.map((a) => a.text))].map((text) => ({ text, ...lineStyle(text), lines: joinLines(along.filter((a) => a.text === text).flatMap((a) => a.lines)) })).sort((a, b) => a.level - b.level);
+    const clear = 15 + Math.max(0, ...place.parcel.flatMap((p) => p.ring.map((q) => Math.hypot(...q))));
+    // The highest last: where two run side by side it stays in sight.
+    for (const { text, color, width, dash, lines } of texts) {
+      d.strokes.push({ color: PAPER, width: width + 2.5, opacity: 0.85, lines, key: 'hauteur' }, { color, width, dash, opacity: 1, lines, key: 'hauteur' });
+      d.rows.push({ c: { id: `ligne-${text}`, label: `Hauteur sur rue « ${text} »`, fill: color }, value: '', swatch: sample(color, width * 0.24, dash?.map((v) => +(v * width * 0.24).toFixed(2)).join(' ')) });
+      for (const l of lines) {
+        const seen = pieces(l, view).filter((x) => x.length > 1);
+        if (seen.reduce((m, x) => m + x.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - x[i - 1][0], p[1] - x[i - 1][1]) : 0), 0), 0) < 12) continue;
+        const { near, m } = nearest(seen, [0, 0], clear);
+        d.marks.push({ at: near, svg: textPicture(text, { size: 12, bold: true, color: RAMP[4] }), rank: m - 1e5, key: 'hauteur' });
+      }
+    }
+    const ticks = changes(along);
+    if (ticks.length) {
+      d.strokes.push({ color: INK, width: 1.6, opacity: 1, lines: ticks, key: 'hauteur' });
+      d.rows.push({ c: { id: 'change', label: 'La hauteur sur rue change', fill: INK }, value: '', swatch: (x, y, w, h) => `<path d="M${x} ${y + h / 2}h${w}" stroke="${RAMP[4]}" stroke-width=".6"/><path d="M${x + w / 2} ${y}v${h}" stroke="${INK}" stroke-width=".4"/>` });
+    }
+    d.total = said.total;
+    if (said.how) d.notes.push(`${said.how}`);
+    if (zonesOf.some((z) => /^[<>]/.test(z.text))) d.notes.push('« <10 » : maximum hors tout, en mètres. La moyenne du projet (hauteur de référence) a sa propre limite, au plan. Règlement du PLUm, p. 82 et 83.');
+    if (!zonesOf.length && !along.length) d.notes.push('Aucune hauteur publiée sous forme de zone ici. Elle peut être écrite dans le règlement : non déterminé par ce plan.');
     d.notes.push('Citation du plan, pas une règle confirmée : d’autres articles peuvent abaisser ou relever cette valeur.', TO_CHECK);
-    return { drawing: d, at: new Date(), source: paris ? PARIS : GPU, read: (p) => { const z = zonesOf.filter((x) => inAny(p, x.polys)); return z.length ? { date: `Document : ${listed(z.map((x) => x.act))}`, text: `Inscrit au plan : ${[...new Set(z.map((x) => `« ${x.text} »`))].join(', ')} (à vérifier)`, key: 'hauteur' } : null; } };
+    return { drawing: d, at: new Date(), source: paris ? PARIS : GPU, read: (p, reach) => { const z = [...zonesOf.filter((x) => inAny(p, x.polys)), ...along.filter((x) => x.lines.some((l) => toLine(l, p) <= reach)).map((x) => ({ ...x, text: `${x.text} (ligne)` }))]; return z.length ? { date: `Document : ${listed(z.map((x) => x.act))}`, text: `Inscrit au plan : ${[...new Set(z.map((x) => `« ${x.text} »`))].join(', ')} (à vérifier)`, key: 'hauteur' } : null; } };
   },
 };
+
+/** "noir, trait continu : verticale 20 m…" gives "Filet noir"; a code that is not known stays a question. */
+export const filetName = (text: string): string => (/^code /.test(text) ? 'Filet ?' : `Filet ${text.split(',')[0]}`);
 
 /** Paris: coloured lines of the plan attached to this parcel, already fetched with it. */
 export const filets: MapLayer = {
@@ -243,13 +344,23 @@ export const filets: MapLayer = {
     for (const { line, text } of all) {
       d.strokes.push({ color: PAPER, width: 7, opacity: 0.9, lines: [line], key: 'filet' }, { color: COLOR.prescription, width: 4, opacity: 1, lines: [line], key: 'filet' });
       const at = nearest([line], [0, 0]).near;
-      d.marks.push({ at, svg: textPicture(`Filet, au plan : ${text.split(' : ')[0]}`, { size: 12, bold: true }), anchor: 'top', shift: [0, 5], rank: 0, key: 'filet' });
+      // On the street side, away from the parcel and its number. The motif and the heights are in the card.
+      const svg = textPicture(filetName(text), { size: 12, bold: true });
+      const m = Math.hypot(...at) || 1;
+      d.marks.push({ at, svg, shift: [Math.round((at[0] / m) * (svg.w / 2 + 5)), Math.round((-at[1] / m) * (svg.h / 2 + 5))], rank: 0, key: 'filet' });
     }
-    if (all.length) d.rows = [{ c: { id: 'filet', label: 'Filet rattaché à la parcelle', fill: COLOR.prescription }, value: String(all.length), swatch: sample(COLOR.prescription, 1.1) }];
-    d.notes = [...(all.length ? [] : ['Aucun filet rattaché à cette parcelle dans les données de la Ville.']), 'Tous les filets sont tracés du même trait plein : la couleur et le motif officiels sont écrits à côté.', TO_CHECK];
+    if (all.length) d.rows = [{ c: { id: 'filet', label: `Filet rattaché à la parcelle : ${[...new Set(all.map((f) => f.text))].join(' ; ')} (à vérifier au plan)`, fill: COLOR.prescription }, value: String(all.length), swatch: sample(COLOR.prescription, 1.1) }];
+    d.notes = [...(all.length ? [] : ['Aucun filet rattaché à cette parcelle dans les données de la Ville.']), 'Tous les filets sont tracés du même trait plein : la couleur officielle est écrite à côté, son motif et ses hauteurs dans la légende.', TO_CHECK];
     return { drawing: d, at: new Date(), read: (p, reach) => { const f = all.find((x) => toLine(x.line, p) <= reach); return f ? { text: `Filet de couleur : ${f.text} (à vérifier au plan)`, key: 'filet' } : null; } };
   },
 };
+
+/** One ink, told apart by the line in black and white too. Dashes are in widths of the line. */
+const LINES: [RegExp, number, number[] | undefined][] = [
+  [/evp|ebc/, 2.4, [0.9, 1.1]], [/elpv/, 1.8, [4, 1.6]], [/srv|ceinture/, 1, [1.5, 4]], [/pvp/, 2.8, undefined], [/vec/, 1.4, undefined],
+  [/batmodrn/, 1.8, [12, 2]], [/res_/, 2.2, [6, 3]], [/hmc|ecm|eal/, 1.6, [6, 1.6, 1, 1.6]], [/./, 1.4, [10, 4]],
+];
+export const lineOf = (id: string): { width: number; dash?: number[] } => { const [, width, dash] = LINES.find(([r]) => r.test(id))!; return { width, dash }; };
 
 export const parisProtections: MapLayer = {
   id: 'plu-paris', group: 'Règles (PLU)', title: 'Protections et secteurs (Paris)', source: PARIS, form: 'ligne', reach: 300, where: inParis,
@@ -259,26 +370,31 @@ export const parisProtections: MapLayer = {
     const failed: string[] = [];
     const items = (await Promise.all(PARIS_SETS.map(async ([id, name, title]) => {
       try {
-        const got = await once(`${id} ${place.frame.lon0},${place.frame.lat0}`, () => city(id, place.frame, view));
+        const got = await once(`${id} ${spot(place, view)}`, () => city(id, place.frame, view));
         return got.map(({ v, polys }): Item & { title: string } => {
-          const more = id === 'plub_hmc' && typeof v.ht_hmc === 'number' ? ` : ${num(v.ht_hmc)} m${v.hmc === 'NGF' ? ' NGF' : ''}` : id === 'plub_oap_perim' && v.nom_oap ? ` : ${String(v.nom_oap)}` : id === 'plub_fuseau' && v.fuseau ? ` : ${String(v.fuseau)}` : id === 'plub_sectpart' && v.texte_sp ? ` : ${String(v.texte_sp)}` : '';
-          return { key: id, label: `${name}${more}`, title: title + (id === 'plub_hmc' ? more : ''), acts: new Set<string>(), polys, lines: [], points: [] };
+          const more = id === 'plub_hmc' && typeof v.ht_hmc === 'number' ? ` : ${num(v.ht_hmc)} m${v.hmc === 'NGF' ? ' NGF' : ''}` : id === 'plub_ecm' && v.hauteur ? ` : ${num(Number(v.hauteur))} m` : id === 'plub_oap_perim' && v.nom_oap ? ` : ${String(v.nom_oap)}` : id === 'plub_fuseau' && v.fuseau ? ` : ${String(v.fuseau)}` : id === 'plub_sectpart' && v.texte_sp ? ` : ${String(v.texte_sp)}` : '';
+          return { key: id, label: `${name}${more}`, title: title + (/_(hmc|ecm)$/.test(id) ? more : ''), acts: new Set<string>(), polys, lines: [], points: [] };
         });
       } catch { failed.push(name); return []; }
     }))).flat();
     if (failed.length === PARIS_SETS.length) throw new Error('la Ville de Paris ne répond pas');
     const d = blankDrawing();
+    const { planFacts, paris } = place.dossier;
+    if (paris) {
+      const on = (planFacts ?? []).filter((f) => f.value !== 'hors secteur' && planFactRef(f.label)?.startsWith('plu-paris#')).map((f) => f.label);
+      d.total = `Sur la parcelle : ${on.length ? on.join(' ; ') : 'aucune protection ni secteur dans ces données'}`;
+    }
     items.sort((a, b) => gapTo(place.parcel, a.polys) - gapTo(place.parcel, b.polys));
     items.forEach((i, rank) => {
       const lines = outline(i.polys, view);
       if (!lines.length) return;
-      d.strokes.push({ color: COLOR.prescription, width: 1.6, opacity: 1, lines, key: i.key });
+      d.strokes.push({ color: COLOR.prescription, ...lineOf(i.key), opacity: 1, lines, key: i.key });
       const m = middle(i.polys, view);
       // Dozens of plots of one sector: named once.
       if (m && !(i.key.startsWith('plub_srv') && items.findIndex((x) => x.key.startsWith('plub_srv')) < rank)) d.marks.push({ at: m.at, svg: textPicture(i.title, { size: 11, color: COLOR.prescription }), rank, key: i.key });
     });
-    d.rows = PARIS_SETS.flatMap(([id, name]) => { const n = items.filter((i) => i.key === id).length; return n ? [{ c: { id, label: name, fill: COLOR.prescription }, value: String(n), swatch: sample(COLOR.prescription, 0.6) }] : []; });
-    d.notes = [...(failed.length ? [`Non récupérés, donc non dessinés : ${failed.join(', ')}.`] : []), 'Le nom est écrit dans chaque périmètre ; un seul trait pour tous.', TO_CHECK];
+    d.rows = PARIS_SETS.flatMap(([id, name]) => { const n = items.filter((i) => i.key === id).length; return n ? [{ c: { id, label: name, fill: COLOR.prescription }, value: String(n), swatch: sample(COLOR.prescription, lineOf(id).width * 0.24, lineOf(id).dash?.map((v) => +(v * lineOf(id).width * 0.24).toFixed(2)).join(' ')) }] : []; });
+    d.notes = [...(failed.length ? [`Non récupérés, donc non dessinés : ${failed.join(', ')}.`] : []), 'Le nom, abrégé, est écrit dans chaque périmètre ; la légende le donne en entier. Le trait dit la famille : voyez la légende.', TO_CHECK];
     return { drawing: d, at: new Date(), read: (p, reach) => readItems(items, p, reach) };
   },
 };

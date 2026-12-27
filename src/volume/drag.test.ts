@@ -40,12 +40,62 @@ describe('a drag changes its own volume only', () => {
     expect(mine(remove(moved, 2), shift(start, 1, 2, 0)).blocks.map((b) => b.id)).toEqual([1]);
     const other = ownChange(start);
     const more = addBlock(start, sq(40)).blocks; // number 3, made by someone else
+    let now = more;
     for (let i = 0; i < 2; i++) {
-      const r = other(more, pushWall(start, 1, 0, 1, 1, 1)!).blocks; // splits volume 1: its new parts are 3 and 4 too
+      const r = now = other(now, pushWall(start, 1, 0, 1, 1, 1)!).blocks; // splits volume 1: its new parts are 3 and 4 too
       expect(new Set(r.map((b) => b.id)).size).toBe(r.length);
       expect(byId(r, 3)!.outline[0][0]).toBe(40);
       expect(r.length).toBe(5);
     }
+  });
+  it('leaves a volume removed by someone else removed, whether the drag moved it, made it or carried it', () => {
+    const start = two();
+    const mine = ownChange(start);
+    const moved = mine(start, shift(start, 1, 1, 0)).blocks;
+    const r = mine(remove(moved, 1), shift(start, 1, 2, 0)); // nothing else differs: this used to bring 1 back
+    expect(r.blocks.map((b) => b.id)).toEqual([2]);
+    expect(mine(r.blocks, shift(start, 1, 3, 0)).blocks.map((b) => b.id)).toEqual([2]);
+    const split = ownChange(start);
+    const cut = pushWall(start, 1, 0, 1, 1, 1)!;
+    const made = split(start, cut).blocks;
+    const id = made.find((b) => !byId(start, b.id))!.id;
+    expect(byId(split(remove(made, id), cut).blocks, id)).toBeUndefined();
+  });
+  it('makes undo and redo wait while a volume is held, and what touches it while a finger holds it', () => {
+    const m = model(addBlock(two(), sq(0), 9).blocks); // 3 stands on 1
+    m.edit({ blocks: shift(m.project.blocks, 2, 5, 0) });
+    let told = 0;
+    m.subscribe(() => { told++; });
+    const go = m.hold(3, true);
+    const held = m.project;
+    expect([told, m.busy(), m.canUndo(), m.undo(), m.redo()]).toEqual([1, true, false, false, false]);
+    expect(m.edit({ blocks: remove(held.blocks, 3) })).toBe(false);
+    expect(m.edit({ blocks: resize(held.blocks, 1, { levels: 6 })! })).toBe(false); // 3 would be left floating, or buried
+    expect(m.edit({ blocks: [] })).toBe(false);
+    expect(m.project).toBe(held);
+    expect(m.edit({ blocks: resize(held.blocks, 2, { levels: 6 })! })).toBe(true);
+    go();
+    expect([m.busy(), m.undo(), m.redo()]).toEqual([false, true, true]);
+    const mouse = m.hold(3);
+    expect([m.busy(), m.edit({ blocks: [] }), m.undo()]).toEqual([false, true, false]);
+    mouse();
+    expect(m.undo()).toBe(true);
+  });
+  it('keeps every floor when undo is asked for under a drag by mouse', () => {
+    const m = model();
+    m.edit({ blocks: resize(m.project.blocks, 1, { levels: 4 })! });
+    const start = m.project.blocks;
+    const cut = pushWall(start, 1, 0, 1, 1, 1)!; // one floor of volume 1 is pushed: it becomes several volumes
+    const mine = ownChange(start);
+    const go = m.hold(1);
+    m.drag({ blocks: mine(m.project.blocks, cut).blocks });
+    expect([m.undo(), m.redo()]).toEqual([false, false]);
+    m.drag({ blocks: mine(m.project.blocks, cut).blocks });
+    go();
+    m.endDrag();
+    expect(m.project.blocks.reduce((n, b) => n + b.levels, 0)).toBe(4 + 3);
+    expect(m.undo()).toBe(true);
+    expect(m.project.blocks).toEqual(start);
   });
   it('knows which volumes are held, those they carry included', () => {
     const m = model(addBlock(two(), sq(0), 9).blocks);

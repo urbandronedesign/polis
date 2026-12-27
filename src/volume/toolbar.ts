@@ -41,7 +41,7 @@ export function createToolbar(model: Model) {
   floor.setAttribute('aria-pressed', 'false');
   const erase = button('Supprimer', 'Suppr', ICON.delete, () => {
     const s = model.selected;
-    if (s) model.edit({ blocks: remove(model.project.blocks, s.block) });
+    if (s && !model.busy()) model.edit({ blocks: remove(model.project.blocks, s.block) });
   });
   const hint = el('p', { class: 'vw-hint', role: 'status' });
   const say = (text: string, bad = false) => {
@@ -79,7 +79,7 @@ export function createToolbar(model: Model) {
 
   let project = model.project;
   const state = () => {
-    erase.disabled = !model.selected;
+    erase.disabled = !model.selected || model.busy();
     if (model.project === project) return;
     // The drawing changed (an undo, another view…): what was said about the last step no longer holds.
     project = model.project;

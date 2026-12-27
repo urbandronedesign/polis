@@ -21,6 +21,7 @@ import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
 import { describeRoof, measuredShare, roofsFor } from './roof-data';
 import { importSection } from '../import/section';
+import { scanSection } from '../splat/layer';
 import { createTransit } from './transit';
 import { createSimulation } from '../simulation/simulation';
 import { DRAWING_SCALES, RELIEFS, CONVENTION, planMasse, sectionBody, siteSection, type DrawingScale } from './drawings';
@@ -290,7 +291,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     views.addEventListener('pointerleave', off);
     views.addEventListener('wheel', off, { passive: true });
     const read = createPress();
-    views.addEventListener('pointerdown', (e) => read.down(e, !picking), true);
+    views.addEventListener('pointerdown', (e) => read.down(e, !picking && !scan.takes(e)), true);
     // A click keeps the card in the panel; on a touch screen it is the only way to read a tree.
     views.addEventListener('pointerup', (e) => {
       if (!read.up(e) || !shown || !cardOn) return;
@@ -326,8 +327,9 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     } }, label));
   const shoot = el('button', { class: 'btn', onclick: () => {
     shoot.disabled = true;
-    const text = `Parcelle ${dossier.parcel.id} · ${credit.hidden ? 'IGN BD TOPO' : credit.textContent} · ${new Date().toLocaleDateString('fr-FR')} · volume non vérifié au PLU`;
-    void scene.picture(2400, text).then((blob) => simulation.withKey(blob)).then((blob) => {
+    const scanned = scan.credit();
+    const text = `Parcelle ${dossier.parcel.id} · ${scanned ? `${scanned} · ` : ''}${credit.hidden ? 'IGN BD TOPO' : credit.textContent} · ${new Date().toLocaleDateString('fr-FR')} · volume non vérifié au PLU`;
+    void scan.ready().then(() => scene.picture(2400, text)).then((blob) => simulation.withKey(blob)).then((blob) => {
       if (closed) return;
       if (!blob) {
         cardNote.textContent = 'Image abandonnée : le dessin a changé pendant l’enregistrement. Recommencez.';
@@ -509,6 +511,18 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       });
     },
   });
+  /** A Gaussian splat scan of the site, to look at only. */
+  const scan = scanSection({
+    stage: scene.stage, plan: { host: planBox, at: plan.at }, parcel, parcelId: dossier.parcel.id, ground: () => site?.ground ?? null,
+    showPlan: () => { if (views.dataset.mode === 'scene') modes[1].click(); },
+    onHide: () => { if (!closed) showSite(); },
+    onAim: (why, on) => scene.tools.setAiming(why, on),
+    project: { state: () => model.project, canUndo: model.canUndo, canRedo: model.canRedo, active: () => !covered && !closed && !model.busy() },
+  });
+  /** Blocks that the scan shows leave the 3D view only: plan, section and sun keep them. */
+  function showSite(): void {
+    scene.setSite(seen && { ...seen, neighbours: seen.neighbours.filter((n) => !scan.hides(n)) }, standing());
+  }
   const modelsNow = () => imports.models().filter((m) => m.placement().visible);
   const simulation = createSimulation({
     frame, stage: scene.stage, views, parcel, codeInsee: dossier.parcel.codeInsee, day, minutes,
@@ -530,14 +544,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       stateShown = state;
       scene.setAbsent(state !== 'avec');
       planBox.classList.toggle('no-project', state !== 'avec');
-      scene.setSite(seen, standing());
+      showSite();
     },
-    busy: () => picking || toolbar.busy(),
+    busy: () => picking || scan.aiming() || toolbar.busy(),
   });
   views.append(simulation.bar);
   let simulated: Project | null = null;
   let level = model.project.baseZ;
-  panel.append(projectBox, simulation.root, imports.root, styleBox, treeBox.root, cutBox, drawBox, transit.root, siteBox);
+  panel.append(projectBox, simulation.root, imports.root, scan.root, styleBox, treeBox.root, cutBox, drawBox, transit.root, siteBox);
   google.before(transit.button);
 
 
@@ -579,8 +593,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         return ok;
       }),
       el('div', { class: 'actions' },
-        deliberate(el('button', { class: 'btn' }, 'Repartir d’un rectangle'), 'Remplacer tout le dessin par un rectangle', () => model.edit({ blocks: oneBlock(startOutline(parcel), 4, 3) })),
-        deliberate(el('button', { class: 'btn', disabled: !p.blocks.length }, 'Tout effacer'), 'Effacer tous les volumes', () => model.edit({ blocks: [] }))));
+        deliberate(el('button', { class: 'btn', disabled: model.busy() }, 'Repartir d’un rectangle'), 'Remplacer tout le dessin par un rectangle', () => model.edit({ blocks: oneBlock(startOutline(parcel), 4, 3) })),
+        deliberate(el('button', { class: 'btn', disabled: !p.blocks.length || model.busy() }, 'Tout effacer'), 'Effacer tous les volumes', () => model.edit({ blocks: [] }))));
 
     const tests = testLevels(p, parcel);
     const test = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, 'Cas d’essai de recul'), el('span', { class: 'rstatus' }, p.testRule ? 'affiché' : 'masqué')));
@@ -601,8 +615,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   function blockBox(b: Block): HTMLElement {
     const box = el('div', {});
     const apply = (blocks: Block[] | null) => {
-      if (blocks) model.edit({ blocks });
-      return !!blocks;
+      return !!blocks && model.edit({ blocks });
     };
     const now = () => model.project.blocks;
     box.append(
@@ -635,7 +648,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       b.levels > 1 ? el('button', { class: 'btn', title: 'Pour lui donner sa propre hauteur ou sa propre forme', onclick: () => {
         apply(isolate(now(), b.id, b.levels - 1));
       } }, 'Séparer le dernier étage') : null,
-      el('button', { class: 'btn', title: 'Suppr', onclick: () => apply(remove(now(), b.id)) }, 'Supprimer ce volume')));
+      el('button', { class: 'btn', title: 'Suppr', disabled: model.busy(), onclick: () => apply(remove(now(), b.id)) }, 'Supprimer ce volume')));
     return box;
   }
 
@@ -657,7 +670,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** Everything that shows or counts the surroundings. */
   function changedSite(): void {
     look();
-    scene.setSite(seen, standing());
+    showSite();
     drawPlanStyle();
     plan.refresh();
     if (cutOn) drawCut();
@@ -697,7 +710,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     model.edit({ hidden: now.size ? [...now] : undefined });
   }
   const pressed = createPress();
-  views.addEventListener('pointerdown', (e) => pressed.down(e, picking), true);
+  views.addEventListener('pointerdown', (e) => pressed.down(e, picking && !scan.takes(e)), true);
   views.addEventListener('pointerup', (e) => {
     if (!pressed.up(e)) return;
     const t = e.target as Element;
@@ -812,7 +825,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
           site = { ...site, neighbours: site.neighbours.map((b, i) => ({ ...b, roof: roofs[i] })) };
           roofNote = `Toits : ${measuredShare(site.neighbours)} sur ${site.neighbours.length} bâtiments dessinés d’après le relevé IGN LiDAR HD, sans cheminées ni lucarnes. Les autres restent des blocs plats.`;
           look();
-          scene.setSite(seen, standing());
+          showSite();
           simulation.changedSite();
           drawPlanStyle();
           plan.refresh();
@@ -825,11 +838,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         });
       });
     }
-    scene.setSite(seen, standing());
+    showSite();
     if (cutOn) drawCut();
     transit.setSite(site);
     simulation.changedSite();
     imports.refresh();
+    scan.refresh();
     if (cardOn) void drawStyle();
     scene.update();
     plan.refresh();
@@ -862,6 +876,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     simulation.dispose();
     cancelAnimationFrame(importFrame);
     imports.dispose();
+    scan.dispose();
     scene.dispose();
     root.remove();
     onClose();

@@ -27,6 +27,9 @@ export function pageItemsToText(items: PdfTextItem[]): string {
     .trim();
 }
 
+/** Ends without their blank characters. Page breaks stay: a cover without text is still page 1. */
+export const trimPages = (text: string): string => text.replace(/^[^\S\f]+|[^\S\f]+$/g, '');
+
 export function joinPages(pages: string[]): string {
   return pages.join(PAGE_BREAK);
 }

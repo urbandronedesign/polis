@@ -9,7 +9,7 @@ import { ccw, type Pt } from './frame';
 import { faceOf } from './mesh3d';
 import type { Model, Pick, Project } from './model';
 import { edge, isValid } from './shape';
-import { isTouch, leapt, path, slop, usesFingers } from '../ui/touch';
+import { isTouch, leapt, path, rests, slop, usesFingers } from '../ui/touch';
 import { extent, longestDir, numbersIn, rectangle, snapTo, squared, type Snap } from './snap';
 
 export type Tool = 'push' | 'rect' | 'poly' | 'move';
@@ -70,6 +70,13 @@ const TOUCH_HINT: Partial<Record<Tool, string>> = {
   poly: 'Touchez les coins un par un, sur le sol ou sur un toit. Deux doigts : déplacer et zoomer.',
 };
 
+/** Why the tools rest: points are taken on the scan, or one of its crops is drawn on the plan. */
+export type Rest = 'point' | 'crop';
+const REST_HINT: Record<Rest, string> = {
+  point: 'Touchez un point du scan. Glisser tourne la vue ; les outils de dessin attendent.',
+  crop: 'Découpe du scan : dessinez-la sur le plan. Ici, glisser tourne la vue ; les outils de dessin attendent.',
+};
+
 type Hit = { block: Block; face: ReturnType<typeof faceOf>; level: number; point: THREE.Vector3 };
 type Drawing = { z: number; host: Block | null; dir: Pt; pts: Pt[]; end: Snap | null; down: [number, number] | null };
 
@@ -81,6 +88,9 @@ export function createTools(h: Stage) {
   let held = false;
   let tool: Tool = 'push';
   let floorOnly = false;
+  /** Someone is pointing at the scan: every press is for the camera and for them, none for the tools. */
+  const waits = new Set<Rest>();
+  const aiming = () => waits.size > 0;
   let drawing: Drawing | null = null;
   let drag: ((e: PointerEvent) => void) | null = null;
   let downAt: [number, number] | null = null;
@@ -316,17 +326,22 @@ export function createTools(h: Stage) {
 
   // --- events ----------------------------------------------------------------
   const isDrawTool = () => tool === 'rect' || tool === 'poly';
+  /** The corner this finger was placing is given up. */
+  function undraw(): void {
+    drawing = was;
+    hooks.onDrawing?.(drawing?.pts.length ?? 0);
+    if (!drawing) { hooks.onHint(idleHint()); hooks.onMeasure(''); }
+    preview();
+    owner = null;
+    h.holdCamera(false);
+  }
   /** A second finger. Two that land together are for the view; once the first has begun, it goes on alone. */
   function second(): void {
     downAt = null;
     if (owner === null || going) return;
     const first = owner;
     if (isDrawTool()) {
-      drawing = was;
-      hooks.onDrawing?.(drawing?.pts.length ?? 0);
-      if (!drawing) { hooks.onHint(idleHint()); hooks.onMeasure(''); }
-      preview();
-      owner = null;
+      undraw();
       return; // while drawing, the camera follows every finger already
     }
     release();
@@ -334,7 +349,17 @@ export function createTools(h: Stage) {
     if (at) h.giveFinger?.(new PointerEvent('pointerdown', { pointerId: first, pointerType: 'touch', clientX: at[0], clientY: at[1], button: 0, buttons: 1 }));
   }
   const onDown = (e: PointerEvent) => {
+    if (aiming()) return;
     if (isTouch(e)) {
+      // A palm that rests is not a finger: whoever draws beside it is alone.
+      const pulls = owner !== null && going;
+      const palms = pulls ? [] : [...fingers.keys()].filter(rests);
+      for (const id of palms) {
+        fingers.delete(id);
+        if (owner === id) (isDrawTool() ? undraw : release)();
+      }
+      // The camera still counts the palm: it must not take the two for a zoom.
+      if (palms.length) h.holdCamera(isDrawTool());
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
       if (fingers.size > 1) return second();
     } else if (owner !== null) return;
@@ -355,7 +380,7 @@ export function createTools(h: Stage) {
     owner = e.pointerId;
     going = !isTouch(e);
     held = true;
-    letGo = model.hold(hit.block.id);
+    letGo = model.hold(hit.block.id, isTouch(e));
     h.holdCamera(true);
     canvas.setPointerCapture(e.pointerId);
     clearMarks();
@@ -381,7 +406,7 @@ export function createTools(h: Stage) {
     return going;
   }
   const onMove = (e: PointerEvent) => {
-    if (!follows(e)) return;
+    if (aiming() || !follows(e)) return;
     if (drag) return drag(e);
     if (e.buttons & ~1) return; // turning the view
     if (isDrawTool()) {
@@ -398,6 +423,7 @@ export function createTools(h: Stage) {
     return hit && hit.face !== 'roof' ? null : begin(e);
   }
   const onUp = (e: PointerEvent) => {
+    if (aiming()) return;
     if (isTouch(e)) {
       const known = fingers.get(e.pointerId);
       fingers.delete(e.pointerId);
@@ -445,16 +471,28 @@ export function createTools(h: Stage) {
     drawing = null;
     hooks.onDrawing?.(0);
     clearMarks();
-    canvas.style.cursor = isDrawTool() ? 'crosshair' : '';
-    h.drawButtons(isDrawTool());
+    canvas.style.cursor = isDrawTool() && !aiming() ? 'crosshair' : '';
+    h.drawButtons(isDrawTool() && !aiming());
     hooks.onTool(t);
-    hooks.onHint(idleHint());
+    hooks.onHint(aiming() ? REST_HINT[waits.has('point') ? 'point' : 'crop'] : idleHint());
     hooks.onMeasure('');
   }
   setTool('push');
 
   return {
     setTool,
+    /** The tools rest, the chosen one stays chosen, until every reason to rest is over. A drawing begun is given up. */
+    setAiming(why: Rest, on: boolean) {
+      if (waits.has(why) === on) return;
+      const was = aiming();
+      if (on) waits.add(why); else waits.delete(why);
+      if (was !== aiming()) {
+        release();
+        fingers.clear();
+        downAt = null;
+      }
+      setTool(tool);
+    },
     /** The mesh was rebuilt: a face highlighted before may be gone. */
     refresh() { if (!drawing) clearMarks(); },
     setFloorOnly(on: boolean) {

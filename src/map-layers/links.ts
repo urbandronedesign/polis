@@ -41,4 +41,4 @@ export function riskRef(label: string): string | undefined {
 
 /** Step of the panel where a layer is read; the others have no row there. */
 export const stepOf = (layer: string): 'site' | 'rules' | null =>
-  (layer.startsWith('plu-') ? 'rules' : /^(fait|arrets-proches|soleil-vent-pente|inondation-|sol-|sols-|installations-|no2)/.test(layer) ? 'site' : null);
+  (layer.startsWith('plu-') ? 'rules' : /^(fait|arrets-proches|soleil|vent-pente|inondation-|sol-|sols-|installations-|no2)/.test(layer) ? 'site' : null);

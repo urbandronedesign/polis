@@ -234,7 +234,7 @@ const at = (facts: { label: string; value: string }[], label: string) => facts.f
 
 describe('the plans of Nantes', () => {
   it('H4: "<10" is the highest point, "9" the average', () => {
-    const v = at(plumFacts([surf('39-00', 'hauteur de référence', { txt: '<10', lib_val10: '9', share: 1 })], [], []), 'Hauteur au plan des hauteurs, îlot')[0];
+    const v = at(plumFacts([surf('39-00', 'hauteur de référence', { txt: '<10', lib_val10: '9', share: 1 })], [], []), 'Hauteur au plan, îlot')[0];
     expect(v).toBe('hauteur maximale hors tout « <10 » (m) ; hauteur de référence, moyenne du projet « 9 » (m) (toute la parcelle)');
   });
   it('H4: the same words of the GPU are put right', () => {
@@ -251,7 +251,7 @@ describe('the plans of Nantes', () => {
     expect(planText(rules, 'recul_voie_m')).toBe('Recul ou retrait minimal au plan : « 3.00 » / valeur non publiée ; remplace la règle écrite ; voir au plan de quelle limite. À vérifier au plan.');
   });
   it('M6: no height published is said', () => {
-    expect(at(plumFacts([], [], []), 'Hauteur au plan des hauteurs')).toEqual(['aucune hauteur publiée sur la parcelle']);
+    expect(at(plumFacts([], [], []), 'Hauteur au plan')).toEqual(['aucune hauteur publiée sur la parcelle']);
   });
   it('Low: in Nantes the norm also holds for a single house', () => {
     const rows = [surf('44-01', 'norme plancher', { lib_val10: '0,6' })];

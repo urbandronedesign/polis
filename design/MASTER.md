@@ -140,6 +140,7 @@ glyph + uppercase label** — never colour alone:
 |---|---|---|---|---|---|
 | **Confirmed** | `3px solid --ink` | check `✓` | `--ink` | mono, ink | a cited legal fact (Tier A, or user-confirmed Tier B) — shows source (doc · article · link) |
 | **To confirm** (`.prov.pending`) | `3px double --accent` | `?` | `--accent-ink` | mono, ink | read in the règlement, waiting for the user; not yet a rule |
+| **Typed by a person** (`.prov.typed`) | `7px double --ink` | pencil `✎` | `--ink` | mono, ink | typed with its proof where Polis gives no figure; always labelled "Saisie par une personne" |
 | **Not determined** | `3px dashed --faint` | dash `—` | `--muted` | italic, `--muted`, *no number* | absent from the source; the tool refuses to guess |
 | **Assumption** | `3px dotted --accent` | wave `≈` | `--accent-ink` | mono, dotted underline (editable) | an economic input you own (e.g. DVF-calibrated price) |
 

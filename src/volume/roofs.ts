@@ -5,13 +5,14 @@
  */
 
 import type { Frame, Pt } from './frame';
+import { nationalImages, type National } from './national';
 import { groundAt, HALF, type Ground, type Neighbour } from './site3d';
 
 /** Cells per side; each is 0.5 m, the LiDAR product's own size. */
 export const N = 800;
 export const CELL = (2 * HALF) / N;
-/** Files kept on this computer: twenty sites, 2.5 MB each. */
-const KEEP = 20;
+/** Files kept on this computer: twenty sites, three files and 6.4 MB each. */
+const KEEP = 60;
 
 export interface Survey {
   /** N × N altitudes (m NGF) of what is seen from above. Row 0 = north. */
@@ -23,6 +24,8 @@ export interface Survey {
   trees: Uint8Array;
   /** Date of the flight, when IGN gives it. */
   flown: string | null;
+  /** The same heights as IGN stores them, for the roofs; null when they could not be had. It never fails. */
+  national?: Promise<National | null>;
 }
 
 const cellOf = (v: number) => Math.floor((v + HALF) / CELL);
@@ -194,7 +197,14 @@ async function stored(url: string, good: (r: Response) => Promise<boolean> = asy
   const box = await globalThis.caches?.open('polis-lidar').catch(() => undefined);
   const known = await box?.match(url);
   if (known) return known;
-  const res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
+  let res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
+  // Too many requests, or busy: twice more, after the wait asked for, or a few seconds.
+  for (const wait of [3, 10]) {
+    if (res.status !== 429 && res.status !== 503) break;
+    const asked = Number(res.headers.get('retry-after'));
+    await new Promise((r) => setTimeout(r, 1000 * Math.min(30, asked > 0 ? asked : wait)));
+    res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
+  }
   // WMS answers its errors as XML, with a success code.
   if (!res.ok || /xml|html/.test(res.headers.get('content-type') ?? '')) throw new Error(`IGN HTTP ${res.status}`);
   // "No survey here yet" is not kept: IGN may add one.
@@ -225,7 +235,24 @@ async function dateOf(type: string, field: string, lonLat: [number, number]): Pr
 }
 
 /** A hole would be a false pit or tower: all or nothing. */
-const complete = (b: ArrayBuffer) => b.byteLength === N * N * 4 && new Float32Array(b).every((v) => v > -50 && v < 5000);
+const complete = (b: ArrayBuffer, cells = N * N) => b.byteLength === cells * 4 && new Float32Array(b).every((v) => v > -50 && v < 5000);
+
+/** One image after the other: IGN limits how many are asked for. */
+async function fetchNational({ lon0, lat0 }: Frame): Promise<National | null> {
+  const at = nationalImages(lon0, lat0);
+  if (!at) return null;
+  const got: Float32Array[] = [];
+  try {
+    for (const { url, cells } of at.images) {
+      const b = await (await stored(url, async (r) => complete(await r.arrayBuffer(), cells))).arrayBuffer();
+      if (!complete(b, cells)) return null;
+      got.push(new Float32Array(b));
+    }
+  } catch {
+    return null;
+  }
+  return { lon0, lat0, x: at.x, y: at.y, z: got[0], soil: got[1] };
+}
 
 /** Null where IGN has no LiDAR surface yet: flat-topped blocks are used instead. */
 export async function fetchSurvey(f: Frame, neighbours: Neighbour[], ground: Ground): Promise<Survey | null> {
@@ -242,5 +269,5 @@ export async function fetchSurvey(f: Frame, neighbours: Neighbour[], ground: Gro
   if (!complete(heights)) return null;
   const z = new Float32Array(heights);
   const own = ownersOf(neighbours);
-  return { z, own, roof: roofsOf(z, own), trees: treesOf(z, grow(Uint8Array.from(own, (v) => +(v > 0)), 3), ground), flown };
+  return { z, own, roof: roofsOf(z, own), trees: treesOf(z, grow(Uint8Array.from(own, (v) => +(v > 0)), 3), ground), flown, national: fetchNational(f) };
 }

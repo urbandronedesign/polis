@@ -8,10 +8,12 @@ import { usesFingers } from '../ui/touch';
 import { makeFrame, polygons } from '../volume/frame';
 import { fetchContext, type ContextData, type MapBuilding } from './data';
 import { printSvg, saveSvg } from './output';
+import { boardsOf, sheetOf } from '../map-layers/boards';
+import type { ParcelDossier } from '../plu/fetch';
 import { cellSize, FORMATS, groundBox, SCALES, toSheet, type Format, type Scale } from './geo';
 import { GROUPS } from './themes';
 import { NotCovered, type ThemeMap } from './theme';
-import { MAPS, renderSheet, type MapKind } from './sheet';
+import { CARD, MAPS, minScaleOf, renderSheet, scalesFor, type MapKind } from './sheet';
 
 export interface ContextMapsOptions {
   /** Parcel outline (lon/lat). Without it, give `lon` and `lat`. */
@@ -21,6 +23,10 @@ export interface ContextMapsOptions {
   /** Written under each map's title: address, commune, parcel number. */
   label: string;
   codeInsee?: string | null;
+  /** Adds the PLU, the trees by species and the contour lines, which need the analysis of the parcel. */
+  dossier?: ParcelDossier | null;
+  /** Map shown first: its id on the live map. */
+  first?: string;
   onClose?: () => void;
 }
 
@@ -49,19 +55,28 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
   const keyOf = (m: ThemeMap) => `${m.id} ${format} ${scale}`;
   let format: Format = 'A4';
   let scale: Scale = reach * 2 > groundBox('A4', 2000).y1 ? 5000 : 2000;
+  const own = o.dossier ? boardsOf(o.dossier) : { plu: [], environment: [] };
   let data: ContextData | null = null;
   let run = 0;
 
   const page = el('div', { class: 'cm-page' });
   const readout = el('p', { class: 'cm-read', role: 'status' });
-  const groups = [{ name: 'Bâti', maps: kinds as (MapKind | ThemeMap)[] }, ...GROUPS];
+  const groups = [{ name: 'Bâti', maps: kinds as (MapKind | ThemeMap)[] }, ...(own.plu.length ? [{ name: 'PLU', maps: own.plu as (MapKind | ThemeMap)[] }] : []),
+    ...GROUPS.map((g) => (g.name === 'Environnement' ? { ...g, maps: [...own.environment, ...g.maps] } : g))];
   const titleOf = (k: MapKind | ThemeMap) => (typeof k === 'string' ? MAPS[k].title : k.title);
   const tabs = el('div', { class: 'cm-tabs', role: 'group', 'aria-label': 'Carte' });
   const themes = el('div', { class: 'cm-tabs', role: 'group', 'aria-label': 'Thème' }, ...(groups.length > 1 ? groups.map((g) => el('button', { class: 'chip', type: 'button', onclick: () => choose(g.maps[0]) }, g.name)) : []));
+  /** The scale this map asks for, or the one in use, if the data bear it. */
+  function suited(k: MapKind | ThemeMap): Scale {
+    const fits = scalesFor(k);
+    const best = (typeof k !== 'string' && k.scale) || scale;
+    return fits.includes(best) ? best : fits[0];
+  }
   function choose(k: MapKind | ThemeMap): void {
     kind = k;
-    if (typeof k !== 'string' && k.scale && k.scale !== scale) {
-      scale = k.scale;
+    const next = suited(k);
+    if (next !== scale) {
+      scale = next;
       scalePick.querySelector('select')!.selectedIndex = SCALES.indexOf(scale);
       void load();
     } else show();
@@ -113,6 +128,9 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
   function show(): void {
     const group = groups.find((g) => g.maps.includes(kind))!;
     const had = tabs.contains(document.activeElement) ? [...tabs.children].indexOf(document.activeElement!) : -1;
+    const fits = scalesFor(kind);
+    [...scalePick.querySelectorAll('option')].forEach((x, i) => { x.disabled = !fits.includes(SCALES[i]); });
+    scalePick.title = fits.length < SCALES.length ? `Cette donnée se lit au 1:${minScaleOf(kind).toLocaleString('fr-FR')} ou de plus loin.` : '';
     [...themes.children].forEach((b, i) => { b.classList.toggle('on', groups[i] === group); b.setAttribute('aria-pressed', String(groups[i] === group)); });
     tabs.replaceChildren(...group.maps.map((k) => el('button', { class: k === kind ? 'btn on' : 'btn', type: 'button', 'aria-pressed': String(k === kind), onclick: () => choose(k) }, titleOf(k))));
     if (had >= 0) (tabs.children[had] as HTMLElement | undefined)?.focus();
@@ -194,6 +212,12 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
 
   document.body.append(dialog);
   dialog.showModal();
+  const start = o.first && groups.flatMap((g) => g.maps).find((m) => (typeof m === 'string' ? CARD[m] : m.id) === sheetOf(o.first!));
+  if (start) {
+    kind = start;
+    scale = suited(start);
+    scalePick.querySelector('select')!.selectedIndex = SCALES.indexOf(scale);
+  }
   void load();
   return () => dialog.close();
 }

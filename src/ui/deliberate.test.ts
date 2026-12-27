@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RULES, createSlide } from './deliberate';
-import { LEAP, createPress, leapt } from './touch';
+import { LEAP, byFinger, createPress, leapt, takesTap } from './touch';
 
 /** A straight slide of `far` px in `ms`, one reading every 8 ms. */
 function run(far: number, ms: number, o: { drift?: number; pauseFirst?: number } = {}) {
@@ -52,6 +52,12 @@ describe('the slow slide', () => {
 });
 
 describe('fingers', () => {
+  it('beside a resting palm, a tap leaves a disabled button alone', () => {
+    const button = (disabled: boolean, isConnected = true) => ({ isConnected, matches: (s: string) => s === ':disabled' && disabled });
+    expect(takesTap(button(false))).toBe(true);
+    expect(takesTap(button(true))).toBe(false);
+    expect(takesTap(button(false, false))).toBe(false);
+  });
   it('a leap is a matter of distance alone', () => {
     expect(leapt([0, 0], [[LEAP + 1, 0]])).toBe(true);
     // Far, but with every reading on the way: a slow image, not a leap.
@@ -66,5 +72,16 @@ describe('fingers', () => {
       return p.up(e(type, to));
     };
     expect([go('mouse', 3), go('mouse', 4), go('touch', 8), go('touch', 11), go('touch', 0, true)]).toEqual([true, false, true, false, false]);
+  });
+});
+
+describe('who may skip the slide', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const says = () => ['touch', 'pen', 'mouse', ''].map((pointerType) => byFinger({ pointerType } as unknown as Event));
+  it('the mouse and the keyboard; on a table screen, the keyboard alone', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    expect(says()).toEqual([true, true, false, false]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'polis.table' ? '1' : null) });
+    expect(says()).toEqual([true, true, true, false]);
   });
 });

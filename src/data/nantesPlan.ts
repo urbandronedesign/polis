@@ -4,9 +4,9 @@
  * sheet linked beside it: never a rule, never a value for a calculation.
  */
 
-import type { Geometry, ParcelFeature, Position } from './apicarto';
+import type { Geometry, ParcelFeature } from './apicarto';
 import { cached } from './cache';
-import { bbox, coveredShare, distanceToM } from './geometry';
+import { bbox, coveredShare, lengthBeside } from './geometry';
 import { toWkt, type PlanFact } from './parisHeights';
 
 const PORTAL = 'https://data.nantesmetropole.fr';
@@ -26,6 +26,8 @@ export interface PlumRow {
   lib_val11?: string | null;
   /** Share of the parcel under the shape; absent for a line or when it was not measured. */
   share?: number;
+  /** Metres of a line that run along the parcel; absent when not measured. */
+  alongM?: number;
 }
 
 /** One sheet of the plans, for a square of the grid. */
@@ -36,6 +38,13 @@ export interface PlumSheet {
 }
 
 const HAZARDS = ['Aléa très fort', 'Aléa fort', 'Aléa moyen', 'Aléa faible'];
+/** Drawn at the edge of the street, a little off the cadastre: a parcel's own line can miss it by a few centimetres. */
+export const LINE_REACH_M = 2;
+/** Shorter than this, a line may only turn the corner and be the neighbour's (44109 HS 0019: R+3+C over 2 m). */
+export const FRONTAGE_M = 4.5;
+const RULEBOOK = 'https://metropole.nantes.fr/files/live/sites/metropolenantesfr/files/plum_appro/4_R%c3%a8glement/4-1_R%c3%a8glement_%c3%a9crit/4-1-1_R%c3%a8glement/R%c3%a8glement.pdf';
+/** Read on these pages of the text of 6 February 2026. None of them says how deep the height of a line goes. */
+const TWO_HEIGHTS = 'elle vaut pour une construction dont 80 % d’une façade au moins est à moins de 8 m de la voie (p. 18 et 21). Les deux hauteurs peuvent se cumuler ; exception possible en secteur patrimonial (p. 36). Jusqu’à quelle profondeur : ces pages ne le disent pas';
 const uniq = (list: (string | null | undefined)[]) => [...new Set(list.filter((s): s is string => !!s?.trim()).map((s) => s.trim()))];
 const pct = (s: number) => (s > 0.995 ? 'toute la parcelle' : `${Math.max(1, Math.round(s * 100))} % de la parcelle`);
 
@@ -56,12 +65,20 @@ export function plumFacts(surfaces: PlumRow[], lines: PlumRow[], sheets: PlumShe
   // On a "hauteur de référence" (39-00) `txt` is the highest point allowed and `lib_val10` the average (UMb, B.1.2.1, p. 82-83).
   const height = (r: PlumRow) => (r.lib_val9 === '39-00'
     ? [r.txt && `hauteur maximale hors tout « ${r.txt.trim()} » (m)`, r.lib_val10 && `hauteur de référence, moyenne du projet « ${r.lib_val10.trim()} » (m)`].filter(Boolean).join(' ; ')
-    : [r.txt?.trim(), r.libelle?.trim()].filter(Boolean).join(' — '));
+    : [r.txt?.trim(), r.txt && r.libelle?.trim() === 'hauteur par niveaux, hors tout' ? '' : r.libelle?.trim()].filter(Boolean).join(' — '));
   const blocks = new Map<string, number>();
   for (const r of of(surfaces, /^39-/)) blocks.set(height(r), (blocks.get(height(r)) ?? 0) + (r.share ?? 0));
-  add('Hauteur au plan des hauteurs, îlot', [...blocks].map(([t, s]) => (s ? `${t} (${pct(Math.min(1, s))})` : t)), hauteurs[0] ?? page('prescription-surf'));
-  add('Hauteur au plan des hauteurs, ligne à moins de 2 m de la parcelle', uniq(of(lines, /^39-/).map(height)), hauteurs[0] ?? page('prescription-lin'));
-  if (![...surfaces, ...lines].some((r) => r.lib_val9?.startsWith('39-'))) add('Hauteur au plan des hauteurs', ['aucune hauteur publiée sur la parcelle'], hauteurs[0] ?? page('prescription-surf'));
+  const along = new Map<string, number | undefined>();
+  for (const r of of(lines, /^39-/)) along.set(height(r), r.alongM === undefined ? along.get(height(r)) : (along.get(height(r)) ?? 0) + r.alongM);
+  const street = [...along].filter(([, m]) => m === undefined || m >= FRONTAGE_M);
+  const corner = [...along].filter(([, m]) => m !== undefined && m < FRONTAGE_M);
+  // The first two are read together, the street first: one alone would look like the answer. Both go beside the written rule.
+  const tall = (label: string, value: string, dataset: string) => out.push({ label, value, source, url: hauteurs[0] ?? page(dataset), beside: ['hauteur_max_m', 'niveaux_max'] });
+  if (street.length) tall('Hauteur au plan, construction sur rue', street.map(([t, m]) => `${t}, ligne du plan (épannelage)${m ? ` sur ${Math.round(m)} m` : ''}`).join(' / '), 'prescription-lin');
+  if (blocks.size) tall(`Hauteur au plan, ${street.length ? 'reste de l’îlot' : 'îlot'}`, [...blocks].sort((a, b) => b[1] - a[1]).map(([t, s]) => (s ? `${t} (${pct(Math.min(1, s))})` : t)).join(' / '), 'prescription-surf');
+  if (corner.length) tall('Hauteur au plan, ligne au coin de la parcelle', corner.map(([t, m]) => `${t}, sur ${Math.max(1, Math.round(m!))} m seulement : peut être celle du voisin`).join(' / '), 'prescription-lin');
+  if (street.length) out.push({ label: 'Lire la hauteur sur rue', value: TWO_HEIGHTS, source: 'Nantes Métropole, règlement du PLUm, texte du 6 février 2026', url: RULEBOOK, beside: ['hauteur_max_m', 'niveaux_max'] });
+  if (!along.size && !blocks.size) tall('Hauteur au plan', 'aucune hauteur publiée sur la parcelle', 'prescription-surf');
   // Street or neighbours: the data does not say. "Chaque règle d’implantation … est fixée soit par le règlement écrit soit par le règlement graphique" (p. 34).
   const setbacks = uniq(of(lines, /^15-01/).map((r) => (/\d/.test(r.txt ?? '') ? `« ${r.txt!.trim()} »` : 'valeur non publiée')));
   if (setbacks.length) out.push({ label: 'Recul ou retrait minimal au plan', value: `${setbacks.join(' / ')} ; remplace la règle écrite ; voir au plan de quelle limite`, source, url: sheet('url_f422')[0] ?? page('prescription-lin'), beside: ['recul_voie_m', 'retrait_limites_m'] });
@@ -101,34 +118,13 @@ async function json<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Drawn at the edge of the street, a little off the cadastre: a parcel's own line can miss it by a few centimetres. */
-const LINE_REACH_M = 2;
-
 /** A little more than the parcel: its bounding box, 5 m wider on each side. */
-function around(g: Geometry): { wkt: string; holds: (p: Position) => boolean } {
+function around(g: Geometry): string {
   const [w, s, e, n] = bbox(g);
   const dy = 5 / 111_320;
   const dx = dy / Math.cos((s * Math.PI) / 180);
   const [x0, y0, x1, y1] = [w - dx, s - dy, e + dx, n + dy];
-  return {
-    wkt: `POLYGON((${x0} ${y0},${x1} ${y0},${x1} ${y1},${x0} ${y1},${x0} ${y0}))`,
-    holds: ([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1,
-  };
-}
-
-/** Pure: does this line run in the parcel or within `LINE_REACH_M` of it? Tried every half metre near the parcel. */
-export function lineReaches(parcel: Geometry, line: { type: string; coordinates: unknown }): boolean {
-  const { holds } = around(parcel);
-  const parts = (line.type === 'MultiLineString' ? line.coordinates : [line.coordinates]) as Position[][];
-  return parts.some((pts) => pts.some((a, i) => {
-    const b = pts[i + 1] ?? a;
-    const n = Math.max(1, Math.ceil((Math.hypot(b[0] - a[0], b[1] - a[1]) * 111_320) / 0.5));
-    for (let k = 0; k <= n; k++) {
-      const p: Position = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
-      if (holds(p) && distanceToM(parcel, p[0], p[1]) <= LINE_REACH_M) return true;
-    }
-    return false;
-  }));
+  return `POLYGON((${x0} ${y0},${x1} ${y0},${x1} ${y1},${x0} ${y1},${x0} ${y0}))`;
 }
 
 type Shaped = { geo_shape?: { geometry: Geometry } | null };
@@ -137,7 +133,7 @@ type Shaped = { geo_shape?: { geometry: Geometry } | null };
 export async function nantesPlan(parcel: ParcelFeature): Promise<PlanFact[]> {
   const wkt = toWkt(parcel.geometry);
   if (!wkt) throw new Error('géométrie de la parcelle non reconnue');
-  return cached(`nantes-plan2:${parcel.idu ?? wkt}`, DAY, async () => {
+  return cached(`nantes-plan3:${parcel.idu ?? wkt}`, DAY, async () => {
     const rows = async <T>(dataset: string, select: string, where = '', area = wkt): Promise<T[]> => {
       const q = new URLSearchParams({ select, where: `${where && `${where} and `}intersects(geo_shape, geom'${area}')`, limit: String(LIMIT) });
       const { total_count, results } = await json<{ total_count: number; results: T[] }>(`${DATASETS}${dataset}/records?${q}`);
@@ -149,7 +145,7 @@ export async function nantesPlan(parcel: ParcelFeature): Promise<PlanFact[]> {
       rows<PlumRow & Shaped>('prescription-surf', `${fields},geo_shape`, '(startswith(lib_val9, "39-") or startswith(lib_val9, "02-02") or startswith(lib_val9, "18-0") or startswith(lib_val9, "22-") or startswith(lib_val9, "15-"))'),
       // Areas as large as the city: their outline is megabytes, and touching one is enough to list it.
       rows<PlumRow>('prescription-surf', fields, 'startswith(lib_val9, "44-")'),
-      rows<PlumRow & Shaped>('prescription-lin', 'libelle,txt,lib_val3,lib_val9,geo_shape', '(startswith(lib_val9, "39-") or startswith(lib_val9, "15-") or startswith(lib_val9, "22-"))', around(parcel.geometry).wkt),
+      rows<PlumRow & Shaped>('prescription-lin', 'libelle,txt,lib_val3,lib_val9,geo_shape', '(startswith(lib_val9, "39-") or startswith(lib_val9, "15-") or startswith(lib_val9, "22-"))', around(parcel.geometry)),
       rows<PlumSheet>('grille-numerique', 'url_f422,url_f423,url_f426'),
       json<{ metas?: { default?: { data_processed?: string } } }>(`${DATASETS}prescription-surf`).catch(() => undefined),
     ]);
@@ -157,7 +153,7 @@ export async function nantesPlan(parcel: ParcelFeature): Promise<PlanFact[]> {
     const surfaces = shaped
       .map(({ geo_shape, ...r }): PlumRow => ({ ...r, share: geo_shape ? coveredShare(parcel.geometry, [geo_shape.geometry]) : undefined }))
       .filter((r) => r.share === undefined || r.share >= 0.005 || r.lib_val9?.startsWith('02-'));
-    const lines = near.filter((r) => !r.geo_shape || lineReaches(parcel.geometry, r.geo_shape.geometry)).map(({ geo_shape: _, ...r }): PlumRow => r);
+    const lines = near.map(({ geo_shape, ...r }): PlumRow => ({ ...r, alongM: geo_shape ? lengthBeside(parcel.geometry, geo_shape.geometry, LINE_REACH_M) : undefined })).filter((r) => r.alongM !== 0);
     return plumFacts([...surfaces, ...zones], lines, sheets, meta?.metas?.default?.data_processed, parcel.codeInsee === '44109');
   });
 }

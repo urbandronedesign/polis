@@ -9,6 +9,8 @@ import type { Zone } from './brgm';
 export const INDICATIVE = 'Information indicative, sans valeur réglementaire. À vérifier dans le document officiel.';
 export const NOTHING = 'aucune zone cartographiée par cette source ici, cela ne veut pas dire aucun risque';
 export const GEORISQUES = 'Géorisques (État, BRGM), Licence Ouverte 2.0';
+/** For the sets whose licence was not read at the source. */
+export const GEORISQUES_UNREAD = 'Géorisques (État, BRGM), licence à confirmer';
 
 /**
  * What a source says of a place. The fourth answer, "not retrieved", is `load` throwing: the sheet is then not drawn.

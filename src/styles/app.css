@@ -167,6 +167,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Extracted, waiting for the user: not a confirmed rule yet */
 .prov.pending { border-left: 3px double var(--accent); }
 .prov.pending .plabel { color: var(--accent-ink); }
+.prov.typed { border-left: 7px double var(--ink); }
+.prov.typed .plabel { color: var(--ink); }
 .prov.undetermined { border-left: 3px dashed var(--faint); }
 .prov.undetermined .plabel, .prov.undetermined .pval { color: var(--muted); font-style: italic; }
 .prov.assumption { border-left: 3px dotted var(--accent); }
@@ -229,6 +231,29 @@ a.btn { text-decoration: none; }
 .field { margin: 10px 0; }
 .field label { display: block; font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px; }
 .field .unit { text-transform: none; letter-spacing: 0; }
+.field-help { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.field-error { margin: 4px 0 0; padding-left: 8px; border-left: 3px solid var(--nogo); font-size: 13px; color: var(--ink); }
+.field-error::before { content: 'Erreur : '; font-weight: 600; }
+.inp[aria-invalid] { border: 2px solid var(--nogo); }
+
+/* A rule typed by a person (src/ui/typed.ts) */
+.typed-card { padding: 10px 0 14px; border-bottom: 1px dashed var(--hairline); }
+.typed-card .quote, .typed-form .quote { white-space: pre-line; overflow-wrap: anywhere; }
+.typed-form { margin-top: 12px; padding: 12px; border: 1px solid var(--faint); border-radius: var(--r-input); background: var(--surface); }
+.typed-form textarea { resize: vertical; font-family: var(--font-ui); font-size: 14px; }
+.typed-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: start; }
+.typed-mark { display: block; }
+.typed-ticks { margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
+.typed-ticks legend { padding: 0; font-weight: 600; font-size: 13px; }
+.typed-ticks label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; font-size: 13px; }
+.typed-ticks input { flex: none; margin-top: 2px; }
+.typed-ticks .said { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.more > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 0; cursor: pointer; color: var(--accent-ink); white-space: normal; list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary > span { text-decoration: underline; }
+.more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more-warn { color: var(--ink); }
+.more:not([open]) .more-close, .more[open] .more-open { display: none; }
 .field .inp, .field select, .field textarea { width: 100%; }
 select.inp {
   appearance: none; padding-right: 30px; background-repeat: no-repeat; background-size: 5px 5px;

@@ -21,6 +21,8 @@ import { findZoneChapter } from '../kb/chunk';
 import { pageAt } from '../plu/pdfText';
 import { isUnreadPsmv, PSMV_MESSAGE } from '../plu/psmv';
 import { readingNotes } from '../plu/readingNotes';
+import { WAITS_WHY } from '../plu/reread';
+import { rulesOf, TYPED, typedLabel, typedMark } from '../plu/typed';
 import { givesFigures, NO_FIGURES, NO_FIGURES_WHY } from '../plu/unchecked';
 import { statements, type Reading } from '../plu/readings';
 import { validateRule, type PluRule } from '../plu/rules';
@@ -241,9 +243,9 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const link = d.tierA.citation.url;
         const document = [d.tierA.documentType, d.tierA.partition].filter(Boolean).join(' ');
         const sources: ChatSource[] = [];
-        const rules = d.rules.filter((r) => !regle || r.key === regle).map((raw) => {
+        const rules = rulesOf(d).filter((r) => !regle || r.key === regle).map((raw) => {
           const r = validateRule(raw); // unsourced value ⇒ not determined, whatever was stored
-          const base = { regle: r.key, sujet: r.label, ...(r.review ? { a_revoir: r.review.why === NO_FIGURES_WHY ? `une valeur retenue auparavant ne compte plus : ${NO_FIGURES_WHY}` : 'une valeur retenue auparavant a été retirée après une meilleure lecture ; l’utilisateur doit choisir de nouveau' } : {}) };
+          const base = { regle: r.key, sujet: r.label, ...(r.review ? { a_revoir: [NO_FIGURES_WHY, WAITS_WHY].includes(r.review.why) ? `une valeur retenue auparavant ne compte ${r.review.why === WAITS_WHY ? 'pas pour l’instant' : 'plus'} : ${r.review.why}` : 'une valeur retenue auparavant a été retirée après une meilleure lecture ; l’utilisateur doit choisir de nouveau' } : {}) };
           const readings = (r.readings ?? []).filter((x) => x.quote.trim() && x.article.trim())
             .sort((a, b) => rank(a) - rank(b)); // the parcel's own rules first: the list is cut below
           const read = {
@@ -266,14 +268,15 @@ export function createTools(ctx: AppContext): PolisTool[] {
           }
           const c = r.citation!;
           const url = c.url ?? link;
-          const status = r.confirmed ? `retenue par l’utilisateur${r.special ? ', extrait d’un secteur ou cas particulier qu’il déclare applicable' : ''}` : 'proposée, non confirmée par l’utilisateur';
+          const status = r.typed ? `retenue par l’utilisateur. ${typedMark(r)}, pas lue par Polis` : r.confirmed ? `retenue par l’utilisateur${r.special ? ', extrait d’un secteur ou cas particulier qu’il déclare applicable' : ''}` : 'proposée, non confirmée par l’utilisateur';
           const value = shown(r, r.value);
           const conditions = conditionsOf(c.quote);
           sources.unshift({
             kind: 'extrait', parcelId: d.parcel.id, label: r.label, quote: c.quote, conditions, scope: r.note, value, article: c.article, page: c.page, document: c.documentTitle ?? document, url, status,
           });
-          return { ...base, valeur: value, statut: status, citation: cut(oneLine(c.quote), 700), ...limits(conditions), article: c.article, page: c.page ?? 'inconnue', lien: url ?? NO_LINK, ...(readings.length ? read : {}) };
+          return { ...base, valeur: value, statut: status, ...(r.typed ? { origine: typedMark(r) } : {}), ...(r.typed && r.note ? { a_verifier: r.note } : {}), citation: cut(oneLine(c.quote), 700), ...limits(conditions), article: c.article, page: c.page ?? 'inconnue', lien: url ?? NO_LINK, ...(readings.length ? read : {}) };
         });
+        const waiting = (d.typed ?? []).filter((t) => !t.rule || !t.entry.confirmed);
         const plan = planGroup(d);
         /** How to read this town's document. Never among the sources: it backs nothing. */
         const notes = readingNotes(d.tierA.partition);
@@ -281,7 +284,8 @@ export function createTools(ctx: AppContext): PolisTool[] {
         return {
           data: {
             ...(plan.data.length ? { lu_sur_le_plan_a_verifier: plan.data } : {}),
-            zone: d.tierA.zoneCode ?? UNDETERMINED, document, ...(notes ? { notes_de_lecture: notes } : {}), ...(anything ? {} : { avertissement: NOT_READ }), ...(givesFigures(d) ? {} : { sans_chiffres: `${NO_FIGURES} Ne présente aucun nombre d’un extrait comme la règle de la parcelle.` }), regles: rules,
+            zone: d.tierA.zoneCode ?? UNDETERMINED, document, ...(notes ? { notes_de_lecture: notes } : {}), ...(anything ? {} : { avertissement: NOT_READ }), ...(givesFigures(d) ? {} : { sans_chiffres: `${NO_FIGURES} Ne présente aucun nombre d’un extrait comme la règle de la parcelle${d.typed?.length ? `, sauf une règle marquée « ${TYPED} » : dites alors qu’une personne l’a saisie` : ''}.` }), regles: rules,
+            ...(waiting.length ? { saisies_non_utilisees: waiting.map((t) => `${typedLabel(t.entry)} : ${TYPED}, à vérifier, non déterminée pour l’instant`) } : {}),
             rappel: 'Seul l’utilisateur peut retenir une règle, dans le dossier. Un extrait non retenu n’est pas une règle confirmée. Donnez toujours la condition ou le lieu où l’extrait s’applique (« ou »), et son « exception_ou_condition » quand il y en a une.',
           },
           sources: [...sources, ...plan.sources],
@@ -454,8 +458,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const mine = w.model.project;
         ctx.changed?.(details, () => {
           if (ctx.workshop() !== w || w.model.project !== mine) return false;
-          w.model.undo();
-          return true;
+          return w.model.undo();
         });
         return { data: { fait: details, annulable: 'bouton « Annuler » de l’atelier', rappel: 'Non vérifié au PLU.' } };
       },

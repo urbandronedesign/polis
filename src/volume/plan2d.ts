@@ -1,7 +1,7 @@
 /** 2D plan (SVG, metres, north up). Reads the model; edits go back through it. */
 
 import { byId, ownChange, pushWall, ringsOf, shift, type Block } from './blocks';
-import { isTouch, leapt, path, slop } from '../ui/touch';
+import { isTouch, leapt, path, rests, slop } from '../ui/touch';
 import { edge } from './shape';
 import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
@@ -209,7 +209,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     const on = t.wall ? t.block : t.body;
     if (on && model.isHeld(Number(on))) return;
     owner = e.pointerId;
-    if (on) letGo = model.hold(Number(on));
+    if (on) letGo = model.hold(Number(on), isTouch(e));
     if (t.cut && cut) {
       const { a, b } = cut.line;
       const held = t.cut;
@@ -321,6 +321,14 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     drawFront();
   }
   function touchDown(e: PointerEvent): void {
+    // A palm that rests is not a finger: whoever draws beside it is alone.
+    for (const id of [...fingers.keys()]) {
+      if (!rests(id) || (owner === id && !tap && !panning)) continue; // a volume being pulled is held, even by a finger that waits
+      fingers.delete(id);
+      if (pinch?.ids.includes(id)) pinch = null;
+      if (owner === id) stop();
+    }
+    if (!fingers.size) { tap = null; panning = false; }
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size > 2) return;
     if (fingers.size === 1) {

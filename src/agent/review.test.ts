@@ -91,3 +91,14 @@ describe('reviewBrief — deterministic red-flags', () => {
     expect(sevs.indexOf('high')).toBeLessThanOrEqual(sevs.indexOf('medium') === -1 ? 99 : sevs.indexOf('medium'));
   });
 });
+
+describe('two heights on the plan', () => {
+  const plan = (texts: string[]) => tierA({ planRules: texts.map((text) => ({ key: 'hauteur_max_m' as const, text, said: true as const })) });
+  const both = ['Hauteur au plan, construction sur rue : R+3+C', 'Hauteur au plan, reste de l’îlot : R+1+C'];
+  it('are both said, without choosing', () => {
+    const f = reviewBrief(ctx({ tierA: plan(both) })).flags.find((x) => x.title === 'Deux hauteurs au plan')!;
+    expect(f.detail).toContain('R+3+C');
+    expect(f.detail).toContain('R+1+C');
+  });
+  it('are not invented when there is one', () => expect(reviewBrief(ctx({ tierA: plan(both.slice(1)) })).flags.some((x) => x.title === 'Deux hauteurs au plan')).toBe(false));
+});

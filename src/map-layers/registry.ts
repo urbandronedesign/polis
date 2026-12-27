@@ -7,7 +7,7 @@
 import { GROUPS as SHEETS } from '../context/themes';
 import { NotCovered, type ThemeMap } from '../context/theme';
 import { covered } from '../context/themes/population/squares';
-import { around } from './around';
+import { sunPath, windAndSlope } from './around';
 import { GROUPS, type Group, type MapLayer } from './model';
 import { filets, heights, parisProtections, prescriptions, servitudes, zones } from './plu';
 import { BUILT, fromTheme, idf, nearParis, type ThemeOptions } from './themes';
@@ -50,7 +50,7 @@ const OWN: MapLayer[] = [
   zones, prescriptions, servitudes, heights, filets, parisProtections, nearStops,
   fromTheme(BUILT.plein, built), fromTheme(BUILT.usage, built), fromTheme(BUILT.hauteur, built), fromTheme(BUILT.density, built), roofs,
   fromTheme(BUILT.streets, { ...built, form: 'ligne' }),
-  trees, relief, around, fromTheme(BUILT.age, { ...built, group: 'Histoire' }),
+  trees, relief, sunPath, windAndSlope, fromTheme(BUILT.age, { ...built, group: 'Histoire' }),
 ];
 
 const PRODUCERS = ['IGN', 'OpenStreetMap', 'Géoportail de l’urbanisme', 'Ville de Paris', 'Géorisques', 'INSEE', 'Airparif', 'Île-de-France Mobilités', 'Météo-France', 'Open-Meteo', 'DRIEAT', 'Cerema',

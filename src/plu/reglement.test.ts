@@ -1,9 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { blankRuleSet } from './catalog';
 import type { ParcelDossier } from './fetch';
 import { PAGE_BREAK } from './pdfText';
 import { isUnreadPsmv, PSMV_MESSAGE } from './psmv';
-import { reglementReader, type Desk } from './reglement';
+import { FETCH_FIRST, reglementReader, type Desk } from './reglement';
 import type { DocumentType } from './trust';
 
 const text = (zone: string, m: number) => `DISPOSITIONS APPLICABLES À LA ZONE ${zone}\n${PAGE_BREAK}ARTICLE ${zone} 10 - HAUTEUR MAXIMALE DES CONSTRUCTIONS
@@ -20,21 +21,17 @@ function app(first: ParcelDossier, over: Partial<Desk> = {}) {
   const said: string[] = [];
   let open: ParcelDossier | null = first;
   const desk: Desk = {
-    current: () => open, cachedText: async () => undefined, docBase: () => undefined,
-    saveText: (id) => log.push(`text ${id}`), saveUrl: (id) => log.push(`url ${id}`),
-    fromGpu: async () => ({ text: text('UA', 12) }), fromUrl: async () => ({ text: text('UA', 12) }),
-    box: (t) => log.push(`box ${t.slice(0, 12)}`), say: (m) => said.push(m), changed: () => log.push('rules'), ...over,
+    current: () => open, cachedText: async () => undefined,
+    saveText: (id) => log.push(`text ${id}`),
+    fromGpu: async () => ({ text: text('UA', 12) }),
+    say: (m) => said.push(m), changed: () => log.push('rules'), ...over,
   };
   return { reader: reglementReader(desk), log, said, switchTo: (d: ParcelDossier | null) => { open = d; log.length = 0; } };
 }
 const height = (d: ParcelDossier) => d.rules.find((r) => r.key === 'hauteur_max_m')?.readings?.map((r) => r.value);
 
 describe('another parcel is opened during a download', () => {
-  const ways: [string, 'fetchFromGpu' | 'fetchFromUrl', 'fromGpu' | 'fromUrl' | 'cachedText'][] = [
-    ['the GPU answers late', 'fetchFromGpu', 'fromGpu'], ['the address answers late', 'fetchFromUrl', 'fromUrl'],
-    ['the kept text comes late (GPU)', 'fetchFromGpu', 'cachedText'], ['the kept text comes late (address)', 'fetchFromUrl', 'cachedText'],
-  ];
-  for (const [name, action, wait] of ways) {
+  for (const [name, wait] of [['the GPU answers late', 'fromGpu'], ['the kept text comes late', 'cachedText']] as const) {
     for (const answer of ['text', 'nothing'] as const) {
       it(`${name}, with ${answer}: nothing saved, nothing shown, neither parcel changed`, async () => {
         const a = dossier('A', 'UA');
@@ -43,7 +40,7 @@ describe('another parcel is opened during a download', () => {
         const late = new Promise<void>((r) => { release = r; });
         const t = answer === 'text' ? text('UA', 12) : null;
         const { reader, log, said, switchTo } = app(a, { [wait]: async () => { await late; return wait === 'cachedText' ? t ?? undefined : { text: t }; } });
-        const running = reader[action]();
+        const running = reader.fetchFromGpu();
         await Promise.resolve(); await Promise.resolve();
         switchTo(b);
         release();
@@ -62,17 +59,33 @@ describe('another parcel is opened during a download', () => {
   });
 });
 
-describe('the local model answers after minutes', () => {
-  it('for a parcel closed since: nothing changes; for the open one its rules do', async () => {
-    const a = dossier('A', 'UA');
-    const b = dossier('B', 'UA');
-    const { reader, log, switchTo } = app(a);
-    let seen: boolean | undefined;
-    await reader.extract(async (_, open) => { switchTo(b); seen = open(); return [{ ...a.rules[0], value: 1 }]; });
-    expect({ seen, log, a: a.rules.length, b: b.rules.length }).toEqual({ seen: false, log: [], a: blankRuleSet().length, b: blankRuleSet().length });
-    await reader.extract(async () => [{ ...b.rules[0], value: 1 }]);
-    expect(b.rules).toHaveLength(1);
-    expect(log).toEqual(['rules']);
+describe('one way in: the zone’s chapter in the file of the GPU', () => {
+  const both = `${text('UA', 12)}\f${text('UE', 18)}`;
+  it('no path reads words that are pasted, or another address', () => {
+    expect(Object.keys(app(dossier('A', 'UA')).reader).sort()).toEqual(['fetchFromGpu', 'find']);
+    const src = new URL('../', import.meta.url);
+    for (const f of (readdirSync(src, { recursive: true }) as string[]).filter((x) => x.endsWith('.ts') && !x.endsWith('.test.ts'))) {
+      expect(readFileSync(new URL(f.replace(/\\/g, '/'), src), 'utf8'), f).not.toMatch(/\/api\/fetch|pluDocBase/);
+    }
+  });
+  it('pasted words are only looked for: page and zone are said, and no rule changes', async () => {
+    const d = dossier('A', 'UA');
+    const { reader, log } = app(d, { cachedText: async () => both });
+    const ask = (m: number) => reader.find(`La hauteur maximale des  constructions\nest fixée à ${m} mètres au faîtage.`);
+    expect(await ask(12)).toMatchObject({ page: 2, message: expect.stringContaining('dans le chapitre de votre zone UA') });
+    expect(await ask(18)).toMatchObject({ page: 4, message: expect.stringContaining('Ce passage est dans le chapitre d’une autre zone : UE.') });
+    expect(await ask(45)).toContain('n’est pas dans le règlement');
+    expect({ log, rules: d.rules }).toEqual({ log: [], rules: blankRuleSet() });
+  });
+  it('without the official text nothing is looked for', async () => {
+    expect(await app(dossier('A', 'UA')).reader.find('La hauteur maximale des constructions')).toBe(FETCH_FIRST);
+  });
+  it('a chapter that is not found gives no rule', async () => {
+    const d = dossier('A', 'UZ');
+    const { reader, said } = app(d);
+    await reader.fetchFromGpu();
+    expect(said[0]).toContain('introuvable');
+    expect(height(d)).toBeUndefined();
   });
 });
 
@@ -85,23 +98,14 @@ describe('a site patrimonial (PSMV)', () => {
     expect(isUnreadPsmv(dossier('44109 MP 0108', 'US', 'PLUi'))).toBe(false);
   });
   it('is said at once: no download, no reading, whether or not the text has a chapter of that name', async () => {
-    for (const run of ['fetchFromGpu', 'fetchFromUrl'] as const) {
-      for (const zone of ['US', 'UB']) {
+    for (const zone of ['US', 'UB']) {
         const d = dossier('44109 EO 0071', 'US', 'PSMV');
         const never = async () => { throw new Error('downloaded'); };
-        const { reader, log, said } = app(d, { cachedText: async () => text(zone, 12), fromGpu: never, fromUrl: never });
-        await reader[run]();
+        const { reader, log, said } = app(d, { cachedText: async () => text(zone, 12), fromGpu: never });
+        await reader.fetchFromGpu();
         expect(said).toEqual([PSMV_MESSAGE]);
         expect(log).toEqual([]);
         expect(height(d)).toBeUndefined();
-      }
     }
-  });
-  it('a pasted text is not read either', () => {
-    const d = dossier('44109 EO 0071', 'US', 'PSMV');
-    const { reader, said, log } = app(d);
-    expect(reader.read(text('US', 12))).toBe(true);
-    expect(said).toEqual([PSMV_MESSAGE]);
-    expect(log).toEqual([]);
   });
 });

@@ -86,6 +86,15 @@ Section: slope written on the cut face. Always say the share of roofs measured.
 - One list entry per subject, not per city: "Arbres", not "Arbres de Nantes". The source line and the credit change with the place.
 - Classes keep the same limits in every city. If a city publishes other classes, show its own words in quotes and grey, not a forced match.
 - PLU texts: quoted as published, `#a8003c` outline, "à vérifier" (as `plu.ts`).
+- **Heights written on the plan (Nantes Métropole).** Two heights can apply to one parcel: the line along the street
+  (construction sur rue, règlement p. 18, 21, 36) and the block. Both are always said, street first, with the length of the line on the
+  parcel. A line counts when it runs within 2 m of the parcel; under 4.5 m of contact it is named apart ("peut être celle du voisin").
+  One function (`lengthBeside`) and one text (`planFacts`) serve the panel, the map, the board and the brief review. The city's data
+  replace the national type 39 there. UMb: the overall maximum and the average are both written.
+- **Line of a height:** wider and darker with each level, a tick where the height changes, metric heights dashed. Above R+5 the tones
+  are close in grey print: the written height decides, not the tone.
+- **Heights in Paris:** the filet with its full text, the ECM height when the city gives one (0 = not indicated, never "0 m").
+- **Protections in Paris:** each kind has its own line, so that they stay apart in grey (`lineOf`).
 - Subject without counterpart elsewhere: *non couvert*, with the city it stops at.
 
 ## 4. Simulations over time (`src/simulation`)
@@ -110,14 +119,16 @@ Section: slope written on the cut face. Always say the share of roofs measured.
 **Default layers:** parcel, zoning, filets (Paris), nearby stops, trees. No surface.
 
 - **Surfaces:** opacity 0.8, or 1 on request ("Pleines"); nothing paler, see [`layers-strategy.md`](layers-strategy.md) §4. While a coloured one is on, the background is grey (saturation -1) and paler: `raster-brightness-min` 0.4 on the plan,
-  0.8 on the aerial photo. It comes back with the last surface. Reason: at 0.62 on a coloured plan, a class could look like its neighbour in the legend. `truth.test.ts` checks this for every class.
+  0.8 on the aerial photo. The same grey is used whenever a PLU layer or a question is on: the plan's pinks and mauves read as zones. It comes back with the last of them. Reason: at 0.62 on a coloured plan, a class could look like its neighbour in the legend. `truth.test.ts` checks this for every class.
 - **Parcel:** 3.5 px line, 8 px halo.
 - **Prescription:** `#a8003c`, solid. **Servitude:** ink, long dashes (9-4), 1.4 px. **Zone limit:** ink dash-dot with its plate. None of them uses a colour of a noise class or of a metro line.
-- **Filet (Paris):** always solid `#a8003c` here; the official pattern is in words ("Filet, au plan : noir, trait continu"). A drawn pattern that differs from the plan's would be a false quote.
+- **Filet (Paris):** always solid `#a8003c` here; the official pattern is in words ("Filet noir" on the street side, the motif in the legend, the heights in the card). A drawn pattern that differs from the plan's would be a false quote.
 - **Prescriptions and servitudes** are asked for the studied parcel only. Anywhere else the card says "Prescriptions connues pour la parcelle étudiée seulement": no answer is not "none".
+- **Protections (Paris):** one ink, five lines: dotted for greenery, solid for buildings, short dashes for reserved plots, dash-dot for sizes, long dashes for sectors. Short names on the map, full names in the legend and the card.
+- **Heights on the plan:** areas and lines, both or neither. In Nantes one parcel touches "R+1+C" (area) and "R+3+C" (line, blue `#0f4a96`): the legend says both.
 - **Act cited per item,** never the parcel's for all. The date comes from the act's identifier and reads "version du 16/06/2026"; "approuvé" only when the approval date is published. A servitude is its own act.
 - **Slope:** one plane fitted within 30 m of the parcel, on the workshop's ground. Always "≈" and "en moyenne sur 60 m". No arrow and no direction when the plane explains half the relief or less.
-- **Contours:** traced as in the workshop and the DXF, on one altitude every 5 m, 800 m square. The legend gives the interval, the range and which IGN source answered. One line in five is thick with its altitude; the others appear from zoom 15.5.
+- **Contours:** traced as in the workshop and the DXF, on one altitude every 5 m, 800 m square. The legend gives the interval, the range and which IGN source answered. One line in five is thick with its altitude; the others appear from zoom 15.5. With six levels or fewer all are thin (1.1 px), one altitude every 400 m. Under a building: dashed and pale, "sol déduit". Rings under 60 m, and under 150 m below a building, are left out: checked at 93 rue Sedaine, they are single low samples of IGN's grid.
 - **Families:** maps of one subject are one entry with a selector (six INSEE maps, noise Lden / Ln).
 - **By city:** a layer that cannot exist in a city is not listed (filets, protections of the Paris PLU, IDFM frequency, NO₂). One that exists elsewhere under another service stays and says *non couvert* (clay in Paris).
 - **Nested shares:** the flood hazard and groundwater legends say that their shares overlap and do not add up.

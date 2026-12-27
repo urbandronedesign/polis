@@ -12,8 +12,22 @@ const SLOP = 10;
 export const LEAP = 120;
 
 export const isTouch = (e: { pointerType?: string }): boolean => e.pointerType === 'touch';
-/** A click made by a finger; a mouse says "mouse", the keyboard and the code say nothing. */
-export const byFinger = (e: Event): boolean => (e as PointerEvent).pointerType === 'touch';
+const TABLE = 'polis.table';
+/** « Cet écran est une table tactile » (Réglages): some frames present themselves to Windows as a mouse. */
+export function tableScreen(): boolean {
+  try { return localStorage.getItem(TABLE) === '1'; } catch { return false; }
+}
+/** Takes effect at once. */
+export function setTableScreen(on: boolean): void {
+  try { if (on) localStorage.setItem(TABLE, '1'); else localStorage.removeItem(TABLE); } catch { /* no storage: stays off */ }
+  mode?.(on);
+}
+let mode: ((touch: boolean) => void) | null = null;
+/** A click that may come from a finger: a pen too, since frames can say "pen"; the mouse only on a table. The keyboard says nothing. */
+export const byFinger = (e: Event): boolean => {
+  const t = (e as PointerEvent).pointerType;
+  return t === 'touch' || t === 'pen' || (t === 'mouse' && tableScreen());
+};
 /** How far a press may move and still be a click: 4 px for a mouse, as before. */
 export const slop = (e: { pointerType?: string }): number => (isTouch(e) ? SLOP : 4);
 
@@ -32,12 +46,20 @@ export function leapt(from: At, readings: At[]): boolean {
   return false;
 }
 
+/** Still this long, a contact is a palm, a sleeve or a cup. */
+const REST_MS = 2000;
+const contacts = new Map<number, { at: At; since: number }>();
+/** Lies on the glass without moving. */
+export const rests = (id: number): boolean => performance.now() - (contacts.get(id)?.since ?? Infinity) >= REST_MS;
+/** Every other contact only rests. */
+const alone = (id: number): boolean => contacts.size > 1 && [...contacts.keys()].every((k) => k === id || rests(k));
+
 /** One press that stays in place: a click of the mouse, or one finger alone. Two fingers are for the view. */
 export function createPress() {
   let from: { id: number; at: At } | null = null;
   return {
     down(e: Press, wanted = true): void {
-      from = wanted && e.button === 0 && e.isPrimary ? { id: e.pointerId, at: [e.clientX, e.clientY] } : null;
+      from = wanted && e.button === 0 && (e.isPrimary || alone(e.pointerId)) ? { id: e.pointerId, at: [e.clientX, e.clientY] } : null;
     },
     /** Was it a click? Asked once, when it lifts. */
     up(e: Press): boolean {
@@ -48,6 +70,9 @@ export function createPress() {
     },
   };
 }
+
+/** A click made here reaches even a disabled button, unlike the browser's own: such a button must be left alone. */
+export const takesTap = (on: Pick<Element, 'matches' | 'isConnected'>): boolean => on.isConnected && !on.matches(':disabled');
 
 // --- the page ----------------------------------------------------------------
 
@@ -72,11 +97,44 @@ export function watchInput(): void {
       else localStorage.removeItem(KEPT);
     } catch { /* this time only */ }
   };
-  try { if (localStorage.getItem(KEPT)) set(true); } catch { /* no storage: found at the first touch */ }
+  mode = set;
+  try { if (localStorage.getItem(KEPT) || tableScreen()) set(true); } catch { /* no storage: found at the first touch */ }
   window.addEventListener('pointerup', (e) => {
-    const touch = isTouch(e);
-    if (touch !== fingers && (touch || e.pointerType === 'mouse')) window.setTimeout(() => set(touch), 60);
+    const touch = isTouch(e) || tableScreen();
+    if (touch !== fingers && (touch || e.pointerType === 'mouse')) window.setTimeout(() => set(touch || tableScreen()), 60) /* the press may just have ticked the setting */;
   }, true);
+
+  // A palm that rests takes the place of a finger: say so, since it is easily forgotten.
+  const palm = document.createElement('div');
+  palm.className = 'touch-palm';
+  palm.setAttribute('role', 'status');
+  palm.hidden = true;
+  document.body.append(palm);
+  let look = 0;
+  const watch = () => {
+    window.clearTimeout(look);
+    const now = performance.now();
+    const waits = [...contacts.values()].map((c) => c.since + REST_MS - now);
+    const on = waits.some((w) => w <= 0);
+    if (on === palm.hidden) {
+      palm.hidden = !on;
+      palm.textContent = on ? 'Une main est posée sur l’écran. Levez-la pour annuler ou effacer.' : '';
+    }
+    const next = waits.filter((w) => w > 0);
+    if (next.length) look = window.setTimeout(watch, Math.min(...next) + 20);
+  };
+  window.addEventListener('pointerdown', (e) => {
+    if (!isTouch(e)) return;
+    contacts.set(e.pointerId, { at: [e.clientX, e.clientY], since: performance.now() });
+    watch();
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    const c = contacts.get(e.pointerId);
+    if (!c || Math.hypot(e.clientX - c.at[0], e.clientY - c.at[1]) <= SLOP) return;
+    contacts.set(e.pointerId, { at: [e.clientX, e.clientY], since: performance.now() });
+    if (!palm.hidden) watch();
+  }, true);
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => { if (contacts.delete(e.pointerId)) watch(); }, true);
 
   // While one contact rests anywhere (a palm, a cup), Chromium gives no click to another finger: every button
   // would look dead. This click says it comes from a finger, so deliberate.ts still asks for the slide.
@@ -89,7 +147,7 @@ export function watchInput(): void {
   window.addEventListener('pointerup', (e) => {
     const p = others.get(e.pointerId);
     others.delete(e.pointerId);
-    if (!p?.on.isConnected || e.timeStamp - p.t > HOLD_MS || Math.hypot(e.clientX - p.at[0], e.clientY - p.at[1]) > SLOP) return;
+    if (!p || !takesTap(p.on) || e.timeStamp - p.t > HOLD_MS || Math.hypot(e.clientX - p.at[0], e.clientY - p.at[1]) > SLOP) return;
     p.on.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, pointerType: 'touch', pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }));
   }, true);
 

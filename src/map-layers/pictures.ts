@@ -22,6 +22,7 @@ export function textPicture(text: string, { size = 12, bold = false, color = INK
   const small = Math.max(11, size - 1);
   const w = Math.max(wide(text, size) * (bold ? 1.1 : 1.04), under ? wide(under, small) * 1.04 : 0) + 2 * PAD;
   return {
+    text: { text, size, bold, color, under },
     id: `t|${size}|${bold}|${color}|${text}|${under ?? ''}`, w: Math.ceil(w), h: Math.ceil(size * 1.4 + (under ? small * 1.25 : 0) + 2),
     body: line(text, size * 1.12, size, bold, color) + (under ? line(under, size * 1.12 + small * 1.22, small, false, INK) : ''),
   };

@@ -1,7 +1,7 @@
 /** Shapes for the main map: areas that never overlap (a veil over a veil would give a colour that is in no legend), and GeoJSON. Pure. */
 
 import { areaPathsD as areaD, booleanOpDWithPolyTree, ClipType, differenceD, FillRule, intersectD, PolyTreeD, unionD, type PathsD, type PolyPathD } from 'clipper2-ts';
-import type { Box, Poly } from '../context/geo';
+import { joinLines, type Box, type Poly } from '../context/geo';
 import type { Frame, Pt } from '../volume/frame';
 import type { Fill } from './model';
 
@@ -63,6 +63,50 @@ export const lineShape = (lines: Pt[][], f: Frame, properties: Shape['properties
 export const pointShape = (at: Pt, f: Frame, properties: Shape['properties'] = {}): Shape =>
   ({ type: 'Feature', geometry: { type: 'Point', coordinates: f.toLonLat(at) }, properties });
 export const collection = (features: Shape[]) => ({ type: 'FeatureCollection' as const, features });
+
+/** Lines with every stretch kept once, joined end to end: neighbouring shapes share their limits. `tol` in metres. */
+export function onceEach(lines: Pt[][], tol = 0.15): Pt[][] {
+  const cell = 5;
+  const corners = new Map<string, Pt[]>();
+  const at = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+  for (const p of lines.flat()) { const k = at(...p); const all = corners.get(k); if (all) all.push(p); else corners.set(k, [p]); }
+  const kept: Pt[][] = [];
+  const middles = new Map<string, { m: Pt; len: number }[]>();
+  for (const l of lines) for (let i = 1; i < l.length; i++) {
+    const [a, b] = [l[i - 1], l[i]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!len) continue;
+    // Cut where the neighbour has a corner, so that both sides give the same pieces.
+    const cuts = [0, len];
+    const seen = new Set<string>();
+    for (let s = -cell; s <= len + cell; s += cell / 2) for (const dx of [-cell, 0, cell]) for (const dy of [-cell, 0, cell]) {
+      const k = at(a[0] + ((b[0] - a[0]) * s) / len + dx, a[1] + ((b[1] - a[1]) * s) / len + dy);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      for (const p of corners.get(k) ?? []) {
+        const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
+        const off = Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / len;
+        if (t > tol && t < len - tol && off < tol) cuts.push(t);
+      }
+    }
+    cuts.sort((x, y) => x - y);
+    let run: Pt[] = [];
+    for (let j = 1; j < cuts.length; j++) {
+      const [s, e] = [cuts[j - 1], cuts[j]];
+      if (e - s < 1e-6) continue;
+      const on = (t: number): Pt => [a[0] + ((b[0] - a[0]) * t) / len, a[1] + ((b[1] - a[1]) * t) / len];
+      const m = on((s + e) / 2);
+      const near = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => middles.get(at(m[0] + x * cell, m[1] + y * cell)) ?? []));
+      if (near.some((o) => Math.hypot(o.m[0] - m[0], o.m[1] - m[1]) < 2 * tol && Math.abs(o.len - (e - s)) < 4 * tol)) { if (run.length) { kept.push(run); run = []; } continue; }
+      const k = at(...m);
+      middles.set(k, [...(middles.get(k) ?? []), { m, len: e - s }]);
+      if (!run.length) run.push(on(s));
+      run.push(on(e));
+    }
+    if (run.length) kept.push(run);
+  }
+  return joinLines(kept, 0.01);
+}
 
 /** Outline of shapes inside a box, without the edges the box itself makes: a limit drawn there would be false. */
 export function outline(polys: Poly[], box: Box): Pt[][] {

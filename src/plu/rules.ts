@@ -63,10 +63,14 @@ export interface PluRule<T extends RuleValue = RuleValue> {
   note?: string;
   /** Kept from a passage about a sector or a special case, after the user said the parcel is in it. Shown wherever the value is. */
   special?: boolean;
+  /** Typed by a person with its proof (typed.ts), never read by Polis. Said wherever the value is. */
+  typed?: true;
   /** What the règlement says on this topic (values with conditions, formulas, plan…). */
   readings?: Reading[];
   /** Set when a value retained earlier is withdrawn by a better reading: said to the user, never silent. */
   review?: { value: RuleValue; article?: string; why: string };
+  /** The rule as it was kept, while the official text is not at hand to look for its quote. Never used, never shown as a rule (reread.ts). */
+  held?: PluRule;
 }
 
 const NUMERIC_KEYS: ReadonlySet<RuleKey> = new Set<RuleKey>([
@@ -192,6 +196,7 @@ export function markUndetermined<T extends RuleValue>(rule: PluRule<T>): PluRule
     confirmed: false,
     atTable: undefined,
     special: undefined,
+    held: undefined,
   };
 }
 

@@ -5,7 +5,7 @@
  */
 
 import type { KbDocument, KbExport, KbParcel, KbZone } from './types';
-import { forZone, type Choices } from './choices';
+import { forZone, fromFile, type Choices } from './choices';
 import { confirmedCount, zoneKey } from './keys';
 import type { PluRule } from '../plu/rules';
 
@@ -103,6 +103,9 @@ export function idbBackend(): KbBackend {
 
 const now = () => Date.now();
 
+/** Raise it when the pages of a text are counted differently. 1: pages without text at the start and the end count too. */
+export const TEXT_VERSION = 2;
+
 export class Kb {
   constructor(private be: KbBackend) {}
 
@@ -144,6 +147,7 @@ export class Kb {
       approvalDate: doc.approvalDate ?? prev?.approvalDate,
       reglementUrl: doc.reglementUrl ?? prev?.reglementUrl,
       cachedText: doc.cachedText ?? prev?.cachedText,
+      textVersion: doc.cachedText === undefined ? prev?.textVersion : doc.textVersion,
       communes: [...communes],
       updatedAt: now(),
     };
@@ -151,11 +155,14 @@ export class Kb {
     return merged;
   }
 
+  /** Only a text known to be the GPU's own file, in every town. Older versions of Polis could keep any address under this id, or count its pages wrong. */
   async getCachedText(gpuDocId: string): Promise<string | undefined> {
-    return (await this.getDocument(gpuDocId))?.cachedText;
+    const doc = await this.getDocument(gpuDocId);
+    return doc?.textVersion === TEXT_VERSION ? doc.cachedText : undefined;
   }
+  /** Only for a text from the GPU's own file. */
   async saveCachedText(gpuDocId: string, cachedText: string): Promise<void> {
-    await this.saveDocument({ gpuDocId, cachedText });
+    await this.saveDocument({ gpuDocId, cachedText, textVersion: TEXT_VERSION });
   }
 
   // --- parcels (cheap memo) ---
@@ -185,10 +192,14 @@ export class Kb {
     };
   }
 
+  /**
+   * A file cannot vouch for a text, a reading or a confirmation: it brings none. Its figures wait for the official text, then
+   * for a person. What this browser already holds is left as it is.
+   */
   async importAll(data: KbExport): Promise<void> {
-    for (const d of data.documents ?? []) await this.be.put('documents', d.gpuDocId, d);
-    for (const z of data.zones ?? []) await this.be.put('zones', z.key, z);
-    for (const p of data.parcels ?? []) await this.be.put('parcels', p.parcelId, p);
+    for (const { cachedText: _, textVersion: __, ...d } of data.documents ?? []) if (!(await this.getDocument(d.gpuDocId))) await this.saveDocument(d);
+    for (const z of data.zones ?? []) if (!(await this.getZone(z.gpuDocId, z.zoneCode))) await this.saveZone(z.gpuDocId, z.zoneCode, fromFile(z.rules), z.libelong);
+    for (const p of data.parcels ?? []) if (!(await this.getParcel(p.parcelId))) await this.saveParcel(p.parcelId, p.gpuDocId, p.zoneCode);
   }
 
   async stats(): Promise<{ documents: number; zones: number; confirmedZones: number }> {

@@ -1,0 +1,51 @@
+/* Gaussian splat scan in the workshop (src/splat/layer.ts): panel, handles over the 3D view, crops over the plan */
+.sc :is(.btn, .chip, select.inp, input.inp, .sc-check, summary) { min-height: 44px; }
+.sc [hidden], .sc-handles [hidden], .sc-bar[hidden] { display: none; }
+.sc-drop { padding: 10px; border: 1px dashed var(--faint); border-radius: var(--r-input); }
+.sc-drop.on { background: var(--accent-tint); border: 1px solid var(--accent); }
+.sc-drop progress { display: block; width: 100%; height: 8px; margin-top: 10px; accent-color: var(--accent); }
+.sc .srcline { margin: 8px 0 0; padding: 0; }
+.sc > .srcline:empty { display: none; }
+.sc-body .eyebrow { margin: 16px 0 6px; }
+.sc-body .actions { flex-wrap: wrap; margin-top: 8px; gap: 8px; }
+.sc-body .rstatus:empty { display: none; }
+.sc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-check { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 14px; cursor: pointer; }
+.sc-check input { accent-color: var(--accent); }
+.sc .sc-text { grid-template-columns: 64px 1fr; }
+.sc-text .inp { min-width: 0; font-family: var(--font-ui); }
+.sc .vw-field:has([type='range']) [type='range'] { height: 44px; }
+.sc-modes { margin-bottom: 6px; }
+.sc-ruler { margin-top: 10px; padding: 10px; border: 1px solid var(--accent); border-radius: var(--r-input); }
+.sc-ruler .srcline { margin-top: 0; font-size: 13px; }
+
+/* Over the 3D view. White under ink: a scan has every colour. */
+.sc-handles, .sc-dots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.sc-lines, .sc-plan { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sc-lines path, .sc-plan path { fill: none; stroke-linejoin: round; }
+.sc-halo { stroke: #fff; stroke-width: 5; stroke-opacity: 0.85; }
+.sc-line { stroke: #1c1b16; stroke-width: 1.8; }
+.sc-handle, .sc-grip { position: absolute; top: 0; left: 0; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--ink); }
+.sc-handle { border: 1px solid var(--ink); border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); cursor: grab; }
+.sc-handle:hover { background: var(--accent-tint); }
+.sc-handle:active { cursor: grabbing; }
+.sc-handle svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sc-aim > canvas { cursor: crosshair; }
+.sc-dots span { position: absolute; top: 0; left: 0; width: 22px; height: 22px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #1c1b16; color: #fff; font: 600 11px var(--font-ui); }
+
+/* Over the plan */
+.sc-plan.draw { pointer-events: auto; touch-action: none; cursor: crosshair; }
+.sc-crop { stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.sc-crop.on { stroke: var(--marginal); stroke-width: 2.4; stroke-dasharray: none; }
+.sc-crop.off { stroke-opacity: 0.5; }
+.sc-point { fill: var(--marginal); stroke: #fff; stroke-width: 2; }
+.sc-grips { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sc-grip { border: 0; background: none; cursor: grab; }
+.sc-grip::before { content: ''; width: 14px; height: 14px; border: 2px solid var(--marginal); border-radius: 3px; background: #fff; }
+.sc-grip.s::before { width: 9px; height: 9px; border-width: 1px; border-radius: 50%; }
+.sc-grip.m::before { width: 18px; height: 18px; border-radius: 50%; background: var(--marginal); border-color: #fff; }
+.sc-grip.m { cursor: move; }
+.sc-grip:focus-visible, .sc-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+.sc-handle:focus-visible { outline-offset: 2px; }
+.sc-bar { position: absolute; left: 10px; bottom: 34px; z-index: 3; max-width: calc(100% - 20px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--marginal); border-radius: var(--r-input); box-shadow: var(--shadow); font-size: 14px; }
+.sc-bar .btn { min-height: 44px; }

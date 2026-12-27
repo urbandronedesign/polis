@@ -46,7 +46,7 @@ function localApi(): Plugin {
 export default defineConfig({
   plugins: [cesiumAssets(), localApi()],
   // Its wasm and worker are found by address: bundled ahead, the first .3dm opened would reload the page.
-  optimizeDeps: { exclude: ['rhino3dm'] },
+  optimizeDeps: { exclude: ['rhino3dm', '@sparkjsdev/spark'] },
   server: {
     port: 5173,
     // The first four are Vite's own. A working copy inside .claude must still be served.

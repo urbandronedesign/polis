@@ -5,7 +5,7 @@ import { REACH } from '../data/topography';
 import { dayOfYear, solarDeclinationDeg } from '../data/sun';
 import { PAPER } from '../context/classes';
 import type { Pt } from '../volume/frame';
-import { blankDrawing, Waiting, type MapLayer } from './model';
+import { blankDrawing, Waiting, type Drawing, type MapLayer } from './model';
 import { textPicture } from './pictures';
 
 const RAD = Math.PI / 180;
@@ -28,17 +28,22 @@ const SUN = { ete: '#e56f17', hiver: '#257de0' };
 const WIND = '#386388';
 const R = 58;
 
-export const around: MapLayer = {
-  id: 'soleil-vent-pente', group: 'Climat', title: 'Soleil, vent et pente', form: 'ligne', reach: 600, usesSite: true,
-  source: 'Soleil : calcul. Vent : Météo-France ou ERA5 (Open-Meteo). Pente : IGN, LiDAR HD ou RGE ALTI.',
-  missing: 'Soleil, vent et pente : non récupérés',
+const LEGEND = 'Directions depuis la parcelle';
+const ONLY = 'Seules les directions comptent : la taille du dessin ne correspond à rien au sol.';
+function pen(d: Drawing) {
+  let rank = 0;
+  return {
+    tag: (at: Pt, text: string, color?: string) => { d.marks.push({ at, svg: textPicture(text, { size: 11, color }), rank: rank++, from: 17 }); },
+    line: (key: string, color: string, width: number, lines: Pt[][]) => { d.strokes.push({ color: PAPER, width: width + 2.5, opacity: 0.8, lines, key }, { color, width, opacity: 1, lines, key }); },
+  };
+}
+
+export const sunPath: MapLayer = {
+  id: 'soleil', group: 'Climat', title: 'Course du soleil', form: 'ligne', reach: 600, usesSite: true, source: 'Calcul de Polis, pour la latitude de la parcelle.', missing: 'Course du soleil : non récupérée',
   async load({ frame, site }) {
     if (!site) throw new Waiting();
-    const d = blankDrawing();
-    d.legend = 'Directions depuis la parcelle';
-    let rank = 0;
-    const tag = (at: Pt, text: string, color?: string) => d.marks.push({ at, svg: textPicture(text, { size: 11, color }), rank: rank++, from: 17 });
-    const line = (key: string, color: string, width: number, lines: Pt[][]) => d.strokes.push({ color: PAPER, width: width + 2.5, opacity: 0.8, lines, key }, { color, width, opacity: 1, lines, key });
+    const d = { ...blankDrawing(), legend: LEGEND };
+    const { tag, line } = pen(d);
 
     // From south hemisphere latitudes the noon sun stands in the north: arcs go through the right side.
     for (const [id, month, name, r] of [['ete', 6, '21 juin', R + 22], ['hiver', 12, '21 décembre', R + 10]] as const) {
@@ -51,6 +56,18 @@ export const around: MapLayer = {
       const noon = id === 'ete' ? site.sun.summerSolsticeNoonAltitudeDeg : site.sun.winterSolsticeNoonAltitudeDeg;
       d.rows.push({ c: { id, label: `Course du soleil le ${name}, du lever au coucher (horizon plat)`, fill: SUN[id] }, value: `midi ${fr(noon)}°`, mark: 'line' });
     }
+    d.notes.push(`${ONLY} Ni les bâtiments voisins ni le relief lointain ne sont pris en compte.`);
+    return { drawing: d, at: new Date() };
+  },
+};
+
+export const windAndSlope: MapLayer = {
+  id: 'vent-pente', group: 'Climat', title: 'Vent et pente', form: 'ligne', reach: 600, usesSite: true,
+  source: 'Vent : Météo-France ou ERA5 (Open-Meteo). Pente : IGN, LiDAR HD ou RGE ALTI.', missing: 'Vent et pente : non récupérés',
+  async load({ site }) {
+    if (!site) throw new Waiting();
+    const d = { ...blankDrawing(), legend: LEGEND };
+    const { tag, line } = pen(d);
     const w = site.wind;
     if (w) {
       const rose = roseOf(w, null);
@@ -72,7 +89,7 @@ export const around: MapLayer = {
       tag(end, `Descend, ≈ ${fr(t.slope.slopePct)} %`);
       d.rows.push({ c: { id: 'pente', label: `Le terrain descend dans ce sens, en moyenne sur ${2 * REACH} m`, fill: '#532302' }, value: `≈ ${fr(t.slope.slopePct)} %`, mark: 'line' });
     }
-    d.notes.push('Seules les directions comptent : la taille du dessin ne correspond à rien au sol. Ni les bâtiments voisins ni le relief lointain ne sont pris en compte.');
+    d.notes.push(`${ONLY} Les bâtiments voisins détournent le vent : ce n’est pas montré.`);
     return { drawing: d, at: new Date() };
   },
 };

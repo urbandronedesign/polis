@@ -23,12 +23,13 @@ import { polygonAreaM2 } from '../data/geometry';
 import { cityOf, NOT_VERIFIED } from '../data/cities';
 import type { Definition } from './definitions';
 import { isUnreadPsmv } from './psmv';
-import { parisPlan, type ParisPlan, type PlanFact } from '../data/parisHeights';
+import { parisPlan, withoutTwins, type ParisPlan, type PlanFact } from '../data/parisHeights';
 import type { Citation } from './rules';
 import { blankRuleSet } from './catalog';
 import type { DocumentType, TierAFacts } from './trust';
-import { planRulesOf } from './trust';
+import { besideRules, HEIGHT_TYPE, planRulesOf } from './trust';
 import type { PluRule } from './rules';
+import type { TypedState } from './typed';
 
 /** Where the GPU stores the document's written file (see `reglementFromGpu`). */
 export interface ReglementFile {
@@ -57,6 +58,8 @@ export interface ParcelDossier {
   reglementFile?: ReglementFile;
   /** Tier-B rule skeleton (all `not determined` until extraction + confirm). */
   rules: PluRule[];
+  /** What a person typed on this parcel (typed.ts). Read the rules through `rulesOf`, which lays them over `rules`. */
+  typed?: TypedState[];
   /** True when the rules were reused from the knowledge base (no re-extraction). */
   kbReused?: boolean;
   /** Version of the reader behind `rules`' readings (see READER_VERSION). */
@@ -204,6 +207,7 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     else if (parcel.codeInsee.startsWith('75')) {
       warnings.push('Site patrimonial couvert par un plan de sauvegarde et de mise en valeur (PSMV) : hauteurs, filets et protections sont sur les plans du PSMV, que Polis ne lit pas.');
     }
+    if (paris) tierA.planRules = besideRules(withoutTwins(tierA.planRules, paris.facts), paris.facts);
   } catch {
     warnings.push('Plafond des hauteurs, filets et secteurs non vérifiés (open data de la Ville de Paris indisponible).');
   }
@@ -217,12 +221,15 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     } catch {
       warnings.push(`Hauteurs, reculs dessinés, normes de stationnement et feuilles des plans non vérifiées (open data de ${city.name} indisponible).`);
     }
+    // Its heights are in the city's facts, the street line included: the GPU's list would give the block alone.
+    const heights = new Set((prescriptions.typed ?? []).filter((x) => x.type === HEIGHT_TYPE).map((x) => x.text));
+    tierA.prescriptions = [...tierA.prescriptions.filter((x) => !heights.has(x)), ...(cityFacts ? [] : ['⚠ hauteurs au plan : non récupérées'])];
     const fix = city.officialText;
     if (fix) {
       tierA.prescriptions = tierA.prescriptions.map(fix);
       tierA.planRules = tierA.planRules?.map((r) => ({ ...r, text: fix(r.text) }));
     }
-    tierA.planRules = [...(tierA.planRules ?? []), ...(cityFacts ?? []).flatMap((f) => (f.beside ?? []).map((key) => ({ key, text: `${f.label} : ${f.value}`, said: true as const })))];
+    tierA.planRules = besideRules(tierA.planRules, cityFacts ?? null, true);
     const dataDate = cityFacts?.map((f) => /données du (\d{2}\/\d{2}\/\d{4})/.exec(f.source)?.[1]).find(Boolean);
     warnings.unshift(...city.documentNotes(zone.documentId, zone.raw.idurba, dataDate, zone.zoneCode));
   } else if (city && documentType === 'PSMV') {

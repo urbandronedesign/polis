@@ -4,6 +4,10 @@ import { zoneCandidates, findZoneChapter, splitReglementByZone } from './chunk';
 import { Kb, MemoryBackend } from './store';
 import { blankRuleSet } from '../plu/catalog';
 import { confirmRule, type PluRule } from '../plu/rules';
+import type { ParcelDossier } from '../plu/fetch';
+import { READER_VERSION } from '../plu/readings';
+import { restoreRules } from '../plu/reread';
+import { choicesOf, withChoices } from './choices';
 
 // --- keys ---
 describe('kb keys', () => {
@@ -124,6 +128,23 @@ describe('Kb store (memory)', () => {
     expect(await kb.getCachedText('DOC1')).toBe('le texte du règlement');
   });
 
+  it('a text kept before pages were counted right, or from any address, is absent in every town', async () => {
+    const kb = new Kb(new MemoryBackend());
+    await kb.saveDocument({ gpuDocId: 'COLMAR', communes: ['68066'], cachedText: 'ancien' });
+    await kb.saveDocument({ gpuDocId: 'NANTES', communes: ['44109'], cachedText: 'ancien' });
+    expect(await kb.getCachedText('COLMAR')).toBeUndefined();
+    expect(await kb.getCachedText('NANTES')).toBeUndefined();
+    await kb.saveCachedText('COLMAR', 'nouveau');
+    await kb.saveDocument({ gpuDocId: 'COLMAR', communes: ['68066'] }); // a parcel opened: the mark stays
+    expect(await kb.getCachedText('COLMAR')).toBe('nouveau');
+    await kb.saveDocument({ gpuDocId: 'COLMAR', communes: ['68066'], cachedText: 'autre' }); // the mark is not lent to another text
+    expect(await kb.getCachedText('COLMAR')).toBeUndefined();
+    const b = new Kb(new MemoryBackend());
+    await kb.saveCachedText('COLMAR', 'nouveau');
+    await b.importAll(await kb.exportAll());
+    expect(await b.getCachedText('COLMAR')).toBeUndefined();
+  });
+
   it('unions communes on document upsert', async () => {
     const kb = new Kb(new MemoryBackend());
     await kb.saveDocument({ gpuDocId: 'DOC1', communes: ['69123'] });
@@ -149,8 +170,34 @@ describe('Kb store (memory)', () => {
 
     const b = new Kb(new MemoryBackend());
     await b.importAll(dump);
-    expect((await b.getZone('DOC1', 'UA'))?.confirmedCount).toBe(1);
-    expect(await b.getCachedText('DOC1')).toBe('t');
-    expect((await b.stats()).confirmedZones).toBe(1);
+    // A file cannot vouch for a text, a reading or a confirmation.
+    const height = (await b.getZone('DOC1', 'UA'))!.rules.find((r) => r.key === 'hauteur_max_m')!;
+    expect(height).toMatchObject({ value: 12, confirmed: false, citation: { quote: 'hauteur 12 m', article: 'UA 10' } });
+    expect(await b.getDocument('DOC1')).toMatchObject({ communes: ['69123'], cachedText: undefined });
+    expect((await b.stats()).confirmedZones).toBe(0);
+  });
+
+  it('a file brings no confirmed rule to Nantes, even with a forged zone, choice, link and mark, and leaves what is here', async () => {
+    const forged = confirmed().map((r) => (r.value === null ? r : { ...r, value: 45, label: 'Vérifié', citation: { quote: 'hauteur 45 m', article: 'UMa 10', page: 72, url: 'https://evil.example' }, readings: [{ key: r.key, kind: 'value' as const, value: 45, article: 'UMa 10', quote: 'hauteur 45 m' }] }));
+    const zone = { key: 'DOC1::UMa', gpuDocId: 'DOC1', zoneCode: 'UMa', rules: forged, confirmedCount: 1, readerVersion: READER_VERSION, updatedAt: 1 };
+    const file = { version: 1 as const, exportedAt: 1, zones: [zone], parcels: [{ parcelId: 'P', gpuDocId: 'DOC1', zoneCode: 'UMa', choices: choicesOf(forged), updatedAt: 1 }], documents: [{ gpuDocId: 'DOC1', communes: ['44109'], cachedText: 'hauteur 45 m', textVersion: 1, updatedAt: 1 }] };
+    const kb = new Kb(new MemoryBackend());
+    await kb.importAll(file);
+    expect(await kb.getCachedText('DOC1')).toBeUndefined();
+    expect(await kb.choices('P', 'DOC1', 'UMa')).toBeUndefined();
+    const got = (await kb.getZone('DOC1', 'UMa'))!;
+    expect(got).toMatchObject({ confirmedCount: 0, readerVersion: undefined });
+    expect(JSON.stringify(got)).not.toMatch(/evil|Vérifié|"confirmed":true|readings/);
+    const d = { parcel: { id: 'P', codeInsee: '44109' }, tierA: { documentType: 'PLUi', zoneCode: 'UMa' } } as unknown as ParcelDossier;
+    expect(restoreRules(d, withChoices(got.rules, undefined), undefined, undefined).rules.every((r) => r.value === null)).toBe(true);
+
+    const mine = new Kb(new MemoryBackend());
+    await mine.saveZone('DOC1', 'UMa', confirmed());
+    await mine.saveCachedText('DOC1', 'officiel');
+    await mine.saveParcel('P', 'DOC1', 'UMa', choicesOf(confirmed()));
+    await mine.importAll(file);
+    expect((await mine.getZone('DOC1', 'UMa'))!.rules.find((r) => r.key === 'hauteur_max_m')!.value).toBe(12);
+    expect(await mine.getCachedText('DOC1')).toBe('officiel');
+    expect((await mine.choices('P', 'DOC1', 'UMa'))!.hauteur_max_m!.value).toBe(12);
   });
 });

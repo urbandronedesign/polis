@@ -1,13 +1,15 @@
 /**
  * The project file (.polis): one parcel's own work, to save, hand in or move to
- * another computer. Never in it: keys, conversations, and PLU rules, because each
- * person confirms those themselves.
+ * another computer. Never in it: keys, conversations, and the PLU rules Polis read.
+ * A rule typed by a person is in it with its proof; it is checked and confirmed again where the file is opened.
  */
 
 import { blankBrief, type Brief, type BriefUse } from '../brief/brief';
 import type { Geometry, Position } from '../data/apicarto';
+import { readTyped, type TypedRule } from '../plu/typed';
 import { readCut, type SavedCut } from '../realistic/cut';
 import { MAX_LEVELS, type Block } from '../volume/blocks';
+import { readScan, type SavedScan } from '../splat/saved';
 import type { Pt } from '../volume/frame';
 import type { Project } from '../volume/model';
 
@@ -26,8 +28,14 @@ export interface ProjectFile {
   drawing: Drawing | null;
   brief: Brief | null;
   streetWidthM: number | null;
+  /** Rules typed by a person (plu/typed.ts), marked so. Absent when there are none. */
+  typedRules?: TypedRule[];
   /** What is hidden in the Google view. Absent from older files. */
   cut?: SavedCut;
+  /** Which scan is shown (its file's name, size and fingerprint) and how it is placed and cropped; never the scan itself. */
+  scan?: SavedScan;
+  /** Said when reading, never written: what of the scan could not be read. */
+  scanLost?: 'all' | 'crops';
 }
 
 const MAX_BYTES = 2_000_000;
@@ -88,6 +96,15 @@ export function readProjectFile(text: string): ProjectFile {
   if (!obj(p) || typeof p.id !== 'string' || !/^[\w -]{1,40}$/.test(p.id) || !Array.isArray(p.at) || !num(p.at[0], -180, 180) || !num(p.at[1], -90, 90)) throw new BadFile('Fichier Polis abîmé (parcelle).');
   // Only a display setting: a damaged one is left out, it must not keep the work from opening.
   const cut = readCut(v.cut);
+  const scan = readScan(v.scan);
+  const crops = (v.scan as { crops?: unknown } | null | undefined)?.crops;
+  const scanLost = v.scan == null ? null : !scan ? 'all' as const : crops !== undefined && (!Array.isArray(crops) || crops.length !== scan.crops.length) ? 'crops' as const : null;
+  let typed: TypedRule[] = [];
+  try {
+    if (v.typedRules != null) typed = readTyped(v.typedRules);
+  } catch (e) {
+    need(false, (e as Error).message);
+  }
   return {
     format: 'polis', version: 1, savedAt: typeof v.savedAt === 'string' ? v.savedAt : '',
     parcel: { id: p.id, at: [p.at[0], p.at[1]] },
@@ -95,6 +112,9 @@ export function readProjectFile(text: string): ProjectFile {
     brief: v.brief == null ? null : readBrief(v.brief, p.id),
     streetWidthM: num(v.streetWidthM, 0.1, 500) ? v.streetWidthM : null,
     ...(cut ? { cut } : {}),
+    ...(scan ? { scan } : {}),
+    ...(scanLost ? { scanLost } : {}),
+    ...(typed.length ? { typedRules: typed } : {}),
   };
 }
 

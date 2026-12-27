@@ -5,7 +5,7 @@ import { INK, type Klass } from '../../classes';
 import type { Box, Poly } from '../../geo';
 import { theme } from '../../theme';
 import { features, shapesOf, type Raw } from './brgm';
-import { blank, BLUE, dots, GEORISQUES, GREEN, INDICATIVE, inside, NOTHING, onParcel, ORANGE, paint, RAMP, row, say, veil, type Answer } from './common';
+import { blank, BLUE, dots, GEORISQUES_UNREAD, GREEN, INDICATIVE, inside, NOTHING, onParcel, ORANGE, paint, RAMP, row, say, veil, type Answer } from './common';
 import { atPlace, atPoint, type Test } from './eau';
 import { place, pointGap, share } from './shapes';
 
@@ -68,7 +68,7 @@ const soils = theme<SoilData>({
   id: 'sols-pollues',
   title: 'Sols pollués, anciens sites',
   legend: 'Pollution connue ou possible · nombre',
-  source: `${GEORISQUES} : SIS, SUP, sites et sols pollués (instructions), CASIAS (anciens sites industriels et de service).`,
+  source: `${GEORISQUES_UNREAD} : SIS, SUP, sites et sols pollués (instructions), CASIAS (anciens sites industriels et de service).`,
   missing: 'Sols pollués : non récupérés. Cela ne veut pas dire « aucune pollution »',
   async load({ frame, view, parcel }) {
     const [sis, sup, inst, points, old, oldAreas] = await Promise.all([
@@ -135,7 +135,7 @@ const plants = theme<PlantData>({
   id: 'installations-classees',
   title: 'Installations classées',
   legend: 'Installations (ICPE) situées, par régime · nombre',
-  source: `${GEORISQUES} : installations classées pour la protection de l’environnement.`,
+  source: `${GEORISQUES_UNREAD} : installations classées pour la protection de l’environnement.`,
   scale: 5000,
   missing: 'Installations classées : non récupérées. Cela ne veut pas dire « aucune installation »',
   async load({ frame, view, parcel }) {

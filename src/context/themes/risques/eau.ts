@@ -6,7 +6,7 @@ import type { Box, Poly } from '../../geo';
 import { theme, type ThemeTools } from '../../theme';
 import { drawing, facts, features, plain, shapesOf, zones, type Drawn, type Zone } from './brgm';
 import {
-  blank, cut, frDay, GEORISQUES, GREEN, INDICATIVE, KINDS, kindOf, limit, nameOf, namesOf, paint, notCovered, NOT_COVERED, NOTHING, onParcel, ORANGE, OTHER_KIND, RAMP, row, say, veil, type Answer,
+  blank, cut, frDay, GEORISQUES, GEORISQUES_UNREAD, GREEN, INDICATIVE, KINDS, kindOf, limit, nameOf, namesOf, paint, notCovered, NOT_COVERED, NOTHING, onParcel, ORANGE, OTHER_KIND, RAMP, row, say, veil, type Answer,
 } from './common';
 import { beyond, city, communes, envelopes, parisOf, type Commune, type Envelope } from './others';
 import { gapTo, inAny, middle, place, share, within } from './shapes';
@@ -216,7 +216,7 @@ const hazard = theme<HazardData>({
   id: 'inondation-alea',
   title: 'Inondation : études d’aléa',
   legend: 'Surface inondable · part de la carte',
-  source: `${GEORISQUES} : directive inondation (territoires à risque important) ; enveloppes approchées EAIP (2011).`,
+  source: `${GEORISQUES_UNREAD} : directive inondation (territoires à risque important) ; enveloppes approchées EAIP (2011).`,
   scale: 5000,
   missing: 'Études d’inondation : non récupérées. Cela ne veut pas dire « aucun risque »',
   async load({ frame, view, parcel }) {
@@ -319,6 +319,7 @@ const groundwater = theme<GroundwaterData>({
         blank(WATER_TABLE[2].label),
       ],
       total: onParcel(groundwaterAnswer(d, atPlace(d.parcel)), d.parcel),
+      ...(d.cellars ? {} : { source: `${GEORISQUES} : zones sensibles aux remontées de nappes.` }), // outside Paris the city's cellar map is not asked for
       notes: [
         INDICATIVE,
         'Carte nationale par carrés de 250 m environ : elle ne permet pas de juger une parcelle. Seule une étude de sol avec suivi de la nappe le peut.',

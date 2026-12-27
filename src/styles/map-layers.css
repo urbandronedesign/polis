@@ -132,3 +132,10 @@
 .ml-q[aria-pressed='true'] { background: var(--accent-tint); border-color: var(--accent); }
 .ml-veil { display: flex; align-items: center; gap: 2px; margin: 2px 0; font-size: 12px; }
 .ml-veil > span { flex: 1; color: var(--muted); }
+
+/* After a question: the seven themes on one line, the key facts on one button */
+.ml-all > summary { margin: 0 -4px; padding: 0 4px; font-weight: 600; border-radius: var(--r-chip); }
+.ml-all > summary:hover { background: var(--surface-2); }
+.ml-all > .ml-themes { padding-left: 8px; }
+.ml-kept { margin: 0; padding: 2px 4px 4px; font-size: 12px; }
+.ml-facts-fold { min-height: 28px; background: var(--surface); }

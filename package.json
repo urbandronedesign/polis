@@ -22,6 +22,7 @@
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
+    "@sparkjsdev/spark": "2.5.0",
     "cesium": "^1.148.1",
     "clipper2-ts": "^3.0.1",
     "maplibre-gl": "^4.7.1",

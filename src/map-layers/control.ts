@@ -18,12 +18,14 @@ import { fmtRuleValue } from '../ui/render';
 import { makeFrame, polygons, type Pt } from '../volume/frame';
 import { centroid } from '../data/geometry';
 import { factsOf, ruleState, type Fact } from './facts';
+import { rulesOf, typedMark } from '../plu/typed';
 import { givesFigures } from '../plu/unchecked';
 import { parts, ref, stepOf } from './links';
 import { blankDrawing, GROUPS, settled, square, toggled, Waiting, type Drawing, type LegendRow, type MapLayer, type Place, type Reading, type State } from './model';
 import { shortened, svgOf, textPicture } from './pictures';
 import { creditOf, defaults, existsIn, layerById, LAYERS } from './registry';
-import { askedBy, forget, QUESTIONS, readSaved, VEILS, writeSaved } from './sets';
+import { CATALOG, scaleText } from './catalog';
+import { askedBy, forget, QUESTIONS, questionsOf, readSaved, sameSet, VEILS, writeSaved } from './sets';
 import { hatchPicture, painter, PARCEL, shapesOf, VEIL } from './render';
 
 export interface LayersHost {
@@ -84,6 +86,8 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
   let wanted: string[] | null = kept?.layers ?? null;
   const veils = new Map(Object.entries(kept?.veils ?? {}));
   veils.forEach((v, id) => paint.veil(id, v));
+  /** Taken from this computer and not touched since: on a shared one, perhaps someone else's. */
+  let resumed = !!wanted;
   /** Shown before a question replaced them. */
   let before: string[] | null = null;
   const states = new Map<string, State>();
@@ -100,11 +104,13 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
   const legend = el('div', { class: 'ml-legend' });
   const themes = el('div', { class: 'ml-themes' });
   const asked = el('div', { class: 'ml-asked' });
+  /** One line once a question has chosen for the reader: the legend that answers it comes at once. */
+  const byTheme = el('details', { class: 'ml-all', open: true }, el('summary', {}, icon(DOWN, 'turn'), el('span', {}, 'Toutes les couches, par thème')), themes);
   const body = el('div', { class: 'ml-body', id: 'ml-body' },
     asked,
-    themes,
-    el('p', { class: 'ml-note' }, 'Une surface colorée à la fois. Les données s’arrêtent au cadre pointillé autour de la parcelle.'),
-    legend);
+    byTheme,
+    legend,
+    el('p', { class: 'ml-note' }, 'Une surface colorée à la fois. Les données s’arrêtent au cadre pointillé autour de la parcelle.'));
   const count = el('span', { class: 'ml-count' });
   const fold = el('button', { class: 'ml-fold', type: 'button', 'aria-expanded': 'true', 'aria-controls': 'ml-body', onclick: () => setOpen(box.classList.contains('closed')) }, icon(DOWN), 'Couches', count);
   const near = (label: string, title: string, metres: number) => el('button', { class: 'chip', type: 'button', title, onclick: () => { if (dossier) parcelMap.frameParcel(dossier.parcel.geometry, metres); } }, label);
@@ -183,7 +189,8 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     const reaches = active.map(layerById).filter((l): l is MapLayer => !!l && !l.usesSite && states.get(l.id)?.is === 'ready').map((l) => l.reach);
     paint.frames(reaches, place?.frame ?? null);
     const shown = active.map(layerById).flatMap((l) => { const s = l && states.get(l.id); return l && s?.is === 'ready' ? [{ l, got: s.got }] : []; });
-    parcelMap.quiet(shown.some(({ got }) => got.drawing.fills.some((f) => f.color && !f.over)));
+    // The pinks and mauves of the plan would read as zones, or as an answer to the question.
+    parcelMap.quiet(active.some((id) => id.startsWith('plu-')) || (!!place && !!askedBy(active, place.codeInsee)) || shown.some(({ got }) => got.drawing.fills.some((f) => f.color && !f.over)));
     parcelMap.credit(place ? ['IGN', ...shown.flatMap(({ l, got }) => creditOf(got.source ?? l.source, place!.codeInsee))] : []);
   }
 
@@ -199,6 +206,7 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     const code = place?.codeInsee;
     const away = id && code ? (wanted ?? []).filter((x) => !existsIn(layerById(x)!, code) && !active.some((a) => layerById(a)!.slot && layerById(a)!.slot === layerById(x)!.slot)) : [];
     wanted = [...active, ...away];
+    resumed = false;
     writeSaved({ layers: wanted, veils: Object.fromEntries(veils) });
   }
   function show(next: string[]) {
@@ -238,12 +246,17 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
         openAsked.open = false;
         show(q.layers(code).filter((id) => existsIn(layerById(id)!, code)));
         save();
-        said.textContent = `${q.ask} ${active.length} couches affichées`;
+        byTheme.open = false;
+        foldFacts(true);
+        body.scrollTop = 0;
+        said.textContent = `${q.ask} ${active.length} couche${active.length > 1 ? 's' : ''} affichée${active.length > 1 ? 's' : ''}`;
       } }, q.ask)))));
+    const same = sameSet(active, usual);
     asked.replaceChildren(openAsked, now ? el('p', { class: 'ml-note' }, now.limit) : '',
+      resumed && !same ? el('p', { class: 'ml-kept' }, el('b', {}, 'Couches reprises'), ' du dernier usage de cet ordinateur.') : '',
       el('p', { class: 'ml-back' },
-        now && before ? go('Mes couches d’avant', 'back', () => { const to = before!; before = null; show(to); save(); }) : '',
-        wanted && !(active.length === usual.length && usual.every((x) => active.includes(x))) ? go('Couches de départ', 'usual', () => { before = null; wanted = null; veils.forEach((_, id) => paint.veil(id, VEIL)); veils.clear(); forget(); show(usual); }) : ''));
+        now && before ? go('Mes couches d’avant', 'back', () => { const to = before!; before = null; show(to); save(); byTheme.open = true; foldFacts(false); }) : '',
+        wanted && !same ? go('Couches de départ', 'usual', () => { before = null; wanted = null; veils.forEach((_, id) => paint.veil(id, VEIL)); veils.clear(); forget(); resumed = false; show(usual); byTheme.open = true; foldFacts(false); }) : ''));
     const back = (openAsked.open || !focus?.startsWith('q-') ? asked.querySelector<HTMLElement>(`[data-id="${focus}"]`) : null) ?? openAsked.querySelector<HTMLElement>('summary');
     if (focus) back?.focus();
   }
@@ -268,8 +281,9 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     for (const g of GROUPS) counts.get(g)!.textContent = String(active.filter((id) => layerById(id)?.group === g).length || '');
     count.textContent = String(active.length || '');
     const focus = legend.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
-    // The newest first: it is what was just asked for.
-    legend.replaceChildren(...(active.length ? [...active].reverse().map((id) => legendOf(layerById(id)!)) : [el('p', { class: 'ml-note' }, 'Aucune couche. Choisissez un thème ci-dessus.')]));
+    // The coloured surface first, then the newest: it is what was just asked for.
+    const first = (id: string) => Number(layerById(id)!.slot === 'surface');
+    legend.replaceChildren(...(active.length ? [...active].reverse().sort((a, b) => first(b) - first(a)).map((id) => legendOf(layerById(id)!)) : [el('p', { class: 'ml-note' }, 'Aucune couche. Choisissez un thème ci-dessus.')]));
     if (focus) legend.querySelector<HTMLElement>(`[data-id="${focus}"]`)?.focus();
   }
 
@@ -291,6 +305,14 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     const more = n > 0 && el('button', { type: 'button', class: 'ml-x ml-spread', 'aria-expanded': String(open), 'aria-label': label, title: label, 'data-id': `u-${id}`, onclick: () => { if (open) spread.delete(id); else spread.add(id); redraw(); } }, icon(DOWN));
     const list = open && el('ul', { class: 'ml-under' }, ...r.under!.map((u) => el('li', {}, button(u.pick, el('span', { class: 'mono' }, u.code), el('span', {}, u.name, u.name === u.latin ? '' : el('i', {}, ` ${u.latin}`)), el('span', { class: 'mono' }, u.value)))));
     return el('li', { class: 'ml-choice' }, button(r.pick, ...main), more, list);
+  }
+
+  function toBoard(id: string) {
+    const d = dossier;
+    if (!d) return;
+    void import('../context/view')
+      .then((m) => m.openContextMaps({ parcel: d.parcel.geometry, label: `${d.parcel.commune ?? ''} · parcelle ${d.parcel.id}`, codeInsee: d.parcel.codeInsee, dossier: d, first: id }))
+      .catch((e: Error) => { said.textContent = `Cartes indisponibles : ${e.message}`; });
   }
 
   function legendOf(l: MapLayer): HTMLElement {
@@ -319,8 +341,9 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
           el('ul', { class: 'ml-rows' }, ...rows.map((r) => rowOfLegend(l, r, k))), strengthOf(l, rows));
       }
       add(total ? el('p', { class: 'ml-total' }, total) : null,
+        s.is === 'ready' && CATALOG[l.id].drawn.planche === 'same' ? el('button', { class: 'ml-link', type: 'button', 'data-id': `b-${l.id}`, onclick: () => toBoard(l.id) }, 'Mettre en planche') : null,
         el('details', { class: 'ml-more' }, el('summary', { 'data-id': `n-${l.id}` }, 'Source et limites'),
-          ...notes.map((n) => el('p', {}, n)), el('p', {}, `Source : ${s.got.source ?? l.source}`)));
+          ...notes.map((n) => el('p', {}, n)), el('p', {}, scaleText(l.id)), questionsOf(l.id).length > 0 && el('p', {}, `Aide à répondre à : ${questionsOf(l.id).join(' ')}`), el('p', {}, `Source : ${s.got.source ?? l.source}`)));
     }
     if (s.is === 'uncovered' || s.is === 'failed') add(el('p', { class: 'ml-sub' }, `Source : ${l.source}`));
     return item;
@@ -342,6 +365,9 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     drawFacts();
   }
 
+  /** Folded by a question: the cells hid the metro of « Comment vient-on ici ? ». */
+  let factsFolded = false;
+  function foldFacts(on: boolean) { factsFolded = on; if (on) openFact = null; drawFacts(); }
   function drawFacts() {
     const focus = strip.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
     const open = facts.find((f) => f.id === openFact);
@@ -349,7 +375,8 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     strip.replaceChildren(
       open ? el('div', { class: 'ml-fact-more', id: 'ml-fact-more', role: 'status' }, el('p', {}, el('b', {}, `${open.label} (${open.scope.toLowerCase()}). `), open.detail),
         el('button', { class: 'ml-link', type: 'button', 'data-id': 'more', onclick: () => read(open.step, open.row) }, 'Lire dans le panneau')) : '',
-      el('ul', {}, ...facts.map((f) => el('li', {}, el('button', {
+      el('button', { type: 'button', class: 'chip ml-facts-fold', 'data-id': 'fold', 'aria-expanded': String(!factsFolded), onclick: () => foldFacts(!factsFolded) }, factsFolded ? 'Repères du site' : 'Replier les repères'),
+      factsFolded ? '' : el('ul', {}, ...facts.map((f) => el('li', {}, el('button', {
         type: 'button', class: `ml-fact ${f.state}`, 'data-id': f.id, 'aria-expanded': String(f.id === openFact), 'aria-controls': 'ml-fact-more',
         'aria-label': `${f.label}, ${f.scope.toLowerCase()} : ${WORD[f.state] ?? f.value}`, onclick: () => { openFact = openFact === f.id ? null : f.id; drawFacts(); },
       }, el('span', {}, f.label), el('b', {}, f.value), el('small', {}, f.scope))))));
@@ -404,7 +431,7 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
 
   async function fromPanel(r: string) {
     const { layer } = parts(r);
-    if (layer === 'fait') { openFact = parts(r).key; drawFacts(); strip.querySelector<HTMLElement>(`[data-id="${openFact}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
+    if (layer === 'fait') { factsFolded = false; openFact = parts(r).key; drawFacts(); strip.querySelector<HTMLElement>(`[data-id="${openFact}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
     const l = layerById(layer);
     if (!l) return;
     closeCard();
@@ -481,14 +508,14 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
   /** The parcel itself: only what the reader confirmed looks like a rule. */
   function parcelPart(d: ParcelDossier): HTMLElement {
     const { tierA, parcel } = d;
-    const b = d.rules.filter((r) => r.tier === 'B');
+    const b = rulesOf(d).filter((r) => r.tier === 'B');
     const kept = b.filter((r) => ruleState(r) === 'retenue');
     const names = (of: ReturnType<typeof ruleState>[]) => b.filter((r) => of.includes(ruleState(r))).map((r) => r.label);
     const [wait, none] = [names(['a-confirmer', 'a-revoir', 'lue']), names(['non-determinee'])];
     const link = (url?: string) => (url ? el('a', { href: url, target: '_blank' }, 'document') : null);
     return el('div', { class: 'ml-parcel' },
       el('p', {}, el('b', {}, `Parcelle ${parcel.section} ${parcel.numero}`), ` · ${parcel.contenanceM2.toLocaleString('fr-FR')} m² au cadastre · ${tierA.isRnu ? 'RNU' : tierA.zoneCode ? `zone ${tierA.zoneCode}` : 'zone non déterminée'}`),
-      ...kept.map((r) => el('div', { class: 'ml-rule' }, el('b', {}, `✓ ${r.label} : ${fmtRuleValue(r)}${r.special ? ' (cas particulier, déclaré applicable par vous)' : ''}${r.atTable ? ' · à la table' : ''}`), r.citation && el('q', {}, r.citation.quote.length > 160 ? `${r.citation.quote.slice(0, 159)}…` : r.citation.quote),
+      ...kept.map((r) => el('div', { class: 'ml-rule' }, el('b', {}, `${r.typed ? '✎' : '✓'} ${r.label} : ${fmtRuleValue(r)}${r.special ? ' (cas particulier, déclaré applicable par vous)' : ''}${r.atTable ? ' · à la table' : ''}`), r.typed && el('small', { class: 'typed-mark' }, [typedMark(r), r.note].filter(Boolean).join('. ')), r.citation && el('q', {}, r.citation.quote.length > 160 ? `${r.citation.quote.slice(0, 159)}…` : r.citation.quote),
         r.citation && el('small', {}, `art. ${r.citation.article ?? '?'}${r.citation.page ? `, p. ${r.citation.page}` : ''} · `, link(r.citation.url ?? tierA.citation.url)))),
       wait.length > 0 && el('p', { class: 'ml-pending' }, el('b', {}, givesFigures(d) ? '? À confirmer : ' : '? À lire dans le règlement : '), wait.join(', ')),
       none.length > 0 && el('p', { class: 'ml-undet' }, el('b', {}, '— Non déterminé : '), none.join(', ')),
@@ -563,6 +590,8 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
         place = { frame, parcel: polygons(d.parcel.geometry, frame), codeInsee: d.parcel.codeInsee, dossier: d, site: s };
         active = wanted?.filter((id) => existsIn(layerById(id)!, d.parcel.codeInsee)) ?? defaults(d.parcel.codeInsee);
         before = null;
+        byTheme.open = !askedBy(active, d.parcel.codeInsee);
+        factsFolded = !byTheme.open;
         tag(d, frame, place.parcel);
       } else if (place) place.site = s;
       if (fresh) active.map(layerById).forEach((l) => l && void load(l));

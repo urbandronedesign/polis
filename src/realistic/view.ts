@@ -324,7 +324,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   }
 
   function step(way: 'undo' | 'redo'): void {
-    if (!editor) return model[way]();
+    if (!editor) return void model[way]();
     cut[way]();
     cutChanged();
   }

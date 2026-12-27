@@ -139,6 +139,28 @@ export function distanceToM(geom: Geometry, lon: number, lat: number): number {
   return best;
 }
 
+/** Metres of a line lying in a polygon or within `reachM` of it, measured every quarter metre. */
+export function lengthBeside(geom: Geometry, line: { type: string; coordinates: unknown }, reachM: number): number {
+  const parts = (line.type === 'MultiLineString' ? line.coordinates : line.type === 'LineString' ? [line.coordinates] : []) as Position[][];
+  const [w, s, e, n] = bbox(geom);
+  const ky = toRad(1) * R;
+  const kx = ky * Math.cos(toRad((s + n) / 2));
+  const [dx, dy] = [reachM / kx, reachM / ky];
+  let total = 0;
+  for (const pts of parts) for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    if (Math.max(a[0], b[0]) < w - dx || Math.min(a[0], b[0]) > e + dx || Math.max(a[1], b[1]) < s - dy || Math.min(a[1], b[1]) > n + dy) continue;
+    const m = Math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * ky);
+    const steps = Math.max(1, Math.round(m / 0.25));
+    for (let k = 0; k < steps; k++) {
+      const t = (k + 0.5) / steps;
+      const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (x >= w - dx && x <= e + dx && y >= s - dy && y <= n + dy && distanceToM(geom, x, y) <= reachM) total += m / steps;
+    }
+  }
+  return total;
+}
+
 /**
  * Share (0..1) of `subject` covered by the union of `covers`, measured along
  * evenly spaced parallels. Tells a zone that really covers part of a parcel from

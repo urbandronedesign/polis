@@ -97,6 +97,9 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   let timer = 0;
   let tick = 0;
   let pressed = -Infinity;
+  let laid = -Infinity;
+  /** « Sans glisser » was touched, « Confirmer » opens soon. */
+  let waiting = false;
   const say = el('p', { class: 'dl-say', role: 'status' }, SAY);
   const yes = el('button', { class: 'btn primary dl-yes', type: 'button', disabled: true }, 'Confirmer');
   const knob = el('span', { class: 'dl-knob', 'aria-hidden': 'true' }, '↔');
@@ -104,6 +107,9 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   const close = () => {
     clearTimeout(timer);
     clearInterval(tick);
+    window.removeEventListener('pointerdown', stray, true);
+    window.removeEventListener('pointerup', gone, true);
+    window.removeEventListener('pointercancel', gone, true);
     window.removeEventListener('scroll', settle, true);
     window.removeEventListener('resize', settle);
     card.remove();
@@ -114,9 +120,11 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
     el('div', { class: 'dl-top' }, yes),
     track, say,
     el('div', { class: 'dl-row' },
-      // Three taps in three places, 0.6 s apart at least: as safe as the slide, for who cannot slide.
-      el('button', { class: 'btn', type: 'button', onclick: () => {
+      // Three taps in three places, 0.6 s apart at least, for who cannot slide.
+      el('button', { class: 'btn', type: 'button', onpointerdown: (e) => { laid = (e as PointerEvent).timeStamp; }, onclick: (e) => {
+        if (byFinger(e) && !(e.timeStamp - laid < RULES.tapMs)) return;
         shut('Attendez…');
+        waiting = true;
         timer = window.setTimeout(ready, RULES.slowMs);
       } }, 'Sans glisser'),
       el('button', { class: 'btn', type: 'button', onclick: close }, 'Annuler')));
@@ -139,6 +147,22 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
     card.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x))}px`;
     card.style.top = `${Math.max(8, y)}px`;
   };
+  /** One contact anywhere else, before « Confirmer »: this is a sleeve, or someone else. */
+  const stray = (e: PointerEvent) => {
+    if ((waiting || !yes.disabled) && !yes.contains(e.target as Node)) shut('Autre contact sur l’écran. Recommencez.');
+  };
+  window.addEventListener('pointerdown', stray, true);
+  /** Contacts now on the card. Several are a palm or a sleeve: the slide is for one finger. */
+  const inside = new Set<number>();
+  const gone = (e: PointerEvent) => { inside.delete(e.pointerId); };
+  card.addEventListener('pointerdown', (e) => {
+    inside.add(e.pointerId);
+    if (inside.size < 2) return;
+    finger = null;
+    shut('Plusieurs contacts. Levez tout et recommencez.');
+  }, true);
+  window.addEventListener('pointerup', gone, true);
+  window.addEventListener('pointercancel', gone, true);
   card.showPopover();
   settle();
   window.addEventListener('scroll', settle, true);
@@ -148,6 +172,7 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   function shut(text = SAY): void {
     clearTimeout(timer);
     clearInterval(tick);
+    waiting = false;
     yes.disabled = true;
     yes.textContent = 'Confirmer';
     slide?.reset();
@@ -158,6 +183,7 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
     clearTimeout(timer);
     clearInterval(tick);
     let left = RULES.openMs / 1000;
+    waiting = false;
     yes.disabled = false;
     yes.textContent = `Confirmer (${left})`;
     say.textContent = 'Touchez maintenant « Confirmer ».';
@@ -166,6 +192,8 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   }
   yes.addEventListener('pointerdown', (e) => { pressed = e.timeStamp; });
   yes.addEventListener('click', (e) => {
+    // A click made by the page passes through a disabled button.
+    if (yes.disabled) return;
     // Something laid on the button, then taken away, is no tap.
     if (byFinger(e) && !(e.timeStamp - pressed < RULES.tapMs)) return;
     close();
@@ -176,7 +204,7 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   let finger: number | null = null;
   const place = () => { knob.style.transform = `translateX(${slide?.offset ?? 0}px)`; };
   track.addEventListener('pointerdown', (e) => {
-    if (finger !== null || !yes.disabled || e.button !== 0) return;
+    if (inside.size > 1 || finger !== null || !yes.disabled || e.button !== 0) return;
     const k = knob.getBoundingClientRect();
     if (Math.abs(e.clientX - (k.left + k.right) / 2) > 36) return;
     clearTimeout(timer);

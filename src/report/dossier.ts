@@ -18,6 +18,7 @@ import { siteSynthesis } from '../site/synthesis';
 import { planText } from '../plu/planText';
 import { parisCalculations } from '../plu/parisRules';
 import { isUnreadPsmv } from '../plu/psmv';
+import { rulesOf, TYPED, typedLabel, typedMark } from '../plu/typed';
 import { givesFigures, NO_FIGURES } from '../plu/unchecked';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
@@ -121,19 +122,22 @@ export function buildDossier(
     sections.push({ heading: 'Zonage (Tier A · cité)', blocks: zoneBlocks });
 
     // 3. Règlement (Tier B) — confirmed with citations, undetermined listed honestly
-    const confirmed = dossier.rules.filter((r) => r.confirmed && r.provenance === 'confirmed');
-    const undetermined = dossier.rules.filter((r) => r.provenance === 'undetermined');
+    const all = rulesOf(dossier);
+    const confirmed = all.filter((r) => r.confirmed && r.provenance === 'confirmed');
+    const undetermined = all.filter((r) => r.provenance === 'undetermined');
     const ruleBlocks: Block[] = [];
     if (!isUnreadPsmv(dossier) && !givesFigures(dossier) && dossier.rules.some((r) => r.readings?.length)) ruleBlocks.push({ kind: 'text', text: NO_FIGURES });
     if (confirmed.length) {
       for (const r of confirmed) {
-        ruleBlocks.push({ kind: 'kv', label: r.label, value: `${fmtRuleValue(r)}${r.special ? ' (secteur ou cas particulier, déclaré applicable par l’utilisateur)' : ''}${r.atTable ? ` (${AT_TABLE})` : ''}`, source: ruleCite(r) });
+        ruleBlocks.push({ kind: 'kv', label: r.typed ? `${r.label} — ${typedMark(r)}` : r.label, value: `${fmtRuleValue(r)}${r.special ? ' (secteur ou cas particulier, déclaré applicable par l’utilisateur)' : ''}${r.atTable ? ` (${AT_TABLE})` : ''}`, source: r.typed ? [ruleCite(r), r.citation?.url, r.note].filter(Boolean).join(' · ') : ruleCite(r) });
         if (r.citation?.quote)
-          ruleBlocks.push({ kind: 'quote', text: r.citation.quote, cite: ruleCite(r) });
+          ruleBlocks.push({ kind: 'quote', text: r.citation.quote, cite: r.typed ? `${ruleCite(r)} · ${typedMark(r)}` : ruleCite(r) });
       }
     } else {
       ruleBlocks.push({ kind: 'text', text: 'Aucune règle confirmée pour l’instant.' });
     }
+    const waiting = (dossier.typed ?? []).filter((t) => !t.rule || !t.entry.confirmed);
+    if (waiting.length) ruleBlocks.push({ kind: 'list', items: waiting.map((t) => `${typedLabel(t.entry)} — ${TYPED}, à vérifier, non utilisée. ${t.why ?? 'Personne ne l’a confirmée sur cet ordinateur.'}`) });
     if (undetermined.length) {
       ruleBlocks.push({
         kind: 'list',
@@ -299,7 +303,7 @@ export function toMarkdown(model: DossierModel): string {
       } else if (b.kind === 'text') {
         out.push(b.text);
       } else if (b.kind === 'quote') {
-        out.push(`> ${b.text}${b.cite ? `  \n> — ${b.cite}` : ''}`);
+        out.push(`> ${b.text.replace(/\n/g, '\n> ')}${b.cite ? `  \n> — ${b.cite}` : ''}`);
       } else if (b.kind === 'list') {
         for (const it of b.items) out.push(`- ${it}`);
       } else if (b.kind === 'table') {

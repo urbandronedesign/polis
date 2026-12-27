@@ -6,15 +6,16 @@ import { creditLine, QUIET } from '../map/map';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
 import type { Poly } from '../context/geo';
-import { around } from './around';
+import { sunPath, windAndSlope } from './around';
 import { clayWord, factsOf } from './facts';
-import { actOf, COLOR, onlyOn, readItems } from './plu';
+import { onceEach } from './geometry';
+import { actOf, changes, COLOR, filetName, heightsHere, heightsSaid, lineOf, lineStyle, onlyOn, readItems } from './plu';
 import { creditOf, defaults, existsIn, LAYERS, layerById } from './registry';
 import { drawContours } from './relief';
 import { firstZoom, VEIL } from './render';
 import { SLOPES } from './roofs';
 import { VEILS } from './sets';
-import { sourceAt } from './themes';
+import { sourceAt, undated } from './themes';
 
 const plot: Poly = { ring: [[-10, -10], [10, -10], [10, 10], [-10, 10]], holes: [] };
 const wide: Poly = { ring: [[-90, -90], [90, -90], [90, 90], [-90, 90]], holes: [] };
@@ -36,6 +37,42 @@ describe('PLU: whose rule, and from which act', () => {
     expect(read([0, 0])).toMatchObject({ text: 'EVP', date: 'Document : PLUi, version du 03/12/2026' });
     expect(read([50, 0])).toEqual({ text: 'Prescriptions connues pour la parcelle étudiée seulement.', aside: true });
   });
+  it('says both heights when the street line and the area differ, as in Nantes', () => {
+    expect(heightsHere(['R+1+C'], ['R+3+C'])).toBe('Au contact de la parcelle : R+1+C (zone) et R+3+C (ligne du plan). À vérifier.');
+    expect(heightsHere(['31 m'], [])).toBe('Au contact de la parcelle : 31 m. À vérifier.');
+    expect(heightsHere(['8 m'], [], ['12 m'])).toContain('Au coin seulement : 12 m');
+    expect(heightsHere([], [])).toBeUndefined();
+  });
+  it('says the parcel’s heights in the words of the panel', () => {
+    const d = (codeInsee: string, planFacts: object[], more = {}) => ({ parcel: { codeInsee }, tierA: { documentType: 'PLU' }, planFacts, ...more }) as unknown as ParcelDossier;
+    const f = (label: string, value: string) => ({ label, value });
+    const n = heightsSaid(d('44109', [f('Hauteur au plan, construction sur rue', 'R+3+C, ligne du plan (épannelage) sur 28 m'), f('Hauteur au plan, reste de l’îlot', 'R+1+C (toute la parcelle)'), f('Lire la hauteur sur rue', 'x')]));
+    expect(n.total).toBe('Construction sur rue : R+3+C, ligne du plan (épannelage) sur 28 m. Reste de l’îlot : R+1+C (toute la parcelle). À vérifier.');
+    expect(n.how).toContain('Hauteur sur rue : x');
+    const p = heightsSaid(d('75111', [f('Plafond des hauteurs', '31 m'), f('Filet de couleur', 'noir, trait continu : verticale 20 m — sur 9 m'), f('OAP sectorielle', 'non')], { paris: { filets: [{}] } }));
+    expect(p.total).toBe('Plafond des hauteurs : 31 m. Filet de couleur : noir, trait continu : verticale 20 m — sur 9 m. À vérifier.');
+    expect(p.how).toMatch(/UG\.3\.2\.4, p\. 72 à 74/);
+    expect(heightsSaid(d('44109', [])).total).toBe('Hauteurs de la parcelle : non récupérées');
+  });
+  it('draws a higher level darker and thicker, and a tick where it changes', () => {
+    const w = ['R+C', 'R+1+C', 'R+2+C', 'R+3+C', 'R+5+C'].map((t) => lineStyle(t).width);
+    expect([...w].sort((a, b) => a - b)).toEqual(w);
+    expect(new Set(w).size).toBe(5);
+    expect(lineStyle('7').dash).toBeDefined();
+    const run = (text: string, x: number): { text: string; lines: [number, number][][] } => ({ text, lines: [[[x, 0], [x + 20, 0]]] });
+    expect(changes([run('R+3+C', 0), run('R+5+C', 20)])).toHaveLength(1);
+    expect(changes([run('R+3+C', 0), run('R+3+C', 20)])).toHaveLength(0);
+  });
+  it('draws a limit shared by two zones once, even when one has a corner more', () => {
+    const got = onceEach([[[0, 0], [10, 0], [10, 10]], [[10, 10], [10, 4], [10, 0], [20, 0]]]);
+    const long = got.reduce((m, l) => m + l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0), 0);
+    expect(long).toBeCloseTo(30, 5);
+  });
+  it('names a filet by its colour, an unknown code by a question', () => {
+    expect(filetName('noir, trait continu : verticale 20 m, couronnement selon la largeur de voie')).toBe('Filet noir');
+    expect(filetName('code Z/? non reconnu, à lire au plan')).toBe('Filet ?');
+  });
+  it('tells the Paris protections apart by the line', () => expect(new Set(['plub_evp', 'plub_elpv', 'plub_srv_mce', 'plub_surf_pvp', 'plub_vec', 'plub_batmodrn', 'plub_res_equi', 'plub_hmc', 'plub_oap_perim'].map((x) => JSON.stringify(lineOf(x)))).size).toBe(9));
   it('has a colour of its own', () => {
     for (const c of [...BANDS.LD, ...BANDS.LN]) expect(c.fill.toLowerCase()).not.toBe(COLOR.prescription);
   });
@@ -124,10 +161,15 @@ describe('ground', () => {
     expect(clayWord('Parcelle : Aucune zone cartographiée par cette source ici, cela ne veut pas dire aucun risque.')).toBe('aucune zone');
   });
   it('labels sun and wind from zoom 17 only, and lets them make room', async () => {
-    const got = await around.load({ frame: { lat0: 48.86, lon0: 2.38 }, site: site({ sun: { winterSolsticeNoonAltitudeDeg: 18, summerSolsticeNoonAltitudeDeg: 65 } }) } as never, { x0: -1, y0: -1, x1: 1, y1: 1 });
+    const got = await sunPath.load({ frame: { lat0: 48.86, lon0: 2.38 }, site: site({ sun: { winterSolsticeNoonAltitudeDeg: 18, summerSolsticeNoonAltitudeDeg: 65 } }) } as never, { x0: -1, y0: -1, x1: 1, y1: 1 });
     expect(got.drawing.marks.length).toBeGreaterThan(0);
     expect(got.drawing.marks.every((m) => !m.always && firstZoom(m) === 17)).toBe(true);
     expect(firstZoom({ always: true, from: 17 })).toBe(17);
+    // The question about shade must not bring the wind rose or the slope arrow.
+    expect(got.drawing.rows.map((r) => r.c.id)).toEqual(['ete', 'hiver']);
+    const other = await windAndSlope.load({ frame: { lat0: 48.86, lon0: 2.38 }, site: site({}) } as never, { x0: -1, y0: -1, x1: 1, y1: 1 });
+    expect(other.drawing.rows).toEqual([]);
+    expect(other.drawing.notes.join()).toContain('non récupéré');
   });
   it('states the interval, the source and the drop of contour lines', () => {
     const line = (z: number) => ({ z, closed: false, pts: [[0, z], [60, z]] as [number, number][] });
@@ -136,5 +178,27 @@ describe('ground', () => {
     expect(r.marks.map((m) => m.svg.id).join()).toMatch(/10 m.*15 m/);
     expect(r.notes[0]).toContain('LiDAR HD');
     expect(r.fills).toEqual([]);
+  });
+  it('draws flat ground thin, with one name per line, and the ground under a building as a guess', () => {
+    const line = (z: number) => ({ z, closed: false, pts: [[-100, z - 35], [200, z - 35]] as [number, number][] });
+    const house: Poly = { ring: [[0, -10], [20, -10], [20, 10], [0, 10]], holes: [] };
+    const r = drawContours([34, 35, 36].map(line), 1, { z: Float32Array.from([33.5, 36.5]), source: 'LiDAR HD' }, [house]);
+    expect(Math.max(...r.strokes.filter((s) => s.color !== '#ffffff').map((s) => s.width))).toBeLessThan(1.3);
+    expect(r.marks).toHaveLength(3);
+    const below = r.strokes.filter((s) => s.dash);
+    expect(below.flatMap((s) => s.lines).map((l) => l[l.length - 1][0] - l[0][0])).toEqual([20, 20, 20]);
+    expect(drawContours([34, 35, 36].map(line), 1, { z: Float32Array.from([33.5, 36.5]), source: 'LiDAR HD' }, null).notes.join()).toContain('bâtiments non récupérés');
+  });
+  it('leaves out a pit of the survey under a building, and keeps a real hollow', () => {
+    const ring = (x: number, r: number) => ({ z: 35, closed: true, pts: Array.from({ length: 24 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 12), r * Math.sin((i * Math.PI) / 12)] as [number, number]) });
+    const house: Poly = { ring: [[-20, -20], [20, -20], [20, 20], [-20, 20]], holes: [] };
+    const r = drawContours([ring(0, 12), ring(100, 12), ring(200, 5)], 1, { z: Float32Array.from([33, 41]), source: 'LiDAR HD' }, [house]);
+    expect(r.strokes[0].lines).toHaveLength(1);
+    expect(r.strokes[0].lines[0][0][0]).toBeCloseTo(112);
+  });
+  it('says how many buildings have no date', () => {
+    const b = (since: string | null) => ({ since }) as never;
+    expect(undated([b('1900-01-01Z'), b(null), b(null), b(null)])).toBe('Sans date : 3 bâtiments sur 4, soit 75 %');
+    expect(undated([])).toBeUndefined();
   });
 });

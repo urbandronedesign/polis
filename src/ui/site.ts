@@ -39,8 +39,8 @@ function sunSection(site: SiteData): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
   box.append(
     el('h3', { class: 'eyebrow' }, 'Ensoleillement (calculé)'),
-    linked(kv('Hauteur solaire midi — été', `${fr(s.summerSolsticeNoonAltitudeDeg)}°`), ref('soleil-vent-pente', 'soleil')),
-    linked(kv('Hauteur solaire midi — hiver', `${fr(s.winterSolsticeNoonAltitudeDeg)}°`), ref('soleil-vent-pente', 'soleil')),
+    linked(kv('Hauteur solaire midi — été', `${fr(s.summerSolsticeNoonAltitudeDeg)}°`), ref('soleil', 'soleil')),
+    linked(kv('Hauteur solaire midi — hiver', `${fr(s.winterSolsticeNoonAltitudeDeg)}°`), ref('soleil', 'soleil')),
     kv('Durée du jour — été / hiver', `${fr(s.summerDayLengthHours)} h / ${fr(s.winterDayLengthHours)} h`),
   );
   return box;

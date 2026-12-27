@@ -158,8 +158,8 @@ export function painter(map: MlMap): Painter {
       }
       // Added without a floor: above the parcel, points under names so that names keep clear of symbols.
       if (d.dots.length) {
-        const s = source('dots', d.dots.map((x) => pointShape(x.at, f, { color: x.color, r: x.r, ring: x.ring, pick: x.pick ?? '', far: x.r * (x.pick ? 0.55 : 1) })));
-        layer({ id: s, type: 'circle', source: s, paint: { 'circle-color': ['get', 'color'], /* Hundreds of trees: smaller from afar. */ 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, ['get', 'far'], 17, ['get', 'r']], 'circle-stroke-color': ['get', 'ring'], 'circle-stroke-width': 1 } });
+        const s = source('dots', d.dots.map((x) => pointShape(x.at, f, { color: x.color, r: x.r, ring: x.ring, pick: x.pick ?? '', far: x.r * (x.pick ? 0.35 : 1), mid: x.r * (x.pick ? 0.55 : 1) })));
+        layer({ id: s, type: 'circle', source: s, paint: { 'circle-color': ['get', 'color'], /* Hundreds of trees: smaller from afar. */ 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, ['get', 'far'], 16.9, ['get', 'mid'], 17.2, ['get', 'r']], 'circle-stroke-color': ['get', 'ring'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 17, 1] } });
       }
       if (d.marks.length) {
         // An offset kept in the data comes back as text: only its number is, and the values are in the style.

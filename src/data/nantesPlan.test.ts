@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ParcelFeature } from './apicarto';
 import { cityOf } from './cities';
-import { lineReaches, nantesPlan, plumFacts } from './nantesPlan';
+import { lengthBeside } from './geometry';
+import real from './nantesHeights.fixture.json';
+import { LINE_REACH_M, nantesPlan, plumFacts } from './nantesPlan';
 
 /** Rows of data.nantesmetropole.fr read on 27 Dec 2026 (parcels 44109 MP 0445 and WW 0043). */
 const surf = (lib_val9: string, libelle: string, more: object = {}) => ({ libelle, lib_val9, ...more });
@@ -15,8 +17,8 @@ const at = (facts: { label: string; value: string }[], label: string) => facts.f
 describe('Nantes Métropole, graphic documents as published', () => {
   it('keeps the height of the block apart from the height along the street', () => {
     const f = plumFacts([surf('39-02', 'hauteur par niveaux, hors tout', { txt: 'R+1+C', share: 1 })], [surf('39-02', 'hauteur par niveaux, hors tout', { txt: 'R+5+C' })], SHEETS, '2026-07-20T10:00:00+00:00');
-    expect(at(f, 'Hauteur au plan des hauteurs, îlot')).toEqual(['R+1+C — hauteur par niveaux, hors tout (toute la parcelle)']);
-    expect(at(f, 'Hauteur au plan des hauteurs, ligne')).toEqual(['R+5+C — hauteur par niveaux, hors tout']);
+    expect(at(f, 'Hauteur au plan, reste de l’îlot')).toEqual(['R+1+C (toute la parcelle)']);
+    expect(at(f, 'Hauteur au plan, construction sur rue')).toEqual(['R+5+C, ligne du plan (épannelage)']);
     expect(f[0].url).toContain('_J19-n.pdf');
     expect(f[0].source).toContain('20/07/2026');
   });
@@ -41,10 +43,33 @@ describe('Nantes Métropole, graphic documents as published', () => {
 describe('a line drawn along the street', () => {
   const plot = { type: 'Polygon' as const, coordinates: [[[-1.565, 47.223], [-1.564, 47.223], [-1.564, 47.224], [-1.565, 47.224], [-1.565, 47.223]]] };
   const south = (metres: number) => ({ type: 'LineString', coordinates: [[-1.57, 47.223 - metres / 111_320], [-1.56, 47.223 - metres / 111_320]] });
+  const beside = (line: { type: string; coordinates: unknown }) => lengthBeside(plot, line, LINE_REACH_M);
   it('counts a little off the cadastre (44109 MP 0108), not across the street', () => {
-    expect(lineReaches(plot, south(0.4))).toBe(true);
-    expect(lineReaches(plot, south(3))).toBe(false);
-    expect(lineReaches(plot, { type: 'MultiLineString', coordinates: [south(30).coordinates, south(-20).coordinates] })).toBe(true);
+    expect(beside(south(0.4))).toBeGreaterThan(70);
+    expect(beside(south(3))).toBe(0);
+    expect(beside({ type: 'MultiLineString', coordinates: [south(30).coordinates, south(-20).coordinates] })).toBeGreaterThan(70);
+  });
+});
+
+/** Shapes read on 27 Dec 2026. The GPU's exact outline gives no line at all on MR 0019 and HS 0299. */
+describe('heights of real parcels of Nantes', () => {
+  const facts = (id: keyof typeof real) => {
+    const { geometry, lin, surf: areas } = real[id];
+    const lines = lin.map(({ line, ...r }) => ({ ...r, alongM: lengthBeside(geometry as never, line, LINE_REACH_M) })).filter((r) => r.alongM);
+    return plumFacts(areas.map((r) => ({ ...r, share: 1 })), lines, []);
+  };
+  it.each([['MR0446', 'R+3+C'], ['MR0019', 'R+3+C'], ['HS0299', 'R+2+C'], ['HS0019', 'R+5+C']] as const)('%s: %s on the street, R+1+C behind', (id, street) => {
+    const f = facts(id);
+    expect(at(f, 'Hauteur au plan, construction sur rue')).toHaveLength(1);
+    expect(at(f, 'Hauteur au plan, construction sur rue')[0]).toMatch(new RegExp(`^${street.replace(/\+/g, '\\+')}, ligne du plan \\(épannelage\\) sur \\d+ m$`));
+    expect(at(f, 'Hauteur au plan, reste de l’îlot')).toEqual(['R+1+C (toute la parcelle)']);
+    for (const x of f.filter((y) => /^(Hauteur|Lire la hauteur)/.test(y.label))) expect(x.beside).toEqual(['hauteur_max_m', 'niveaux_max']);
+    // What the text says, with its pages, and what it does not.
+    expect(at(f, 'Lire la hauteur sur rue')[0]).toMatch(/80 %.*8 m.*p\. 18 et 21.*se cumuler.*patrimonial \(p\. 36\).*profondeur : ces pages ne le disent pas/);
+  });
+  it('HS 0019: the line of the neighbour at the corner is not its street height', () => {
+    expect(at(facts('HS0019'), 'Hauteur au plan, ligne au coin')[0]).toMatch(/^R\+3\+C, sur [1-4] m seulement/);
+    expect(at(facts('MR0446'), 'Hauteur au plan, ligne au coin')).toEqual([]);
   });
 });
 

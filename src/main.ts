@@ -16,24 +16,21 @@ import { hourlyTempAt, windAt } from './data/wind';
 import { climateAt } from './data/climate';
 import { centroid } from './data/geometry';
 import { fetchSiteData, type SiteData } from './site/site';
-import { fetchReglementText } from './plu/documents';
 import { reglementFromGpu } from './plu/gpu';
 import { printDossier, downloadDossierMarkdown, downloadJson } from './report/export';
-import { extractRules } from './plu/extract';
 import { confirmRule, markUndetermined } from './plu/rules';
 import { toFeasibilityPluRules } from './plu/trust';
-import { ollamaAvailable } from './llm/ollama';
 import { renderRulesPanel, renderSitePanel, renderSynthesis, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
 import { renderBrief, type BriefHandlers } from './ui/brief';
 import { openSettings } from './ui/settings';
 import { openWorkshopHandle } from './volume/handle';
-import { askLab, getSettings } from './config';
+import { askLab } from './config';
 import { choicesOf, withChoices } from './kb/choices';
 import { kb } from './kb/store';
 import { restoreRules } from './plu/reread';
 import { reglementReader } from './plu/reglement';
-import { isUnreadPsmv, PSMV_MESSAGE } from './plu/psmv';
-import { givesFigures, NO_LOCAL_AI, setsAside } from './plu/unchecked';
+import { cannotType, checkTyped, judgeTyped, keepScan, loadTyped, rulesOf, saveTyped, scanText, type KeptRule } from './plu/typed';
+import { setsAside } from './plu/unchecked';
 import { keyDefinitions } from './plu/definitions';
 import { retainReading } from './plu/readings';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
@@ -42,6 +39,7 @@ import { buildFeasibilityConfig } from './brief/feasibilityConfig';
 import { reviewWithAgent, type BriefReview } from './agent/review';
 import { openProject, saveProject } from './project/project';
 import { moveOldKey } from './realistic/key';
+import { keepPlace, readPlace } from './place';
 
 // Earlier versions left the Cesium key readable in the browser.
 void moveOldKey().catch(() => {});
@@ -75,7 +73,11 @@ renderEmpty(dock, chooseProject);
 
 if (!SHOW_CAPACITY) document.querySelector<HTMLElement>('[data-step="feasibility"]')?.style.setProperty('display', 'none');
 
+/** The point that opened the parcel shown. */
+let chosen: { lon: number; lat: number } | null = null;
+
 function setRail(step: View | 'volume'): void {
+  if (state.dossier && chosen) keepPlace({ ...chosen, step, address: searchInput.value });
   document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((b) => {
     b.disabled = !state.dossier && b.dataset.step !== 'site';
     b.classList.toggle('on', b.dataset.step === step);
@@ -114,14 +116,8 @@ function syncLayers(siteLost = false): void {
 }
 
 const handlers: DossierHandlers = {
-  onFetchReglement: (url) => reader.fetchFromUrl(url),
   onFetchFromGpu: () => reader.fetchFromGpu(),
-  onRead(text) {
-    if (!text.trim()) return alert('Récupérez le règlement, ou collez le texte de l’article.');
-    if (!reader.read(text)) {
-      alert('Aucun article numéroté reconnu dans ce texte. Collez l’article avec son titre (ex. « ARTICLE UA 7 … »).');
-    }
-  },
+  onFindPassage: (words) => reader.find(words),
   onRetain(key, index, applies, atTable) {
     const d = state.dossier;
     if (!d) return;
@@ -129,22 +125,6 @@ const handlers: DossierHandlers = {
     d.rules = d.rules.map((r) => (r.key === key ? retainReading(r, index, source, applies, atTable) : r));
     persistZoneToKb();
     rerender();
-  },
-  async onExtract(text) {
-    if (state.dossier && isUnreadPsmv(state.dossier)) return alert(PSMV_MESSAGE);
-    if (state.dossier && !givesFigures(state.dossier)) return alert(NO_LOCAL_AI);
-    if (!text.trim()) {
-      alert('Collez d’abord le texte de l’article à analyser.');
-      return;
-    }
-    // A local 4B model has a limited context; a whole règlement won't fit.
-    if (text.length > 60_000 &&
-        !confirm(`Le texte est long (${text.length.toLocaleString('fr-FR')} caractères) et peut ` +
-                 'dépasser la fenêtre du modèle local. Extraire quand même ? ' +
-                 '(Conseil : ne garder que le chapitre de votre zone.)')) {
-      return;
-    }
-    await runExtraction(text);
   },
   onConfirm(key, atTable) {
     if (!state.dossier) return;
@@ -157,6 +137,30 @@ const handlers: DossierHandlers = {
     state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? markUndetermined(r) : r));
     persistZoneToKb();
     rerender();
+  },
+  async onCheckTyped(f) {
+    const d = state.dossier!;
+    return checkTyped(f, await textOf(d), d);
+  },
+  async onSaveTyped(f, atTable, ticked) {
+    const d = state.dossier;
+    const { gpuDocId, zoneCode } = d?.tierA ?? {};
+    if (!d || !gpuDocId || !zoneCode || cannotType(d)) return 'Aucune règle ne peut être saisie sur cette parcelle.';
+    const { errors, ticks, scan } = checkTyped(f, await textOf(d), d);
+    if (state.dossier !== d) return 'Une autre parcelle a été ouverte.';
+    const [error] = Object.values(errors);
+    if (error) return error;
+    if (ticks.some((t) => !ticked.includes(t.said))) return 'Un point à vérifier a changé. Contrôlez de nouveau la règle.';
+    const entry = { ...f, documentId: gpuDocId, zoneCode, confirmed: !scan, ticks: ticks.map((t) => t.said), ...(atTable ? { atTable: true } : {}) } as KeptRule;
+    return (await setTyped(d, [...typedOf(d).filter((t) => t.key !== entry.key), entry])) ? null : 'Mémoire du navigateur pleine : la règle n’a pas pu être enregistrée.';
+  },
+  onConfirmTyped(key, atTable, ticked) {
+    const d = state.dossier;
+    if (d) void setTyped(d, typedOf(d).map((t) => (t.key === key ? { ...t, confirmed: true, atTable: atTable || undefined, ticks: ticked } : t)));
+  },
+  onRemoveTyped(key) {
+    const d = state.dossier;
+    if (d) void setTyped(d, typedOf(d).filter((t) => t.key !== key));
   },
   onStreetWidth(m) {
     const d = state.dossier;
@@ -171,7 +175,7 @@ const handlers: DossierHandlers = {
     const p = state.dossier?.parcel;
     if (!p) return;
     void import('./context/view')
-      .then((m) => m.openContextMaps({ parcel: p.geometry, label: `${p.commune ?? ''} · parcelle ${p.id}`, codeInsee: p.codeInsee }))
+      .then((m) => m.openContextMaps({ parcel: p.geometry, label: `${p.commune ?? ''} · parcelle ${p.id}`, codeInsee: p.codeInsee, dossier: state.dossier }))
       .catch((e: Error) => alert(`Cartes indisponibles : ${e.message}`));
   },
   onSaveProject: () => saveNow(),
@@ -183,6 +187,34 @@ const handlers: DossierHandlers = {
     if (state.dossier) downloadDossierMarkdown(state.dossier, state.site, state.review);
   },
 };
+
+// --- rules typed by a person (plu/typed.ts) --------------------------------
+
+/** The last document read: the browser may still be saving it. */
+let lastText: { id: string; text: string } | null = null;
+async function textOf(d: ParcelDossier): Promise<string | undefined> {
+  const id = d.tierA.gpuDocId;
+  if (!id) return undefined;
+  return lastText?.id === id ? lastText.text : (await kb.getCachedText(id)) ?? scanText(id);
+}
+const typedOf = (d: ParcelDossier): KeptRule[] => (d.typed ?? []).map((t) => t.entry);
+/** Checked again against the document, each time: nothing typed counts on its own word. */
+async function judge(d: ParcelDossier, entries: KeptRule[]): Promise<void> {
+  d.typed = judgeTyped(d, entries, entries.length ? await textOf(d) : undefined);
+}
+/** False, and nothing changed, when the browser is full. */
+async function setTyped(d: ParcelDossier, entries: KeptRule[]): Promise<boolean> {
+  if (!saveTyped(d.parcel.id, entries)) return false;
+  await judge(d, entries);
+  if (state.dossier === d) rerender();
+  return true;
+}
+async function textArrived(): Promise<void> {
+  const d = state.dossier;
+  if (!d?.typed?.length) return;
+  await judge(d, typedOf(d));
+  if (state.dossier === d) rerender();
+}
 
 // --- brief step (Milestone D) ----------------------------------------------
 
@@ -220,11 +252,13 @@ const briefHandlers: BriefHandlers = {
   },
   async onAnalyze() {
     if (!state.dossier || !state.brief) return;
-    const rules = toFeasibilityPluRules(state.dossier.rules);
+    const all = rulesOf(state.dossier);
+    const rules = toFeasibilityPluRules(all);
     renderLoading(dock, 'Analyse du brief (agent local)…');
     state.review = await reviewWithAgent({
       brief: state.brief,
       rules,
+      all,
       tierA: state.dossier.tierA,
       terrainAreaM2: state.dossier.terrainAreaM2,
       site: state.site,
@@ -233,8 +267,8 @@ const briefHandlers: BriefHandlers = {
   },
   onExportConfig() {
     if (!state.dossier || !state.brief) return;
-    const rules = toFeasibilityPluRules(state.dossier.rules);
-    const cfg = buildFeasibilityConfig(rules, state.brief, state.dossier.terrainAreaM2);
+    const all = rulesOf(state.dossier);
+    const cfg = buildFeasibilityConfig(toFeasibilityPluRules(all), state.brief, state.dossier.terrainAreaM2, all);
     downloadJson(cfg, `feasibility-${state.dossier.parcel.id.replace(/\s+/g, '-')}.json`);
   },
   onBack: () => goTo('site'),
@@ -264,6 +298,7 @@ async function openFile(file: File): Promise<void> {
   try {
     const done = await openProject(await file.text(), selectAt);
     if (!done || state.dossier !== done.dossier) return;
+    if (done.typed) await judge(done.dossier, loadTyped(done.dossier.parcel.id));
     rerender();
     if (done.drawing) openVolume();
   } catch (e) {
@@ -290,48 +325,16 @@ for (const type of ['dragover', 'drop'] as const) {
   });
 }
 
-function runExtraction(text: string): Promise<void> {
-  return reader.extract(async (d, open) => {
-    if (!(await ollamaAvailable())) {
-      if (open()) {
-        alert('Ollama introuvable. Lancez `ollama serve` puis réessayez.');
-        rerender();
-      }
-      return null;
-    }
-    if (!open()) return null;
-    renderLoading(dock, 'Extraction des règles (Ollama/Gemma)…');
-    try {
-      return await extractRules(text, { documentTitle: d.tierA.partition, url: d.tierA.citation.url }, {
-        onProgress: (done, total) => { if (open()) renderLoading(dock, `Extraction des règles (Gemma) — fenêtre ${done}/${total}…`); },
-      });
-    } catch (e) {
-      if (open()) {
-        alert(`Extraction échouée : ${(e as Error).message}`);
-        rerender();
-      }
-      return null;
-    }
-  });
-}
-
 /** Fetching and reading the règlement, always for the dossier it started with. */
 const reader = reglementReader({
   current: () => state.dossier,
-  cachedText: (id) => kb.getCachedText(id),
-  saveText: (id, text) => void kb.saveCachedText(id, text),
-  saveUrl: (gpuDocId, codeInsee, reglementUrl) => void kb.saveDocument({ gpuDocId, communes: [codeInsee], reglementUrl }),
+  cachedText: async (id) => (lastText?.id === id ? lastText.text : kb.getCachedText(id)),
+  saveText: (id, text) => { lastText = { id, text }; void kb.saveCachedText(id, text); void textArrived(); },
+  saveScan: (id, pages) => { keepScan(id, pages); void textArrived(); },
   fromGpu: reglementFromGpu,
-  fromUrl: fetchReglementText,
-  docBase: () => getSettings().pluDocBase,
-  box: (text) => { const ta = reglementBox(); if (ta) ta.value = text; },
   say: (message) => alert(message),
   changed: () => { persistZoneToKb(); rerender(); },
 });
-
-function reglementBox(): HTMLTextAreaElement | null {
-  return document.getElementById('reglement-text') as HTMLTextAreaElement | null;
-}
 
 /** Persist the current zone's rule snapshot to the KB (process a PLU once). */
 function persistZoneToKb(): void {
@@ -346,11 +349,17 @@ function persistZoneToKb(): void {
 
 // --- parcel selection ------------------------------------------------------
 
+/** Only the last parcel asked for may open: a slow answer to an earlier one is dropped. */
+let asked = 0;
+
 async function selectAt(lon: number, lat: number, signal?: AbortSignal): Promise<ParcelDossier | null> {
+  const turn = ++asked;
+  const late = () => turn !== asked;
   renderLoading(dock, 'Recherche de la parcelle et du zonage…');
   parcelMap.flyTo(lon, lat);
   try {
     const dossier = await fetchParcelDossier(lon, lat);
+    if (late()) return null;
     if (signal?.aborted) { // asked by the assistant, then stopped: what was open stays
       rerender();
       return null;
@@ -374,12 +383,6 @@ async function selectAt(lon: number, lat: number, signal?: AbortSignal): Promise
           void kb.saveZone(gpuDocId, zoneCode, fresh.rules, known.libelong, fresh.readerVersion);
         }
       }
-      // Remember the règlement URL the studio found for this document (GPU's
-      // link is often empty) so it prefills on later parcels of the same PLU.
-      const knownDoc = await kb.getDocument(gpuDocId);
-      if (knownDoc?.reglementUrl && !dossier.tierA.citation.url) {
-        dossier.tierA.citation.url = knownDoc.reglementUrl;
-      }
       void kb.saveParcel(dossier.parcel.id, gpuDocId, zoneCode, dossier.kbReused ? choicesOf(dossier.rules) : undefined);
       void kb.saveDocument({
         gpuDocId,
@@ -397,6 +400,14 @@ async function selectAt(lon: number, lat: number, signal?: AbortSignal): Promise
       if (text) dossier.definitions = keyDefinitions(text);
     }
 
+    await judge(dossier, loadTyped(dossier.parcel.id));
+    if (late()) return null;
+    if (signal?.aborted) {
+      rerender();
+      return null;
+    }
+
+    chosen = { lon, lat };
     state.dossier = dossier;
     state.site = null;
     state.view = 'site';
@@ -443,6 +454,7 @@ async function selectAt(lon: number, lat: number, signal?: AbortSignal): Promise
       });
     return dossier;
   } catch (e) {
+    if (late()) return null;
     renderLoading(dock, `Erreur : ${(e as Error).message}`);
     return null;
   }
@@ -569,3 +581,11 @@ document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
     else goTo(step === 'feasibility' ? 'brief' : step as View | 'volume');
   });
 });
+
+// --- after a reload --------------------------------------------------------
+
+const last = readPlace();
+if (last) {
+  searchInput.value = last.address;
+  void selectAt(last.lon, last.lat).then((d) => { if (d && state.dossier === d && last.step !== 'site') goTo(last.step); });
+}

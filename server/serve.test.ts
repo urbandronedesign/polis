@@ -80,7 +80,7 @@ describe('the built page', () => {
 });
 
 describe('/api', () => {
-  it.each(['/api/one/x', '/api/secret/cesium', '/api/fetch?url=http://example.com', '/api/gpu-reglement', '/api', '/API/one/x', '/api/unknown'])('refuses %s to anyone but the page', async (url) => {
+  it.each(['/api/one/x', '/api/secret/cesium', '/api/gpu-reglement', '/api', '/API/one/x', '/api/unknown'])('refuses %s to anyone but the page', async (url) => {
     for (const headers of [{}, { 'sec-fetch-site': 'cross-site' }, { ...page, host: 'evil.example' }, { ...page, origin: 'https://evil.example' }]) {
       expect((await ask(url, { headers })).status).toBe(403);
     }
@@ -107,7 +107,7 @@ describe('/api', () => {
     await abandoned;
   });
   it('answers for its own routes', async () => {
-    expect((await ask('/api/fetch?url=http://127.0.0.1/', { headers: page })).status).toBe(400);
+    expect((await ask('/api/fetch?url=https://example.com/r.pdf', { headers: page })).status).toBe(404); // no route fetches an address the page names
     expect((await ask('/api/gpu-reglement?gpuDocId=x', { headers: page })).status).toBe(400);
     expect(JSON.parse((await ask('/api/secret/cesium', { headers: page })).text).key).toBeNull();
   });

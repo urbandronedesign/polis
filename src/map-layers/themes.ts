@@ -87,7 +87,7 @@ export function describeBuilding(b: MapBuilding): string {
   ].join(' · ');
 }
 
-function buildings(id: string, title: string, legend: string, classes: Klass[], of: (b: MapBuilding) => string, notes: string[]): ThemeMap {
+function buildings(id: string, title: string, legend: string, classes: Klass[], of: (b: MapBuilding) => string, notes: string[], total?: (all: MapBuilding[]) => string | undefined): ThemeMap {
   return theme<MapBuilding[]>({
     id, title, legend, source: SOURCE, scale: 5000, missing: 'Bâtiments : non récupérés',
     async load({ frame, view }) {
@@ -98,6 +98,7 @@ function buildings(id: string, title: string, legend: string, classes: Klass[], 
     draw: (all, t) => ({
       body: classes.map((c) => t.areas(c, all.filter((b) => of(b) === c.id).flatMap((b) => b.polys))).join(''),
       rows: classes.map((c): ThemeRow => ({ c, value: fr(all.filter((b) => of(b) === c.id).length) })),
+      total: total?.(all),
       notes: [...notes, ...(all.length ? [] : ['La BD TOPO n’indique aucun bâtiment ici.'])],
     }),
     read: (all, p) => { const b = all.find((x) => inAny(p, x.polys)); return b ? describeBuilding(b) : ''; },
@@ -159,11 +160,18 @@ const streets = theme<Street[]>({
   },
 });
 
+/** Without it, the coloured part would read as the whole district. */
+export function undated(all: MapBuilding[]): string | undefined {
+  const n = all.filter((b) => ageClass(b) === 'inconnu').length;
+  const share = (100 * n) / (all.length || 1);
+  return all.length ? `Sans date : ${fr(n)} bâtiments sur ${fr(all.length)}, soit ${n && share < 1 ? 'moins de 1' : fr(share)} %` : undefined;
+}
+
 export const BUILT = {
   plein: buildings('bati-pleins', 'Pleins et vides', 'Nombre de bâtiments', SOLID, solidClass, ['Emprises au sol. Les bâtiments très récents peuvent manquer.']),
   usage: buildings('bati-usages', 'Usages du bâti', 'Nombre de bâtiments', USES, useClass, ['Deux usages au plus par bâtiment, sans dire lequel domine.']),
   hauteur: buildings('bati-hauteurs', 'Hauteurs du bâti', 'Du sol à la gouttière · bâtiments', HEIGHTS, heightClass, ['Hauteur existante, pas une règle. Le toit au-dessus de la gouttière n’est pas compté.']),
-  age: buildings('bati-epoques', 'Époques du bâti', 'Construction · bâtiments', AGES, ageClass, ['Dates issues des fichiers fonciers. L’année 1900 peut être une date arrondie.']),
+  age: buildings('bati-epoques', 'Époques du bâti', 'Construction · bâtiments', AGES, ageClass, ['Dates issues des fichiers fonciers. L’année 1900 peut être une date arrondie.'], undated),
   density, streets,
 };
 export { settled, toLine };

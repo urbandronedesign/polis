@@ -184,8 +184,7 @@ Two sources that disagree are reconciled or both named. Site says "40 m, pente d
 | 75111 BL 0012 (title) | 93 rue Sedaine, then "Paris 11e · parcelle BL 0012" |
 | Retenir, retenue | Confirmer, confirmée |
 | Récupérer via le GPU | Lire le règlement officiel |
-| Récupérer par URL | Lire depuis une adresse web |
-| Essayer avec l'IA locale (lent) | Essayer avec l'IA de cet ordinateur (plusieurs minutes) |
+| Essayer avec l'IA locale (lent) | Retiré le 27 décembre 2026 : elle pouvait proposer de faux chiffres |
 | NON DÉTERMINÉ (12) — NON DEVINÉ, before reading | Pas encore lu |
 | Autres mesures citées, qui ne donnent pas la règle | Autres mesures citées |
 | Cartes de contexte ; Plan masse et coupe à l'échelle | Planches |

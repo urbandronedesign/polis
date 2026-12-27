@@ -25,6 +25,10 @@ import {
 const UA = 'Mozilla/5.0';
 const FILES_ORIGIN = 'https://data.geopf.fr';
 const TIMEOUT_MS = 60_000;
+/** data.geopf.fr sends 24 MB in about 1.5 s, but now and then slows to a trickle for good, and cannot resume a file. */
+const NEXT_TRY_MS = 5_000;
+const TRIES = 6;
+const LONGEST_MS = 180_000;
 const GPU_DOWNLOAD = (id: string) =>
   `https://www.geoportail-urbanisme.gouv.fr/api/document/${encodeURIComponent(id)}/download`;
 
@@ -58,16 +62,55 @@ function assertPdf(data: Buffer): Buffer {
   return data;
 }
 
+/**
+ * A whole file. While it has not come, another download starts every `nextMs` beside the one that is ahead; the first to
+ * end is the answer. The one ahead is never stopped, so a slow connection gets there too.
+ */
+export function download(url: string, nextMs = NEXT_TRY_MS): Promise<Buffer> {
+  type Run = { stop: AbortController; got: number };
+  const read = async (run: Run): Promise<Buffer> => {
+    const res = await fetch(url, { headers: { 'User-Agent': UA }, redirect: 'error', signal: run.stop.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const parts: Uint8Array[] = [];
+    const reader = res.body?.getReader();
+    for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) { run.got += part.value.length; parts.push(part.value); }
+    return Buffer.concat(parts);
+  };
+  return new Promise((resolve, reject) => {
+    const runs = new Set<Run>();
+    let [started, over] = [0, false];
+    const end = (answer: () => void) => {
+      if (over) return;
+      over = true;
+      clearInterval(again);
+      clearTimeout(limit);
+      for (const r of runs) r.stop.abort();
+      answer();
+    };
+    const start = () => {
+      if (over || started >= TRIES) return;
+      started++;
+      const ahead = [...runs].sort((a, b) => b.got - a.got)[0];
+      for (const r of runs) if (r !== ahead) { runs.delete(r); r.stop.abort(); }
+      const run: Run = { stop: new AbortController(), got: 0 };
+      runs.add(run);
+      read(run).then((file) => end(() => resolve(file)), (e: Error) => {
+        if (!runs.delete(run)) return; // stopped here, for another
+        if (/^HTTP /.test(e.message)) end(() => reject(e)); // a refusal is an answer
+        else if (started < TRIES) start();
+        else if (!runs.size) end(() => reject(e));
+      });
+    };
+    const again = setInterval(start, nextMs);
+    const limit = setTimeout(() => end(() => reject(new Error('the file did not come in time'))), LONGEST_MS);
+    start();
+  });
+}
+
 async function getFile(gpuDocId: string, partition: string, nomfic: string): Promise<ReglementPiece> {
   const path = [partition, gpuDocId, nomfic].map(encodeURIComponent).join('/');
   const url = `${FILES_ORIGIN}/annexes/gpu/documents/${path}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': UA },
-    redirect: 'error',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return { pdf: assertPdf(Buffer.from(await res.arrayBuffer())), filename: nomfic, sourceUrl: url };
+  return { pdf: assertPdf(await download(url)), filename: nomfic, sourceUrl: url };
 }
 
 async function rangeGet(url: string, start: number, end: number): Promise<Buffer> {
@@ -126,11 +169,7 @@ export async function getReglementPdf(req: ReglementRequest): Promise<ReglementP
   const { gpuDocId, partition, nomfic } = req;
   if (!partition || !nomfic) return getFromArchive(gpuDocId, nomfic);
   try {
-    // A large file is sometimes cut off on the way: one more try. An HTTP refusal is an answer.
-    return await getFile(gpuDocId, partition, nomfic).catch((e: Error) => {
-      if (/^HTTP /.test(e.message)) throw e;
-      return getFile(gpuDocId, partition, nomfic);
-    });
+    return await getFile(gpuDocId, partition, nomfic);
   } catch (direct) {
     try {
       return await getFromArchive(gpuDocId, nomfic);

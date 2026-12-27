@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pt } from './frame';
-import { alignRoofs, LEAST_STEP, materialOf, planArea, reconstruct, roofLines, roofMesh, sliceRoof, type Footprint, type Heights, type Roof } from './lod2';
+import { LEAST_STEP, materialOf, planArea, reconstruct, roofLines, roofMesh, sliceRoof, type Footprint, type Heights, type Roof } from './lod2';
 import type { Ground } from './site3d';
 
 const N = 160;
@@ -196,25 +196,82 @@ describe('the simplest roof that explains the heights', () => {
   });
 });
 
-describe('a row of buildings', () => {
-  const at = (x: number, up: number): Roof => {
-    const { b, field } = scene(12, 10, (_x, y) => gable(0, y) + up, { turn: 0 });
-    const r = reconstruct(b, field, ground);
-    const move = (q: [number, number, number][]) => q.map(([a, c, z]): [number, number, number] => [a + x, c, z]);
-    return { ...r, faces: r.faces.map((f) => ({ ...f, ring: move(f.ring) })) };
+describe('the same building seen from another parcel', () => {
+  /** Four wings around a courtyard, 44 m wide, and simpler ones; heights on one grid fixed to the ground, as IGN stores them. */
+  const four = (x: number, y: number) => { const e = 22 - Math.max(Math.abs(x), Math.abs(y)); return e > 9 ? 0 : 15 + Math.min(e, 9 - e) * tan(40); };
+  const rect = (w: number, d: number): Pt[] => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+  const shapes: [string, Pt[], Pt[][], (x: number, y: number) => number][] = [
+    ['gable', rect(16, 10), [], gable], ['mansard', rect(20, 13), [], mansard], ['two wings', rect(20, 16), [], wings], ['four wings', rect(44, 44), [[...rect(26, 26)].reverse()], four],
+  ];
+  const M = 240;
+  /** `centre`: where the parcel is. `doubled`: heights read again on the parcel's own grid, nearest cell, as the service does. */
+  const seen = ([, ring, holes, f]: (typeof shapes)[number], centre: Pt, doubled: boolean, turn = 0.35, hair = 1e-12): Roof => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const rnd = noise(5);
+    const world = Float32Array.from({ length: M * M }, (_, i) => {
+      const [X, Y] = [-60 + ((i % M) + 0.5) * 0.5, 60 - (Math.floor(i / M) + 0.5) * 0.5];
+      const [x, y] = [X * c + Y * s, Y * c - X * s];
+      const on = Math.abs(x) < ring[1][0] && Math.abs(y) < ring[2][1];
+      return G + (on ? f(x, y) : 0) + 0.05 * rnd();
+    });
+    const z = new Float32Array(N * N);
+    for (let i = 0; i < z.length; i++) {
+      const [X, Y] = [-HALF + ((i % N) + 0.5) * 0.5 + centre[0], HALF - (Math.floor(i / N) + 0.5) * 0.5 + centre[1]];
+      z[i] = world[Math.floor((60 - Y) * 2) * M + Math.floor((X + 60) * 2)];
+    }
+    if (!doubled) expect(centre.every((v) => Number.isInteger(v * 2))).toBe(true);
+    // Another parcel, another projection: a hair of difference in every corner.
+    const lay = (r: Pt[]) => r.map(([x, y]): Pt => [x * c - y * s - centre[0] + hair * x, x * s + y * c - centre[1] + hair * x]);
+    const roof = reconstruct({ id: 'b', ring: lay(ring), holes: holes.map(lay), height: 9, groundZ: G, roofCode: null }, { z, n: N, half: HALF }, ground);
+    const back = (r: [number, number, number][]) => r.map(([x, y, h]): [number, number, number] => [x + centre[0], y + centre[1], h]);
+    return { ...roof, faces: roof.faces.map((q) => ({ ...q, ring: back(q.ring), ...(q.holes ? { holes: q.holes.map(back) } : {}) })) };
+  };
+  const inside = (x: number, y: number, r: [number, number, number][]) => r.reduce((o, a, i) => { const b = r[(i + r.length - 1) % r.length]; return a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0] ? !o : o; }, false);
+  const heightAt = (roof: Roof, x: number, y: number): number => {
+    const q = roof.faces.find((o) => inside(x, y, o.ring) && !(o.holes ?? []).some((h) => inside(x, y, h)));
+    if (!q) return -99;
+    const [g, a] = [tan(q.slope), ((q.azimuth ?? 0) * Math.PI) / 180];
+    const at = q.ring.map((p) => p[2] + g * (Math.sin(a) * p[0] + Math.cos(a) * p[1])).sort((p, o) => p - o);
+    return at[at.length >> 1] - g * (Math.sin(a) * x + Math.cos(a) * y);
+  };
+  /** Share of the roof more than half a metre higher or lower than in the other. */
+  const moved = (p: Roof, q: Roof): number => {
+    let [n, far] = [0, 0];
+    for (let x = -31.3; x < 32; x++) for (let y = -31.3; y < 32; y++) {
+      const [u, v] = [heightAt(p, x, y), heightAt(q, x, y)];
+      if (u === -99 && v === -99) continue;
+      n++;
+      if (Math.abs(u - v) > 0.5) far++;
+    }
+    return far / n;
   };
 
-  it('gives one ridge and one gutter to neighbours a few decimetres apart, and leaves a real difference', () => {
-    const [a, b, c] = alignRoofs([at(0, 0), at(12, 0.25), at(24, 1.5)]);
-    expect(a.ridge).toBe(b.ridge);
-    expect(a.gutter).toBe(b.gutter);
-    expect(c.ridge! - b.ridge!).toBeGreaterThan(1);
-    for (const r of [a, b, c]) expect(openSides(r)).toBe(0);
+  it('has the very same roof when the grid is fixed to the ground: no corner moves by a centimetre', () => {
+    for (const shape of shapes) {
+      const first = seen(shape, [0, 0], false);
+      for (const centre of [[0.5, 0], [-1, 1.5], [2, -2.5], [0, 4], [-4, 0.5]] as Pt[]) {
+        const again = seen(shape, centre, false);
+        expect([shape[0], again.kind, again.faces.map((f) => f.ring.length)]).toEqual([shape[0], first.kind, first.faces.map((f) => f.ring.length)]);
+        again.faces.forEach((f, i) => f.ring.forEach((p, k) => p.forEach((v, j) => expect(Math.abs(v - first.faces[i].ring[k][j])).toBeLessThan(0.01))));
+      }
+    }
   });
 
-  it('leaves alone buildings that do not touch, and those without a roof', () => {
-    const l = [at(0, 0), null, at(16, 0.25)];
-    expect(alignRoofs(l)).toEqual(l);
+  it('does not hang on the last digit of a corner, even with walls due north', () => {
+    for (const shape of shapes) {
+      const [p, q] = [seen(shape, [0, 0], false, 0, 1e-12), seen(shape, [0, 0], false, 0, -1e-12)];
+      expect(q.faces, shape[0]).toEqual(p.faces);
+    }
+  });
+
+  it('keeps its shape when the heights are read on the parcel’s own grid: at most 5 % of the roof moves by half a metre', () => {
+    for (const shape of shapes) {
+      const first = seen(shape, [0, 0], true);
+      for (const centre of [[0.25, 0], [-0.35, 0.35], [0.6, -0.8], [2.4, -1.7], [0, 4]] as Pt[]) {
+        const share = moved(first, seen(shape, centre, true));
+        expect(share, `${shape[0]} ${centre.join()}`).toBeLessThan(0.05);
+      }
+    }
   });
 });
 

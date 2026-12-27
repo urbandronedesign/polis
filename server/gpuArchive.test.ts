@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BadRequest, getReglementPdf, parseReglementRequest } from './gpuArchive';
+import { BadRequest, download, getReglementPdf, parseReglementRequest } from './gpuArchive';
 
 const gpuDocId = 'e5bdd76ef742f32cf7e8df73f161b034';
 const partition = 'DU_64102';
@@ -54,6 +54,33 @@ describe('getReglementPdf', () => {
     vi.stubGlobal('fetch', refused);
     await expect(getReglementPdf({ gpuDocId, partition, nomfic })).rejects.toThrow('404');
     expect(refused.mock.calls.filter((c) => c[0].includes('/annexes/'))).toHaveLength(1);
+  });
+
+  it('starts again beside a download that slows to a trickle, and stops the slow one', async () => {
+    const stopped: number[] = [];
+    let n = 0;
+    vi.stubGlobal('fetch', async (_url: string, { signal }: RequestInit) => {
+      const mine = n++;
+      signal!.addEventListener('abort', () => stopped.push(mine));
+      if (mine) return new Response('%PDF-1.6 whole');
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('%PDF-1.6 half')); signal!.addEventListener('abort', () => c.error(signal!.reason)); } }));
+    });
+    expect((await download('https://data.geopf.fr/x.pdf', 30)).toString()).toBe('%PDF-1.6 whole');
+    expect([n, stopped.includes(0)]).toEqual([2, true]);
+  });
+
+  it('never stops the one ahead: a slow connection gets its file', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', async (_url: string, { signal }: RequestInit) => {
+      const slow = !n++;
+      return new Response(new ReadableStream({
+        start(c) {
+          signal!.addEventListener('abort', () => c.error(signal!.reason));
+          if (slow) { c.enqueue(new TextEncoder().encode('%PDF-1.6 slow ')); setTimeout(() => { c.enqueue(new TextEncoder().encode('but whole')); c.close(); }, 150); }
+        },
+      }));
+    });
+    expect((await download('https://data.geopf.fr/x.pdf', 20)).toString()).toBe('%PDF-1.6 slow but whole');
   });
 
   it('refuses an archive redirect to another host', async () => {

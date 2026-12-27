@@ -6,7 +6,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAssistant } from './assistant';
 import { blenderRoute } from './blender';
-import { fetchDocument, Refused } from './documentFetch';
 import { BadRequest, getReglementPdf, parseReglementRequest } from './gpuArchive';
 import type { Lab } from './lab';
 import { labOllama } from './labOllama';
@@ -32,22 +31,6 @@ const reglement: Route = async (_req, res, query) => {
   }
 };
 
-/** A règlement on a public web site: ?url. */
-const document: Route = async (_req, res, query) => {
-  try {
-    const { type, body } = await fetchDocument(query.get('url') ?? '');
-    res.setHeader('Content-Type', type);
-    // Someone else's page: if opened directly, it must not run as Polis.
-    res.setHeader('Content-Security-Policy', 'sandbox');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.end(body);
-  } catch (e) {
-    res.statusCode = e instanceof Refused ? 400 : 502;
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.end((e as Error).message);
-  }
-};
-
 /** `services` is replaced in tests only. With `lab`, its gate has already let the request in. */
 export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab, { assistant = createAssistant(lab ? new KeyStore(null) : undefined, { lab: !!lab }), mcp = lab ? null : createMcp(), session = createSession() } = {}) {
   const guard = lab ? (_q: IncomingMessage, _s: ServerResponse, next: () => void) => next() : session.guard;
@@ -61,7 +44,7 @@ export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab
     res.end(JSON.stringify({ ticket: session.ticket(query.get('for') ?? '') }));
   };
   if (lab) services = { ...services, ...lab.services };
-  const routes: Record<string, Route> = { '/api/lab': about, '/api/secret/cesium': keyRoute(lab?.keys ?? (() => store)), '/api/gpu-reglement': reglement, '/api/fetch': document, '/api/blender': blenderRoute({ shared: !!lab }), ...(lab ? {} : { '/api/ticket': ticket }) };
+  const routes: Record<string, Route> = { '/api/lab': about, '/api/secret/cesium': keyRoute(lab?.keys ?? (() => store)), '/api/gpu-reglement': reglement, '/api/blender': blenderRoute({ shared: !!lab }), ...(lab ? {} : { '/api/ticket': ticket }) };
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
     const url = req.url ?? '/';
     // For Claude's program, which is no page: it has its own token (mcp.ts).

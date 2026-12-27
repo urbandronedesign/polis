@@ -73,8 +73,12 @@ export interface Footprint {
 
 interface Plane { a: number; b: number; c: number }
 const at = (p: Plane, x: number, y: number): number => p.a * x + p.b * y + p.c;
-const steep = (p: Plane): number => Math.hypot(p.a, p.b);
+/** Square roots are rounded the same way by every browser; Math.hypot and the angles are not, in the last digit. */
+const hypot = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+const steep = (p: Plane): number => hypot(p.a, p.b);
 const DEG = 180 / Math.PI;
+/** Rounded to a step: what differs by less must not decide anything. */
+const even = (v: number, step: number): number => Math.round(v / step) * step;
 
 /** Running sums of a least-squares plane. */
 class Sums {
@@ -299,7 +303,7 @@ function facadeStrips(q: Patch, label: Int32Array, rings: Pt[][]): Region[] {
   for (const ring of rings) for (let e = 0; e < ring.length; e++) {
     const a = ring[e];
     const b = ring[(e + 1) % ring.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 5) continue;
     const d: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const inward: Pt = [-d[1], d[0]];
@@ -365,17 +369,19 @@ function bound(q: Patch, regions: Region[]): void {
 /** Directions of the walls, strongest first, as unit vectors. `least`: share of the strongest one's length a direction must have. */
 function wallDirections(rings: Pt[][], least = 0): Pt[] {
   const found: { a: number; len: number }[] = [];
-  const edges = rings.flatMap((r) => r.map((a, i) => { const b = r[(i + 1) % r.length]; return { a: Math.atan2(b[1] - a[1], b[0] - a[0]), len: Math.hypot(b[0] - a[0], b[1] - a[1]) }; })).sort((a, b) => b.len - a.len);
+  const edges = rings.flatMap((r) => r.map((a, i) => { const b = r[(i + 1) % r.length]; return { a: even(Math.atan2(b[1] - a[1], b[0] - a[0]), 1e-7), len: even(hypot(b[0] - a[0], b[1] - a[1]), 1e-3) }; })).sort((a, b) => b.len - a.len);
   // Walls at right angles speak for the same direction.
   for (const e of edges) {
-    const a = ((e.a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
+    let a = ((e.a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
+    // A quarter turn less a hair is no turn: which it is must not hang on the last digit.
+    if (Math.PI / 2 - a < 1e-6 || a < 1e-6) a = 0;
     const gap = (o: number) => { const d = Math.abs(a - o); return Math.min(d, Math.PI / 2 - d); };
     const f = found.find((o) => gap(o.a) < 0.07);
     if (f) f.len += e.len;
     else if (e.len >= 2.5) found.push({ a, len: e.len });
   }
   found.sort((a, b) => b.len - a.len);
-  return found.slice(0, 4).filter((f) => f.len >= least * found[0].len).flatMap((f): Pt[] => [[Math.cos(f.a), Math.sin(f.a)], [-Math.sin(f.a), Math.cos(f.a)]]);
+  return found.slice(0, 4).filter((f) => f.len >= least * found[0].len).flatMap((f): Pt[] => { const [c, s] = [even(Math.cos(f.a), 1e-9), even(Math.sin(f.a), 1e-9)]; return [[c, s], [-s, c]]; });
 }
 
 /** Water runs at right angles to a wall, nearly always: planes a few degrees off are turned to it, and refitted. */
@@ -473,7 +479,6 @@ function spread(q: Patch, label: Int32Array): Int32Array {
 // --- lines -------------------------------------------------------------------------
 
 const MAX_LINES = 36;
-
 function findLines(q: Patch, label: Int32Array, regions: Region[], dirs: Pt[], rings: Pt[][]): Line[] {
   const { w, mask } = q;
   const borders = new Map<number, Pt[]>();
@@ -496,7 +501,7 @@ function findLines(q: Patch, label: Int32Array, regions: Region[], dirs: Pt[], r
     let pts = all;
     if (pa && pb) {
       const [da, db, dc] = [pa.a - pb.a, pa.b - pb.b, pa.c - pb.c];
-      const g = Math.hypot(da, db);
+      const g = hypot(da, db);
       if (g > 0.08) {
         const n: Pt = [da / g, db / g];
         const o = -dc / g;
@@ -529,12 +534,12 @@ function findLines(q: Patch, label: Int32Array, regions: Region[], dirs: Pt[], r
   // A step in line with a wall of the footprint is that wall, carried on.
   const walls = rings.flatMap((r) => r.map((a, i): Line => {
     const b = r[(i + 1) % r.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const len = hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const n: Pt = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len];
     return { n, o: n[0] * a[0] + n[1] * a[1], weight: len, fold: false };
   })).filter((l) => l.weight > 1.5);
   const [cx, cy] = [q.w, q.h].map((_, k) => (k ? py(q, (q.h >> 1) * q.w) : px(q, q.w >> 1)));
-  const reach = Math.hypot(q.w, q.h) * q.cell * 0.5;
+  const reach = hypot(q.w, q.h) * q.cell * 0.5;
   const close = (a: Line, b: Line, tol: number) => {
     const dot = a.n[0] * b.n[0] + a.n[1] * b.n[1];
     const s = Math.sign(dot);
@@ -687,7 +692,7 @@ class Solver {
       const o = links.get(key);
       if (o === undefined) { links.set(key, k); return; }
       const [a, b] = [pts[i], pts[j]];
-      const len = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const len = hypot(a[0] - b[0], a[1] - b[1]);
       if (len < 1e-6) return;
       const wall = lines.some((l) => !l.fold && Math.abs(l.n[0] * a[0] + l.n[1] * a[1] - l.o) < 0.02 && Math.abs(l.n[0] * b[0] + l.n[1] * b[1] - l.o) < 0.02);
       // Pieces outside the footprint hold nothing: their borders cost next to nothing.
@@ -742,6 +747,7 @@ class Solver {
     const step = Math.max(Math.abs(this.high[i + a] - this.high[i + b]), Math.abs(this.high[j + a] - this.high[j + b]));
     return (step < 0.06 ? FOLD : e.wall && step > LEAST_STEP ? STEP : FAULT) * e.len;
   }
+
 
   groups(): Region2D[] {
     const done = new Uint8Array(this.cells.length);
@@ -878,7 +884,7 @@ class Solver {
     const { pts, near, lab, inside, cells } = this;
     const width = cells.map((c) => Math.min(...c.map((i, e) => {
       const [a, b] = [pts[i], pts[c[(e + 1) % c.length]]];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const l = hypot(b[0] - a[0], b[1] - a[1]);
       return l < 1e-6 ? Infinity : Math.max(...c.map((j) => Math.abs((pts[j][0] - a[0]) * (b[1] - a[1]) - (pts[j][1] - a[1]) * (b[0] - a[0])) / l));
     })));
     const at: { k: number; e: Border }[][] = pts.map(() => []);
@@ -995,7 +1001,7 @@ function hippedEnds(q: Patch, s: Solver, regions: Region[], label: Int32Array, r
   let any = false;
   for (const ring of rings) for (let e = 0; e < ring.length; e++) {
     const [a, b] = [ring[e], ring[(e + 1) % ring.length]];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 4 || len > 25) continue;
     const d: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const cells: number[] = [];
@@ -1087,7 +1093,7 @@ function stitch(rings: Pt[][]): Pt[][] {
   return rings.map((r) => r.flatMap((a, i) => {
     const b = r[(i + 1) % r.length];
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const len = Math.hypot(dx, dy);
+    const len = hypot(dx, dy);
     if (len < 0.004) return [a];
     const on: { t: number; p: Pt }[] = [];
     for (let gx = Math.floor((Math.min(a[0], b[0]) - 0.01) / bin); gx <= Math.floor((Math.max(a[0], b[0]) + 0.01) / bin); gx++) {
@@ -1109,7 +1115,7 @@ function weldPoints(rings: Pt[][]): Pt[][] {
   const bin = (x: number, y: number) => Math.floor(x * 100) * 1000003 + Math.floor(y * 100);
   const one = (p: Pt): Pt => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const o = seen.get(bin(p[0] + i / 100, p[1] + j / 100))?.find((k) => Math.hypot(k[0] - p[0], k[1] - p[1]) < 0.005);
+      const o = seen.get(bin(p[0] + i / 100, p[1] + j / 100))?.find((k) => hypot(k[0] - p[0], k[1] - p[1]) < 0.005);
       if (o) return o;
     }
     const b = bin(p[0], p[1]);
@@ -1149,7 +1155,7 @@ function untangle(p: Piece): Piece[] {
   return nest(p.label, rings);
 }
 
-const rimOf = (p: Piece): number => ringsIn(p).reduce((s, r) => s + r.reduce((t, a, i) => { const b = r[(i + 1) % r.length]; return t + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0), 0);
+const rimOf = (p: Piece): number => ringsIn(p).reduce((s, r) => s + r.reduce((t, a, i) => { const b = r[(i + 1) % r.length]; return t + hypot(a[0] - b[0], a[1] - b[1]); }, 0), 0);
 
 /** Slivers join the face they share the most border with. */
 function tidy(list: Piece[], least: number): Piece[] {
@@ -1161,7 +1167,7 @@ function tidy(list: Piece[], least: number): Piece[] {
       const rs = stitch([...ringsIn(s), ...ringsIn(o)]);
       const n = ringsIn(s).length;
       const sides = new Set(rs.slice(n).flatMap((r) => r.map((a, i) => `${keyOf(a)} ${keyOf(r[(i + 1) % r.length])}`)));
-      return rs.slice(0, n).reduce((t, r) => t + r.reduce((u, a, i) => { const b = r[(i + 1) % r.length]; return sides.has(`${keyOf(b)} ${keyOf(a)}`) ? u + Math.hypot(a[0] - b[0], a[1] - b[1]) : u; }, 0), 0);
+      return rs.slice(0, n).reduce((t, r) => t + r.reduce((u, a, i) => { const b = r[(i + 1) % r.length]; return sides.has(`${keyOf(b)} ${keyOf(a)}`) ? u + hypot(a[0] - b[0], a[1] - b[1]) : u; }, 0), 0);
     };
     let best: Piece | null = null;
     let most = 0.01;
@@ -1305,8 +1311,8 @@ function faultOf(s: Solver, g: Region2D, made: Piece[], rings: Pt[][]): string {
   for (const p of made) for (const r of ringsIn(p)) for (let i = 0; i < r.length; i++) {
     const [a, b, c] = [r[(i + r.length - 1) % r.length], r[i], r[(i + 1) % r.length]];
     const [ux, uy, vx, vy] = [a[0] - b[0], a[1] - b[1], c[0] - b[0], c[1] - b[1]];
-    const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
-    if (cos > 0.94 && !rings.some((o) => o.some((w) => Math.hypot(w[0] - b[0], w[1] - b[1]) < 0.02))) return 'pointed';
+    const cos = (ux * vx + uy * vy) / (hypot(ux, uy) * hypot(vx, vy) || 1);
+    if (cos > 0.94 && !rings.some((o) => o.some((w) => hypot(w[0] - b[0], w[1] - b[1]) < 0.02))) return 'pointed';
   }
   return '';
 }
@@ -1339,7 +1345,7 @@ export function roofLines(roof: Roof): RoofLine[] {
   const grads = roof.faces.map(gradient);
   return sidesOf(roof.faces).flatMap((s): RoofLine[] => {
     const { a, b, other } = s;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 0.01) return [];
     // The face lies on the left of its side.
     const left: Pt = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
@@ -1396,7 +1402,7 @@ function isBlade(faces: RoofFace[]): boolean {
 function gutterOf(faces: RoofFace[], kind: RoofKind): number | null {
   const outer = sidesOf(faces).filter((s) => !s.other && (kind !== 'mansarde' || faces[s.face].slope >= 48));
   const level = outer.filter((s) => Math.abs(s.a[2] - s.b[2]) < 0.3);
-  const list = (level.length || kind === 'mansarde' ? level : outer).map((s) => ({ z: Math.min(s.a[2], s.b[2]), len: Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) })).sort((a, b) => a.z - b.z);
+  const list = (level.length || kind === 'mansarde' ? level : outer).map((s) => ({ z: Math.min(s.a[2], s.b[2]), len: hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) })).sort((a, b) => a.z - b.z);
   const total = list.reduce((s, l) => s + l.len, 0);
   if (!total || (kind === 'mansarde' && total < 3)) return null;
   let left = total / 2;
@@ -1415,7 +1421,7 @@ export function materialOf(code: string | null | undefined): string | null {
 
 export const SOURCE = 'IGN LiDAR HD (MNS 0,5 m) et BD TOPO';
 
-function clipToBoard(rings: Pt[][], half: number): Pt[][] {
+export function clipToBoard(rings: Pt[][], half: number): Pt[][] {
   if (rings[0].every(([x, y]) => Math.abs(x) <= half && Math.abs(y) <= half)) return rings;
   const box: Pt[] = [[-half, -half], [half, -half], [half, half], [-half, half]];
   const p = pieces(0, rings, [box]).sort((a, b) => net(b) - net(a))[0];
@@ -1433,12 +1439,12 @@ function straightened(ring: Pt[]): Pt[] {
   if (n < 6) return [...ring];
   const far = (from: number, to: number, keep: Set<number>): void => {
     const [a, b] = [ring[from], ring[to % n]];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot(b[0] - a[0], b[1] - a[1]);
     let [k, most] = [-1, RELIEF];
     for (let i = from + 1; i < to; i++) {
       const p = ring[i];
       const t = len < 1e-6 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len ** 2));
-      const d = Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]));
+      const d = hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]));
       if (d > most) { most = d; k = i; }
     }
     if (k < 0) return;
@@ -1451,7 +1457,7 @@ function straightened(ring: Pt[]): Pt[] {
   ring.forEach((p, i) => { if (p[0] < ring[s][0] || (p[0] === ring[s][0] && p[1] < ring[s][1])) s = i; });
   const turned = [...ring.slice(s), ...ring.slice(0, s)];
   let e = 0;
-  turned.forEach((p, i) => { if (Math.hypot(p[0] - turned[0][0], p[1] - turned[0][1]) > Math.hypot(turned[e][0] - turned[0][0], turned[e][1] - turned[0][1])) e = i; });
+  turned.forEach((p, i) => { if (hypot(p[0] - turned[0][0], p[1] - turned[0][1]) > hypot(turned[e][0] - turned[0][0], turned[e][1] - turned[0][1])) e = i; });
   ring = turned;
   const keep = new Set([0, e]);
   far(0, e, keep);
@@ -1468,18 +1474,18 @@ function withoutSlots(ring: Pt[]): Pt[] {
     const i = r.findIndex((v1, k) => {
       const [v0, v2, v3] = [r[(k + n - 1) % n], r[(k + 1) % n], r[(k + 2) % n]];
       const [ax, ay, cx, cy] = [v1[0] - v0[0], v1[1] - v0[1], v3[0] - v2[0], v3[1] - v2[1]];
-      const [la, lc] = [Math.hypot(ax, ay), Math.hypot(cx, cy)];
-      return Math.hypot(v2[0] - v1[0], v2[1] - v1[1]) < SLOT && la > 0.4 && lc > 0.4 && (ax * cx + ay * cy) / (la * lc) < -0.96;
+      const [la, lc] = [hypot(ax, ay), hypot(cx, cy)];
+      return hypot(v2[0] - v1[0], v2[1] - v1[1]) < SLOT && la > 0.4 && lc > 0.4 && (ax * cx + ay * cy) / (la * lc) < -0.96;
     });
     if (i < 0) break;
     const [v0, v1, v2, v3] = [-1, 0, 1, 2].map((d) => r[(i + d + n) % n]);
-    const first = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) <= Math.hypot(v3[0] - v2[0], v3[1] - v2[1]);
+    const first = hypot(v1[0] - v0[0], v1[1] - v0[1]) <= hypot(v3[0] - v2[0], v3[1] - v2[1]);
     // The shorter of the two walls goes; the other is cut level with its start.
     const [p, a, b] = first ? [v0, v3, v2] : [v3, v0, v1];
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
     const w: Pt = [a[0] + t * dx, a[1] + t * dy];
-    const next = r.flatMap((v): Pt[] => (v === v1 ? [w] : v === v2 ? [] : [v])).filter((v, k, l) => { const o = l[(k + 1) % l.length]; return Math.hypot(v[0] - o[0], v[1] - o[1]) > 0.02; });
+    const next = r.flatMap((v): Pt[] => (v === v1 ? [w] : v === v2 ? [] : [v])).filter((v, k, l) => { const o = l[(k + 1) % l.length]; return hypot(v[0] - o[0], v[1] - o[1]) > 0.02; });
     if (next.length < 3 || Math.abs(signedArea(next)) < 0.7 * Math.abs(signedArea(ring))) break;
     r = next;
   }
@@ -1540,7 +1546,7 @@ function wrongness(q: Patch, z: ArrayLike<number>, faces: RoofFace[], rings: Pt[
     for (const r of ringsOf3(f)) for (let i = 0; i < r.length; i++) {
       const [a, b, c] = [r[(i + r.length - 1) % r.length], r[i], r[(i + 1) % r.length]];
       const [ux, uy, vx, vy] = [a[0] - b[0], a[1] - b[1], c[0] - b[0], c[1] - b[1]];
-      if ((ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1) > 0.9 && !rings.some((o) => o.some((p) => Math.hypot(p[0] - b[0], p[1] - b[1]) < 0.05))) wrong += 4;
+      if ((ux * vx + uy * vy) / (hypot(ux, uy) * hypot(vx, vy) || 1) > 0.9 && !rings.some((o) => o.some((p) => hypot(p[0] - b[0], p[1] - b[1]) < 0.05))) wrong += 4;
     }
   }
   for (const n of notches(faces)) wrong += n;
@@ -1555,13 +1561,13 @@ function notches(faces: RoofFace[]): number[] {
     if (!s.other || s.face > s.other.face) continue;
     const last = runs[runs.length - 1];
     const same = last && last.face === s.face && last.other!.face === s.other.face && keyOf(last.b) === keyOf(s.a)
-      && Math.abs((last.b[0] - last.a[0]) * (s.b[1] - s.a[1]) - (last.b[1] - last.a[1]) * (s.b[0] - s.a[0])) < 0.03 * Math.hypot(last.b[0] - last.a[0], last.b[1] - last.a[1]) * Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+      && Math.abs((last.b[0] - last.a[0]) * (s.b[1] - s.a[1]) - (last.b[1] - last.a[1]) * (s.b[0] - s.a[0])) < 0.03 * hypot(last.b[0] - last.a[0], last.b[1] - last.a[1]) * hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
     if (same) runs[runs.length - 1] = { ...last, b: s.b }; else runs.push({ ...s });
     const step = Math.max(Math.abs(s.a[2] - s.other.a), Math.abs(s.b[2] - s.other.b));
     const pair = `${s.face} ${s.other.face}`;
-    if (Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) > 0.5) low.set(pair, Math.max(low.get(pair) ?? 0, step));
+    if (hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) > 0.5) low.set(pair, Math.max(low.get(pair) ?? 0, step));
   }
-  return [...runs.filter((s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) < SHORT), ...[...low.values()].filter((v) => v > 0.03 && v < 0.5)].map(() => 2);
+  return [...runs.filter((s) => hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) < SHORT), ...[...low.values()].filter((v) => v > 0.03 && v < 0.5)].map(() => 2);
 }
 
 /** Model against heights. `z` gives the drawn height of a cell, or NaN where nothing is drawn. */
@@ -1604,12 +1610,13 @@ function ownGrid(rings: Pt[][], field: Heights): { rings: Pt[][]; field: Heights
     const [a, b, d, e] = [get(0, 0), get(1, 0), get(0, 1), get(1, 1)];
     const [fu, fv] = [u - u0, v - v0];
     // At a wall the nearest measure: a mean of roof and street is the height of nothing.
-    z[i] = Math.max(a, b, d, e) - Math.min(a, b, d, e) > 1.5 ? get(Math.round(fu), Math.round(fv)) : (a * (1 - fu) + b * fu) * (1 - fv) + (d * (1 - fu) + e * fu) * fv;
+    z[i] = Math.max(a, b, d, e) - Math.min(a, b, d, e) > 1.5 ? get(+(fu > 0.4999), +(fv > 0.4999)) : (a * (1 - fu) + b * fu) * (1 - fv) + (d * (1 - fu) + e * fu) * fv;
+    z[i] = mm(z[i]);
   }
   const lift = (r: P3[]): P3[] => r.map(([x, y, h]): P3 => { const p = out([x, y]); return [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4, h]; });
   const angle = Math.atan2(s, c) * DEG;
   return {
-    rings: turned.map((r) => r.map(([x, y]): Pt => [x - mx, y - my])), field: { z, n, half }, out,
+    rings: turned.map((r) => r.map(([x, y]): Pt => [mm(x - mx), mm(y - my)])), field: { z, n, half }, out,
     back: (r) => ({ ...r, faces: r.faces.map((f) => ({ ...f, ring: lift(f.ring), ...(f.holes ? { holes: f.holes.map(lift) } : {}), azimuth: f.azimuth === null ? null : Math.round(f.azimuth - angle + 360) % 360 })) }),
   };
 }
@@ -1638,13 +1645,13 @@ export function reconstruct(b: Footprint, field: Heights | null, ground: Ground 
     for (let i = 0; i < q.low.length; i++) low += q.low[i];
     if (low > 0.7 * q.count) return block('rien de bâti à cet endroit dans le relevé : construit ou démoli depuis, ou couvert très bas');
 
-    /** The level most cells agree on, within 75 cm; BD TOPO's block when fewer than half do. */
-    const plain = (why: string): Roof => {
+    /** The level most cells agree on, within 75 cm; BD TOPO's block when fewer than half do, or than `least`. */
+    const plain = (why: string, least = 0.5): Roof => {
       const zs: number[] = [];
       for (let i = 0; i < q.mask.length; i++) if (q.mask[i] === 2 && !q.low[i]) zs.push(q.z[i]);
       zs.sort((x, y) => x - y);
       const m = mode(zs, 1.5);
-      if (zs.length < 3 || m.share < 0.5) return block(why);
+      if (zs.length < 3 || m.share < least) return block(why);
       const mid = m.z;
       return { ...block(`${why} : hauteur mesurée, dessiné plat`), method: 'plat', faces: level(rings, mid), ridge: Math.round(mid * 10) / 10, ...errors(q, () => mid), source: SOURCE };
     };
@@ -1672,8 +1679,8 @@ export function reconstruct(b: Footprint, field: Heights | null, ground: Ground 
       const { pts, cells } = arrange(box, lines);
       // Room for the level roofs that replace what no plane explains.
       const all = [...regions, ...Array.from({ length: 8 }, (): Region => ({ sums: new Sums(), plane: { a: 0, b: 0, c: 0 }, cells: [], from: 0, to: 0 }))];
-      const solver = new Solver(q, all, regions.length, pts, cells, lines, open, rings).run(COSTS[0]);
-      return solver;
+      const solver = new Solver(q, all, regions.length, pts, cells, lines, open, rings);
+      return solver.run(COSTS[0]);
     };
     const steps = square.length ? square : dirs;
     let first = solve(steps);
@@ -1748,72 +1755,6 @@ export function reconstruct(b: Footprint, field: Heights | null, ground: Ground 
   }
 }
 
-// --- a row of buildings --------------------------------------------------------------------
-
-/** Eaves or ridges of attached buildings closer than this are one line (m). */
-const ROW = 0.4;
-
-/**
- * Buildings side by side whose ridges or eaves differ by a few decimetres are given the same ones: that is less than the
- * outlines and the survey can tell. Planes stay planes: heights are only stretched, a few per cent at most, or moved.
- */
-export function alignRoofs<T extends Roof | null>(roofs: T[]): T[] {
-  const cell = 1;
-  const at1 = (x: number, y: number) => Math.floor(x / cell) * 100003 + Math.floor(y / cell);
-  const marks = new Map<number, Set<number>>();
-  const walls = roofs.map((r) => (r && r.method !== 'bloc' && r.ridge !== null ? sidesOf(r.faces).filter((s) => !s.other) : []));
-  const along = (s: Side, f: (x: number, y: number) => void) => {
-    const n = Math.max(1, Math.round(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1])));
-    for (let i = 0; i < n; i++) f(s.a[0] + ((i + 0.5) / n) * (s.b[0] - s.a[0]), s.a[1] + ((i + 0.5) / n) * (s.b[1] - s.a[1]));
-  };
-  walls.forEach((l, i) => l.forEach((s) => along(s, (x, y) => { const k = at1(x, y); const m = marks.get(k); if (m) m.add(i); else marks.set(k, new Set([i])); })));
-  // Metres of wall two buildings have in common, within a metre.
-  const beside: Map<number, number>[] = roofs.map(() => new Map());
-  walls.forEach((l, i) => l.forEach((s) => along(s, (x, y) => {
-    const near = new Set<number>();
-    for (const [dx, dy] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) for (const o of marks.get(at1(x + dx, y + dy)) ?? []) if (o !== i) near.add(o);
-    for (const o of near) beside[i].set(o, (beside[i].get(o) ?? 0) + 1);
-  })));
-  const size = roofs.map((r) => (r ? r.faces.reduce((t, f) => t + planArea(f), 0) : 0));
-  const order = roofs.map((_, i) => i).filter((i) => walls[i].length).sort((a, b) => size[b] - size[a]);
-  const goal = (of: (r: Roof) => number | null): (number | null)[] => {
-    const out: (number | null)[] = roofs.map((r) => (r ? of(r) : null));
-    const done = new Set<number>();
-    for (const seed of order) {
-      const z = of(roofs[seed]!);
-      if (done.has(seed) || z === null) continue;
-      const row = [seed];
-      done.add(seed);
-      for (let i = 0; i < row.length; i++) for (const [o, len] of beside[row[i]]) {
-        const v = of(roofs[o]!);
-        if (!done.has(o) && len >= 3 && v !== null && Math.abs(v - z) <= ROW) { done.add(o); row.push(o); }
-      }
-      if (row.length < 2) continue;
-      const mean = row.reduce((t, i) => t + size[i] * of(roofs[i]!)!, 0) / row.reduce((t, i) => t + size[i], 0);
-      for (const i of row) out[i] = mean;
-    }
-    return out;
-  };
-  const [ridges, gutters] = [goal((r) => r.ridge), goal((r) => r.gutter)];
-  return roofs.map((r, i) => {
-    if (!r || !walls[i].length || (ridges[i] === r.ridge && gutters[i] === r.gutter)) return r;
-    const [top, low] = [r.ridge!, r.gutter];
-    let k = 1;
-    if (low !== null && top - low > 1.5) k = (ridges[i]! - gutters[i]!) / (top - low);
-    if (Math.abs(k - 1) > 0.2) k = 1;
-    const move = (z: number) => mm(ridges[i]! + (z - top) * k);
-    const lift = (q: P3[]) => q.map((p): P3 => [p[0], p[1], move(p[2])]);
-    const r1 = (v: number) => Math.round(v * 10) / 10;
-    return {
-      ...r, ridge: r1(move(top)), gutter: low === null ? null : r1(move(low)),
-      faces: r.faces.map((f) => ({
-        ...f, ring: lift(f.ring), ...(f.holes ? { holes: f.holes.map(lift) } : {}), slope: r1(Math.atan(Math.tan(f.slope / DEG) * k) * DEG),
-        area: r1((f.area * Math.cos(f.slope / DEG)) * Math.sqrt(1 + (Math.tan(f.slope / DEG) * k) ** 2)),
-      })),
-    };
-  });
-}
-
 // --- drawing it ------------------------------------------------------------------------------
 
 export interface RoofMesh {
@@ -1860,7 +1801,7 @@ export function roofMesh(roofs: Roof[], datum: number, down = 1, underside = fal
         if (goA) put(walls, a[0], a[1], ca[++i]); else put(walls, b[0], b[1], cb[++j]);
       }
       if (!other) {
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const len = hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const d: Pt = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
         for (const p of [a, b]) { const l = corner.get(keyOf(p)) ?? []; l.push(d); corner.set(keyOf(p), l); }
       }
@@ -1892,7 +1833,7 @@ export interface RoofSlice { from: number; to: number; z0: number; za: number; z
 
 /** The roof along a section line, left to right, in metres from `cut.a`. */
 export function sliceRoof(roof: Roof, cut: { a: Pt; b: Pt }): RoofSlice[] {
-  const len = Math.hypot(cut.b[0] - cut.a[0], cut.b[1] - cut.a[1]) || 1;
+  const len = hypot(cut.b[0] - cut.a[0], cut.b[1] - cut.a[1]) || 1;
   const u: Pt = [(cut.b[0] - cut.a[0]) / len, (cut.b[1] - cut.a[1]) / len];
   const side = (p: P3) => (p[0] - cut.a[0]) * -u[1] + (p[1] - cut.a[1]) * u[0];
   const along = (p: P3) => (p[0] - cut.a[0]) * u[0] + (p[1] - cut.a[1]) * u[1];

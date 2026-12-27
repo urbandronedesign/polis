@@ -11,6 +11,9 @@
 import { RISKS_MISSING } from '../site/wording';
 import type { Brief, BriefUse } from '../brief/brief';
 import { roughCapacity, type RoughCapacity } from '../brief/capacity';
+import type { PluRule, RuleKey } from '../plu/rules';
+import { typedMark } from '../plu/typed';
+import { planText } from '../plu/planText';
 import type { FeasibilityPluRules } from '../plu/trust';
 import type { TierAFacts } from '../plu/trust';
 import type { SiteData } from '../site/site';
@@ -36,6 +39,8 @@ export interface BriefReview {
 export interface ReviewContext {
   brief: Brief;
   rules: FeasibilityPluRules; // confirmed only
+  /** The same rules with their proof: says which a person typed. */
+  all?: PluRule[];
   tierA: TierAFacts;
   terrainAreaM2: number;
   site: SiteData | null;
@@ -55,6 +60,11 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
   const capacity = showCapacity
     ? roughCapacity({ rules, terrainAreaM2, targetGfaM2: brief.targetGfaM2 })
     : undefined;
+  /** "confirmé", or who typed it and where it is written. */
+  const origin = (key: RuleKey, plain: string) => {
+    const r = ctx.all?.find((x) => x.key === key && x.typed);
+    return r ? `${typedMark(r)}, art. ${r.citation?.article}, p. ${r.citation?.page} : « ${r.citation?.quote} »${r.citation?.url ? `, ${r.citation.url}` : ''}${r.note ? `. À vérifier : ${r.note}` : ''}` : plain;
+  };
   const flags: RedFlag[] = [];
   const questions: string[] = [];
 
@@ -84,12 +94,17 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
     });
   }
 
-  // 3. Height vs confirmed hauteur max
+  // 3. Height vs confirmed hauteur max. A plan with a height for the street and one for the block is said, never settled.
+  const plan = planText(tierA.planRules, 'hauteur_max_m');
+  const two = plan && /construction sur rue/.test(plan) && /reste de l’îlot/.test(plan) ? plan : null;
+  if (two && (brief.targetHeightM != null || brief.targetStoreys != null)) {
+    flags.push({ severity: 'medium', title: 'Deux hauteurs au plan', detail: `Comparez la cible avec les deux. ${two}` });
+  }
   if (brief.targetHeightM != null && rules.hauteur_max_m != null && brief.targetHeightM > rules.hauteur_max_m) {
     flags.push({
       severity: 'high',
       title: 'Hauteur cible > hauteur max PLU',
-      detail: `Cible ${brief.targetHeightM} m > plafond ${rules.hauteur_max_m} m (confirmé).`,
+      detail: `Cible ${brief.targetHeightM} m > plafond ${rules.hauteur_max_m} m (${origin('hauteur_max_m', 'confirmé')}).${two ? ' Le plan donne deux hauteurs : voir « Deux hauteurs au plan ».' : ''}`,
     });
   }
 
@@ -105,7 +120,7 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
   // 5. Allowed use
   const product = USE_TO_PRODUCT[brief.use];
   if (rules.destinations_autorisees && rules.destinations_autorisees.length && !rules.destinations_autorisees.includes(product)) {
-    flags.push({ severity: 'high', title: 'Destination non autorisée', detail: `L’usage « ${brief.use} » n’est pas dans les destinations autorisées confirmées.` });
+    flags.push({ severity: 'high', title: 'Destination non autorisée', detail: `L’usage « ${brief.use} » n’est pas dans les destinations autorisées (${origin('destinations_autorisees', 'confirmées')}).` });
   }
 
   // 6. RNU
@@ -161,6 +176,7 @@ export function buildReviewPrompt(ctx: ReviewContext, review: BriefReview): stri
       : 'Capacité constructible : non évaluée — ne donne aucun avis sur la faisabilité ni sur la surface constructible.',
     `Usage : ${brief.use}`,
     `Objectif : ${brief.goal || '(non précisé)'}`,
+    ...(ctx.all?.some((r) => r.typed) ? [`Règles saisies par une personne, pas lues par Polis : ${ctx.all.filter((r) => r.typed).map((r) => r.label).join(', ')}`] : []),
     `Signaux détectés : ${review.flags.map((f) => f.title).join(' ; ') || 'aucun'}`,
   ].join('\n');
 

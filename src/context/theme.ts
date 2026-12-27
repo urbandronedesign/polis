@@ -57,6 +57,15 @@ export interface ThemeDrawing {
   total?: string;
   /** What must be known to read the map honestly: date, precision, what is missing. */
   notes: string[];
+  /** Drawn over the parcel: names, and lines that run along its edge. */
+  over?: string;
+  /** What the words of the sheet already cover, in sheet millimetres: the names of the streets keep off. */
+  taken?: Box[];
+  /** Written in full ink under the key figure. */
+  facts?: string[];
+  /** Replace those of the map when what answered depends on the place. */
+  legend?: string;
+  source?: string;
 }
 
 export interface ThemeMap<T = unknown> {
@@ -68,6 +77,10 @@ export interface ThemeMap<T = unknown> {
   source: string;
   /** Scale that suits it, offered when the map is chosen first. */
   scale?: Scale;
+  /** Printed in bold above the sources, whatever the room left: "not legal advice". */
+  advice?: string;
+  /** Names of the streets, to find one's way. */
+  streetNames?: boolean;
   /** Said when `load` fails: "Bruit routier : non récupéré". */
   missing: string;
   /** Throws when anything is not retrieved or incomplete: a hole would read as "nothing here". Never cached when it throws. */

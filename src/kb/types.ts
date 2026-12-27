@@ -18,6 +18,8 @@ export interface KbDocument {
   reglementUrl?: string;
   /** Parsed full règlement text (cache — parse the PDF once per document). */
   cachedText?: string;
+  /** Set only for a text taken from the GPU's own file, with its pages counted as they are now (TEXT_VERSION). */
+  textVersion?: number;
   updatedAt: number;
 }
 

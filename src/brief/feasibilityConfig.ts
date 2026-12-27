@@ -8,6 +8,8 @@
  * and market are French-default placeholders the user tunes. Pure + tested.
  */
 
+import { typedMark } from '../plu/typed';
+import type { PluRule } from '../plu/rules';
 import type { FeasibilityPluRules } from '../plu/trust';
 import type { Brief, BriefUse } from './brief';
 
@@ -30,6 +32,8 @@ export interface FeasibilityConfig {
   parking_type: string;
   parcel: { terrain_area_m2: number };
   plu: FeasibilityPluRules;
+  /** Which values of `plu` a person typed, with their proof. The engine does not read it: it is for whoever opens the file. */
+  plu_saisies?: { regle: string; origine: string; article?: string; page?: number; citation?: string; document?: string; a_verifier?: string }[];
   program: {
     floor_to_floor_m: number;
     products: {
@@ -49,6 +53,7 @@ export function buildFeasibilityConfig(
   rules: FeasibilityPluRules,
   brief: Brief,
   terrainAreaM2: number,
+  all: PluRule[] = [],
 ): FeasibilityConfig {
   const product = USE_TO_PRODUCT[brief.use];
   const mode = engineMode(brief.use);
@@ -57,11 +62,15 @@ export function buildFeasibilityConfig(
   // destinations: passing these confirmed rules would crash it. They stay in the dossier.
   const { recul_voie_m: _r, retrait_limites_m: _l, destinations_autorisees: _d, ...plu } = rules;
 
+  const typed = all.filter((r) => r.typed && r.key in plu).map((r) => ({
+    regle: r.key, origine: typedMark(r), article: r.citation?.article, page: r.citation?.page, citation: r.citation?.quote, document: r.citation?.url, ...(r.note ? { a_verifier: r.note } : {}) }));
+
   return {
     mode,
     parking_type: 'sous_sol',
     parcel: { terrain_area_m2: terrainAreaM2 },
     plu,
+    ...(typed.length ? { plu_saisies: typed } : {}),
     program: {
       floor_to_floor_m: 3.0,
       products: [

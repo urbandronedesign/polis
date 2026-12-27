@@ -155,29 +155,28 @@ export function remove(blocks: Block[], id: number): Block[] {
 export function ownChange(start: Block[]): (now: Block[], next: Block[]) => { blocks: Block[]; mixed: boolean } {
   /** Volumes this drag has changed, made or removed, at any moment. */
   const own = new Set<number>();
-  const gone = new Set<number>();
+  /** Removed by someone else while the drag went on: they do not come back. */
+  const lost = new Set<number>();
+  /** What this drag last left in the drawing. */
+  let left = start;
   /** A volume made by the drag may find its number taken. */
   const renamed = new Map<number, number>();
   return (now, next) => {
+    for (const b of left) if (!byId(now, b.id)) lost.add(b.id);
     for (const b of start) if (byId(next, b.id) !== b) own.add(b.id);
     for (const b of next) {
       if (byId(start, b.id) || own.has(b.id) || renamed.has(b.id)) continue;
       if (byId(now, b.id)) renamed.set(b.id, Math.max(newId(now), newId(next)));
       else own.add(b.id);
     }
-    const mine = next.map((b) => (renamed.has(b.id) ? { ...b, id: renamed.get(b.id)! } : b));
+    const mine = next.map((b) => (renamed.has(b.id) ? { ...b, id: renamed.get(b.id)! } : b)).filter((b) => !lost.has(b.id));
     for (const id of renamed.values()) own.add(id);
     const others = now.filter((b) => !own.has(b.id));
-    const mixed = others.some((b) => byId(mine, b.id) !== b) || mine.some((b) => !own.has(b.id) && !byId(now, b.id));
-    if (!mixed) {
-      for (const b of start) if (!byId(mine, b.id)) gone.add(b.id);
-      return { blocks: mine, mixed };
-    }
-    // Removed by someone else, not by this drag: it does not come back.
-    const kept = mine.filter((b) => (own.has(b.id) ? byId(now, b.id) || gone.has(b.id) || !byId(start, b.id) : false));
-    for (const b of start) if (!byId(mine, b.id)) gone.add(b.id);
-    const order = [...now.filter((b) => !own.has(b.id) || byId(kept, b.id)).map((b) => (own.has(b.id) ? byId(kept, b.id)! : b)), ...kept.filter((b) => !byId(now, b.id))];
-    return { blocks: order, mixed };
+    const mixed = lost.size > 0 || others.some((b) => byId(mine, b.id) !== b) || mine.some((b) => !own.has(b.id) && !byId(now, b.id));
+    if (!mixed) return { blocks: left = mine, mixed };
+    const kept = mine.filter((b) => own.has(b.id));
+    left = [...now.filter((b) => !own.has(b.id) || byId(kept, b.id)).map((b) => (own.has(b.id) ? byId(kept, b.id)! : b)), ...kept.filter((b) => !byId(now, b.id))];
+    return { blocks: left, mixed };
   };
 }
 

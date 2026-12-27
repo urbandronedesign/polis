@@ -11,6 +11,7 @@ import type { Geometry } from '../data/apicarto';
 import { bbox } from '../data/geometry';
 import { getSettings } from '../config';
 import { periodTiles, type Period } from './history';
+import { createPress, isTouch } from '../ui/touch';
 import '../styles/map-credit.css';
 
 // Basemap tile URLs come from user settings (IGN plan/ortho + OSM by default,
@@ -217,6 +218,16 @@ export function createMap(container: HTMLElement): ParcelMap {
     },
     onPick(cb) {
       map.on('click', (e) => cb(e.lngLat.lng, e.lngLat.lat));
+      // Beside a palm that rests, the browser gives no click: a finger that lifts in place reads all the same.
+      const box = map.getCanvasContainer();
+      const press = createPress();
+      box.addEventListener('pointerdown', (e) => press.down(e, isTouch(e) && !e.isPrimary && e.target === map.getCanvas()));
+      box.addEventListener('pointerup', (e) => {
+        if (!press.up(e)) return;
+        const r = box.getBoundingClientRect();
+        const at = map.unproject([e.clientX - r.left, e.clientY - r.top]);
+        cb(at.lng, at.lat);
+      });
     },
     flyTo(lon, lat, zoom = 18) {
       whenReady(() => map.flyTo({ center: [lon, lat], zoom, duration: 600 }));

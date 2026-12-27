@@ -11,6 +11,9 @@ import { AT_TABLE, type PluRule } from '../plu/rules';
 import { READER_VERSION, type Reading } from '../plu/readings';
 import { isUnreadPsmv, PSMV_MESSAGE, PSMV_WHY } from '../plu/psmv';
 import { undeterminedRules } from '../plu/trust';
+import { WAITS_WHY } from '../plu/reread';
+import { rulesOf, type Passage } from '../plu/typed';
+import { folded, renderTyped, typeFrom, type TypedHandlers } from './typed';
 import { givesFigures, NO_FIGURES, NO_FIGURES_WHY } from '../plu/unchecked';
 import { groupServitudes, planText } from '../plu/planText';
 import type { SiteData } from '../site/site';
@@ -20,13 +23,12 @@ import { planFactRef, planKey, ref } from '../map-layers/links';
 import { linked } from '../map-layers/row';
 import { parisCalculations } from '../plu/parisRules';
 
-export interface DossierHandlers {
-  onFetchReglement(url?: string): void | Promise<void>;
+export interface DossierHandlers extends TypedHandlers {
   onFetchFromGpu(): void | Promise<void>;
-  onRead(text: string): void;
+  /** Where these words stand in the official document, or why Polis cannot say. */
+  onFindPassage(words: string): Promise<Passage | string>;
   /** `applies`: the user ticked that the parcel is in the sector or case the passage names. */
   onRetain(key: string, index: number, applies?: boolean, atTable?: boolean): void;
-  onExtract(text: string): void;
   /** `atTable`: by a finger, after the slow gesture (deliberate.ts). */
   onConfirm(key: string, atTable?: boolean): void;
   onUndetermined(key: string): void;
@@ -213,7 +215,7 @@ function renderReading(rule: PluRule, r: Reading, index: number, url: string | u
   return el('div', { class: 'reading' },
     el('div', { class: 'rval' }, shown),
     r.scope ? el('div', { class: 'rscope' }, r.scope) : null,
-    el('blockquote', { class: 'quote' }, r.quote,
+    el('blockquote', { class: 'quote' }, ...(r.kind === 'value' ? [r.quote] : folded(r.quote, `${rule.key} ${index}`)),
       el('span', { class: 'cite' }, `art. ${r.article}${r.page ? ` · p. ${r.page} du PDF` : ''}`, ...docLink(url))),
     box ? el('label', { class: 'rcase' }, box, 'Cet extrait vise un secteur ou un cas particulier. J’ai vérifié que ma parcelle y est.') : null,
     button);
@@ -223,8 +225,9 @@ function renderReading(rule: PluRule, r: Reading, index: number, url: string | u
 export function reviewText(rule: PluRule): string {
   const { value, article, why } = rule.review!;
   const kept = `${rule.label} : vous aviez retenu ${fmtRuleValue({ ...rule, value })}${article ? ` (art. ${article})` : ''}.`;
+  if (why === WAITS_WHY) return `${kept} Polis n’en tient pas compte pour l’instant. Cliquez « Récupérer via le GPU » : Polis vérifiera vos règles retenues.`;
   if (why === PSMV_WHY || why === NO_FIGURES_WHY) return `${kept} Polis ne tient plus compte de cette valeur : ${why}.`;
-  return `${kept} Polis relit mieux le règlement et a retiré cette valeur : ${why}. Relisez l’extrait et choisissez de nouveau.`;
+  return `${kept} Polis a comparé avec le règlement officiel et a retiré cette valeur : ${why}. Relisez l’article et choisissez de nouveau.`;
 }
 
 /** What the règlement says, rule by rule. The user retains what applies to the project. */
@@ -242,7 +245,8 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
     const other = all.filter((x) => x.r.otherSector);
     const kinds = [...new Set(own.map((x) => x.r.kind))];
     const values = own.filter((x) => x.r.kind === 'value').length;
-    const status = rule.confirmed
+    const typed = rulesOf(dossier).find((r) => r.key === rule.key && r.typed);
+    const status = typed ? `✎ ${fmtRuleValue(typed)} · saisie par une personne` : rule.confirmed
       ? `✓ ${fmtRuleValue(rule)}${rule.special ? ' (cas particulier)' : ''}${rule.atTable ? ' · à la table' : ''}`
       : [
           kinds.includes('non_reglemente') && 'non réglementé',
@@ -253,7 +257,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
           kinds.includes('a_lire') && 'à lire',
         ].filter(Boolean).join(' · ') || (detail.length ? 'à lire' : 'autres secteurs');
     const d = el('details', { class: 'rule' },
-      el('summary', {}, el('span', {}, rule.label), el('span', { class: 'rstatus' }, rule.review ? 'à revoir' : status)));
+      el('summary', {}, el('span', {}, rule.label), el('span', { class: 'rstatus' }, rule.review && !typed ? 'à revoir' : status)));
     if (rule.review) {
       d.open = true;
       d.append(el('div', { class: 'banner-kb', role: 'status' }, el('strong', {}, 'À revoir — '), reviewText(rule)));
@@ -261,11 +265,15 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
     if (rule.confirmed) {
       if (rule.atTable) d.append(el('p', { class: 'srcline' }, `Valeur ${AT_TABLE}. À relire avec l’enseignant.`));
       d.append(el('div', { class: 'actions' },
-        el('button', { class: 'btn', onclick: () => handlers.onUndetermined(rule.key) }, 'Annuler ce choix')));
+        deliberate(el('button', { class: 'btn' }, 'Annuler ce choix'), `Ne plus retenir ${rule.label} : ${fmtRuleValue(rule)}`, () => handlers.onUndetermined(rule.key))));
     }
     const plan = planText(dossier.tierA.planRules, rule.key);
     if (plan) d.append(el('p', { class: 'planref' }, plan));
-    for (const x of own) d.append(renderReading(rule, x.r, x.i, dossier.tierA.citation.url, handlers));
+    for (const x of own) {
+      const extract = renderReading(rule, x.r, x.i, dossier.tierA.citation.url, handlers);
+      extract.append(typeFrom(dossier, rule.key, rule.label, x.r) ?? '');
+      d.append(extract);
+    }
     const group = (title: string, list: typeof all) => {
       if (!list.length) return;
       const o = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, `${title} (${list.length})`)));
@@ -317,7 +325,7 @@ function renderDefinitions(dossier: ParcelDossier): HTMLElement | null {
 /** Once the règlement is read, the way to read it again must not push the rules off the screen. */
 function foldedControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
   return el('details', { class: 'rule' },
-    el('summary', {}, el('span', {}, 'Relire ou coller le règlement')), renderReglementControls(dossier, handlers));
+    el('summary', {}, el('span', {}, 'Règlement : récupérer, ouvrir, chercher')), renderReglementControls(dossier, handlers));
 }
 
 /** The button says it is working until the document is there. */
@@ -333,7 +341,7 @@ async function whileBusy(button: HTMLButtonElement, action: () => void | Promise
   }
 }
 
-/** Text pasted but not read yet: kept while the reader looks at another step. */
+/** Words to look for: kept while the reader looks at another step. */
 let draft: { parcel: string; text: string } | null = null;
 
 function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement {
@@ -343,23 +351,12 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
     if (dossier.tierA.citation.url) wrap.append(el('div', { class: 'actions' }, el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')));
     return wrap;
   }
-  // URL of the règlement document. Prefilled from the GPU link when present
-  // (often empty), otherwise paste one — geoportail-urbanisme, commune site, etc.
-  const urlInput = el('input', {
-    class: 'inp',
-    type: 'text',
-    value: dossier.tierA.citation.url ?? '',
-    placeholder: 'https://…',
-    'aria-label': 'Adresse web du règlement (PDF ou page)',
-    style: 'font-size:12px;margin-bottom:8px',
-  }) as HTMLInputElement;
+  const url = dossier.tierA.citation.url;
   const ta = el('textarea', {
     id: 'reglement-text',
     class: 'inp',
-    rows: 6,
-    'aria-label': 'Texte de l’article à lire',
-    placeholder: '…ou collez ici le texte de l’article de règlement à analyser',
-    style: 'font-size:12px;resize:vertical;min-height:110px;margin-top:8px',
+    rows: 3,
+    style: 'font-size:12px;resize:vertical',
     oninput: () => { draft = { parcel: dossier.parcel.id, text: ta.value }; },
   }) as HTMLTextAreaElement;
   if (draft?.parcel === dossier.parcel.id) ta.value = draft.text;
@@ -371,33 +368,34 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
         el('button', { class: 'btn primary', onclick: (e) => void whileBusy(e.currentTarget as HTMLButtonElement, () => handlers.onFetchFromGpu()) },
           'Récupérer via le GPU')),
       el('p', { class: 'srcline', style: 'margin:4px 0 8px' },
-        'Télécharge le règlement en vigueur depuis le Géoportail de l’urbanisme (GPU). Sinon, donnez son adresse web :'),
+        givesFigures(dossier) ? 'Télécharge le règlement en vigueur depuis le Géoportail de l’urbanisme (GPU) et lit le chapitre de votre zone, sans IA. Vous confirmez chaque règle.'
+          : 'Télécharge le règlement en vigueur depuis le Géoportail de l’urbanisme (GPU) et montre les articles de votre zone, mot pour mot.'),
     );
+  } else {
+    wrap.append(el('p', { class: 'srcline' }, 'Le Géoportail de l’urbanisme (GPU) n’a pas de document ici : Polis ne lit aucune règle.'));
   }
-  wrap.append(
-    urlInput,
-    el('div', { class: 'actions' },
-      el('button', { class: 'btn', onclick: (e) => void whileBusy(e.currentTarget as HTMLButtonElement, () => handlers.onFetchReglement(urlInput.value.trim() || undefined)) },
-        'Récupérer par URL'),
-      dossier.tierA.citation.url &&
-        el('a', { class: 'btn', href: dossier.tierA.citation.url, target: '_blank' }, 'Ouvrir le doc')),
-    ta,
-    el('div', { class: 'actions' },
-      el('button', {
-        class: 'btn',
-        onclick: () => handlers.onRead(ta.value),
-      }, 'Lire les règles'),
-      givesFigures(dossier) && el('button', { class: 'btn', onclick: () => handlers.onExtract(ta.value) }, 'Essayer avec l’IA locale (lent)')),
-    el('p', { class: 'srcline', style: 'margin-top:6px' }, !givesFigures(dossier) ? '« Lire les règles » est immédiat et montre les articles, mot pour mot.' :
-      '« Lire les règles » est immédiat et cite le texte exact. L’IA locale prend plusieurs minutes ' +
-      'par zone sur un PC sans carte graphique et peut se tromper. ' +
-      'Vous confirmez chaque règle.'),
-  );
+  if (url) wrap.append(el('div', { class: 'actions' }, el('a', { class: 'btn', href: url, target: '_blank' }, 'Ouvrir le doc')));
+  if (dossier.tierA.gpuDocId) {
+    const found = el('p', { class: 'srcline', role: 'status' });
+    const show = async () => {
+      const got = await handlers.onFindPassage(ta.value);
+      if (typeof got === 'string') return found.replaceChildren(got);
+      found.replaceChildren(got.message, ...(url ? [' ', el('a', { href: /\.pdf$/i.test(url) ? `${url}#page=${got.page}` : url, target: '_blank' }, 'Ouvrir le document')] : []));
+    };
+    ta.setAttribute('aria-describedby', 'reglement-text-help');
+    wrap.append(
+      el('div', { class: 'field' },
+        el('label', { for: 'reglement-text' }, 'Retrouver un passage'),
+        el('p', { class: 'field-help', id: 'reglement-text-help' }, 'Collez une phrase : Polis donne sa page et sa zone dans le document officiel. Il n’en lit aucun chiffre.'),
+        ta),
+      el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => void show() }, 'Chercher ce passage')),
+      found);
+  }
   return wrap;
 }
 
 function renderUndetermined(dossier: ParcelDossier): HTMLElement | false {
-  const und = undeterminedRules(dossier.rules).filter((r) => r.tier === 'B' && !r.readings?.length);
+  const und = undeterminedRules(rulesOf(dossier)).filter((r) => r.tier === 'B' && !r.readings?.length);
   if (!und.length) return false;
   const box = el('section', { style: 'margin-top:18px' });
   box.append(el('h3', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
@@ -452,7 +450,7 @@ export function renderRulesPanel(dock: HTMLElement, dossier: ParcelDossier, hand
   if (!dossier.tierA.isRnu && dossier.tierA.documentType !== 'CC') {
     rules = renderConfirmGate(dossier, handlers);
     dock.append(rules);
-    for (const part of [renderReadings(dossier, handlers), renderDefinitions(dossier), renderParis(dossier, handlers), renderUndetermined(dossier)]) {
+    for (const part of [renderTyped(dossier, handlers), renderReadings(dossier, handlers), renderDefinitions(dossier), renderParis(dossier, handlers), renderUndetermined(dossier)]) {
       if (part) dock.append(part);
     }
     // Once at least one rule is extracted, keep the règlement controls handy.
@@ -479,7 +477,7 @@ function renderExport(handlers: DossierHandlers): HTMLElement {
     el('div', { class: 'actions' },
       el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => handlers.onSaveProject() }, 'Enregistrer le projet'),
       el('button', { class: 'btn', title: 'Ctrl+O', onclick: () => handlers.onOpenProject() }, 'Ouvrir un projet…')),
-    el('p', { class: 'srcline' }, 'Le fichier .polis contient la parcelle, le dessin, le brief et la largeur de voie. Ni clés, ni conversations, ni règles PLU : chacun les confirme lui-même.'),
+    el('p', { class: 'srcline' }, 'Le fichier .polis contient la parcelle, le dessin, le brief et la largeur de voie. Il contient aussi les règles saisies par une personne : à l’ouverture, elles sont contrôlées de nouveau, et à confirmer. Si vous avez placé un scan 3D, il contient aussi le nom de ce fichier, son placement et ses découpes, mais pas le scan. Ni clés, ni conversations, ni règles lues par Polis.'),
   );
 }
 
@@ -504,7 +502,7 @@ function remember(dock: HTMLElement, panel: string): () => void {
   dock.dataset.panel = panel;
   if (!same) return () => { dock.scrollTop = 0; };
 
-  const name = (d: Element) => d.querySelector(':scope > summary > span')?.textContent ?? '';
+  const name = (d: Element) => (d as HTMLElement).dataset.fold ?? d.querySelector(':scope > summary > span')?.textContent ?? '';
   const path = (d: Element): string => {
     const up = d.parentElement?.closest('details');
     return `${up ? `${path(up)} > ` : ''}${name(d)}`;
@@ -528,7 +526,7 @@ function remember(dock: HTMLElement, panel: string): () => void {
   return () => {
     for (const d of dock.querySelectorAll('details')) d.open ||= state.get(path(d)) ?? false;
     const text = dock.querySelector<HTMLTextAreaElement>('#reglement-text');
-    if (text && pasted && !pasted.startsWith('Récupération')) text.value = pasted;
+    if (text && pasted) text.value = pasted;
     dock.scrollTop = scroll;
     if (!wanted) return;
     const next = gate ? dock.querySelector<HTMLElement>('[data-gate]')

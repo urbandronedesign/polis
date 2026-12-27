@@ -5,6 +5,7 @@
  */
 
 import { el } from './dom';
+import { setTableScreen, tableScreen } from './touch';
 import { assistantSection } from './assistantSettings';
 import { getSettings, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
 import { clearKey, moveOldKey, readKey, saveKey } from '../realistic/key';
@@ -153,7 +154,7 @@ function kbSection(): HTMLElement {
     try {
       const data = JSON.parse(await file.text()) as KbExport;
       await kb.importAll(data);
-      alert('Base importée. Rechargement…');
+      alert('Base importée. Aucune règle n’arrive confirmée : Polis cherche d’abord chaque citation dans le règlement officiel, puis vous confirmez. Rechargement…');
       location.reload();
     } catch (e) {
       alert('Import impossible : ' + (e as Error).message);
@@ -169,7 +170,8 @@ function kbSection(): HTMLElement {
         onclick: async () => downloadJson(await kb.exportAll(), `polis-kb-${new Date().toISOString().slice(0, 10)}.json`),
       }, 'Exporter (JSON)'),
       el('button', { class: 'btn', onclick: () => importInput.click() }, 'Importer'),
-      importInput));
+      importInput),
+    el('p', { class: 'srcline' }, 'Un import ajoute seulement ce qui manque ici, sans texte de règlement et sans règle confirmée.'));
 }
 
 export function openSettings(at?: 'chat'): void {
@@ -195,7 +197,13 @@ export function openSettings(at?: 'chat'): void {
     el('h2', { id: 'set-title' }, 'Réglages'),
     el('p', { class: 'hint' }, 'Points d’accès et modèle local. Enregistré sur cette machine.'),
 
-    el('p', { class: 'eyebrow' }, 'Vue réaliste 3D (Google, par Cesium)'),
+    el('p', { class: 'eyebrow' }, 'Table tactile'),
+    el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
+      el('input', { id: 'set-table', type: 'checkbox', checked: tableScreen(), onchange: (e) => setTableScreen((e.target as HTMLInputElement).checked) }),
+      'Cet écran est une table tactile'),
+    el('p', { class: 'srcline' }, 'S’applique tout de suite. Confirmer une règle demande alors toujours le geste lent, même si l’écran se présente à Windows comme une souris. Le clavier agit directement.'),
+
+    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D (Google, par Cesium)'),
     cesium.box,
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Modèle LLM (Ollama)'),
@@ -213,8 +221,6 @@ export function openSettings(at?: 'chat'): void {
     field('Ortho (WMTS/XYZ)', current.basemapOrtho, 'Défaut : IGN Orthophotos.', 'basemapOrtho', draft),
     field('OSM', current.basemapOsm, 'Défaut : tuiles OpenStreetMap.', 'basemapOsm', draft),
 
-    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Documents PLU'),
-    field('Base documents', current.pluDocBase, 'Préfixe appliqué aux liens de règlement relatifs / absents (optionnel).', 'pluDocBase', draft),
 
     kbSection(),
 

@@ -6,6 +6,7 @@
  */
 
 import { pdfToText } from './documents';
+import { PAGE_BREAK, trimPages } from './pdfText';
 import type { ReglementFile } from './fetch';
 
 /**
@@ -18,11 +19,13 @@ export interface GpuReglement {
   text: string | null;
   filename?: string;
   note?: string;
+  /** Pages of a PDF that holds no text at all (scanned). */
+  scanned?: number;
 }
 
 const gpuFailure = (detail: string) => (/maintenance|HTTP 503/.test(detail)
   ? 'Le Géoportail de l’urbanisme est en maintenance ou ne répond pas. Réessayez dans quelques minutes.'
-  : `Règlement non récupéré depuis le Géoportail de l’urbanisme. Réessayez, ou donnez son adresse web. (${detail})`);
+  : `Règlement non récupéré depuis le Géoportail de l’urbanisme. Réessayez plus tard. (${detail})`);
 
 export async function reglementFromGpu(gpuDocId: string, file?: ReglementFile): Promise<GpuReglement> {
   try {
@@ -32,9 +35,9 @@ export async function reglementFromGpu(gpuDocId: string, file?: ReglementFile): 
       return { text: null, note: gpuFailure((await res.text()).slice(0, 200)) };
     }
     const filename = decodeURIComponent(res.headers.get('X-Reglement-Filename') ?? '');
-    const text = (await pdfToText(await res.arrayBuffer())).trim();
-    if (!text) return { text: null, filename, note: 'Ce PDF ne contient pas de texte : c’est un plan, ou un document scanné. Ouvrez-le, puis collez le texte de l’article.' };
-    if (text.length < MIN_REGLEMENT_CHARS) {
+    const text = trimPages(await pdfToText(await res.arrayBuffer()));
+    if (!text.trim()) return { text: null, filename, scanned: text.split(PAGE_BREAK).length, note: 'Ce PDF ne contient pas de texte : c’est un plan, ou un document scanné. Ouvrez-le pour le lire : Polis ne peut rien y contrôler.' };
+    if (text.trim().length < MIN_REGLEMENT_CHARS) {
       return {
         text: null,
         filename,

@@ -5,10 +5,11 @@ import {
   ACCENT, ageClass, AGES, DENSITIES, densityClass, doubtfulHeight, HAIRLINE, heightClass, HEIGHTS, INK, MUTED, PALE, PAPER,
   SOLID, solidClass, useClass, USES, widthClass, WIDTHS, yearOf, type Klass,
 } from './classes';
+import { CATALOG } from '../map-layers/catalog';
 import type { ThemeMap, ThemeTools } from './theme';
 import type { ContextData, MapBuilding } from './data';
 import {
-  areaIn, cellSize, clipRing, densityGrid, groundBox, hatch, joinLines, layout, lengthIn, scaleBar, straightest, toSheet, type Box, type Format, type Poly, type Scale,
+  areaIn, cellSize, clipRing, densityGrid, groundBox, hatch, joinLines, layout, lengthIn, scaleBar, SCALES, straightest, toSheet, type Box, type Format, type Poly, type Scale,
 } from './geo';
 
 export const MAPS = {
@@ -20,6 +21,11 @@ export const MAPS = {
   rues: { title: 'Rues et largeurs', legend: 'Largeur de chaussée · longueur', needs: 'streets' },
 } as const;
 export type MapKind = keyof typeof MAPS;
+/** Entry of the catalogue behind a sheet. */
+export const CARD: Record<MapKind, string> = { plein: 'bati-pleins', usage: 'bati-usages', hauteur: 'bati-hauteurs', densite: 'bati-densite', age: 'bati-epoques', rues: 'bati-rues' };
+export const minScaleOf = (m: MapKind | ThemeMap): number => CATALOG[typeof m === 'string' ? CARD[m] : m.id === 'arbres-paris' ? 'arbres' : m.id]?.minScale ?? 0;
+/** Scales a map may be printed at. Groundwater and clay are drawn for 1:25 000: no sheet goes that far, so the smallest one, which says so. */
+export const scalesFor = (m: MapKind | ThemeMap): Scale[] => { const all = SCALES.filter((s) => s >= minScaleOf(m)); return all.length ? all : [SCALES[SCALES.length - 1]]; };
 
 export interface Sheet {
   kind: MapKind | 'theme';
@@ -44,9 +50,11 @@ const FONT = "'Segoe UI', Inter, Arial, sans-serif";
 /** Average glyph width, a little generous so that a wider fallback font still fits. */
 const textWidth = (s: string, size: number): number => s.length * size * 0.54;
 
-export function wrap(s: string, size: number, width: number): string[] {
+/** French signs, units and page numbers stay with their word. */
+export const glue = (s: string): string => s.replace(/ ([:;?!»%])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/\b(p|art)\. (?=\S)/g, '$1.\u00a0').replace(/(\d) (m|m²|km|cm)(?![\p{L}\d])/gu, '$1\u00a0$2');
+export function wrap(str: string, size: number, width: number): string[] {
   const lines: string[] = [];
-  for (const word of s.split(' ')) {
+  for (const word of str.split(' ')) {
     const last = lines[lines.length - 1];
     if (last !== undefined && textWidth(`${last} ${word}`, size) <= width) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
@@ -193,24 +201,38 @@ export function renderSheet(s: Sheet): string | null {
 
   if (s.parcel.length) {
     const d = polyPath(s.parcel);
-    body.push(`<g id="parcelle" fill="none" stroke-linejoin="round"><path d="${d}" stroke="${PAPER}" stroke-width="${n(1.3 * k)}"/><path d="${d}" stroke="${ACCENT}" stroke-width="${n(0.6 * k)}"/></g>`);
+    // Among the lines of a PLU sheet, a heavier outline.
+    const heavy = s.kind === 'theme' && s.theme?.map.advice ? 1.7 : 1;
+    body.push(`<g id="parcelle" fill="none" stroke-linejoin="round"><path d="${d}" stroke="${PAPER}" stroke-width="${n((heavy > 1 ? 2.6 : 1.3) * k)}"/><path d="${d}" stroke="${ACCENT}" stroke-width="${n(0.6 * heavy * k)}"/></g>`);
   } else {
     const [x, y] = put([0, 0]);
     body.push(`<g id="lieu"><circle cx="${n(x)}" cy="${n(y)}" r="${n(1.6 * k)}" fill="${PAPER}" stroke="${ACCENT}" stroke-width="${n(0.6 * k)}"/></g>`);
   }
 
-  // Text column, from the top.
+  const named = !!drawing && !!s.theme!.map.streetNames;
+  if (named && data.streets.ok) body.push(streetNames(s, data.streets.items.filter((r) => lengthIn(r.line, view) > 0).flatMap((r) => (r.name ? [{ name: r.name, line: r.line }] : [])), put, view, NAME, drawing!.taken));
+  if (drawing?.over) body.push(`<g id="dessus">${drawing.over}</g>`);
+
+  const least = minScaleOf(s.theme && kind === 'theme' ? s.theme.map : (kind as MapKind));
+  const enlarged = least > scale;
+  const precision = enlarged ? `Donnée agrandie : elle se lit au 1:${fr(least)} (avis de cartographe).` : least > SCALES[0] ? `Donnée à lire au 1:${fr(least)} ou de plus loin (avis de cartographe).` : '';
+
+  // Text column, from the top. Long legends are written smaller, down to 80 %, then lose their last notes, never a class.
+  const column = (q: number, spared: number): { out: string[]; y: number } => {
+  const k = layout(format).k * q;
   const out: string[] = [];
   let y = col.y;
   const para = (str: string, size: number, more = '', x = col.x, width = col.w) => {
-    for (const l of wrap(str, size, width)) { y += size * 1.32; out.push(text(x, y, size, l, more)); }
+    for (const l of wrap(glue(str), size, width)) { y += size * 1.32; out.push(text(x, y, size, l, more)); }
   };
   const small = 2.45 * k;
   para(about.title, 6 * k, 'font-weight="600"');
   y += 1 * k;
   para(s.label, 2.9 * k, `fill="${MUTED}"`);
+  if (enlarged) { y += 1 * k; para(precision, 2.6 * k, 'font-weight="600"'); }
   y += 5 * k;
-  out.push(text(col.x, y, small, about.legend, `fill="${MUTED}"`));
+  y -= small * 1.32;
+  para(drawing?.legend ?? about.legend, small, `fill="${MUTED}"`);
   y += 2 * k;
   const sw = 7 * k;
   const row = (swatch: (top: number) => string, label: string, value: string) => {
@@ -236,17 +258,29 @@ export function renderSheet(s: Sheet): string | null {
     ? `<rect x="${n(col.x + 0.3 * k)}" y="${n(top + 0.3 * k)}" width="${n(sw - 0.6 * k)}" height="${n(3.2 * k)}" fill="none" stroke="${ACCENT}" stroke-width="${n(0.6 * k)}"/>`
     : `<circle cx="${n(col.x + sw / 2)}" cy="${n(top + 1.9 * k)}" r="${n(1.6 * k)}" fill="none" stroke="${ACCENT}" stroke-width="${n(0.6 * k)}"/>`), s.parcel.length ? 'Parcelle étudiée' : 'Lieu étudié', '');
   if (total) { y += 1 * k; para(total, small, 'font-weight="600"'); }
+  for (const f of drawing?.facts ?? []) { y += 0.7 * k; para(f, 2.3 * k); }
   y += 2 * k;
-  for (const note of drawing ? [...drawing.notes, ...(data.buildings.ok ? [] : ['Fond des bâtiments : non récupéré.'])] : notesFor(s, shown)) { para(note, 2.2 * k, `fill="${MUTED}"`); y += 0.9 * k; }
+  const notes = drawing ? [...(data.buildings.ok ? [] : ['Fond des bâtiments : non récupéré.']), ...(named && !data.streets.ok ? ['Noms des rues : non récupérés.'] : []), ...drawing.notes] : notesFor(s, shown);
+  for (const note of spared ? [...notes.slice(0, Math.max(0, notes.length - spared)), 'D’autres notes sont dans Polis.'] : notes) { para(note, 2.2 * k, `fill="${MUTED}"`); y += 0.9 * k; }
+  return { out, y };
+  };
 
-  // And from the bottom: sources, then scale and north above them.
+  // And from the bottom: sources, then the warning, the scale and the north above them.
+  const out: string[] = [];
+  const small = 2.45 * k;
   const used = [main, data.buildings, data.water].flatMap((l) => (l?.ok ? [l.at.getTime()] : []));
   if (drawing) used.push(s.theme!.at.getTime());
   const day = new Date(Math.min(...used)).toLocaleDateString('fr-FR');
-  const src = wrap(drawing ? `Sources : ${s.theme!.map.source} Fond : IGN, BD TOPO${s.parcel.length ? ' et cadastre' : ''}, Licence Ouverte 2.0. Consultées le ${day}. Dessin : Polis.` : `Source : IGN, BD TOPO (Géoplateforme)${s.parcel.length ? ' et cadastre (API Carto)' : ''}, consultés le ${day}. Licence Ouverte 2.0 (Etalab). Dessin : Polis.`, 2.1 * k, col.w);
+  const src = wrap(glue(drawing ? `Sources : ${drawing.source ?? s.theme!.map.source} Fond : IGN, BD TOPO${s.parcel.length ? ' et cadastre' : ''}, Licence Ouverte 2.0. Consultées le ${day}. Dessin : Polis.` : `Source : IGN, BD TOPO (Géoplateforme)${s.parcel.length ? ' et cadastre (API Carto)' : ''}, consultés le ${day}. Licence Ouverte 2.0 (Etalab). Dessin : Polis.`), 2.1 * k, col.w);
   const bottom = col.y + col.h;
-  const srcTop = bottom - src.length * 2.1 * 1.32 * k;
+  let srcTop = bottom - src.length * 2.1 * 1.32 * k;
   src.forEach((l, i) => out.push(text(col.x, srcTop + (i + 0.95) * 2.1 * 1.32 * k, 2.1 * k, l, `fill="${MUTED}"`)));
+  for (const [str, size, more] of [[s.theme && kind === 'theme' ? s.theme.map.advice ?? '' : '', 2.3 * k, 'font-weight="600"'], [enlarged ? '' : precision, 2.1 * k, `fill="${MUTED}"`]] as const) {
+    if (!str) continue;
+    const lines = wrap(glue(str), size * (more.startsWith('font') ? 1.06 : 1), col.w);
+    srcTop -= lines.length * size * 1.32 + 1.4 * k;
+    lines.forEach((l, i) => out.push(text(col.x, srcTop + (i + 0.95) * size * 1.32, size, l, more)));
+  }
   const bar = scaleBar(scale, 44 * k);
   const by = srcTop - 13 * k;
   const q = bar.mm / 4;
@@ -256,6 +290,12 @@ export function renderSheet(s: Sheet): string | null {
   out.push(text(col.x, by + 8.7 * k, 2.1 * k, `Juste si la feuille ${format} est imprimée à 100 %.`, `fill="${MUTED}"`));
   const nx = col.x + col.w - 4 * k;
   out.push(`<g id="nord"><path d="M${n(nx)} ${n(by - 7.5 * k)}l${n(2.4 * k)} ${n(8.5 * k)}l${n(-2.4 * k)} ${n(-1.8 * k)}l${n(-2.4 * k)} ${n(1.8 * k)}Z" fill="${INK}"/>${text(nx, by - 8.6 * k, 3 * k, 'N', 'text-anchor="middle" font-weight="600"')}</g>`);
+
+  const room = by - 13 * k;
+  let top = column(1, 0);
+  for (let q = 0.95; top.y > room && q > 0.79; q -= 0.05) top = column(q, 0);
+  for (let i = 1; top.y > room && i < 30; i++) top = column(0.8, i);
+  out.unshift(...top.out);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" font-family="${FONT}" role="img" aria-label="${esc(`${about.title}, ${s.label}, échelle 1:${scale}`)}">`
     + `<title>${esc(`${about.title} · ${s.label} · 1:${scale}`)}</title><defs><clipPath id="fenetre"><rect x="${map.x}" y="${map.y}" width="${n(map.w)}" height="${n(map.h)}"/></clipPath></defs><rect id="papier" width="${w}" height="${h}" fill="${PAPER}"/>`
@@ -279,42 +319,48 @@ function themeTools(s: Sheet): ThemeTools {
   };
 }
 
+/** Height of the names on a themed sheet, times `k`: 10 points at A3, 18 at A1. */
+export const NAME = 3.18;
 /** One name per street, on its longest straight stretch, skipped where it would not fit or would cover another. */
-export function streetNames(s: { format: Format; scale: number }, streets: { name: string; line: Pt[] }[], put: (p: Pt) => Pt, view: Box): string {
+export function streetNames(s: { format: Format; scale: number }, streets: { name: string; line: Pt[] }[], put: (p: Pt) => Pt, view: Box, mmHigh = 2.2, avoid: Box[] = []): string {
   const { k } = layout(s.format);
   const mm = 1000 / s.scale;
-  const size = 2.2 * k;
+  const size = mmHigh * k;
   const pad = 2 / mm;
   const inner = { x0: view.x0 + pad, y0: view.y0 + pad, x1: view.x1 - pad, y1: view.y1 - pad };
   const byName = new Map<string, Pt[][]>();
   for (const r of streets) byName.set(r.name, [...(byName.get(r.name) ?? []), r.line]);
   const spots = [...byName].flatMap(([name, lines]) => {
-    const all = joinLines(lines).flatMap((l) => straightest(l, inner) ?? []);
-    let best: { a: Pt; b: Pt; len: number } | null = null;
+    // On a themed sheet other words are in the way: every straight stretch is a chance.
+    const all = joinLines(lines).flatMap((l) => (avoid.length ? l.slice(1).flatMap((p, i) => straightest([l[i], p], inner) ?? []) : []).concat(straightest(l, inner) ?? []));
+    const fit: { a: Pt; b: Pt; len: number }[] = [];
     for (let i = 0; i < all.length; i += 2) {
       const [a, b] = [put(all[i]), put(all[i + 1])];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (len > (best?.len ?? 0)) best = { a, b, len };
+      if (len >= textWidth(name, size)) fit.push({ a, b, len });
     }
-    return best && best.len >= textWidth(name, size) ? [{ name, ...best }] : [];
-  }).sort((a, b) => b.len - a.len);
+    // The streets of the parcel, in the middle of the sheet, are named first.
+    const near = avoid.length && lines.some((l) => l.some((p, i) => { const [x, y] = l[i - 1] ?? p; return [0, 0.25, 0.5, 0.75, 1].some((t) => Math.hypot(x + (p[0] - x) * t, y + (p[1] - y) * t) < 30); }));
+    return fit.length ? [{ name, near, fit: fit.sort((a, b) => b.len - a.len) }] : [];
+  }).sort((a, b) => Number(b.near) - Number(a.near) || b.fit[0].len - a.fit[0].len);
   const taken: Pt[] = [];
   const out: string[] = [];
-  for (const { name, a, b, len } of spots) {
+  for (const { name, fit } of spots) search: for (const { a, b, len } of avoid.length ? fit : fit.slice(0, 1)) {
     const [ux, uy] = a[0] <= b[0] ? [(b[0] - a[0]) / len, (b[1] - a[1]) / len] : [(a[0] - b[0]) / len, (a[1] - b[1]) / len];
     const half = textWidth(name, size) / 2;
     const room = len / 2 - half;
     // Middle first, then towards either end.
-    for (const t of [0, 0.5, -0.5, 1, -1]) {
+    for (const t of avoid.length ? [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1] : [0, 0.5, -0.5, 1, -1]) {
       const [cx, cy] = [(a[0] + b[0]) / 2 + ux * room * t, (a[1] + b[1]) / 2 + uy * room * t];
       const dots: Pt[] = [];
       for (let d = -half; d <= half; d += size / 2) dots.push([cx + ux * d, cy + uy * d]);
+      if (dots.some(([x, y]) => avoid.some((b) => x > b.x0 - size / 2 && x < b.x1 + size / 2 && y > b.y0 - size / 2 && y < b.y1 + size / 2))) continue;
       if (dots.some((p) => taken.some((o) => Math.hypot(p[0] - o[0], p[1] - o[1]) < size * 1.15))) continue;
       taken.push(...dots);
       const at = `transform="translate(${n(cx)} ${n(cy)}) rotate(${n((Math.atan2(uy, ux) * 180) / Math.PI)})" text-anchor="middle"`;
       // The halo is its own text: drawing programs ignore paint-order.
-      out.push(text(0, size * 0.35, size, name, `${at} fill="${PAPER}" stroke="${PAPER}" stroke-width="${n(0.8 * k)}" stroke-linejoin="round"`), text(0, size * 0.35, size, name, at));
-      break;
+      out.push(text(0, size * 0.35, size, name, `${at} fill="${PAPER}" stroke="${PAPER}" stroke-width="${n((avoid.length ? 1.3 : 0.8) * k)}" stroke-linejoin="round"`), text(0, size * 0.35, size, name, at));
+      break search;
     }
   }
   return `<g id="noms">${out.join('')}</g>`;

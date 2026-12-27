@@ -1,6 +1,31 @@
 # Polis on the multitouch table
 
-27 December 2026, second version, after a specialist's review. **Level A is built in the app. Level B is only a plan.**
+27 December 2026, third version, after two specialist reviews. **Level A is built in the app. Level B is only a plan.**
+
+## Avant la séance (one page for the teacher)
+
+**Once, on the day the table is installed**
+
+1. In Polis: **Réglages > Table tactile > tick "Cet écran est une table tactile"**. Always do this on the table. Without it, some screens would let one tap confirm a rule.
+2. Try it: touch "Tout effacer" in the Volume step. A card with a slide must open. **If everything disappears at once, the setting is not on. Do not confirm rules on this screen.**
+3. Do the seven checks of section 2.
+
+**Before each class**
+
+1. Roll up sleeves, take off bracelets, put cups and paper elsewhere. The screen takes everything near the glass for a finger.
+2. Open the parcel, and save the `.polis` file.
+3. Put a keyboard within reach for typing. **The keyboard acts at once, without the slide**: keep it on the teacher's side.
+
+**What to tell the students**
+
+- **One person draws at a time.** The other guides. Swap after ten minutes.
+- One finger pulls or draws. Two fingers move and zoom.
+- To confirm a rule: read the quote, slide the round button slowly to one end, lift, touch "Confirmer".
+- **"Une main est posée sur l'écran"**: someone is leaning on the glass. Lift the hand.
+
+**After the class**
+
+Reread the rules marked **"à la table"** with the students. The slide shows that someone meant it, not that they understood it. Save the `.polis` file.
 
 The table: **Speechi, 85 or 86 inches, infrared touch, 10 touches, driven by a separate Windows PC.** Two people work on it, **face to face, on one shared view**. How it will be installed is not decided. Students may confirm a PLU rule, by a slow slide. The trial with two students comes later.
 
@@ -30,8 +55,7 @@ This plan fits inside [the next plan](../plan-next.md) and [the new layout](work
 | 4 | Touch the four corners | The mark is under the finger, on the table and not on another screen | Control Panel > Tablet PC Settings > Setup, or make the table the main screen |
 | 5 | Read the label on the back | The model, such as "ST-86-UHD-AND-…" | Android menu > Settings > About |
 | 6 | Look at the stand | It is made to tilt flat | Ask Speechi before laying it flat (section 3) |
-
-| 7 | Open Polis. Touch any button with a finger | The buttons get larger | The screen sends *mouse* movements instead of touches. **Do not use it for rules**: the slide of section 6 would be skipped. Tell us |
+| 7 | Open Polis. Touch any button with a finger | The buttons get larger | The screen presents itself as a mouse. Tick **"Cet écran est une table tactile"** in Réglages |
 
 Then turn off the Windows gestures that use three or four fingers: **Settings > Bluetooth & devices > Touch > Three- and four-finger touch gestures**. Otherwise three fingers from two people may switch or minimise windows. Windows does not let an app block this [1].
 
@@ -143,7 +167,8 @@ Cards and palettes have three positions: 0°, 90° and 180°. No free angle. Pol
 "Pull upwards" means opposite things to two people face to face. So, on the table:
 
 - Touching a volume opens a small menu **turned to the side that touched**: **+ étage**, **− étage**, "Annuler", "Supprimer".
-- In the view from above, a round handle also changes the height: **away from the centre of the volume is higher, towards it is lower**. This reads the same from both sides.
+- **+ and − étage are the main way to change a height.**
+- A round handle could also do it in the view from above: away from the centre of the volume is higher, towards it is lower. In principle this reads the same from both sides. **Nobody has tried it.** If the trial shows doubt, drop it.
 - Walls are pushed directly: that already works from any side.
 
 ### What stays harder for the person opposite
@@ -184,7 +209,11 @@ This is built. With a finger, these actions need **a slow slide, then a separate
 2. The knob starts in the middle and goes to **either end**. It must move for at least 0.6 s, without a leap.
 3. "Confirmer" then works for 5 seconds, by a short tap.
 
-**"Sans glisser"** does the same with three separate taps, for people who cannot slide. A touch lost for a quarter of a second is forgiven. The mouse and keyboard act at once, as before.
+**"Sans glisser"** does the same with three separate short taps, for people who cannot slide. **Any other contact on the screen closes the 5 seconds**, whichever way was used: it may be a sleeve, or the other person. A touch lost for a quarter of a second is forgiven.
+
+**Who skips the slide:** the keyboard, always. The mouse, unless the table setting is on. A pen never does, because some frames present fingers as a pen.
+
+"Annuler ce choix", which withdraws a confirmed rule, asks for the same gesture.
 
 A rule confirmed this way is marked **"confirmée à la table, par la classe. À relire avec l'enseignant."** It never carries a name: the table does not know who slid. **The slide proves that someone meant it. It does not prove that they read or understood the quote.** The quote stays visible beside the slide, and one slide confirms one rule.
 
@@ -197,6 +226,7 @@ Built now:
 - Accepting a change needs the slide.
 - A proposal expires only when **its own** volume changed, not when another one did.
 - A change is refused while someone holds that volume.
+- While a finger holds a volume, "Annuler", "Rétablir", "Supprimer" and "Tout effacer" are greyed, and nothing can change that volume or what carries it.
 
 For level B, before any building, a prototype with prepared answers (no model) must show:
 
@@ -237,14 +267,21 @@ For level B, before any building, a prototype with prepared answers (no model) m
 | Assistant changes volume 2 while volume 1 is pulled (**mouse too**) | The change was lost | Both are kept |
 | Tap, rest, tremble, fast sweep or leap on "Tout effacer", "Retenir", "Autoriser", internet consent | One tap was enough | Nothing happens |
 | Slow slide either way, then tap | – | Works |
-| A button touched while a palm rests elsewhere | Dead: the browser gives no click | Works |
+| A button touched while a palm rests elsewhere | Dead: the browser gives no click | Works, and a greyed button stays greyed |
+| "Supprimer" by a second finger while a volume is pulled | It vanished, came back, and the next "Annuler" deleted it | Greyed; one "Annuler" takes back the movement |
+| A lower volume raised from the panel while the one above is pulled | The upper one floated or was buried | Refused until the finger lifts |
+| 535 random contacts in 130 s on the confirmation card | 2 erasures by "Sans glisser" in 80 s, others by greyed buttons | None |
 | Site map: tap, slide, zoom, turn, tremble up to 12 pixels, scroll the list | Not tried | Works |
 | Charts and context maps read by a tap | Needed a mouse, or vanished | Works |
 | Controls under 44 pixels | 154 of 172 in the workshop | None, apart from a few text links |
 
-The same 25-step mouse and keyboard session gave the same result before and after.
+Two mouse and keyboard sessions, ours and the reviewer's, gave the same results as before level A, with the table setting off.
 
-**Still failing:** a tap *on the map itself* while a palm rests on the screen opens nothing.
+### A hand that rests on the glass
+
+**A resting palm blocks drawing and map taps for its first 2 seconds.** Then Polis says "Une main est posée sur l'écran" and stops counting it: one finger can again draw, pull a volume and read the map. Tested in simulation, with one palm in the workshop and up to nine contacts on the map.
+
+**What stays blocked while the hand is there:** moving, turning and zooming the view. The camera still counts the hand, and the view may move oddly. A palm that keeps moving by more than 7 mm is never ignored. Buttons are not affected. Lifting the hand is always the right answer.
 
 ### The prototype (not in the app)
 
@@ -282,7 +319,7 @@ Times are for the coding agents that build Polis, and rough. Trying things at th
 | Number pad for exact measures. Today: Windows' on-screen keyboard | 3 | S |
 | Full screen for the table; block Windows edge swipes | 2 | S |
 | 3D limited to 2560 × 1440, if a real site is slow | 3 | S |
-| A tap on the map beside a resting palm | 2 | S |
+| Move and zoom the view beside a resting palm | 3 | S |
 
 ### Level B, if the trial says go
 
@@ -304,8 +341,8 @@ Save the `.polis` file on the table, open it on a PC, and back. **No live editin
 ## 10. Least certain
 
 1. **Real infrared behaviour.** Simulated fingers are cleaner than real ones.
-2. **Whether the screen reports touches at all**, or pretends to be a mouse (check 7). As a mouse, one tap would confirm a rule.
-3. **The slide against a real sleeve.** A slow sleeve that lands exactly on the knob, then a stray tap within 5 seconds, could still pass. We think it very unlikely; only the table can tell.
+2. **Whether the screen presents fingers as touches, a pen or a mouse** (check 7). As a mouse, one tap confirms a rule **until the table setting is ticked**.
+3. **The slide against a real sleeve.** A slow sleeve or palm that lands exactly on the knob and slides to the end, followed by a short tap exactly on "Confirmer" and nowhere else within 5 seconds, still passes. It did not happen in 535 random contacts; only the table can tell.
 4. **Face to face on one view in 3D**: the compromise comes from research, not from our own trial.
 5. **Google's view and its cut-out by finger**: written, not tried, to spare the monthly quota.
 6. Flat use, heat, warranty, and the exact model.
@@ -335,7 +372,8 @@ Save the `.polis` file on the table, open it on a PC, and back. **No live editin
 ## Annex B. Rules for whoever builds on it
 
 - One owner per touch, by `pointerId`. A drag goes through `ownChange` and `hold`; never write back a whole list of volumes.
-- An action that commits something goes through `deliberate()`. Never call `.click()` for a finger: it would pass for a keyboard. Send a `click` whose `pointerType` is `touch`.
+- `hold(block, true)` for a finger. While it lasts, `edit` refuses what touches that volume and `undo` and `redo` wait: check what they return.
+- An action that commits something goes through `deliberate()`. Never call `.click()` for a finger: it would pass for a keyboard. Send a `click` whose `pointerType` is `touch`, and check `takesTap` first: such a click passes through a disabled button.
 - Nothing may be readable only on hover.
 - Turning the view: the plan's `X`, `Y` and `world`, and the 3D's projection and camera movements, must all turn together. Turning the picture alone puts every finger in the wrong place.
 - Tests use real touch events (`Input.dispatchTouchEvent`). Leaving a finger out of a move does **not** lift it: send `touchEnd`.
@@ -367,6 +405,6 @@ Save the `.polis` file on the table, open it on a PC, and back. **No live editin
 20. Seifried et al., *Regional Undo/Redo Techniques for Large Interactive Surfaces*, CHI 2012. Summary. Undo by region, not by object.
 21. Microsoft, LockDown policy: learn.microsoft.com/windows/client-management/mdm/policy-csp-lockdown. Read.
 22. Hancock et al., 3D on tabletop displays and the choice of projection, 2009. Summary, through the review.
-23. Wigdor and Balakrishnan, *Empirical Investigation into the Effect of Orientation on Text Readability in Tabletop Displays*, ECSCW 2005. Read in part: table I. Longer texts were not tested.
+23. Wigdor and Balakrishnan, *Empirical Investigation into the Effect of Orientation on Text Readability in Tabletop Displays*, ECSCW 2005. Read in part. The effect was smaller than earlier work had suggested, and searching for a word among labels turned in various ways cost only 3 to 18 % more time. Long texts were not tested, so quotes are still turned to the reader.
 
 Against us: Hornecker et al. (CSCW 2008, summary only) found that touch brings more interference but also more awareness, and that giving people ways to negotiate matters more than preventing conflicts. This is why level B should block so little. References 16 to 19 informed the first version and its palettes; they still hold.

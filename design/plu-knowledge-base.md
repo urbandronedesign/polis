@@ -128,7 +128,38 @@ text is dated 6 February 2026. The GPU gives no approval date, so Polis shows no
 A check of 16 zones in 16 towns found 60 wrong figures in 166. So a figure, a formula or "non réglementé" is offered only in the
 towns of `CHECKED_TOWNS` (`src/data/cities.ts`): Paris and Nantes Métropole. Elsewhere `articlesToRead` shows each article in its
 own words, with article, page and link, marked "à lire"; the local AI is closed; values kept before are withdrawn when the parcel is
-opened, with the reason. One door: `readFor` in `src/plu/unchecked.ts`. There is no way yet to type a value by hand.
+opened, with the reason. One door: `readFor` in `src/plu/unchecked.ts`.
+
+### A rule typed by a person
+
+In those towns, and only there, a person may type a rule: rule, value and unit, article, PDF page, exact quote. `src/plu/typed.ts`
+checks it, `src/ui/typed.ts` shows it.
+
+- **Text.** One way in, in every town: "Récupérer via le GPU", which reads the zone's chapter in the GPU's own file (`textVersion` marks its
+  text in the knowledge base). There is no address field and no route that fetches an address. Pasted words are only looked for
+  ("Retrouver un passage"): Polis says their page and zone, and reads no figure in them. The local AI gets the zone's chapter of that file and
+  nothing else. A text without the mark is absent, Paris and Nantes included.
+- **Rules kept in Paris and Nantes.** `checkRetained` (`src/plu/reread.ts`) compares them with the official chapter at each opening. The quote
+  must stand in it; quote, page and link then come from the new reading. Without the text they wait in `held`: not used, not lost, and they
+  return when their quote is found. A figure of the local AI has no page; it stays only with official words that hold it.
+- **Import.** A knowledge-base file brings no text, no reading, no choice of a parcel and no confirmation, and replaces nothing.
+- **Proof.** The quote must stand on that page (line breaks, hyphenation, spaces and typographic signs do not count) and hold the figure,
+  directly followed by its unit. "1 place pour 60 m²" cannot be typed (note it in the brief): only "par logement" and "pour 100 m²" exist.
+- **Refused.** A page without text; a page in another zone's chapter; a figure of another sector, of a condition ("lorsque…"), of a fence,
+  a stream, stored or moved soil or an annexe, of another rule; the figure of another column of a table; a minimum for a footprint, height, storeys or floor area; a maximum for a setback or pleine terre.
+- **To tick before confirming**, only when it applies: exception in, before or after the quote (next page too), or "porté à",
+  "majoré", "usage exclusif", "peut être" near the figure, with its own words; point of measure of a
+  height; sector named or in a title above (kept as `special`); page outside the zone's chapter, or chapter not found; plan rule; OAP;
+  several zones; several figures, unless a sector, a level or a column tells them apart; the column of a table; article number not found. What was ticked is kept word for word: when the fact changes, Polis asks again.
+  Notes and ticked facts travel in `rule.note`: every output of a rule must show it.
+- **Scanned document.** Kept as a note "à vérifier avec l'enseignant". It is never a rule.
+- **Not checked.** The meaning. Polis looks for signs of error; a wrong rule without such a sign passes.
+- **Place.** Kept by parcel in the browser (`polis.saisie.<parcel>`), never in the zone's rules. `dossier.rules` never holds one:
+  read the rules through `rulesOf(dossier)`, which lays over them those that a person confirmed and that pass the checks now.
+  Another document or zone: "à vérifier", not used.
+- **Name.** "Saisie par une personne" wherever it appears (`typedMark`). New consumers of rules must write it.
+- **Way in.** The form only. No chat or MCP tool writes one. A `.polis` file carries them without any confirmation: they are checked
+  again, then wait for a person.
 
 ### To open a town
 

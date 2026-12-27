@@ -29,20 +29,23 @@ export interface Pick {
 export interface Model {
   readonly project: Project;
   readonly selected: Pick | null;
-  /** One undoable step. */
-  edit(patch: Partial<Project>): void;
+  /** One undoable step. Refused (false) when it changes or removes a volume a finger holds. */
+  edit(patch: Partial<Project>): boolean;
   /** Live change during a drag; `endDrag` turns the whole drag into one step. */
   drag(patch: Partial<Project>): void;
   endDrag(): void;
   /** Keeps a live change without an undo step (values set by the app, not the user). */
   forgetDrag(): void;
-  /** A hand, or the mouse, is on this volume; returns how to let go. */
-  hold(block: number): () => void;
+  /** A finger, or the mouse, is on this volume; returns how to let go. */
+  hold(block: number, finger?: boolean): () => void;
+  /** A finger holds a volume: undo, redo and erase wait. A mouse cannot press a button while it drags. */
+  busy(): boolean;
   /** Held, or standing on a volume that is held. */
   isHeld(block: number): boolean;
   select(pick: Pick | null): void;
-  undo(): void;
-  redo(): void;
+  /** False when there was nothing to undo, or when it must wait. */
+  undo(): boolean;
+  redo(): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
   subscribe(fn: () => void): void;
@@ -67,7 +70,7 @@ export function createModel(initial: Project): Model {
   let past: Project[] = [];
   let future: Project[] = [];
   const subs: (() => void)[] = [];
-  const holds = new Set<{ block: number }>();
+  const holds = new Set<{ block: number; finger: boolean }>();
   const tell = () => subs.forEach((f) => f());
   const push = (p: Project) => {
     past = [...past.slice(-199), p];
@@ -83,10 +86,13 @@ export function createModel(initial: Project): Model {
       return (wall !== undefined && !(wall < (ringsOf(b)[ring ?? 0]?.length ?? 0))) || (level !== undefined && level >= b.levels) ? { block: b.id } : selected;
     },
     edit(patch) {
+      const next = patch.blocks;
+      if (next && model.busy() && project.blocks.some((b) => model.isHeld(b.id) && byId(next, b.id) !== b)) return false;
       model.endDrag();
       push(project);
       project = { ...project, ...patch };
       tell();
+      return true;
     },
     drag(patch) {
       before ??= project;
@@ -101,34 +107,41 @@ export function createModel(initial: Project): Model {
       tell(); // there is now something to undo
     },
     forgetDrag() { before = null; },
-    hold(block) {
-      const h = { block };
+    hold(block, finger = false) {
+      const h = { block, finger };
       holds.add(h);
-      return () => { holds.delete(h); };
+      if (finger) tell();
+      return () => { if (holds.delete(h) && finger) tell(); };
     },
+    busy: () => [...holds].some((h) => h.finger),
     isHeld: (block) => [...holds].some((h) => h.block === block || carriedBy(project.blocks, h.block).has(block)),
     select(w) {
       if (JSON.stringify(w) === JSON.stringify(selected)) return;
       selected = w;
       tell();
     },
+    // Under a drag, by mouse too, an older drawing would look like volumes removed by someone else (`ownChange`).
     undo() {
+      if (holds.size) return false;
       model.endDrag();
       const p = past.pop();
-      if (!p) return;
+      if (!p) return false;
       future.push(project);
       project = p;
       tell();
+      return true;
     },
     redo() {
+      if (holds.size) return false;
       const p = future.pop();
-      if (!p) return;
+      if (!p) return false;
       past.push(project);
       project = p;
       tell();
+      return true;
     },
-    canUndo: () => past.length > 0,
-    canRedo: () => future.length > 0,
+    canUndo: () => past.length > 0 && !model.busy(),
+    canRedo: () => future.length > 0 && !model.busy(),
     subscribe: (f) => void subs.push(f),
   };
   return model;

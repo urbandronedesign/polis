@@ -90,7 +90,6 @@ describe('values kept before, in a town outside the list', () => {
       expect(rules.filter((r) => r.review).map((r) => [r.key, r.review!.value, r.review!.why])).toEqual([['hauteur_max_m', 9, NO_FIGURES_WHY], ['recul_voie_m', 77, NO_FIGURES_WHY]]);
       expect(rules.flatMap((r) => r.readings ?? []).every((r) => r.kind === 'a_lire')).toBe(true);
     }
-    expect(restoreRules(at('44109'), before, READER_VERSION, undefined).rules).toBe(before);
   });
   it('do not feed the brief and feasibility', () => {
     const d = opened(7);

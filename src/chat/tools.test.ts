@@ -1,5 +1,6 @@
 import type { ParcelDossier } from '../plu/fetch';
 import { blankRuleSet } from '../plu/catalog';
+import { judgeTyped } from '../plu/typed';
 import { readChapter, withReadings } from '../plu/readings';
 import { solarProfile } from '../data/sun';
 import type { SiteData } from '../site/site';
@@ -311,5 +312,25 @@ describe('conversation loop', () => {
     const { host } = await setup();
     await expect(turn(host, () => { throw new LlmError('no-tools', 'x'); }).run).rejects.toMatchObject({ kind: 'no-tools' });
     expect((await turn(host, () => say('<tool_call>{"name":"regles_plu"}</tool_call>')).run).end).toBe('raw-tools');
+  });
+});
+
+describe('a rule typed by a person', () => {
+  const entry = { key: 'hauteur_max_m' as const, value: '12', unit: 'm', article: 'UA 10', page: '2', quote: 'La hauteur maximale des constructions est fixée à 12 mètres au faîtage.', documentId: 'doc1', zoneCode: 'UA' };
+  const ask = async (confirmed: boolean) => {
+    const { call, d } = await setup();
+    const { ticks } = judgeTyped(d, [{ ...entry, confirmed }], TEXT)[0];
+    d.typed = judgeTyped(d, [{ ...entry, confirmed, ticks: ticks.map((t) => t.said) }], TEXT);
+    return call('regles_plu', { regle: 'hauteur_max_m' });
+  };
+  it('is given with its proof, and said to be typed, to the chat and to MCP alike', async () => {
+    const r = await ask(true);
+    for (const s of ['"valeur":"12 m"', '"origine":"Saisie par une personne"', 'pas lue par Polis', 'UA 10', 'faîtage', 'reglement.pdf']) expect(r.text).toContain(s);
+    expect(r.sources[0].status).toContain('Saisie par une personne');
+  });
+  it('is not given before a person confirms it', async () => {
+    const r = await ask(false);
+    expect(r.text).toContain('saisies_non_utilisees');
+    expect(r.text).not.toContain('"valeur":"12 m"');
   });
 });

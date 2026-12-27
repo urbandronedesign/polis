@@ -7,6 +7,7 @@
  * the Python engine leaves that dimension undetermined (e.g. sdp_max = 0).
  */
 
+import type { PlanFact } from '../data/parisHeights';
 import { isUsableForLogic, type Citation, type PluRule, type RuleKey } from './rules';
 
 /** Regulatory document kind as returned by API Carto GPU. */
@@ -45,6 +46,20 @@ const PLAN_RULES: Record<string, RuleKey> = { '38': 'ces', '39': 'hauteur_max_m'
 
 export const planRulesOf = (typed: { type: string; text: string }[] = []): PlanRule[] =>
   typed.flatMap(({ type, text }) => (PLAN_RULES[type] && !/en limite de parcelle$/.test(text) ? [{ key: PLAN_RULES[type], text }] : []));
+
+/** Heights the GPU lists for a parcel (CNIG type 39). */
+export const HEIGHT_TYPE = '39';
+/**
+ * The GPU's texts, then what the city's own data say of the same rules. Where the city says the heights (`own`), those of the
+ * GPU are left out: it answers for the exact outline of the parcel and misses a street line drawn a few centimetres off
+ * (44109 MR 0019: R+3+C on the street, the GPU gives R+1+C alone). `facts` null: the city did not answer, and that is said.
+ */
+export function besideRules(gpu: PlanRule[] = [], facts: PlanFact[] | null | undefined, own = false): PlanRule[] {
+  const said = (facts ?? []).flatMap((f) => (f.beside ?? []).map((key) => ({ key, text: `${f.label} : ${f.value}`, said: true as const })));
+  if (!own) return [...gpu, ...said];
+  const lost = facts ? [] : (['hauteur_max_m', 'niveaux_max'] as const).map((key) => ({ key, text: 'Hauteurs au plan : non récupérées', said: true as const }));
+  return [...gpu.filter((r) => r.key !== 'hauteur_max_m'), ...said, ...lost];
+}
 
 /** Subset of RuleKey the Python engine consumes directly. */
 const ENGINE_KEYS: ReadonlySet<RuleKey> = new Set<RuleKey>([

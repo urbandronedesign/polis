@@ -1,13 +1,14 @@
-/** Works out roof shapes away from the page, a few buildings at a time. */
-import { alignRoofs, reconstruct, type Footprint, type Heights } from './lod2';
+/** Works out roof shapes away from the page. */
+import { reconstruct, type Footprint, type Heights } from './lod2';
+import { nationalRoof, type National } from './national';
 import type { Ground } from './site3d';
 
-export interface RoofJob { list: Footprint[]; field: Heights; ground: Ground | null }
+/** `national`: heights on the national grid; without them, `field`, read around the parcel, is used. */
+export interface RoofJob { list: Footprint[]; field: Heights; ground: Ground | null; national: National | null }
 
-self.onmessage = ({ data }: MessageEvent<RoofJob>) => {
-  // The whole district at once: attached buildings share their ridges and eaves.
-  self.postMessage(alignRoofs(data.list.map((b) => {
+self.onmessage = ({ data: { list, field, ground, national } }: MessageEvent<RoofJob>) => {
+  self.postMessage(list.map((b) => {
     // One odd outline must not cost the whole district its roofs.
-    try { return reconstruct(b, data.field, data.ground); } catch { return null; }
-  })));
+    try { return national ? nationalRoof(b, national) : reconstruct(b, field, ground); } catch { return null; }
+  }));
 };
