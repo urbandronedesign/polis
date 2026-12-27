@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "check:ollama": "node scripts/check-ollama.mjs",
     "start": "node dist-electron/start.js",
+    "lab": "node dist-electron/lab.js",
     "app": "npm run build && electron .",
     "app:build": "npm run build && electron-builder --win --x64",
     "app:test": "node scripts/desktop-test.mjs"

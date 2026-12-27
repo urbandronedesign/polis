@@ -60,6 +60,7 @@ describe('the built page', () => {
     expect(r.status).toBe(200);
     expect(r.text).toContain('Polis');
     expect(r.headers['content-security-policy']).toContain("script-src 'self'");
+    for (const same of ['/INDEX.HTML', '/index%2ehtml', '/?x=1']) expect((await ask(same)).headers['content-security-policy']).toContain('frame-ancestors');
     expect((await ask('/assets/a.js')).headers['content-type']).toBe('text/javascript');
   });
   it.each(['/../secret.txt', '/%2e%2e/secret.txt', '/..%5csecret.txt', '/assets/..%2f..%2fsecret.txt', '/assets', '/none.js', '/%', '/%00'])('gives nothing for %s', async (url) => {

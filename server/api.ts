@@ -7,7 +7,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fetchDocument, Refused } from './documentFetch';
 import { BadRequest, getReglementPdf, parseReglementRequest } from './gpuArchive';
 import { onlyPolisPage } from './guard';
-import { forward, SERVICES } from './proxy';
+import type { Lab } from './lab';
+import { forward, PRIVATE, SERVICES } from './proxy';
 import { keyRoute, KeyStore } from './secrets';
 
 type Route = (req: IncomingMessage, res: ServerResponse, query: URLSearchParams) => Promise<void>;
@@ -43,18 +44,25 @@ const document: Route = async (_req, res, query) => {
   }
 };
 
-/** `services` is replaced in tests only. */
-export function createApi(services = SERVICES, store = new KeyStore()) {
-  const routes: Record<string, Route> = { '/api/secret/cesium': keyRoute(store), '/api/gpu-reglement': reglement, '/api/fetch': document };
+/** `services` is replaced in tests only. With `lab`, its gate has already let the request in. */
+export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab) {
+  const guard = lab ? (_q: IncomingMessage, _s: ServerResponse, next: () => void) => next() : onlyPolisPage;
+  const about: Route = async (_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify(lab?.about ?? { lab: false }));
+  };
+  if (lab) services = { ...services, ...lab.services };
+  const routes: Record<string, Route> = { '/api/lab': about, '/api/secret/cesium': keyRoute(lab?.keys ?? (() => store)), '/api/gpu-reglement': reglement, '/api/fetch': document };
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
     const url = req.url ?? '/';
     if (!/^\/api(?:[/?]|$)/i.test(url)) return next();
-    onlyPolisPage(req, res, () => {
+    guard(req, res, () => {
       const cut = url.indexOf('?');
       const path = cut < 0 ? url : url.slice(0, cut);
       if (Object.hasOwn(routes, path)) return void routes[path](req, res, new URLSearchParams(cut < 0 ? '' : url.slice(cut)));
       const prefix = path.split('/', 3).join('/');
-      if (Object.hasOwn(services, prefix)) return forward(services[prefix], url.slice(prefix.length), req, res);
+      if (Object.hasOwn(services, prefix)) return forward(services[prefix], url.slice(prefix.length), req, res, prefix === PRIVATE);
       res.statusCode = 404;
       res.end();
     });

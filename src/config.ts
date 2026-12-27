@@ -62,7 +62,24 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const KEY = 'polis.settings';
 
+/** The assistant offered by a shared Polis (server/lab.ts). A person's own address wins. */
+let labChat: Pick<Settings, 'chatUrl' | 'chatModel' | 'chatModelName'> | null = null;
+
+export async function askLab(): Promise<void> {
+  try {
+    const { chat } = (await (await fetch('/api/lab')).json()) as { chat?: { path: string; model: string; name: string } | null };
+    if (chat) labChat = { chatUrl: location.origin + chat.path, chatModel: chat.model, chatModelName: chat.name };
+  } catch {
+    /* not shared: the person sets the assistant up */
+  }
+}
+
 export function getSettings(): Settings {
+  const s = savedSettings();
+  return labChat && !s.chatUrl.trim() ? { ...s, ...labChat } : s;
+}
+
+function savedSettings(): Settings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
     return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) } : { ...DEFAULT_SETTINGS };
@@ -72,7 +89,7 @@ export function getSettings(): Settings {
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {
-  const next = { ...getSettings(), ...patch };
+  const next = { ...savedSettings(), ...patch };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {

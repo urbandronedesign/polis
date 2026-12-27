@@ -5,7 +5,8 @@
 
 import { app, BrowserWindow, dialog, Menu, session, shell, type WebContents } from 'electron';
 import path from 'node:path';
-import { PORT, serve, type Serving } from '../server/serve';
+import { labAddresses, newCode, readLab, writeLab } from '../server/lab';
+import { PORT, serve, serveLab, type Serving } from '../server/serve';
 
 // Drawings and the PLU knowledge base are in this folder. Not Electron's default,
 // %APPDATA%\Polis: the encrypted Cesium key already lives there (server/secrets.ts).
@@ -17,6 +18,8 @@ app.setPath('userData', folder);
 
 let server: Serving | null = null;
 let main: BrowserWindow | null = null;
+/** With the code it was started with: the file may have changed since. */
+let shared: (Serving & { code: string }) | null = null;
 
 const isPolis = (url: string) => server !== null && URL.canParse(url) && new URL(url).origin === server.url;
 const openOutside = (url: string) => {
@@ -84,9 +87,42 @@ function aboutData(): void {
   if (choice === 1) void shell.openPath(folder);
 }
 
+/** Lets the other computers of the lab use this Polis in their browser, until this window closes. */
+async function share(): Promise<void> {
+  const box = (o: Omit<Electron.MessageBoxSyncOptions, 'title' | 'noLink'>) => dialog.showMessageBoxSync(main!, { title: 'Partager sur le réseau du labo', noLink: true, ...o });
+  try {
+    if (!shared) {
+      const saved = await readLab();
+      const all = labAddresses();
+      if (!all.length) return void box({ type: 'warning', buttons: ['Fermer'], message: 'Cet ordinateur n’est relié à aucun réseau privé.' });
+      const choice = box({
+        type: 'question', buttons: [...all.map((a) => `${a.address} (${a.name})`), 'Annuler'], cancelId: all.length, defaultId: Math.max(0, all.findIndex((a) => a.address === saved.address)),
+        message: 'Sur quel réseau partager Polis ?',
+        detail: 'Les ordinateurs de ce réseau pourront ouvrir Polis avec un code. Vos dessins et votre clé Cesium ne sont pas partagés.\n\nWindows peut demander une autorisation : ne cochez que « Réseaux privés ».',
+      });
+      if (choice >= all.length) return;
+      const config = { ...saved, address: all[choice].address, code: saved.code ?? newCode() };
+      await writeLab(config);
+      shared = { ...(await serveLab(path.join(app.getAppPath(), 'dist'), config, port)), code: config.code };
+    }
+    const stop = box({
+      type: 'info', buttons: ['Garder le partage', 'Arrêter le partage'], defaultId: 0, cancelId: 0,
+      message: `Adresse : ${shared.url}\nCode : ${shared.code}`,
+      detail: 'À ouvrir dans Edge ou Chrome sur les autres ordinateurs. Le partage s’arrête quand vous fermez Polis. Un code modifié dans le fichier de réglages ne vaut qu’au partage suivant.',
+    });
+    if (stop === 1) {
+      shared.close();
+      shared = null;
+    }
+  } catch (e) {
+    const { code, message } = e as NodeJS.ErrnoException;
+    box({ type: 'warning', buttons: ['Fermer'], message: code === 'EADDRINUSE' ? 'Polis est déjà partagé depuis cet ordinateur (« npm run lab » ?).' : message });
+  }
+}
+
 function menu(): Menu {
   return Menu.buildFromTemplate([
-    { label: 'Fichier', submenu: [{ label: 'Mes données…', click: aboutData }, { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
+    { label: 'Fichier', submenu: [{ label: 'Mes données…', click: aboutData }, { label: 'Partager sur le réseau du labo…', click: () => void share() }, { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
     {
       label: 'Affichage',
       submenu: [
@@ -136,7 +172,7 @@ function nameDownloads(): void {
 
 app.on('web-contents-created', (_e, contents) => confine(contents));
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => server?.close());
+app.on('will-quit', () => { server?.close(); shared?.close(); });
 
 // Two Polis at once would write over each other's drawings.
 if (!app.requestSingleInstanceLock()) app.quit();

@@ -29,10 +29,12 @@ export const looksLikeKey = (s: unknown): s is string => typeof s === 'string' &
 
 export class KeyStore {
   private memory: string | null = null;
-  readonly encrypted = process.platform === 'win32';
+  readonly encrypted: boolean;
   private file: string;
-  constructor(dir = process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis')) {
-    this.file = path.join(dir, 'cesium-key.dpapi');
+  /** `null`: in memory only, never on the disk. */
+  constructor(dir: string | null = process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis')) {
+    this.encrypted = dir !== null && process.platform === 'win32';
+    this.file = path.join(dir ?? '', 'cesium-key.dpapi');
   }
   async set(key: string): Promise<void> {
     if (this.encrypted) {
@@ -60,8 +62,9 @@ export class KeyStore {
 }
 
 /** GET → { key, encrypted }; PUT { key }; DELETE. Mounted behind `onlyPolisPage`. */
-export function keyRoute(store = new KeyStore()) {
+export function keyRoute(storeOf: (req: IncomingMessage) => KeyStore) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const store = storeOf(req);
     const answer = (status: number, body: object) => {
       res.statusCode = status;
       res.setHeader('Content-Type', 'application/json');

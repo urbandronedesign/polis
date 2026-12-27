@@ -19,6 +19,9 @@ export const SERVICES: Record<string, string> = {
   '/api/openmeteo-air': 'https://air-quality-api.open-meteo.com',
 };
 
+/** The lab's model server (lab.ts): its address is never told to the page. */
+export const PRIVATE = '/api/llm';
+
 /** What concerns one connection only, or this computer only: never passed on. Referer (the page's
  *  local address) is: Overpass refuses browsers that send none (406). */
 const DROP = /^(?:host|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade|expect|cookie|set-cookie|origin|sec-.*)$/i;
@@ -26,7 +29,7 @@ const passOn = (headers: IncomingMessage['headers']): OutgoingHttpHeaders =>
   Object.fromEntries(Object.entries(headers).filter(([name, v]) => v !== undefined && !DROP.test(name)));
 
 /** `path` is what follows the service's prefix, query included. */
-export function forward(target: string, path: string, req: IncomingMessage, res: ServerResponse): void {
+export function forward(target: string, path: string, req: IncomingMessage, res: ServerResponse, hidden = false): void {
   const base = new URL(target);
   const headers = passOn(req.headers);
   // A body of unknown length must stay chunked.
@@ -36,16 +39,24 @@ export function forward(target: string, path: string, req: IncomingMessage, res:
     method: req.method, path: path.startsWith('/') ? path : `/${path}`, headers,
   });
   up.on('response', (r) => {
-    res.writeHead(r.statusCode ?? 502, passOn(r.headers));
+    const back = passOn(r.headers);
+    if (hidden) delete back.location;
+    try {
+      res.writeHead(r.statusCode ?? 502, back);
+    } catch { // a status or header no server should send
+      r.destroy();
+      return fail();
+    }
     r.on('error', () => res.destroy());
     r.pipe(res);
   });
-  up.on('error', () => {
+  const fail = () => {
     if (res.headersSent) return void res.destroy();
     res.statusCode = 502;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.end(`${base.host} ne répond pas.`);
-  });
+    res.end(`${hidden ? 'Le serveur de l’assistant' : base.host} ne répond pas.`);
+  };
+  up.on('error', fail);
   res.on('close', () => up.destroy()); // the page gave up: stop there too
   req.pipe(up);
 }

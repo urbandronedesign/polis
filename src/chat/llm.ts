@@ -153,8 +153,8 @@ async function call(path: string, init: RequestInit, conf: { url: string; key: s
   try {
     res = await fetch(base + path, {
       ...init,
-      // Nothing about this page goes along, and a redirect cannot carry the key elsewhere.
-      credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
+      // Nothing about this page goes to another server (a shared Polis needs its own cookie), and a redirect cannot carry the key elsewhere.
+      credentials: 'same-origin', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
       headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(conf.key ? { Authorization: `Bearer ${conf.key}` } : {}) },
     });
   } catch (e) {
