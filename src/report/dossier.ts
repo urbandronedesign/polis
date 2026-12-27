@@ -12,6 +12,10 @@
 
 import { CLAY_MISSING, RISKS_MISSING, RISKS_NONE, STOPS_MISSING } from '../site/wording';
 import { WIND_LIMIT, windFacts } from '../ui/wind';
+import { CLIMATE_MISSING, climateFigures, climateNotes, climateSentences, noStation, seasonTable } from '../ui/climate';
+import climateCss from '../styles/climate.css?raw';
+import { siteSynthesis } from '../site/synthesis';
+import { planText } from '../plu/planText';
 import { parisCalculations } from '../plu/parisRules';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
@@ -22,7 +26,10 @@ export type Block =
   | { kind: 'kv'; label: string; value: string; source?: string }
   | { kind: 'text'; text: string }
   | { kind: 'quote'; text: string; cite?: string }
-  | { kind: 'list'; items: string[] };
+  | { kind: 'list'; items: string[] }
+  | { kind: 'table'; head: string[]; rows: string[][] }
+  /** Our own SVG; `html` is trusted and only goes to the printed page: Markdown has the table. */
+  | { kind: 'figure'; html: string };
 
 export interface Section {
   heading: string;
@@ -75,7 +82,12 @@ export function buildDossier(
     ],
   });
 
-  // 2. Zonage (Tier A — cited)
+  // 2. The site, first
+  sections.push({ heading: 'À retenir', blocks: siteSynthesis(dossier, site).map((p) => ({
+    kind: 'kv', label: p.label, value: p.state === 'loading' ? 'pas encore chargé au moment de l’export' : p.text })) });
+  if (site) sections.push(...siteSections(site));
+
+  // 3. Zonage (Tier A — cited)
   if (tierA.isRnu) {
     sections.push({
       heading: 'Zonage',
@@ -123,24 +135,22 @@ export function buildDossier(
       ruleBlocks.push({
         kind: 'list',
         items: undetermined.map((r) => {
+          const plan = planText(tierA.planRules, r.key);
           const nr = r.readings?.find((x) => x.kind === 'non_reglemente' && !x.otherSector);
           return nr
-            ? `${r.label} — le règlement mentionne « non réglementé » (art. ${nr.article}${nr.page ? `, p. ${nr.page}` : ''}), à vérifier`
-            : `${r.label} — non déterminé (non deviné)`;
+            ? `${r.label} — le règlement mentionne « non réglementé » (art. ${nr.article}${nr.page ? `, p. ${nr.page}` : ''}), à vérifier${plan ? `. ${plan}` : ''}`
+            : `${r.label} — non déterminé (non deviné)${plan ? `. ${plan}` : ''}`;
         }),
       });
     }
     sections.push({ heading: 'Règlement (Tier B · confirmé)', blocks: ruleBlocks });
   }
 
-  // 4–8. Site data
-  if (site) sections.push(...siteSections(site));
-
-  // 9. Brief review (Milestone D) — advisory, folds in when present.
+  // 5. The project, second: brief review (Milestone D) — advisory, folds in when present.
   if (review) sections.push(reviewSection(review));
 
   return {
-    title: 'Dossier Site + PLU',
+    title: 'Analyse de site et règles d’urbanisme',
     parcelId: parcel.id,
     commune: parcel.commune ?? parcel.codeInsee,
     generatedAt: now.toISOString().slice(0, 16).replace('T', ' '),
@@ -171,7 +181,7 @@ function reviewSection(review: BriefReview): Section {
     blocks.push({ kind: 'text', text: 'Aucun signal d’alerte détecté.' });
   }
   if (review.questions.length) {
-    blocks.push({ kind: 'text', text: 'Questions au client :' });
+    blocks.push({ kind: 'text', text: 'Questions à poser :' });
     blocks.push({ kind: 'list', items: review.questions });
   }
   if (review.narrative) blocks.push({ kind: 'text', text: review.narrative });
@@ -224,16 +234,33 @@ function siteSections(site: SiteData): Section[] {
       : [{ kind: 'text', text: 'Aucun arrêt à proximité (500 m).' }],
   });
 
+  const c = site.climate;
+  if (c?.kind === 'measured') {
+    out.push({
+      heading: 'Climat par saison (mesuré, Météo-France)',
+      blocks: [
+        { kind: 'list', items: climateSentences(c) },
+        { kind: 'table', ...seasonTable(c) },
+        ...climateFigures(c, site.hourly).map((f): Block => ({ kind: 'figure', ...f })),
+        { kind: 'list', items: climateNotes(c, site.hourly) },
+        { kind: 'text', text: `Source : ${c.main.url}` },
+      ],
+    });
+  } else {
+    const text = c ? noStation(c) : c === null ? CLIMATE_MISSING : 'Les mesures n’étaient pas encore chargées au moment de l’export.';
+    out.push({ heading: 'Climat par saison (mesuré, Météo-France)', blocks: [{ kind: 'text', text }] });
+  }
+
   const e = site.environment;
+  const model: Block[] = !e || c?.kind === 'measured' ? [] : [
+    { kind: 'kv', label: 'Température moyenne (1 an, modèle ERA5, pas une mesure)', value: e.climate.meanTempC === null ? 'non récupéré' : `${e.climate.meanTempC} °C` },
+    { kind: 'kv', label: 'Précipitations (1 an, modèle ERA5, pas une mesure)', value: e.climate.annualPrecipMm === null ? 'non récupéré' : `${e.climate.annualPrecipMm} mm` },
+  ];
   out.push({
-    heading: 'Climat & air (Open-Meteo)',
+    heading: model.length ? 'Climat (modèle) & air (Open-Meteo)' : 'Air (Open-Meteo)',
     blocks: e
-      ? [
-          { kind: 'kv', label: 'Température moyenne (1 an)', value: e.climate.meanTempC === null ? '—' : `${e.climate.meanTempC} °C` },
-          { kind: 'kv', label: 'Précipitations (1 an)', value: e.climate.annualPrecipMm === null ? '—' : `${e.climate.annualPrecipMm} mm` },
-          { kind: 'kv', label: 'Indice qualité air (EU)', value: e.air.europeanAqi === null ? '—' : String(e.air.europeanAqi) },
-        ]
-      : [{ kind: 'text', text: 'Données climat non récupérées.' }],
+      ? [...model, { kind: 'kv', label: 'Indice qualité air (EU)', value: e.air.europeanAqi === null ? 'non récupéré' : String(e.air.europeanAqi) }]
+      : [{ kind: 'text', text: 'Données non récupérées.' }],
   });
 
   out.push({
@@ -272,7 +299,10 @@ export function toMarkdown(model: DossierModel): string {
         out.push(`> ${b.text}${b.cite ? `  \n> — ${b.cite}` : ''}`);
       } else if (b.kind === 'list') {
         for (const it of b.items) out.push(`- ${it}`);
-      }
+      } else if (b.kind === 'table') {
+        const row = (cells: string[]) => `| ${cells.map((x) => x.replace(/\|/g, '\\|')).join(' | ')} |`;
+        out.push(row(b.head), row(b.head.map((_, i) => (i ? '---:' : '---'))), ...b.rows.map(row));
+      } else continue;
       out.push('');
     }
   }
@@ -307,6 +337,11 @@ export function toPrintHtml(model: DossierModel): string {
         body.push(`<blockquote>${esc(b.text)}${b.cite ? `<cite>— ${esc(b.cite)}</cite>` : ''}</blockquote>`);
       } else if (b.kind === 'list') {
         body.push('<ul>' + b.items.map((it) => `<li>${esc(it)}</li>`).join('') + '</ul>');
+      } else if (b.kind === 'table') {
+        body.push(`<table class="cl-table"><thead><tr>${b.head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>`
+          + b.rows.map((r) => `<tr>${r.map((x, i) => (i ? `<td>${esc(x)}</td>` : `<th scope="row">${esc(x)}</th>`)).join('')}</tr>`).join('') + '</tbody></table>');
+      } else {
+        body.push(b.html);
       }
     }
     body.push('</section>');
@@ -330,5 +365,11 @@ export function toPrintHtml(model: DossierModel): string {
   ul { margin: 6px 0; padding-left: 20px; }
   footer { margin-top: 26px; border-top: 1px solid #d9d3c4; padding-top: 10px; font-size: 11px; color: #928b79; }
   @media print { body { padding: 0; } }
+${climateCss}
+  :root { --surface: #fff; --ink: #1c1b16; --muted: #615c4d; --faint: #928b79; --hairline: #d9d3c4; --wr-1: #5f8bb0; --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace; --r-chip: 0; }
+  /* Paper is white, whatever the screen's theme. */
+  :root:root { --cl-h0: #d3a57a; --cl-h1: #c08048; --cl-h2: #a5612d; --cl-h3: #84451c; --cl-h4: #5f2e10; --cl-h5: #3a1a07; }
+  .cl-table { font-size: 11px; margin: 10px 0; break-inside: avoid; }
+  .cl-fig { display: inline-block; vertical-align: top; width: 47%; margin: 10px 2% 0 0; break-inside: avoid; }
 </style></head><body>${body.join('\n')}</body></html>`;
 }

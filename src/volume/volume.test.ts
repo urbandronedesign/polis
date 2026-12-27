@@ -95,6 +95,15 @@ describe('model', () => {
     m.undo();
     expect(m.selected).toBeNull();
   });
+  it('says that a first drag can be undone', () => {
+    const m = createModel(project());
+    let undoable = false;
+    m.subscribe(() => { undoable = m.canUndo(); });
+    m.drag({ baseZ: 12 });
+    m.endDrag();
+    expect(undoable).toBe(true);
+  });
+
   it('a whole drag is one undo step', () => {
     const m = createModel(project());
     for (let d = 1; d <= 5; d++) m.drag({ blocks: oneBlock(moveWall(rect(10, 8), 0, d)!, 4, 3) });

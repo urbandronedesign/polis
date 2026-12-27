@@ -6,6 +6,7 @@
 
 import { blankBrief, type Brief, type BriefUse } from '../brief/brief';
 import type { Geometry, Position } from '../data/apicarto';
+import { readCut, type SavedCut } from '../realistic/cut';
 import { MAX_LEVELS, type Block } from '../volume/blocks';
 import type { Pt } from '../volume/frame';
 import type { Project } from '../volume/model';
@@ -25,6 +26,8 @@ export interface ProjectFile {
   drawing: Drawing | null;
   brief: Brief | null;
   streetWidthM: number | null;
+  /** What is hidden in the Google view. Absent from older files. */
+  cut?: SavedCut;
 }
 
 const MAX_BYTES = 2_000_000;
@@ -49,12 +52,13 @@ function block(v: unknown): Block {
 
 export function readDrawing(v: unknown): Drawing {
   if (!obj(v) || !obj(v.project) || typeof v.corners !== 'string') throw new BadFile('Fichier Polis abîmé (dessin).');
-  const { blocks, baseZ, testRule, testSides } = v.project;
+  const { blocks, baseZ, testRule, testSides, hidden } = v.project;
   need(Array.isArray(blocks) && blocks.length <= 500 && num(baseZ, -500, 9000), 'dessin');
   const list = (blocks as unknown[]).map(block);
   need(new Set(list.map((b) => b.id)).size === list.length, 'volumes en double');
   const sides = Array.isArray(testSides) ? testSides.filter((s): s is number => Number.isInteger(s) && num(s, 0, 1000)) : [];
-  return { corners: v.corners, project: { blocks: list, baseZ: baseZ as number, testRule: testRule === true, testSides: sides } };
+  const gone = Array.isArray(hidden) ? hidden.filter((h): h is string => typeof h === 'string' && /^\w{1,40}$/.test(h)).slice(0, 3000) : [];
+  return { corners: v.corners, project: { blocks: list, baseZ: baseZ as number, testRule: testRule === true, testSides: sides, ...(gone.length ? { hidden: gone } : {}) } };
 }
 
 function readBrief(v: unknown, parcelId: string): Brief {
@@ -82,12 +86,15 @@ export function readProjectFile(text: string): ProjectFile {
   if (v.version !== 1) throw new BadFile('Ce projet vient d’une version plus récente de Polis : mettez Polis à jour.');
   const p = v.parcel;
   if (!obj(p) || typeof p.id !== 'string' || !/^[\w -]{1,40}$/.test(p.id) || !Array.isArray(p.at) || !num(p.at[0], -180, 180) || !num(p.at[1], -90, 90)) throw new BadFile('Fichier Polis abîmé (parcelle).');
+  // Only a display setting: a damaged one is left out, it must not keep the work from opening.
+  const cut = readCut(v.cut);
   return {
     format: 'polis', version: 1, savedAt: typeof v.savedAt === 'string' ? v.savedAt : '',
     parcel: { id: p.id, at: [p.at[0], p.at[1]] },
     drawing: v.drawing == null ? null : readDrawing(v.drawing),
     brief: v.brief == null ? null : readBrief(v.brief, p.id),
     streetWidthM: num(v.streetWidthM, 0.1, 500) ? v.streetWidthM : null,
+    ...(cut ? { cut } : {}),
   };
 }
 

@@ -3,6 +3,7 @@
 import { loadBrief, saveBrief, type Brief } from '../brief/brief';
 import { keep } from '../data/keep';
 import type { ParcelDossier } from '../plu/fetch';
+import { cutKey, storedCut } from '../realistic/cut';
 import { downloadJson } from '../report/export';
 import { openWorkshopHandle } from '../volume/handle';
 import { upgrade } from '../volume/model';
@@ -23,6 +24,7 @@ function storedDrawing(id: string): Drawing | null {
 export function saveProject(d: ParcelDossier, brief: Brief | null): void {
   const { id, geometry } = d.parcel;
   const open = openWorkshopHandle();
+  const cut = storedCut(id);
   const file: ProjectFile = {
     format: 'polis', version: 1, savedAt: new Date().toISOString(),
     parcel: { id, at: pointInside(geometry) },
@@ -30,6 +32,7 @@ export function saveProject(d: ParcelDossier, brief: Brief | null): void {
     drawing: open?.parcelId === id ? open.drawing() : storedDrawing(id),
     brief: brief ?? loadBrief(id),
     streetWidthM: d.streetWidthM ?? null,
+    ...(cut ? { cut } : {}),
   };
   downloadJson(file, fileName(id, new Date().toLocaleDateString('sv')));
 }
@@ -44,14 +47,17 @@ export async function openProject(text: string, openParcel: (lon: number, lat: n
 
   const mine = storedDrawing(id);
   const myBrief = loadBrief(id);
+  const myCut = storedCut(id);
   const brief = file.brief && { ...file.brief, parcelId: id };
   const lost = [
     file.drawing && mine && JSON.stringify(mine.project) !== JSON.stringify(file.drawing.project) && 'le dessin',
     brief && myBrief && Object.entries(brief).some(([k, v]) => myBrief[k as keyof Brief] !== v) && 'le brief',
+    file.cut && myCut?.cut.start === 'drawn' && JSON.stringify(myCut.cut) !== JSON.stringify(file.cut.cut) && 'la découpe de la vue Google',
   ].filter(Boolean).join(' et ');
   if (lost && !confirm(`Cet ordinateur a déjà un autre travail sur la parcelle ${id}. Ouvrir le fichier remplacera ${lost}. Pour les garder, annulez et enregistrez d’abord votre projet. Remplacer ?`)) return null;
 
   if (file.drawing && !keep(drawingKey(id), JSON.stringify(file.drawing))) throw new Error('Mémoire du navigateur pleine : le projet n’a pas pu être ouvert. Rien n’a été changé.');
+  if (file.cut) keep(cutKey(id), JSON.stringify(file.cut));
   if (brief) saveBrief(brief);
   if (file.streetWidthM) {
     keep(streetKey(id), String(file.streetWidthM));

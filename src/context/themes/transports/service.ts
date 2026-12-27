@@ -3,7 +3,7 @@
 import { chunks, idfmAbout, idfmGroups, quoted, type Row } from './http';
 import type { Network, Stop } from './network';
 
-const SET = 'offre_hebdomadaire_moyenne_hors_vacances';
+export const SET = 'offre_hebdomadaire_moyenne_hors_vacances';
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi'];
 /** Daytime over which a wait is averaged: from 7:00 to 18:59. */
 const FROM = 7;
@@ -24,9 +24,9 @@ const num = (v: unknown): number => {
   if (!Number.isFinite(n)) throw new Error('Île-de-France Mobilités : nombre de passages illisible');
   return n;
 };
-const week = (r: Row): number => DAYS.reduce((s, d) => s + num(r[d]), 0) / DAYS.length;
+export const week = (r: Row): number => DAYS.reduce((s, d) => s + num(r[d]), 0) / DAYS.length;
 // Some identifiers come out as "478855.0".
-const id = (v: unknown): string => String(v ?? '').replace(/\.0$/, '');
+export const id = (v: unknown): string => String(v ?? '').replace(/\.0$/, '');
 
 /** `all`: whole day, stops of the map; `daytime`: 7:00 to 19:00, whole lines. One row per stop point and line. */
 export function readService(all: Row[], daytime: Row[], year: string | null): Service {

@@ -33,6 +33,8 @@ function localApi(): Plugin {
 
 export default defineConfig({
   plugins: [cesiumAssets(), localApi()],
+  // Its wasm and worker are found by address: bundled ahead, the first .3dm opened would reload the page.
+  optimizeDeps: { exclude: ['rhino3dm'] },
   server: {
     port: 5173,
     // Working copies and built apps are not this app's source; watching an .exe being built stops the server.

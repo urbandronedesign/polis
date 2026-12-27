@@ -155,7 +155,9 @@ fixed at the foot of the panel (`.dock-legal`), always in sight.
 
 ## 6. Components
 
-- **Rail (left, 52px):** Parcelle · Dossier · Brief · Volume, and Assistant at the foot. A 19px line icon **and** a 10px label.
+- **Order of work (user's decision, 27 December 2026): the site first, the project second.** Everything follows it: rail, panels, export.
+- **Rail (left, 52px):** two titled groups, **Analyse** (Site · Règles · Cartes) then **Projet** (Brief · Volume), and Assistant at the foot. A 19px line icon **and** a 10px label. Disabled until a parcel is chosen; after that nothing is locked, the order is a guide.
+- **Synthesis (`dl.synth`, « À retenir »):** eight lines that open the Site panel, are recalled above the brief, and open the export. They only repeat data shown in full elsewhere; missing data says so.
 - **States, the same for every control:**
 
   | State | Look |
@@ -168,7 +170,7 @@ fixed at the foot of the panel (`.dock-legal`), always in sight.
 
 - **Buttons:** `.btn` (surface + hairline-2), `.btn.primary` (accent). One primary per section. A link may be an `a.btn`.
 - **Chip:** mono 10.5px uppercase, `--surface-2`: one choice among a few (basemap, season, view mode) or a jump to a section.
-- **Dossier panel (`.dock`):** `.dock-jump` fixed at the top (Parcelle · Règlement · Site · Export), legal line fixed at the foot. When it
+- **Dossier panel (`.dock`):** one panel per step. `.dock-jump` fixed at the top (Site: À retenir · Climat · Risques · Export; Règles: Zonage · Règlement · Export), the next step as the primary button at the end, legal line fixed at the foot. When it
   is redrawn for the same parcel, open rules, scroll, focus and pasted text are kept.
 - **Fold (`details.rule`):** chevron · name · short status on the right (`.rstatus`).
 - **Alert (`.vw-alert`):** `3px solid --nogo`, `--nogo-tint`: something is wrong and the user can act. A missing service is `.missing`.

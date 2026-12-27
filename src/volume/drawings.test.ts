@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { capMeshes } from './maquette-scene';
+import { planMasse, reliefLines, sectionBody, siteSection, type DrawingInput } from './drawings';
+import { crossings, firstCut, onBoard, sliceSite } from './section';
+import { buildingAt, joined, standingOn } from './groups';
+import type { Pt } from './frame';
+import { oneBlock } from './model';
+import { cast, castOnGround, onGround, onRoof, runOf, type Solid } from './shade';
+import { pathsArea } from './shape';
+
+const sq = (x: number, y: number, s: number): Pt[] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+const solid = (r: Pt[], base: number, top: number, holes: Pt[][] = []): Solid => ({ rings: [r, ...holes], base, top, own: false, box: [r[0][0], r[0][1], r[2][0], r[2][1]] });
+const south45: [number, number, number] = [0, -Math.SQRT1_2, Math.SQRT1_2];
+
+describe('shadows in plan', () => {
+  it('runs north, one metre a metre, when the sun is due south at 45°', () => {
+    const run = runOf(south45)!;
+    expect(run[0]).toBeCloseTo(0);
+    expect(run[1]).toBeCloseTo(1);
+    // 10 × 10 block, 6 m high: itself plus 6 m to the north.
+    expect(pathsArea(onGround([solid(sq(0, 0, 10), 40, 46)], run, null))).toBeCloseTo(160, 1);
+  });
+  it('lights a wide courtyard and fills a narrow one', () => {
+    const run = runOf(south45)!;
+    const hole = (s: number): Pt[] => [...sq(5, 5, s)].reverse();
+    const lit = (s: number, top: number) => 26 * 26 - pathsArea(onGround([solid(sq(0, 0, 20), 0, top, [hole(s)])], run, null)) - (26 * 26 - 20 * (20 + top));
+    expect(lit(10, 4)).toBeCloseTo(60, 1);
+    expect(lit(3, 4)).toBeCloseTo(0, 1);
+  });
+  it('falls on lower roofs only, shortened by their height', () => {
+    const run = runOf(south45)!;
+    const [low, high] = [solid(sq(0, 10, 10), 0, 6), solid(sq(0, 0, 10), 0, 10)];
+    expect(pathsArea(onRoof(low, [low, high], run))).toBeCloseTo(40, 1);
+    expect(onRoof(high, [low, high], run)).toEqual([]);
+  });
+  it('gives no shadow under the horizon nor for a flat thing', () => {
+    expect(runOf([0, -1, 0.02])).toBeNull();
+    expect(cast(solid(sq(0, 0, 10), 5, 5), [0, 1], 5)).toEqual([]);
+  });
+});
+
+describe('drawings', () => {
+  it('cuts a building with a courtyard in two', () => {
+    expect(crossings([sq(0, 0, 20), [...sq(5, 5, 10)].reverse()], [-5, 10], [1, 0])).toEqual([[5, 10], [20, 25]]);
+  });
+  const input: DrawingInput = {
+    format: 'A3', scale: 500, label: '75111 BL 0012', parcel: [sq(-6, -6, 12)], project: { blocks: oneBlock(sq(-5, -5, 10), 4, 3), baseZ: 38, testRule: false, testSides: [] },
+    solids: [solid(sq(10, -5, 10), 38, 55), solid(sq(-30, -5, 10), 38, 38)], decor: null, trees: [], ground: null, sun: south45, hour: '21/06/2026 à 12:00',
+  };
+  it('draws at scale, with its limits written on it', () => {
+    const svg = planMasse(input);
+    expect(svg).toContain('width="420mm"');
+    expect(svg).toContain('matrix(2 0 0 -2');
+    for (const t of ['Échelle 1:500', '+12,00', '50,00 NGF', 'non vérifié au PLU', 'OpenStreetMap', '1 bâtiment sans', 'Rues, parcs et arbres : non']) expect(svg.replace(/<\/text><text[^>]*>/g, ' ')).toContain(t);
+    expect(svg).not.toMatch(/NaN|undefined|Infinity/);
+  });
+  it('puts the street on the left of the first section, and says where one looks', () => {
+    const svg = siteSection(input, firstCut([0, 0], [0, -20]), 1).replace(/<\/text><text[^>]*>/g, ' ');
+    expect(svg).toContain('A au sud, A’ au nord, regard vers l’ouest');
+    expect(svg).toContain('12,00 m');
+    expect(svg).not.toContain('MULTIPLIÉES');
+    expect(svg).not.toMatch(/NaN|undefined|Infinity/);
+    expect(siteSection(input, firstCut([0, 0], [0, -20]), 5)).toContain('HAUTEURS MULTIPLIÉES PAR 5');
+  });
+  it('marks the cut and what was taken away, and names the shadows it draws', () => {
+    const cut = firstCut([0, 0], [20, 0]);
+    expect(cut.a[0]).toBeLessThan(cut.b[0]);
+    const more = { ...input, cut, gone: [solid(sq(-6, -6, 11), 38, 50)], hour: null };
+    const svg = planMasse(more).replace(/<\/text><text[^>]*>/g, ' ');
+    for (const t of ['trait-de-coupe', 'supprimé dans ce dessin', 'conventionnelles', 'Trait de coupe', 'Nom']) expect(svg).toContain(t);
+    expect(planMasse(input)).not.toContain('supprimé');
+    expect(siteSection(more, cut, 1)).toContain('supprimé dans');
+  });
+  it('names a street under the section with the width between its fronts', () => {
+    const street = { name: 'Rue X', line: [[-10, -50], [-10, 50]] as Pt[], width: 6 };
+    const o = { ...input, solids: [solid(sq(-30, -5, 10), 38, 50)], decor: { streets: [street], greens: [], water: [], trees: [], missing: [] } as unknown as DrawingInput['decor'] };
+    const svg = siteSection(o, { a: [-40, 0], b: [40, 0] }, 1);
+    expect(svg).toContain('>Rue X<');
+    expect(svg).toContain('>15,0 m<');
+  });
+  it('says so when the line is off the loaded land', () => {
+    expect(onBoard({ a: [-300, 250], b: [300, 250] })).toBeNull();
+    expect(siteSection(input, { a: [-300, 250], b: [300, 250] }, 1)).toContain('hors du terrain');
+  });
+});
+
+describe('section and relief', () => {
+  // A plane rising 1 m every 20 m eastwards.
+  const slope = { n: 41, half: 200, source: 'test', z: Float32Array.from({ length: 41 * 41 }, (_, i) => 40 + ((i % 41) * 10) / 20) };
+  it('follows the ground', () => {
+    const { earth } = sliceSite({ a: [-100, 0], b: [100, 0] }, [0, 200], [], { blocks: [], baseZ: 0, testRule: false, testSides: [] }, slope);
+    expect(earth[0][1]).toBeCloseTo(45);
+    expect(earth[earth.length - 1][1]).toBeCloseTo(55);
+  });
+  it('draws a contour every metre on a real slope, every half metre on flat land', () => {
+    expect(reliefLines(slope).step).toBe(1);
+    expect(reliefLines({ ...slope, z: slope.z.map((v) => 40 + (v - 40) / 5) }).step).toBe(0.5);
+    const l = reliefLines(slope).lines.find((x) => Math.abs(x.z - 50) < 1e-6)!;
+    expect(l.main).toBe(true);
+    expect(l.pts.every((p) => Math.abs(p[0]) < 0.01)).toBe(true);
+  });
+});
+
+describe('one lopsided scene, cut along x', () => {
+  // Ground rising eastwards; one house north of the line, one south, one on it; the project held above the datum.
+  const slope = { n: 41, half: 200, source: 'test', z: Float32Array.from({ length: 41 * 41 }, (_, i) => 40 + ((i % 41) * 10) / 20) };
+  const cut = { a: [-60, 0] as Pt, b: [60, 0] as Pt };
+  const [north, south, on] = [solid(sq(-40, 10, 8), 48, 61), solid(sq(30, -30, 8), 51, 77), solid(sq(-20, -4, 8), 49, 58)];
+  const project = { blocks: oneBlock(sq(10, -5, 10), 2, 3), baseZ: 53, testRule: false, testSides: [] };
+  const o: DrawingInput = { format: 'A3', scale: 500, label: 'x', parcel: [sq(8, -8, 16)], project, solids: [north, south, on], decor: null, trees: [], ground: slope, sun: south45, hour: 'x' };
+  const area = { x: 0, y: 0, w: 400, h: 300 };
+  const heights = (ex: number) => [...sectionBody(o, cut, area, 2, 1, ex).matchAll(/<path d="M([\d.-]+) ([\d.-]+)H([\d.-]+)V([\d.-]+)H/g)].map((m) => ({ x: +m[1], wide: +m[3] - +m[1], tall: +m[2] - +m[4] }));
+
+  it('opens the right faces, at their own altitude, north staying behind', () => {
+    const caps = capMeshes(cut, o.solids, project, slope, 50);
+    const box = (name: string) => new THREE.Box3().setFromObject(caps.children.find((c) => c.name === name)!);
+    expect([box('voisins').min.x, box('voisins').max.x]).toEqual([-20, -12]);
+    expect(box('voisins').max.y).toBeCloseTo(8);
+    expect([box('projet').min.x, box('projet').max.x, box('projet').min.y, box('projet').max.y]).toEqual([10, 20, 3, 9]);
+    const turned = capMeshes({ a: [0, -60], b: [0, 60] }, [solid(sq(-4, 20, 8), 48, 61)], project, slope, 50);
+    const t = new THREE.Box3().setFromObject(turned.children.find((c) => c.name === 'voisins')!);
+    expect([t.min.z, t.max.z]).toEqual([-28, -20]);
+  });
+  it('draws beyond only what one looks at, and really multiplies heights', () => {
+    // 13 m of the north house; the south one, 26 m tall, stands behind the reader.
+    const x = 200 + (-40 - 0) * 2;
+    expect(heights(1).some((r) => Math.abs(r.x - x) < 0.1 && Math.abs(r.wide - 16) < 0.1)).toBe(true);
+    expect(heights(1).some((r) => Math.abs(r.x - (200 + 60)) < 0.1 && Math.abs(r.wide - 16) < 0.1)).toBe(false);
+    const mine = (ex: number) => heights(ex).find((r) => Math.abs(r.x - 220) < 0.1 && Math.abs(r.wide - 20) < 0.1 && r.tall < 13 * ex)!;
+    expect(mine(1).tall).toBeCloseTo(12);
+    expect(mine(2).tall).toBeCloseTo(24);
+  });
+  it('shows the project standing behind the line', () => {
+    const svg = siteSection(o, { a: [-60, -20], b: [60, -20] }, 1);
+    expect(svg).toContain('Projet, au-delà');
+    expect(svg).toContain('fill="#dfe8f0" stroke');
+  });
+  it('warns when the sheet is too low', () => {
+    expect(siteSection({ ...o, scale: 200 }, cut, 5).replace(/<\/text><text[^>]*>/g, ' ')).toContain('DÉPASSE LA FEUILLE');
+    expect(siteSection(o, cut, 1)).not.toContain('DÉPASSE');
+  });
+  it('lengthens shadows down a slope, whichever corner comes first', () => {
+    // Sun in the east at 45°, shadow going west, downhill 5 %: 12 m high gives 12 / 0.95.
+    const s = solid(sq(-5, -5, 10), 45, 57);
+    const low = { ...slope, z: slope.z.map((v) => v - 5) };
+    const end = (r: Solid) => Math.min(...castOnGround(r, [-1, 0], low).flat().map((p) => p[0]));
+    expect(end(s)).toBeCloseTo(-5 - 12 / 0.95, 1);
+    const first = s.rings[0];
+    expect(end({ ...s, rings: [[...first.slice(2), ...first.slice(0, 2)]] })).toBeCloseTo(end(s), 6);
+  });
+});
+
+describe('buildings taken together', () => {
+  const b = (x: number, y: number) => ({ ring: sq(x, y, 10), holes: [], height: 10, groundZ: 0, onParcel: false });
+  const all = [b(0, 0), b(10.4, 0), b(20.8, 0), b(40, 0)];
+  it('takes a row, and stops at the street', () => expect(joined(all, 0).sort()).toEqual([0, 1, 2]));
+  it('takes what stands on a parcel', () => expect(standingOn(all, [sq(9, -5, 23)])).toEqual([1, 2]));
+  it('finds the building under a point', () => { expect(buildingAt(all, [45, 5])).toBe(3); expect(buildingAt(all, [35, 5])).toBe(-1); });
+});

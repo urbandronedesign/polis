@@ -1,0 +1,46 @@
+/* Climate charts (src/ui/climate.ts). Also inlined in the printed dossier, so: only tokens, and every
+   difference is a difference of lightness (checked in greyscale). --cl-h*: one hue, light = cool, dark = warm. */
+:root { --cl-h0: #d3a57a; --cl-h1: #c08048; --cl-h2: #a5612d; --cl-h3: #84451c; --cl-h4: #5f2e10; --cl-h5: #3a1a07; }
+@media (prefers-color-scheme: dark) { :root { --cl-h0: #7d4a2f; --cl-h1: #9a5d38; --cl-h2: #b97648; --cl-h3: #d29566; --cl-h4: #e8b88f; --cl-h5: #f8e0c8; } }
+:root[data-theme='light'] { --cl-h0: #d3a57a; --cl-h1: #c08048; --cl-h2: #a5612d; --cl-h3: #84451c; --cl-h4: #5f2e10; --cl-h5: #3a1a07; }
+:root[data-theme='dark'] { --cl-h0: #7d4a2f; --cl-h1: #9a5d38; --cl-h2: #b97648; --cl-h3: #d29566; --cl-h4: #e8b88f; --cl-h5: #f8e0c8; }
+
+.cl { margin-top: 18px; }
+.cl-say { margin: 10px 0; font-size: 14px; max-width: 65ch; }
+.cl-say b { font-weight: 600; }
+.cl-fig { margin: 16px 0 0; }
+.cl-fig figcaption { font-size: 13px; font-weight: 600; }
+.cl-fig figcaption span { font-weight: 400; color: var(--muted); }
+.cl-plot { display: block; margin-top: 4px; border-radius: var(--r-chip); touch-action: pan-y; }
+.cl-svg { display: block; width: 100%; height: auto; }
+.cl-svg text { font: 10.5px var(--font-mono); fill: var(--muted); }
+.cl-grid { stroke: var(--hairline); stroke-width: 1; }
+.cl-zero { stroke: var(--faint); stroke-width: 1; }
+.cl-ext { stroke: var(--faint); stroke-width: 1.5; }
+.cl-bar { fill: var(--wr-1); }
+.cl-mean { stroke: var(--ink); stroke-width: 2; }
+.cl-gap { stroke: var(--surface); stroke-width: 5; }
+.cl-norm { stroke: var(--ink); stroke-width: 2; }
+.cl-off { opacity: 0.28; }
+.cl-svg text.cl-on { fill: var(--ink); font-weight: 600; }
+.cl-h0 { fill: var(--cl-h0); } .cl-h1 { fill: var(--cl-h1); } .cl-h2 { fill: var(--cl-h2); }
+.cl-h3 { fill: var(--cl-h3); } .cl-h4 { fill: var(--cl-h4); } .cl-h5 { fill: var(--cl-h5); }
+.cl-cursor { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.cl-legend { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.cl-legend li { display: flex; align-items: center; gap: 5px; }
+.cl-legend svg { width: 14px; height: 12px; flex: none; }
+.cl-read { min-height: 3.1em; margin: 4px 0 0; font-size: 12px; }
+.cl-scroll { overflow-x: auto; }
+.cl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cl-table th { font-weight: 400; text-align: left; color: var(--muted); }
+.cl-table :is(td, th) { padding: 4px 0 4px 8px; border-bottom: 1px dashed var(--hairline); }
+.cl-table :is(td, th):first-child { padding-left: 0; }
+.cl-table td, .cl-table thead th:not(:first-child) { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.cl-table thead th { vertical-align: bottom; font-size: 12px; }
+.cl-table small { font-size: 11px; color: var(--muted); }
+
+.cl-dialog { width: min(1080px, 94vw); max-height: 92vh; padding: 20px 22px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.cl-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.cl-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.cl-dialog-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.cl-dialog .cl-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 6px 34px; }

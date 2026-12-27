@@ -8,7 +8,7 @@ import {
 import type { ThemeMap, ThemeTools } from './theme';
 import type { ContextData, MapBuilding } from './data';
 import {
-  areaIn, cellSize, clipRing, densityGrid, groundBox, hatch, joinLines, layout, lengthIn, scaleBar, straightest, toSheet, type Format, type Poly, type Scale,
+  areaIn, cellSize, clipRing, densityGrid, groundBox, hatch, joinLines, layout, lengthIn, scaleBar, straightest, toSheet, type Box, type Format, type Poly, type Scale,
 } from './geo';
 
 export const MAPS = {
@@ -54,7 +54,7 @@ export function wrap(s: string, size: number, width: number): string[] {
   return lines;
 }
 
-const text = (x: number, y: number, size: number, s: string, more = ''): string =>
+export const text = (x: number, y: number, size: number, s: string, more = ''): string =>
   `<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}" ${/fill=/.test(more) ? '' : `fill="${INK}"`} ${more}>${esc(s)}</text>`;
 
 /** Hatching as real strokes: SVG patterns turn into blurred pictures in a PDF. `areas` in sheet millimetres. */
@@ -181,7 +181,7 @@ export function renderSheet(s: Sheet): string | null {
     }
     // Unknown widths first, then narrow to wide: a side street must not cut across an avenue.
     body.push(...drawn.splice(drawn.length - unknown), ...drawn);
-    body.push(streetNames(s, streets.flatMap((r) => (r.name ? [{ name: r.name, line: r.line }] : []))));
+    body.push(streetNames(s, streets.flatMap((r) => (r.name ? [{ name: r.name, line: r.line }] : [])), put, view));
   }
 
   const drawing = s.theme && kind === 'theme' ? s.theme.map.draw(s.theme.data, themeTools(s)) : null;
@@ -280,10 +280,8 @@ function themeTools(s: Sheet): ThemeTools {
 }
 
 /** One name per street, on its longest straight stretch, skipped where it would not fit or would cover another. */
-function streetNames(s: Sheet, streets: { name: string; line: Pt[] }[]): string {
+export function streetNames(s: { format: Format; scale: number }, streets: { name: string; line: Pt[] }[], put: (p: Pt) => Pt, view: Box): string {
   const { k } = layout(s.format);
-  const view = groundBox(s.format, s.scale);
-  const put = toSheet(s.format, s.scale);
   const mm = 1000 / s.scale;
   const size = 2.2 * k;
   const pad = 2 / mm;

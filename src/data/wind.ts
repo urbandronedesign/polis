@@ -7,6 +7,7 @@
 
 import { cached } from './cache';
 import { haversineM } from './geometry';
+import { eachLine, filesOf, pageOf } from './meteofrance';
 
 export const SECTORS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
 /** Class starts (m/s); under the first one is calm. */
@@ -87,8 +88,6 @@ export const mainSectors = (r: Rose, n = 3) => [...r.sectors].sort((a, b) => b.s
 // --- Paris-Montsouris --------------------------------------------------------
 
 const STATION = { id: '75114001', name: 'Paris-Montsouris', lon: 2.337833, lat: 48.821667 };
-const CATALOGUE = 'https://www.data.gouv.fr/api/2/datasets/donnees-climatologiques-de-base-horaires/resources/?q=HOR_departement_75&page_size=50';
-const PAGE = 'https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires';
 
 /** Reads the hourly CSV line by line; `take` keeps one station and skips values flagged doubtful. */
 export function stationReader(station: string, seasons: Season[]): (line: string) => void {
@@ -109,33 +108,83 @@ export function stationReader(station: string, seasons: Season[]): (line: string
   };
 }
 
-async function montsouris(): Promise<WindData> {
-  const list = await fetch(CATALOGUE);
-  if (!list.ok) throw new Error(`data.gouv.fr HTTP ${list.status}`);
-  const files = ((await list.json()) as { data: { url: string }[] }).data;
+/** Mean temperature by month and hour of the day, in legal time (what a clock in Paris shows). */
+export interface HourlyTemp {
+  period: string;
+  /** [month][hour] in °C; null where too few hours were measured. */
+  mean: (number | null)[][];
+}
+
+/** Hours to add to UTC: 2 from the last Sunday of March to the last Sunday of October (01:00 UTC), else 1. */
+export function parisOffset(year: number, month: number, day: number, hour: number): 1 | 2 {
+  if (month < 3 || month > 10) return 1;
+  if (month > 3 && month < 10) return 2;
+  const lastSunday = 31 - new Date(Date.UTC(year, month - 1, 31)).getUTCDay();
+  const after = day > lastSunday || (day === lastSunday && hour >= 1);
+  return after === (month === 3) ? 2 : 1;
+}
+
+/** Same lines as `stationReader`: one download gives the wind and the temperatures. */
+export function tempReader(station: string): { take: (line: string) => void; mean: (from: number, to: number) => (number | null)[][] } {
+  let col: Record<string, number> | null = null;
+  const sum = Array.from({ length: 12 }, () => new Array<number>(24).fill(0));
+  const n = Array.from({ length: 12 }, () => new Array<number>(24).fill(0));
+  return {
+    take(line) {
+      const r = line.split(';').map((x) => x.trim());
+      if (!col) {
+        col = Object.fromEntries(r.map((name, i) => [name, i]));
+        return;
+      }
+      const t = r[col.T];
+      if (r[col.NUM_POSTE] !== station || !t || !Number.isFinite(Number(t)) || r[col.QT] === '2') return;
+      const d = r[col.AAAAMMJJHH];
+      const [y, m, day, h] = [d.slice(0, 4), d.slice(4, 6), d.slice(6, 8), d.slice(8, 10)].map(Number);
+      const local = new Date(Date.UTC(y, m - 1, day, h + parisOffset(y, m, day, h)));
+      sum[local.getUTCMonth()][local.getUTCHours()] += Number(t);
+      n[local.getUTCMonth()][local.getUTCHours()]++;
+    },
+    mean: (from, to) => sum.map((row, m) => row.map((s, h) => {
+      let days = 0;
+      for (let y = from; y <= to; y++) days += new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      return n[m][h] >= MIN_COMPLETE * days ? Math.round((s / n[m][h]) * 10) / 10 : null;
+    })),
+  };
+}
+
+interface Hourly { wind: WindData; temp: HourlyTemp }
+
+async function readMontsouris(): Promise<Hourly> {
   // The file of the last complete years: H_75_previous-2020-2024.csv.gz
-  const hit = files.map((f) => /H_75_previous-(\d{4})-(\d{4})\.csv\.gz$/.exec(f.url)).find(Boolean);
+  const hit = (await filesOf('HOR', '75')).map((u) => /H_75_previous-(\d{4})-(\d{4})\.csv\.gz$/.exec(u)).find(Boolean);
   if (!hit) throw new Error('fichier horaire introuvable');
-  const res = await fetch(hit.input);
-  if (!res.ok || !res.body) throw new Error(`Météo-France HTTP ${res.status}`);
   const seasons = emptySeasons();
   const take = stationReader(STATION.id, seasons);
-  const text = res.body.pipeThrough(new DecompressionStream('gzip') as ReadableWritablePair<Uint8Array, Uint8Array>).getReader();
-  const decoder = new TextDecoder('latin1');
-  let rest = '';
-  for (;;) {
-    const { value, done } = await text.read();
-    const lines = (rest + (value ? decoder.decode(value, { stream: true }) : '')).split('\n');
-    rest = done ? '' : lines.pop()!;
-    for (const l of lines) if (l.startsWith(STATION.id) || l.startsWith('NUM_POSTE')) take(l);
-    if (done) break;
-  }
+  const temp = tempReader(STATION.id);
+  await eachLine(hit.input, (l) => {
+    if (!l.startsWith(STATION.id) && !l.startsWith('NUM_POSTE')) return;
+    take(l);
+    temp.take(l);
+  });
   const [from, to] = [Number(hit[1]), Number(hit[2])];
-  return {
-    measured: true, seasons, period: `${from}-${to}`, url: PAGE,
+  const wind: WindData = {
+    measured: true, seasons, period: `${from}-${to}`, url: pageOf('HOR'),
     source: `Météo-France, station ${STATION.name}, mesures horaires`,
     complete: seasons.reduce((a, s) => a + s.hours, 0) / ((Date.UTC(to + 1, 0) - Date.UTC(from, 0)) / 3_600_000),
   };
+  if (wind.complete < MIN_COMPLETE) throw new Error('station incomplète');
+  return { wind, temp: { period: `${from}-${to}`, mean: temp.mean(from, to) } };
+}
+
+let reading: Promise<Hourly> | null = null;
+/** The 9 MB file is read once, whoever asks first; a failure is forgotten at once. */
+function montsouris(): Promise<Hourly> {
+  return (reading ??= cached('montsouris-horaire', MONTH, readMontsouris).finally(() => { reading = null; }));
+}
+
+/** Paris only: elsewhere the hourly file weighs 20 to 80 MB, so it is not read. Null = not in Paris. */
+export async function hourlyTempAt(codeInsee: string): Promise<HourlyTemp | null> {
+  return codeInsee.startsWith('75') ? (await montsouris()).temp : null;
 }
 
 // --- ERA5 --------------------------------------------------------------------
@@ -176,11 +225,7 @@ const MIN_COMPLETE = 0.9;
 export async function windAt(codeInsee: string, lon: number, lat: number, now = new Date()): Promise<WindData> {
   if (codeInsee.startsWith('75')) {
     try {
-      const d = await cached('wind-montsouris', MONTH, async () => {
-        const w = await montsouris();
-        if (w.complete < MIN_COMPLETE) throw new Error('station incomplète');
-        return w;
-      });
+      const d = (await montsouris()).wind;
       return { ...d, distanceKm: haversineM(lon, lat, STATION.lon, STATION.lat) / 1000 };
     } catch { /* the model below, labelled as a model */ }
   }

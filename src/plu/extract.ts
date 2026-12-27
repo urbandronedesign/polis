@@ -13,6 +13,7 @@
  */
 
 import { RULE_CATALOG, blankRuleSet } from './catalog';
+import { splitArticles } from './articles';
 import { validateRules, type Citation, type PluRule, type RuleKey } from './rules';
 import { ollamaGenerateJson, type OllamaOptions } from '../llm/ollama';
 import { getSettings } from '../config';
@@ -56,6 +57,29 @@ export function quoteIsGrounded(quote: string, sourceText: string): boolean {
   const q = normalize(quote);
   if (q.length < 8) return false; // too short to be a real citation
   return normalize(sourceText).includes(q);
+}
+
+/**
+ * Where the model's quote stands in the règlement. What is shown and cited is the règlement's own
+ * text and the article it is in, never the model's copy nor its article or page number.
+ */
+export function locateQuote(quote: string, source: string): { quote: string; article?: string; page?: number } | null {
+  const q = normalize(quote);
+  if (q.length < 8) return null;
+  let flat = '';
+  const at: number[] = []; // flat[i] comes from source[at[i]]
+  for (let i = 0; i < source.length; i++) {
+    const c = /\s/.test(source[i]) ? (flat.endsWith(' ') || !flat ? '' : ' ') : normalize(source[i]);
+    for (const x of c) {
+      flat += x;
+      at.push(i);
+    }
+  }
+  const i = flat.indexOf(q);
+  if (i < 0) return null;
+  const start = at[i];
+  const article = splitArticles(source).filter((a) => a.start <= start && start < a.end).pop();
+  return { quote: source.slice(start, at[i + q.length - 1] + 1), article: article?.ref };
 }
 
 // JSON schema that constrains the model to the exact rule shape (Ollama
@@ -186,10 +210,13 @@ export function rulesFromExtraction(
     if (!valueInQuote(key, value, e.quote)) continue; // number not in its own quote
     if (value === null) continue; // placeholder / non-numeric for a numeric rule
 
+    const found = locateQuote(e.quote, reglementText);
+    if (!found) continue;
+    // Text pasted without its title: the model's reference only counts if it is printed there.
+    const named = e.article && normalize(reglementText).includes(normalize(e.article)) ? e.article : undefined;
     const citation: Citation = {
-      quote: e.quote,
-      article: e.article,
-      page: e.page,
+      quote: found.quote,
+      article: found.article ?? named,
       documentTitle: meta.documentTitle,
       url: meta.url,
     };

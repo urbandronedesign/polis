@@ -85,12 +85,13 @@ describe('rulesFromExtraction', () => {
     expect(rules.find((r) => r.key === 'hauteur_max_m')!.provenance).toBe('undetermined');
   });
 
-  it('coerces a grounded quote with no article to not determined (Tier B)', () => {
+  it('finds the article itself when the model gives none, still to be confirmed (Tier B)', () => {
     const extracted: ExtractedRule[] = [
       { key: 'hauteur_max_m', value: 12, quote: 'La hauteur maximale des constructions est fixée à 12 mètres' },
     ];
     const rules = rulesFromExtraction(extracted, REGLEMENT);
     const h = rules.find((r) => r.key === 'hauteur_max_m')!;
-    expect(h.provenance).toBe('undetermined');
+    expect(h.citation?.article).toBe('UA 10');
+    expect(h.confirmed).toBe(false);
   });
 });

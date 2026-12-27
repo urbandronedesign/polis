@@ -63,7 +63,7 @@ export function readGreens(j: unknown, frame: Frame): Answer {
   return { greens, day: day.split('-').reverse().join('/') };
 }
 
-async function overpass(query: string): Promise<unknown> {
+export async function overpass(query: string): Promise<unknown> {
   let last: unknown;
   // Same two servers as src/data/transport.ts, through the local server.
   for (const base of ['/api/overpass', '/api/overpass-fallback']) {
@@ -76,16 +76,19 @@ async function overpass(query: string): Promise<unknown> {
   throw last;
 }
 
+/** `more`: other things to ask for in the same request. */
+export const greenQuery = (b: { s: number; w: number; n: number; e: number }, more = ''): string => `[out:json][timeout:80][bbox:${[b.s, b.w, b.n, b.e].map((v) => v.toFixed(6)).join(',')}];
+(wr[leisure~"^(park|garden)$"];
+wr[landuse~"^(allotments|cemetery|forest|grass|meadow|village_green|flowerbed|recreation_ground)$"];
+wr[natural~"^(wood|scrub|grassland|heath|shrubbery)$"];
+wr[amenity=grave_yard];${more});
+out geom;`;
+
 interface Greens extends Answer { grid: Grid }
 
 async function load(r: ThemeRequest): Promise<Greens> {
   const b = lonLat(r.frame, r.view);
-  const got = readGreens(await overpass(`[out:json][timeout:80][bbox:${[b.s, b.w, b.n, b.e].map((v) => v.toFixed(6)).join(',')}];
-(wr[leisure~"^(park|garden)$"];
-wr[landuse~"^(allotments|cemetery|forest|grass|meadow|village_green|flowerbed|recreation_ground)$"];
-wr[natural~"^(wood|scrub|grassland|heath|shrubbery)$"];
-wr[amenity=grave_yard];);
-out geom;`), r.frame);
+  const got = readGreens(await overpass(greenQuery(b)), r.frame);
   const grid = gridOver(r.view, Math.max(1, (r.view.x1 - r.view.x0) / 900));
   CLASSES.forEach((c, i) => paint(grid, got.greens.filter((g) => g.kind === c.id).flatMap((g) => g.polys), i + 1));
   return { ...got, grid };

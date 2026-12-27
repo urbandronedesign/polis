@@ -9,6 +9,8 @@
  */
 
 import type { GeocodeHit } from '../data/geocode';
+import { titled } from '../data/climate';
+import { CLIMATE_LIMIT, CLIMATE_MISSING, climateSentences, noStation } from '../ui/climate';
 import { mainSectors, roseOf, SEASONS } from '../data/wind';
 import { articlesForZone, splitArticles } from '../plu/articles';
 import { RULE_CATALOG } from '../plu/catalog';
@@ -367,7 +369,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
       async run({ numero }, signal) {
         const h = hits[Number(numero) - 1];
         if (!h) throw new ToolError('Ce numéro n’est pas dans la dernière liste. Appelez d’abord chercher_adresse.');
-        const closed = () => { if (ctx.workshop()) throw new ToolError('Pas fait, et rien n’est en attente : l’atelier volume est ouvert. L’utilisateur doit cliquer « Retour au dossier », puis redemander.'); };
+        const closed = () => { if (ctx.workshop()) throw new ToolError('Pas fait, et rien n’est en attente : l’atelier volume est ouvert. L’utilisateur doit cliquer « Fermer l’atelier », puis redemander.'); };
         closed();
         await approved(ctx, { title: 'Ouvrir une autre parcelle', details: [h.label] }, signal);
         closed();
@@ -518,12 +520,21 @@ function siteOutput(s: SiteData, parcelId: string, theme: string): ToolOutput {
   if (want('climat')) {
     const e = s.environment;
     const v = (x: number | null | undefined, unit: string) => (x === null || x === undefined ? NOT_FETCHED : `${x} ${unit}`.trim());
-    data.climat = {
+    const c = s.climate;
+    // The same figures as the dossier: a model's only when no station answers for this place.
+    const model = {
+      nature: 'modèle météo, pas une mesure',
       temperature_moyenne: v(e?.climate.meanTempC, '°C'), precipitations_annuelles: v(e?.climate.annualPrecipMm, 'mm'),
       periode: e?.climate.from ? `${e.climate.from} à ${e.climate.to}` : NOT_FETCHED,
+    };
+    data.climat = {
+      ...(c?.kind === 'measured' ? {
+        nature: `mesures, station ${titled(c.main.name)} à ${fr(c.main.km)} km`, periode: `${c.from}-${c.to}`, saisons: climateSentences(c), limite: CLIMATE_LIMIT,
+      } : { station: c ? noStation(c) : c === undefined ? `${NOT_FETCHED} : chargement en cours` : CLIMATE_MISSING, ...model }),
       indice_air_europeen: v(e?.air.europeanAqi, ''), pm2_5: v(e?.air.pm25, 'µg/m³'), pm10: v(e?.air.pm10, 'µg/m³'),
     };
-    if (e && (e.climate.meanTempC !== null || e.air.europeanAqi !== null)) cite('Open-Meteo (ERA5, CAMS)', 'https://open-meteo.com');
+    if (c?.kind === 'measured') cite('Météo-France, données climatologiques', c.main.url, `${c.from}-${c.to}`);
+    if (e && ((c?.kind !== 'measured' && e.climate.meanTempC !== null) || e.air.europeanAqi !== null)) cite('Open-Meteo (ERA5, CAMS)', 'https://open-meteo.com');
   }
   if (want('vent')) {
     const w = s.wind;

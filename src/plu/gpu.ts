@@ -20,16 +20,20 @@ export interface GpuReglement {
   note?: string;
 }
 
+const gpuFailure = (detail: string) => (/maintenance|HTTP 503/.test(detail)
+  ? 'Le Géoportail de l’urbanisme est en maintenance ou ne répond pas. Réessayez dans quelques minutes.'
+  : `Règlement non récupéré depuis le Géoportail de l’urbanisme. Réessayez, ou donnez son adresse web. (${detail})`);
+
 export async function reglementFromGpu(gpuDocId: string, file?: ReglementFile): Promise<GpuReglement> {
   try {
     const query = new URLSearchParams({ gpuDocId, ...file });
     const res = await fetch(`/api/gpu-reglement?${query}`);
     if (!res.ok) {
-      return { text: null, note: `GPU indisponible : ${(await res.text()).slice(0, 160)}` };
+      return { text: null, note: gpuFailure((await res.text()).slice(0, 200)) };
     }
     const filename = decodeURIComponent(res.headers.get('X-Reglement-Filename') ?? '');
     const text = (await pdfToText(await res.arrayBuffer())).trim();
-    if (!text) return { text: null, filename, note: 'PDF sans texte sélectionnable (scanné ?).' };
+    if (!text) return { text: null, filename, note: 'Ce PDF ne contient pas de texte : c’est un plan, ou un document scanné. Ouvrez-le, puis collez le texte de l’article.' };
     if (text.length < MIN_REGLEMENT_CHARS) {
       return {
         text: null,

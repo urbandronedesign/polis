@@ -6,7 +6,7 @@
 
 import { el } from './dom';
 import type { SiteData } from '../site/site';
-import { windSection } from './wind';
+import { seasonsSection } from './climate';
 import { RISKS_MISSING, RISKS_NONE, CLAY_MISSING, STOPS_MISSING } from '../site/wording';
 import type { StopKind } from '../data/transport';
 
@@ -95,32 +95,44 @@ function transportSection(site: SiteData): HTMLElement {
 
 function envSection(site: SiteData): HTMLElement {
   const box = el('section', { style: 'margin-top:18px' });
-  box.append(el('h3', { class: 'eyebrow' }, 'Climat & air (Open-Meteo)'));
+  box.append(el('h3', { class: 'eyebrow' }, 'Air (Open-Meteo)'));
   const e = site.environment;
   if (!e) {
-    box.append(missing('Climat et air non récupérés : Open-Meteo ne répond pas.'));
+    box.append(missing('Air non récupéré : Open-Meteo ne répond pas.'));
     return box;
   }
+  // The model stands in only where no measurement is available, and says what it is.
   const c = e.climate;
+  if (site.climate === null || site.climate?.kind === 'none') {
+    box.append(
+      kv('Température, 1 an (modèle ERA5)', c.meanTempC === null ? ABSENT : `${fr(c.meanTempC)} °C`),
+      kv('Pluie, 1 an (modèle ERA5)', c.annualPrecipMm === null ? ABSENT : `${fr(c.annualPrecipMm)} mm`),
+      el('p', { class: 'srcline' }, 'Modèle météo, pas une mesure : à Paris il sous-estime nettement les fortes chaleurs.'),
+    );
+  }
   box.append(
-    kv('Température moyenne (1 an)', c.meanTempC === null ? ABSENT : `${fr(c.meanTempC)} °C`),
-    kv('Précipitations (1 an)', c.annualPrecipMm === null ? ABSENT : `${fr(c.annualPrecipMm)} mm`),
     kv('Indice qualité air (EU)', e.air.europeanAqi === null ? ABSENT : String(e.air.europeanAqi)),
     kv('PM2.5 / PM10', e.air.pm25 === null && e.air.pm10 === null ? ABSENT : `${e.air.pm25 === null ? ABSENT : fr(e.air.pm25)} / ${e.air.pm10 === null ? ABSENT : fr(e.air.pm10)} µg/m³`),
   );
   return box;
 }
 
+/** Named for the buttons that jump to it. */
+function part(name: string, section: HTMLElement): HTMLElement {
+  section.dataset.part = name;
+  return section;
+}
+
 export function renderSite(site: SiteData): HTMLElement {
   const wrap = el('section', {});
   wrap.append(
-    el('h2', { style: 'margin-top:26px;border-top:1px solid var(--hairline);padding-top:16px' }, 'Site'),
+    el('h2', { style: 'margin-top:26px;border-top:1px solid var(--hairline);padding-top:16px' }, 'Données du site'),
     sunSection(site),
-    topoSection(site),
-    risksSection(site),
-    transportSection(site),
+    part('climat', seasonsSection(site)),
     envSection(site),
-    site.wind ? windSection(site.wind) : site.wind === null ? missing('Vent : données non récupérées.') : el('p', { class: 'srcline', style: 'margin-top:18px' }, 'Vent : chargement des mesures…'),
+    topoSection(site),
+    part('risques', risksSection(site)),
+    transportSection(site),
   );
   return wrap;
 }

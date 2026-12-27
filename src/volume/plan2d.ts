@@ -6,6 +6,13 @@ import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
 import type { Site3D } from './site3d';
 import type { SunGrid } from './sunhours';
+import { modelLayers, projectLayers, type DrawnModel, shadeGroup, siteLayers } from './drawings';
+import type { Decor, Tree } from './maquette';
+import type { Solid } from './shade';
+import { axes, type Cut } from './section';
+
+/** What the plan masse needs besides the project. */
+export interface PlanArt { solids: Solid[]; decor: Decor; trees: Tree[]; sun: [number, number, number]; models: DrawnModel[] }
 
 export interface PlanData {
   parcel: Pt[];
@@ -23,10 +30,45 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   svg.setAttribute('aria-label', 'Plan 2D : parcelle, voisins et bâtiment projeté. Les murs se modifient aussi dans le panneau.');
   const back = document.createElementNS(NS, 'g');
   const front = document.createElementNS(NS, 'g');
-  svg.append(back, front);
+  // Drawn once in metres, then only moved and scaled with the view.
+  const art = document.createElementNS(NS, 'g');
+  art.setAttribute('class', 'p-art');
+  const over = document.createElementNS(NS, 'g');
+  svg.append(art, back, front, over);
+  let cut: { line: Cut; moved(line: Cut): void } | null = null;
+  /** The section line: ends to pull, line to slide, arrows towards what is seen. */
+  function drawCut(): void {
+    over.replaceChildren();
+    if (!cut) return;
+    const { a, b } = cut.line;
+    const { look } = axes(cut.line);
+    const line = { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b) };
+    add(over, 'line', { ...line, class: 'p-cut-halo' });
+    add(over, 'line', { ...line, class: 'p-cut' });
+    add(over, 'line', { ...line, class: 'p-cut-grab', 'data-cut': 'line' });
+    for (const [end, p, name] of [['a', a, 'A'], ['b', b, 'A’']] as const) {
+      const [x, y] = [X(p), Y(p)];
+      const [dx, dy] = [look[0] * 24, -look[1] * 24];
+      add(over, 'path', { d: `M${x + dx} ${y + dy}L${x - dy * 0.34} ${y + dx * 0.34}L${x + dy * 0.34} ${y - dx * 0.34}Z`, class: 'p-cut-arrow' });
+      add(over, 'circle', { cx: x, cy: y, r: 11, class: 'p-cut-end', 'data-cut': end });
+      add(over, 'text', { x, y: y + 4, class: 'p-cut-name' }, name);
+    }
+  }
   host.append(svg);
 
   let map: { grid: SunGrid; url: string } | null = null;
+  let look: PlanArt | null = null;
+  let still: ReturnType<typeof siteLayers> | null = null;
+  let brought: ReturnType<typeof modelLayers> | null = null;
+  /** The sun map needs the plain plan: two readings of the ground would mix. */
+  const artOn = () => !!look && !map;
+  const pen = (mm: number) => String(+(mm * 3.2).toFixed(2));
+  function drawArt(): void {
+    if (!artOn() || !still || !brought) return art.replaceChildren();
+    const p = projectLayers(model.project, look!.solids, data.site?.ground ?? null, look!.sun, pen);
+    art.innerHTML = still.base + shadeGroup(still.ground + p.ground + brought.ground) + still.roofs + shadeGroup(still.roofShade + p.roofShade + brought.roofShade) + brought.body + p.body + still.trees;
+  }
+  const placeArt = () => art.setAttribute('transform', `matrix(${scale} 0 0 ${-scale} ${X([0, 0])} ${Y([0, 0])})`);
   let cx = 0;
   let cy = 0;
   let scale = 8; // pixels per metre
@@ -51,16 +93,17 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   /** Context: redrawn only when the view moves or the site arrives. */
   function drawBack(): void {
     back.replaceChildren();
+    placeArt();
     if (map) {
       const { grid: g, url } = map;
       const o: Pt = [g.x0, g.y1];
       add(back, 'image', { href: url, x: X(o), y: Y(o), width: g.cols * g.cell * scale, height: g.rows * g.cell * scale, preserveAspectRatio: 'none', class: 'p-sun' });
     }
-    for (const b of data.site?.neighbours ?? []) {
+    for (const b of artOn() ? [] : data.site?.neighbours ?? []) {
       const d = [b.ring, ...b.holes].map((r) => `M${pts(r)}Z`).join('');
       add(back, 'path', { d, 'fill-rule': 'evenodd', class: b.onParcel ? 'p-existing' : 'p-neighbour' });
     }
-    add(back, 'polygon', { points: pts(data.parcel), class: map ? 'p-parcel bare' : 'p-parcel' });
+    add(back, 'polygon', { points: pts(data.parcel), class: map || artOn() ? 'p-parcel bare' : 'p-parcel' });
     for (const f of data.filets) {
       if (f.line.length < 2) continue;
       add(back, 'polyline', { points: pts(f.line), class: 'p-filet' });
@@ -77,6 +120,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
 
   function drawFront(): void {
     front.replaceChildren();
+    drawCut();
     const p = model.project;
     const tests = testLevels(p, data.parcel);
     const top = tests[tests.length - 1];
@@ -90,7 +134,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     const s = model.selected;
     for (const b of [...p.blocks].sort((a, c) => a.from - c.from)) {
       const active = s ? s.block === b.id : p.blocks.length === 1;
-      add(front, 'path', { d: ringsOf(b).map((r) => `M${pts(r)}Z`).join(''), 'fill-rule': 'evenodd', class: active ? 'p-building' : 'p-building dim', 'data-body': b.id });
+      add(front, 'path', { d: ringsOf(b).map((r) => `M${pts(r)}Z`).join(''), 'fill-rule': 'evenodd', class: `p-building${active ? '' : ' dim'}${artOn() ? ' over' : ''}`, 'data-body': b.id });
       ringsOf(b).forEach((r, ring) => r.forEach((_, i) => {
         const e = edge(r, i);
         const at = { x1: X(e.a), y1: Y(e.a), x2: X(e.b), y2: Y(e.b) };
@@ -133,7 +177,20 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     const from = world(e);
     const start = model.project.blocks;
     svg.setPointerCapture(e.pointerId);
-    if (t.dataset.side) {
+    if (t.dataset.cut && cut) {
+      const { a, b } = cut.line;
+      const held = t.dataset.cut;
+      move = (m) => {
+        const q = world(m);
+        const d: Pt = [q[0] - from[0], q[1] - from[1]];
+        const by = (p: Pt): Pt => [p[0] + d[0], p[1] + d[1]];
+        const line = { a: held === 'b' ? a : by(a), b: held === 'a' ? b : by(b) };
+        if (Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]) < 5) return;
+        cut!.line = line;
+        drawCut();
+        cut!.moved(line);
+      };
+    } else if (t.dataset.side) {
       const i = Number(t.dataset.side);
       const s = model.project.testSides;
       model.edit({ testSides: s.includes(i) ? s.filter((k) => k !== i) : [...s, i] });
@@ -189,13 +246,41 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   }, { passive: false });
 
   return {
-    update: drawFront,
+    update() { drawArt(); drawFront(); },
+    /** Ground point under a pixel of the page. */
+    at: (clientX: number, clientY: number): Pt => world({ clientX, clientY } as PointerEvent),
+    setCut(next: typeof cut) {
+      cut = next;
+      drawCut();
+    },
+    /** Shows a square of at least this many metres around the parcel. */
+    widen(metres: number) {
+      const s = Math.min(w, h) / metres;
+      if (s >= scale) return;
+      fit();
+      scale = s;
+      drawBack();
+      drawFront();
+    },
+    /** Plan masse look; null for the plain plan. */
+    setArt(next: PlanArt | null) {
+      look = next;
+      still = next && siteLayers(next.solids, next.decor, next.trees, data.site?.ground ?? null, next.sun, pen, true);
+      brought = next && modelLayers(next.models, next.solids, data.site?.ground ?? null, next.sun, pen);
+      drawArt();
+      drawBack();
+      drawFront();
+    },
     refresh() { drawBack(); drawFront(); },
     setSunMap(m: { grid: SunGrid; url: string } | null) {
       const img = map && m && back.querySelector('.p-sun');
       map = m;
       if (img) img.setAttribute('href', m!.url);
-      else drawBack();
+      else {
+        drawArt();
+        drawBack();
+        drawFront();
+      }
     },
     /** Outline as drawn, back in metres (used to check both views agree). */
     outline: (): Pt[] => (front.querySelector('.p-building')?.getAttribute('d') ?? '').slice(1).split('Z')[0].split(' ').map((s) => {

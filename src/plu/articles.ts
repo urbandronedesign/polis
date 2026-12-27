@@ -55,7 +55,7 @@ export function classifyTitle(title: string): Topic | null {
   // Rules between buildings on one plot, and fences, are not zone capacity rules.
   if (/lesunesparrapport|vis-[àa]-vis|cl[ôo]tures?|coefficients?d['’]occupation/i.test(t)) return null;
   // An umbrella chapter ("IMPLANTATION, HAUTEUR ET VOLUMÉTRIE") is read through its sections.
-  if (/implantation/i.test(t) && /hauteur/i.test(t)) return null;
+  if (/implantation/i.test(t) && /hauteur|qualit[ée]/i.test(t)) return null;
   for (const [topic, re] of TIGHT) if (re.test(t)) return topic;
   return null;
 }
@@ -64,6 +64,12 @@ const SEP = '[ \\t]*[-–—:.]*[ \\t]*';
 const PATTERNS: RegExp[] = [
   // ARTICLE UA 7.2 : Title — a comma or lower-case follow-up is a body reference.
   new RegExp(`^(?:ARTI ?CLE|Article)[ \\t]+((?:[0-9]?[A-Z]{1,2}[A-Za-z0-9]{0,4}[ \\t]*[-.]?[ \\t]*)?\\d{1,2}(?:\\.\\d{1,2})*)(?![\\d,])${SEP}(.*)$`),
+  // ZONE UC - ARTICLE 6 - Title, UC-ARTICLE 7 : Title (the zone and the number are joined below)
+  /^(?:ZONES?[ \t]+)?([0-9]?(?:AU|U|A|N)[A-Za-z0-9]{0,4}[ \t]*[-–—][ \t]*ARTICLE[ \t]+\d{1,2})[ \t]*[-–—:.]?[ \t]*(.*)$/,
+  // 4.1 / Title
+  /^(\d{1,2}(?:\.\d{1,2})+)[ \t]*\/[ \t]*(.*)$/,
+  // 1/ Title, inside an article
+  /^(\d\/)[ \t]*([A-ZÀ-Ý][a-zà-ÿ].*)$/,
   // UB 10 - Title
   /^([0-9]?(?:AU|U|A|N)[A-Za-z]{0,3}[ \t]?\d{1,2}(?:\.\d{1,2})*)[ \t]*[-–—:][ \t]*(\S.*)$/,
   // UG.3.2.1 Title (Paris); "UG.3.2.1 (limitation…)" is a cross-reference
@@ -100,9 +106,13 @@ export function splitArticles(chapter: string, firstPage?: number): Article[] {
       const rest = m[2].trim();
       if (/\.{4,}|^[a-zà-ÿ]/.test(rest)) break; // table of contents, or a sentence
       const next = (lines[i + 1] ?? '').trim();
-      // Titles wrap; join the next line when it continues the title.
-      const title = !rest || /^[A-ZÀ-Ý'’\s,()-]+$/.test(next) || /^[a-zà-ÿ]/.test(next) ? `${rest} ${next}`.trim() : rest;
-      heads.push({ ref: m[1].replace(/\s+/g, ' ').trim(), title: title.slice(0, 200), level: levelOf(m[1]), index });
+      // Titles wrap; join the next line when it continues the title, not when it opens a sector's part.
+      const opens = /^(?:[IVX]+\s*[-–—.)]|DANS\s|EN\s+(?:ZONE|SECTEUR)|SECTEURS?\s|ZONES?\s)/.test(next);
+      const title = !rest || (!opens && (/^[A-ZÀ-Ý'’\s,()-]+$/.test(next) || /^[a-zà-ÿ](?![.)]\s)/.test(next))) ? `${rest} ${next}`.trim() : rest;
+      // "3/" alone does not say which article it is in.
+      const parent = /^\d\/$/.test(m[1]) ? heads.filter((h) => !h.ref.endsWith('/')).pop()?.ref : undefined;
+      const ref = parent ? `${parent}, ${m[1]}` : m[1].replace(/\s*[-–—]\s*ARTICLE\s+/, ' ');
+      heads.push({ ref: ref.replace(/\s+/g, ' ').trim(), title: title.slice(0, 200), level: levelOf(ref), index });
       break;
     }
     index += raw.length + 1;

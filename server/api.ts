@@ -45,6 +45,13 @@ const document: Route = async (_req, res, query) => {
 };
 
 /** `services` is replaced in tests only. With `lab`, its gate has already let the request in. */
+/** Off for now: a .blend can make Blender open a network address chosen by its author. See server/blender.ts. */
+const blenderPaused = async (_req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  res.statusCode = 503;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.end('Les fichiers .blend sont refusés pour l’instant (sécurité). Dans Blender : Fichier, Exporter, glTF 2.0 (.glb), puis importez ce fichier.');
+};
+
 export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab) {
   const guard = lab ? (_q: IncomingMessage, _s: ServerResponse, next: () => void) => next() : onlyPolisPage;
   const about: Route = async (_req, res) => {
@@ -53,7 +60,7 @@ export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab
     res.end(JSON.stringify(lab?.about ?? { lab: false }));
   };
   if (lab) services = { ...services, ...lab.services };
-  const routes: Record<string, Route> = { '/api/lab': about, '/api/secret/cesium': keyRoute(lab?.keys ?? (() => store)), '/api/gpu-reglement': reglement, '/api/fetch': document };
+  const routes: Record<string, Route> = { '/api/lab': about, '/api/secret/cesium': keyRoute(lab?.keys ?? (() => store)), '/api/gpu-reglement': reglement, '/api/fetch': document, '/api/blender': blenderPaused };
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
     const url = req.url ?? '/';
     if (!/^\/api(?:[/?]|$)/i.test(url)) return next();

@@ -102,7 +102,7 @@ function renderReview(review: BriefReview): HTMLElement {
   }
 
   if (review.questions.length) {
-    box.append(el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Questions au client'));
+    box.append(el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Questions à poser'));
     const ul = el('ul', { class: 'qlist' });
     for (const q of review.questions) ul.append(el('li', {}, q));
     box.append(ul);
@@ -122,12 +122,22 @@ export function renderBrief(
   brief: Brief,
   review: BriefReview | null,
   handlers: BriefHandlers,
+  /** What the site analysis says: the brief starts from it. */
+  recap: HTMLElement,
 ): void {
+  // Site data can arrive while the brief is being typed.
+  const same = dock.dataset.panel === `brief ${brief.parcelId}`;
+  const typing = same && dock.contains(document.activeElement) ? document.activeElement as HTMLInputElement : null;
+  const caret = typing?.tagName === 'TEXTAREA' ? typing.selectionStart : null;
+  const scroll = same ? dock.scrollTop : 0;
+  const open = same ? dock.querySelector<HTMLDetailsElement>('.recap')?.open ?? true : true;
+  dock.dataset.panel = `brief ${brief.parcelId}`;
   dock.replaceChildren();
   dock.append(
-    el('button', { class: 'backlink', onclick: () => handlers.onBack() }, '← Dossier'),
-    el('p', { class: 'eyebrow' }, 'Brief client'),
+    el('button', { class: 'backlink', onclick: () => handlers.onBack() }, '← Analyse du site'),
+    el('p', { class: 'eyebrow' }, 'Brief du projet'),
     el('h2', {}, brief.parcelId),
+    el('details', { class: 'rule recap', open }, el('summary', {}, el('span', {}, 'Ce que dit le site')), recap),
     useField(brief.use, (v) => handlers.onChange({ use: v })),
     numField('Surface de plancher visée', brief.targetGfaM2, 'm²', (v) => handlers.onChange({ targetGfaM2: v })),
     el('div', { class: 'field-row' },
@@ -148,4 +158,10 @@ export function renderBrief(
     el('p', { class: 'disclaimer' }, 'Analyse indicative — non juridique.' +
       (SHOW_CAPACITY ? ' Le bilan économique complet s’obtient via le moteur polis_feasibility (config exportée).' : '')),
   );
+  dock.scrollTop = scroll;
+  if (typing?.id) {
+    const again = document.getElementById(typing.id) as HTMLInputElement | null;
+    again?.focus({ preventScroll: true });
+    if (caret !== null) again?.setSelectionRange(caret, caret);
+  }
 }

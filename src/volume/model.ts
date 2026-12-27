@@ -14,6 +14,8 @@ export interface Project {
   /** Test case (L ≥ H/2, min 3 m): a demonstration, never the parcel's PLU. */
   testRule: boolean;
   testSides: number[];
+  /** Neighbouring buildings taken away for the study (BD TOPO identifiers). */
+  hidden?: string[];
 }
 
 /** What is picked: a block, and possibly one of its floors and one wall of one of its rings. */
@@ -87,8 +89,11 @@ export function createModel(initial: Project): Model {
       tell();
     },
     endDrag() {
-      if (before && before !== project) push(before);
+      const from = before;
       before = null;
+      if (!from || from === project) return;
+      push(from);
+      tell(); // there is now something to undo
     },
     forgetDrag() { before = null; },
     select(w) {

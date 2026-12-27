@@ -6,10 +6,11 @@ import { centroid } from '../data/geometry';
 import { clear, el } from '../ui/dom';
 import { makeFrame, polygons } from '../volume/frame';
 import { fetchContext, type ContextData, type MapBuilding } from './data';
+import { printSvg, saveSvg } from './output';
 import { cellSize, FORMATS, groundBox, SCALES, toSheet, type Format, type Scale } from './geo';
 import { GROUPS } from './themes';
 import { NotCovered, type ThemeMap } from './theme';
-import { esc, MAPS, renderSheet, type MapKind } from './sheet';
+import { MAPS, renderSheet, type MapKind } from './sheet';
 
 export interface ContextMapsOptions {
   /** Parcel outline (lon/lat). Without it, give `lon` and `lat`. */
@@ -180,23 +181,12 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
 
   function download(): void {
     const svg = sheet();
-    if (!svg) return;
-    const url = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${svg}`], { type: 'image/svg+xml' }));
-    el('a', { href: url, download: `${fileName()}.svg` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (svg) saveSvg(svg, fileName());
   }
 
   function printSheet(): void {
     const svg = sheet();
-    if (!svg) return;
-    const { w, h } = FORMATS[format];
-    const f = el('iframe', { class: 'cm-print', 'aria-hidden': 'true', tabindex: -1 });
-    f.srcdoc = `<!doctype html><title>${esc(fileName())}</title><style>@page{size:${w}mm ${h}mm;margin:0}html,body{margin:0}svg{display:block}</style>${svg}`;
-    f.addEventListener('load', () => {
-      f.contentWindow!.addEventListener('afterprint', () => setTimeout(() => f.remove(), 0));
-      f.contentWindow!.print();
-    });
-    dialog.append(f);
+    if (svg) printSvg(svg, fileName(), format, dialog);
   }
 
   document.body.append(dialog);

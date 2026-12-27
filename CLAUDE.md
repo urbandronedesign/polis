@@ -20,6 +20,10 @@ design starts.
 - [`design/MASTER.md`](./design/MASTER.md) — design system tokens (colour light/dark, type, provenance system, components). Source of truth for any UI.
 - [`design/polis-design.html`](./design/polis-design.html) — the visual reference (self-contained; open in a browser).
 
+## Workflow (user's decision, 27 December 2026)
+**Site analysis first, project second.** Analyse: Site → Règles (PLU) → Cartes. Projet: Brief → Volume. The brief starts from the
+site synthesis (`src/site/synthesis.ts`). New features go into the step they serve; keep this order in the UI and in exports.
+
 ## Stack (current)
 - **App:** TypeScript + **Vite** local web app; map via **MapLibre GL** (IGN Géoplateforme + OSM tiles). No server.
 - **LLM:** **Ollama + Gemma 4** locally (grounded PLU extraction + brief review). Single-user.

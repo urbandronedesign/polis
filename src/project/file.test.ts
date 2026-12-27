@@ -10,6 +10,17 @@ const read = (change: (f: any) => void) => () => { const f = good(); change(f); 
 
 describe('project file', () => {
   it('gives back exactly what was saved', () => expect(read(() => {})()).toEqual(good()));
+  it('remembers the buildings taken away', () => {
+    const id = 'BATIMENT0000000240000001';
+    expect(read((f) => { f.drawing.project.hidden = [id]; })().drawing!.project.hidden).toEqual([id]);
+  });
+  it('carries the cut of the Google view, and opens without it when it is damaged', () => {
+    const cut = { corners: '0,0', cut: { on: true, start: 'drawn', margin: 0.5, outlines: [{ ring: [[0, 0], [5, 0], [5, 5]], keep: false }] } };
+    expect(read((f) => { f.cut = cut; })().cut).toEqual(cut);
+    const damaged = read((f) => { f.cut = { corners: '0,0', cut: { ...cut.cut, outlines: [{ ring: [[0, 'x']] }] } }; })();
+    expect(damaged).toEqual(good());
+    expect('cut' in damaged).toBe(false);
+  });
   it('keeps nothing it does not know', () => {
     const f = read((x) => { x.apiKey = 'k'; x.brief.extra = 1; x.drawing.project.rules = []; x.drawing.project.blocks[0].script = 'x'; })();
     expect(f).toEqual(good());

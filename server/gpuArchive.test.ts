@@ -45,6 +45,17 @@ describe('getReglementPdf', () => {
     await expect(getReglementPdf({ gpuDocId, partition, nomfic })).rejects.toThrow(/not a PDF.*maintenance/);
   });
 
+  it('tries a cut-off download once more, but takes an HTTP refusal as an answer', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', async () => { if (!n++) throw new Error('terminated'); return new Response('%PDF-1.6 …'); });
+    expect((await getReglementPdf({ gpuDocId, partition, nomfic })).filename).toBe(nomfic);
+    expect(n).toBe(2);
+    const refused = vi.fn(async (_url: string) => new Response('', { status: 404 }));
+    vi.stubGlobal('fetch', refused);
+    await expect(getReglementPdf({ gpuDocId, partition, nomfic })).rejects.toThrow('404');
+    expect(refused.mock.calls.filter((c) => c[0].includes('/annexes/'))).toHaveLength(1);
+  });
+
   it('refuses an archive redirect to another host', async () => {
     vi.stubGlobal('fetch', async () =>
       new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/x.zip' } }));

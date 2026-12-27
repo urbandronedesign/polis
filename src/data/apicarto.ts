@@ -36,13 +36,14 @@ const MONTH = 30 * DAY;
 async function getFeatures<P>(url: string, init?: RequestInit): Promise<Feature<P>[]> {
   const res = await fetch(url, init);
   if (!res.ok) throw new Error(`API Carto ${res.status} (${url.split('?')[0].replace(APICARTO, '')})`);
-  const fc = (await res.json()) as Partial<FeatureCollection<P>>;
+  const fc = (await res.json()) as Partial<FeatureCollection<P>> & { numberMatched?: number };
   if (!Array.isArray(fc.features)) throw new Error('API Carto : réponse inattendue');
+  if (typeof fc.numberMatched === 'number' && fc.numberMatched > fc.features.length) throw new Error('API Carto : réponse incomplète');
   return fc.features;
 }
 
 /** Features of a GPU layer meeting a geometry. POST: a detailed parcel overflows a GET URL (414). */
-function gpuFeatures<P>(layer: string, geom: Geometry): Promise<Feature<P>[]> {
+export function gpuFeatures<P>(layer: string, geom: Geometry): Promise<Feature<P>[]> {
   return getFeatures<P>(`${APICARTO}/api/gpu/${layer}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -304,6 +305,8 @@ export async function municipalityIsRnu(codeInsee: string): Promise<boolean | nu
 export interface LayerFacts {
   items: string[];
   failed: string[];
+  /** The same texts with their official type code (CNIG `typepsc`), when the layer has one. */
+  typed?: { type: string; text: string }[];
 }
 
 /** Read the surface / line / point layers of one theme, each failing on its own. */
@@ -312,18 +315,20 @@ async function readLayers<P>(
   parcel: ParcelFeature,
   layers: { layer: string; name: string; surface?: boolean }[],
   label: (p: P) => string,
+  typeOf: (p: P) => string = () => '',
 ): Promise<LayerFacts> {
   const perLayer = await Promise.all(
     layers.map(async ({ layer, name, surface }) => {
       try {
         const items = await cached(`${key}:${layer}:${parcel.idu ?? parcel.id}`, DAY, async () => {
           const features = await gpuFeatures<P>(layer, parcel.geometry);
-          return groupBy(features, (f) => label(f.properties)).map((group) => {
+          return groupBy(features, (f) => `${typeOf(f.properties)}|${label(f.properties)}`).map((group) => {
+            const type = typeOf(group[0].properties);
             const text = label(group[0].properties);
-            if (!surface) return text;
+            if (!surface) return { type, text };
             const { share, limitOnly } = coverage(parcel, group.map((f) => f.geometry));
-            if (limitOnly) return `${text} — en limite de parcelle`;
-            return share > 0.99 ? text : `${text} — ${formatShare(share)} de la parcelle`;
+            if (limitOnly) return { type, text: `${text} — en limite de parcelle` };
+            return { type, text: share > 0.99 ? text : `${text} — ${formatShare(share)} de la parcelle` };
           });
         });
         return { items, failed: [] };
@@ -332,8 +337,10 @@ async function readLayers<P>(
       }
     }),
   );
+  const typed = perLayer.flatMap((l) => l.items);
   return {
-    items: [...new Set(perLayer.flatMap((l) => l.items))],
+    items: [...new Set(typed.map((x) => x.text))],
+    typed: typed.filter((x) => x.type),
     failed: perLayer.flatMap((l) => l.failed),
   };
 }
@@ -342,36 +349,41 @@ export function formatShare(share: number): string {
   return share < 0.01 ? '< 1 %' : `${Math.round(share * 100)} %`;
 }
 
+export interface PrescriptionProps { libelle?: string; txt?: string | null; typepsc?: string }
+export function prescriptionLabel({ libelle, txt, typepsc }: PrescriptionProps): string {
+  const name = libelle?.replace(/\s+/g, ' ').trim() || `prescription type ${typepsc ?? '?'}`;
+  // `txt` often holds the value itself: "Hauteur" + "Secteur C4", "R+1+C".
+  return txt && !name.endsWith(txt) ? `${name} (${txt})` : name;
+}
+export interface ServitudeProps { suptype?: string; nomsuplitt?: string | null; typeass?: string | null }
+export const servitudeLabel = ({ suptype, nomsuplitt, typeass }: ServitudeProps): string =>
+  [suptype?.toUpperCase(), nomsuplitt?.replace(/_/g, ' '), typeass].filter(Boolean).join(' · ') || 'servitude';
+
 /** Prescriptions (EBC, emplacements réservés, hauteurs…) of every geometry type. */
 export function prescriptionsForParcel(parcel: ParcelFeature): Promise<LayerFacts> {
-  return readLayers<{ libelle?: string; txt?: string | null; typepsc?: string }>(
-    'presc',
+  return readLayers<PrescriptionProps>(
+    'presc2',
     parcel,
     [
       { layer: 'prescription-surf', name: 'surfaciques', surface: true },
       { layer: 'prescription-lin', name: 'linéaires' },
       { layer: 'prescription-pct', name: 'ponctuelles' },
     ],
-    ({ libelle, txt, typepsc }) => {
-      const name = libelle?.replace(/\s+/g, ' ').trim() || `prescription type ${typepsc ?? '?'}`;
-      // `txt` often holds the value itself: "Hauteur" + "Secteur C4", "R+1+C".
-      return txt && !name.endsWith(txt) ? `${name} (${txt})` : name;
-    },
+    prescriptionLabel,
+    ({ typepsc }) => typepsc ?? '',
   );
 }
 
 /** Servitudes d'utilité publique (SUP) whose assiette meets the parcel. */
 export function servitudesForParcel(parcel: ParcelFeature): Promise<LayerFacts> {
-  return readLayers<{ suptype?: string; nomsuplitt?: string | null; typeass?: string | null }>(
-    'sup',
+  return readLayers<ServitudeProps>(
+    'sup2',
     parcel,
     [
       { layer: 'assiette-sup-s', name: 'surfaciques', surface: true },
       { layer: 'assiette-sup-l', name: 'linéaires' },
       { layer: 'assiette-sup-p', name: 'ponctuelles' },
     ],
-    ({ suptype, nomsuplitt, typeass }) =>
-      [suptype?.toUpperCase(), nomsuplitt?.replace(/_/g, ' '), typeass].filter(Boolean).join(' · ') ||
-      'servitude',
+    servitudeLabel,
   );
 }

@@ -126,7 +126,11 @@ export async function getReglementPdf(req: ReglementRequest): Promise<ReglementP
   const { gpuDocId, partition, nomfic } = req;
   if (!partition || !nomfic) return getFromArchive(gpuDocId, nomfic);
   try {
-    return await getFile(gpuDocId, partition, nomfic);
+    // A large file is sometimes cut off on the way: one more try. An HTTP refusal is an answer.
+    return await getFile(gpuDocId, partition, nomfic).catch((e: Error) => {
+      if (/^HTTP /.test(e.message)) throw e;
+      return getFile(gpuDocId, partition, nomfic);
+    });
   } catch (direct) {
     try {
       return await getFromArchive(gpuDocId, nomfic);

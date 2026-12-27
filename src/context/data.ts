@@ -88,13 +88,20 @@ async function layer<T>(type: string, fields: string, frame: Frame, b: Box, read
   }
 }
 
-export async function fetchContext(frame: Frame, view: Box, margin: number): Promise<ContextData> {
-  const b = { x0: view.x0 - margin, y0: view.y0 - margin, x1: view.x1 + margin, y1: view.y1 + margin };
-  const [buildings, streets, water] = await Promise.all([
-    layer('batiment', 'usage_1,usage_2,hauteur,nombre_d_etages,date_d_apparition,construction_legere,etat_de_l_objet', frame, b, toBuildings),
+export async function fetchStreetsAndWater(frame: Frame, b: Box): Promise<Pick<ContextData, 'streets' | 'water'>> {
+  const [streets, water] = await Promise.all([
     layer('troncon_de_route', 'nature,largeur_de_chaussee,fictif,position_par_rapport_au_sol,etat_de_l_objet,nom_voie_ban_gauche,nom_voie_ban_droite', frame, b, toStreets),
     layer('surface_hydrographique', 'nature,position_par_rapport_au_sol', frame, b, (raw, f) =>
       raw.filter((r) => r.geometry && !(Number(r.properties.position_par_rapport_au_sol) < 0)).flatMap((r) => polygons(r.geometry as Geometry, f))),
   ]);
-  return { buildings, streets, water };
+  return { streets, water };
+}
+
+export async function fetchContext(frame: Frame, view: Box, margin: number): Promise<ContextData> {
+  const b = { x0: view.x0 - margin, y0: view.y0 - margin, x1: view.x1 + margin, y1: view.y1 + margin };
+  const [buildings, rest] = await Promise.all([
+    layer('batiment', 'usage_1,usage_2,hauteur,nombre_d_etages,date_d_apparition,construction_legere,etat_de_l_objet', frame, b, toBuildings),
+    fetchStreetsAndWater(frame, b),
+  ]);
+  return { buildings, ...rest };
 }

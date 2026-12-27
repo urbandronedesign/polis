@@ -57,18 +57,37 @@ function draw(rose: Rose, scale: number, onSector: (k: number | null) => void): 
   return svg;
 }
 
+/** The season buttons, shared by the wind rose and the climate charts. `null` = the whole year. */
+export function seasonChips(onPick: (season: number | null) => void): { node: HTMLElement; mark: (season: number | null) => void } {
+  const chips = ['Année', ...SEASONS].map((label, i) =>
+    el('button', { class: 'chip', type: 'button', onclick: () => onPick(i === 0 ? null : i - 1) }, label));
+  return {
+    node: el('div', { class: 'wr-chips', role: 'group', 'aria-label': 'Saison' }, ...chips),
+    mark: (season) => chips.forEach((c, i) => {
+      const on = (season === null ? 0 : season + 1) === i;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-pressed', String(on));
+    }),
+  };
+}
+
+/** On its own (workshop), with its season buttons. */
 export function windSection(d: WindData): HTMLElement {
+  const view = windView(d);
+  const chips = seasonChips((s) => { chips.mark(s); view.show(s); });
+  view.node.querySelector('h3')!.after(chips.node);
+  chips.mark(null);
+  return view.node;
+}
+
+/** The rose without buttons: whoever holds the season calls `show`. */
+export function windView(d: WindData): { node: HTMLElement; show: (season: number | null) => void } {
   const box = el('section', { class: 'wind' });
   const body = el('div', {});
   const peak = Math.max(...[null, 0, 1, 2, 3].map((s) => Math.max(...roseOf(d, s).sectors.map((x) => x.share))));
   const scale = Math.ceil(peak / 2) * 2;
 
   const show = (season: number | null) => {
-    chips.forEach((c, i) => {
-      const on = (season === null ? 0 : season + 1) === i;
-      c.classList.toggle('on', on);
-      c.setAttribute('aria-pressed', String(on));
-    });
     const rose = roseOf(d, season);
     const line = el('p', { class: 'wr-line mono' });
     const say = (k: number | null) => {
@@ -92,17 +111,14 @@ export function windSection(d: WindData): HTMLElement {
           el('tbody', {}, ...rose.sectors.map((s) => el('tr', {}, el('th', { scope: 'row' }, s.name), el('td', {}, fr(s.share)), el('td', {}, fr(s.meanMs))))))),
     );
   };
-  const chips = ['Année', ...SEASONS].map((label, i) =>
-    el('button', { class: 'chip', type: 'button', onclick: () => show(i === 0 ? null : i - 1) }, label));
   box.append(
     el('h3', { class: 'eyebrow' }, d.measured ? 'Vent (mesuré en station)' : 'Vent (modèle météo)'),
-    el('div', { class: 'wr-chips', role: 'group', 'aria-label': 'Saison' }, ...chips),
     body,
     el('p', { class: 'srcline' }, 'Un pétale montre d’où vient le vent. ', el('a', { href: d.url, target: '_blank' }, d.source),
       `, ${d.period}${d.distanceKm === undefined ? '' : `, à ${fr(d.distanceKm)} km de la parcelle`}, ${fr(d.complete * 100, 0)} % des heures exploitables.`),
     el('p', { class: 'srcline' }, WIND_LIMIT));
   show(null);
-  return box;
+  return { node: box, show };
 }
 
 export const WIND_LIMIT = 'Vent en site dégagé : les immeubles le dévient, le freinent ou l’accélèrent. '

@@ -11,7 +11,7 @@ import { edge, setWallLength, startOutline, stepWall } from './shape';
 import { MAX_LEVELS, createModel, floorAreaOf, footprintOf, heightOf, oneBlock, testLevels, upgrade, type Project } from './model';
 import { type Block, areaOf, byId, floorsOf, isolate, outsideOf, remove, resize, ringsOf, setRing, tangled, topOf } from './blocks';
 import { createToolbar } from './toolbar';
-import { fetchGround, fetchNeighbours, groundAt, type Site3D } from './site3d';
+import { fetchGround, fetchNeighbours, groundAt, type Ground, type Site3D } from './site3d';
 import { keep } from '../data/keep';
 import { dxfName, siteDxf } from '../dxf/site';
 import { fetchSurvey, reliefOf, surface, type Survey } from './roofs';
@@ -19,10 +19,21 @@ import { limit, opened, usageText } from '../realistic/quota';
 import { setWorkshopHandle } from './handle';
 import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
+import { importSection } from '../import/section';
+import { createTransit } from './transit';
+import { DRAWING_SCALES, RELIEFS, CONVENTION, planMasse, sectionBody, siteSection, type DrawingScale } from './drawings';
+import { solidsOf } from './shade';
+import { buildingAt, joined, standingOn } from './groups';
+import { firstCut, type Cut } from './section';
+import { parcelAtPoint } from '../data/apicarto';
+import { printSvg, saveSvg } from '../context/output';
+import type { Format } from '../context/geo';
+import { decorNote, loadDecor, paintBase, treesOf, type Decor, type Tree } from './maquette';
 import { parisTime, sunPosition, sunVector } from './sunpos';
 import { MIN_ALTITUDE, BREAKS, RAMP, aroundMeans, daySun, hoursAt, occluders, paint, parcelSummary, projectOccluders, prepareSun, sunWith, type SunBase, type SunGrid } from './sunhours';
 
 const n = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const STYLE = 'polis.volume-style';
 const today = () => new Date().toLocaleDateString('sv');
 
 /** `moved`: the cadastre has changed the parcel's corners since; the drawing is kept, its position is to be checked. */
@@ -84,7 +95,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     };
     void import('../realistic/view').then((m) => {
       // Same model: what is changed there is changed here. This screen is hidden meanwhile, so it is redrawn once, on return.
-      m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, street: streetPoint, model }, () => {
+      m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, enclaves: polygons(dossier.parcel.geometry, frame).flatMap((p) => p.holes), site: siteReady, street: streetPoint, model }, () => {
         back();
         refresh();
         google.focus();
@@ -101,29 +112,39 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   countOnButton();
   const root = el('div', { id: 'workshop', class: 'vw', role: 'region', 'aria-label': 'Atelier volume' },
     el('header', { class: 'vw-bar' },
-      el('button', { class: 'btn', onclick: () => close() }, 'Retour au dossier'),
-      el('strong', {}, `Atelier volume — ${dossier.parcel.id}`),
+      el('button', { class: 'btn', onclick: () => close() }, 'Fermer l’atelier'),
+      el('strong', {}, el('span', { class: 'vw-word' }, 'Atelier volume — '), dossier.parcel.id),
       el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'), notice,
       el('span', { style: 'flex:1' }),
-      el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => onSave() }, 'Enregistrer le projet'),
+      el('button', { class: 'btn', title: 'Enregistrer le projet (Ctrl+S)', onclick: () => onSave() }, 'Enregistrer'),
       el('button', { class: 'btn', title: 'Parcelle, voisins, terrain et volume pour Rhino ou AutoCAD, en mètres', onclick: () => {
         if (!site) {
           notice.textContent = 'Voisins et terrain en cours de chargement : réessayez dans quelques secondes.';
           return;
         }
-        const text = siteDxf({ parcelId: dossier.parcel.id, frame, parcel: polygons(dossier.parcel.geometry, frame), site, project: model.project, date: new Date() });
+        const text = siteDxf({ parcelId: dossier.parcel.id, frame, parcel: polygons(dossier.parcel.geometry, frame), site: seen!, project: model.project, date: new Date() });
         const url = URL.createObjectURL(new Blob([text], { type: 'application/dxf' }));
         el('a', { href: url, download: dxfName(dossier.parcel.id) }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } }, 'Exporter en DXF'),
+      } }, 'Export DXF'),
       google,
-      ...modes, undo, redo),
+      el('div', { class: 'vw-group' }, ...modes, undo, redo)),
     views, panel);
   document.body.append(root);
 
   let closed = false;
   let covered = false;
   let site: Site3D | null = null;
+  /** The site as studied: buildings taken away count like the existing one on the parcel. */
+  let seen: Site3D | null = null;
+  let seenFor: string[] | undefined;
+  function look(): void {
+    seenFor = model.project.hidden;
+    const gone = new Set(seenFor);
+    seen = site && (gone.size ? { ...site, neighbours: site.neighbours.map((b) => (b.id && gone.has(b.id) ? { ...b, onParcel: true } : b)) } : site);
+  }
+  let siteArrived = (_: Site3D): void => {};
+  const siteReady = new Promise<Site3D>((done) => { siteArrived = done; });
   let siteNote = 'Chargement des voisins et du terrain (IGN)…';
   // Hover value, shared by both views.
   let grid: SunGrid | null = null;
@@ -140,7 +161,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   };
   const plan = createPlan(planBox, model, {
     parcel,
-    get site() { return site; },
+    get site() { return seen; },
     filets,
   }, tipFor(planBox));
   const toolbar = createToolbar(model);
@@ -179,9 +200,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
 
   const sunLine = el('p', { class: 'srcline', 'aria-live': 'polite' });
   const hourLabel = el('span', { class: 'mono' });
+  let sunFrame = 0;
   function applySun(): void {
     const s = sunPosition(parisTime(day, minutes), lon, lat);
     scene.setSun(sunVector(s));
+    cancelAnimationFrame(sunFrame);
+    sunFrame = requestAnimationFrame(() => { if (!closed) drawPlanStyle(); });
     hourLabel.textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     sunLine.textContent = s.altitudeDeg > 0
       ? `Soleil à ${n(s.altitudeDeg, 1)}° de hauteur, azimut ${n(s.azimuthDeg, 0)}°. Heure légale de Paris.`
@@ -250,7 +274,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   function updateMap(): void {
     if (!mapOn || !base) return;
     const p = model.project;
-    grid = sunWith(base, projectOccluders(p.blocks, p.baseZ));
+    grid = sunWith(base, [...projectOccluders(p.blocks, p.baseZ), ...modelsNow().flatMap((m) => m.solids()).map((s) => ({ rings: s.rings, top: s.top, bottom: s.base }))]);
     gridFor = p;
     const canvas = paint(grid);
     plan.setSunMap({ grid, url: canvas.toDataURL() });
@@ -266,7 +290,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     scene.setSunMap(null, null);
     drawMap();
     if (!mapOn || !site) return;
-    const { neighbours, ground } = site;
+    const { neighbours, ground } = seen!;
     const relief = survey && ground ? reliefOf(surface(survey, ground, neighbours, showExisting ? null : parts, treesCount)) : null;
     void prepareSun(parcel, occluders(neighbours, showExisting, !!relief), daySun(parisTime(day, 0), lon, lat), ground, model.project.baseZ, () => closed || run !== baseRun, relief)
       .then((b) => {
@@ -276,13 +300,216 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         updateMap();
       });
   }
+  // --- style of the 3D view --------------------------------------------------
+  let decor: Decor | null = null;
+  let asked: Promise<Decor> | null = null;
+  /** One request at a time for the streets, parks and trees; asked again only when something was missing. */
+  const getDecor = (): Promise<Decor> => {
+    if (decor) return Promise.resolve(decor);
+    asked ??= loadDecor(frame).then((got) => {
+      if (!got.missing.length) decor = got;
+      return got;
+    }).finally(() => { asked = null; });
+    return asked;
+  };
+  let grown: { decor: Decor; survey: Survey | null; ground: Ground | null; trees: Tree[] } | null = null;
+  const treesNow = (of: Decor): Tree[] => {
+    const ground = site?.ground ?? null;
+    if (grown?.decor !== of || grown.survey !== survey || grown.ground !== ground) grown = { decor: of, survey, ground, trees: treesOf(of.trees, survey, ground) };
+    return grown.trees;
+  };
+  let shown: Decor | null = null; // what the card model shows now, even incomplete
+  /** The plan follows the same style, date and hour as the 3D view. */
+  function drawPlanStyle(): void {
+    if (!shown || !cardOn) return plan.setArt(null);
+    plan.setArt({ models: modelsNow(), solids: solidsOf(seen, showExisting), decor: shown, trees: treesNow(shown), sun: sunVector(sunPosition(parisTime(day, minutes), lon, lat)) });
+  }
+  let cardOn = false;
+  let cardRun = 0;
+  const cardNote = el('p', { class: 'srcline', role: 'status' });
+  const credit = el('p', { class: 'vw-credit', hidden: true }, 'IGN BD TOPO, LiDAR HD · © contributeurs OpenStreetMap');
+  sceneBox.append(credit);
+  const styles = ([[false, 'Étude'], [true, 'Maquette']] as const).map(([on, label]) =>
+    el('button', { class: 'chip', onclick: () => {
+      if (on === cardOn) return;
+      cardOn = on;
+      keep(STYLE, on ? 'maquette' : 'etude');
+      void drawStyle();
+    } }, label));
+  const shoot = el('button', { class: 'btn', onclick: () => {
+    shoot.disabled = true;
+    const text = `Parcelle ${dossier.parcel.id} · ${credit.hidden ? 'IGN BD TOPO' : credit.textContent} · ${new Date().toLocaleDateString('fr-FR')} · volume non vérifié au PLU`;
+    void scene.picture(2400, text).then((blob) => {
+      if (closed) return;
+      if (!blob) {
+        cardNote.textContent = 'Image abandonnée : le dessin a changé pendant l’enregistrement. Recommencez.';
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      el('a', { href: url, download: `${cardOn ? 'maquette' : 'volume'}-${dossier.parcel.id}.png` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }).catch(() => { cardNote.textContent = 'Image non enregistrée : la carte graphique a refusé cette taille.'; })
+      .finally(() => { shoot.disabled = false; });
+  } }, 'Enregistrer l’image');
+  const styleBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Rendu du plan et de la 3D'),
+    el('div', { class: 'vw-group', role: 'group', 'aria-label': 'Rendu du plan et de la 3D' }, ...styles), cardNote, shoot);
+
+  // --- drawings at scale -----------------------------------------------------
+  const pick = <T extends string>(label: string, options: [T, string][], value: T): HTMLSelectElement => {
+    const s = el('select', { id: `vw-${label.replace(/\W+/g, '-')}`, class: 'inp' }, ...options.map(([v, t]) => el('option', { value: v }, t)));
+    s.value = value;
+    return s;
+  };
+  const kindBox = pick('Dessin', [['plan', 'Plan masse'], ['coupe', 'Coupe']], 'plan');
+  const formatBox = pick('Feuille', [['A4', 'A4'], ['A3', 'A3']], 'A3');
+  const scaleBox = pick('Échelle', DRAWING_SCALES.map((s): [string, string] => [String(s), `1:${s}`]), '500');
+  const reliefBox = pick('Hauteurs', RELIEFS.map((r): [string, string] => [String(r), r === 1 ? 'Vraies' : `Multipliées par ${r}`]), '1');
+  const shadeBox = pick('Ombres', [['soleil', 'Soleil, date et heure choisies'], ['convention', 'Convention : 45°, nord-ouest']], 'soleil');
+  /** Existing buildings taken away: shown dashed on the drawings. */
+  const goneNow = () => (showExisting ? [] : solidsOf(seen, true).filter((s) => s.own));
+  reliefBox.onchange = () => drawStrip();
+
+  // --- section ---------------------------------------------------------------
+  const CUT = `polis.volume-cut.${dossier.parcel.id}`;
+  const middle: Pt = [0, 1].map((i) => (Math.min(...parcel.map((p) => p[i])) + Math.max(...parcel.map((p) => p[i]))) / 2) as Pt;
+  let line: Cut = firstCut(middle, streetPoint);
+  try {
+    const kept = JSON.parse(localStorage.getItem(CUT) ?? 'null') as Cut | null;
+    if (kept && [...kept.a, ...kept.b].every((v) => Number.isFinite(v) && Math.abs(v) < 1000)) line = { a: kept.a, b: kept.b };
+  } catch { /* the first section again */ }
+  let cutOn = false;
+  const strip = el('figure', { class: 'vw-strip', hidden: true });
+  views.append(strip);
+  let stripFrame = 0;
+  function drawStrip(): void {
+    if (!cutOn) return;
+    cancelAnimationFrame(stripFrame);
+    stripFrame = requestAnimationFrame(() => {
+      if (closed || !cutOn) return;
+      const [w, h] = [strip.clientWidth, strip.clientHeight];
+      const length = Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]);
+      const ex = Number(reliefBox.value);
+      // Whole length and usual heights in view.
+      const mm = Math.min((w - 24) / length, (h - 62) / (45 * ex));
+      const body = sectionBody({ label: '', parcel: parts, project: model.project, solids: solidsOf(seen, showExisting), decor: shown, trees: shown ? treesNow(shown) : [], ground: site?.ground ?? null, sun: [0, 0, 1], hour: '', models: modelsNow(), gone: goneNow() },
+        line, { x: 0, y: 0, w, h }, mm, 5, ex);
+      strip.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Coupe sur le site, de A à A’">${body}</svg>`;
+    });
+  }
+  const sizeStrip = new ResizeObserver(() => drawStrip());
+  sizeStrip.observe(strip);
+  function drawCut(): void {
+    scene.setCut(cutOn ? line : null, solidsOf(seen, showExisting));
+    drawStrip();
+  }
+  const moved = (next: Cut) => {
+    line = next;
+    keep(CUT, JSON.stringify(line));
+    drawCut();
+  };
+  const turn = el('button', { class: 'btn', hidden: true, onclick: () => {
+    moved({ a: line.b, b: line.a });
+    plan.setCut({ line, moved });
+    scene.faceCut();
+  } }, 'Regarder de l’autre côté');
+  const face = el('button', { class: 'btn', hidden: true, onclick: () => scene.faceCut() }, 'Vue face à la coupe');
+  const cutButton = el('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
+    cutOn = !cutOn;
+    cutButton.textContent = cutOn ? 'Refermer le site' : 'Couper le site';
+    cutButton.setAttribute('aria-pressed', String(cutOn));
+    strip.hidden = turn.hidden = face.hidden = !cutOn;
+    plan.setCut(cutOn ? { line, moved } : null);
+    if (cutOn) plan.widen(Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]) * 1.15);
+    drawCut();
+    if (cutOn) {
+      scene.faceCut();
+      kindBox.value = 'coupe';
+    }
+  } }, 'Couper le site');
+  const cutBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Coupe et relief'),
+    el('p', { class: 'srcline' }, 'Sur le plan : tirez A ou A’, ou faites glisser la ligne. Les flèches montrent ce que l’on regarde. En 3D, les ombres restent celles du site entier.'),
+    el('div', { class: 'vw-field' }, el('label', { for: reliefBox.id }, 'Hauteurs'), reliefBox),
+    el('div', { class: 'actions' }, cutButton, turn, face));
+  const drawNote = el('p', { class: 'srcline', role: 'status' });
+  async function drawing(use: (svg: string, name: string, format: Format) => void): Promise<void> {
+    if (!site) {
+      drawNote.textContent = 'Voisins et terrain en cours de chargement : réessayez dans quelques secondes.';
+      return;
+    }
+    drawNote.textContent = decor ? '' : 'Rues, parcs et arbres : chargement…';
+    const got = await getDecor();
+    if (closed) return;
+    drawNote.textContent = got.missing.length ? `Non récupéré : ${got.missing.join(', ')}.` : '';
+    const format = formatBox.value as Format;
+    const input = {
+      format, scale: Number(scaleBox.value) as DrawingScale, label: dossier.parcel.id, parcel: parts, project: model.project, solids: solidsOf(seen, showExisting),
+      decor: got, trees: treesNow(got), ground: site.ground, sun: shadeBox.value === 'convention' ? CONVENTION : sunVector(sunPosition(parisTime(day, minutes), lon, lat)),
+      models: modelsNow(), gone: goneNow(), cut: cutOn ? line : null,
+      hour: shadeBox.value === 'convention' ? null : `${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')} à ${hourLabel.textContent}, heure légale`,
+    };
+    const svg = kindBox.value === 'plan' ? planMasse(input) : siteSection(input, line, Number(reliefBox.value));
+    use(svg, `${kindBox.value === 'plan' ? 'plan-masse' : 'coupe'}-${dossier.parcel.id}-${scaleBox.value}-${format}`.replace(/[^\w]+/g, '-').toLowerCase(), format);
+  }
+  const drawBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Plan masse et coupe à l’échelle'),
+    ...([['Dessin', kindBox], ['Feuille', formatBox], ['Échelle', scaleBox], ['Ombres', shadeBox]] as const).map(([label, s]) => el('div', { class: 'vw-field' }, el('label', { for: s.id }, label), s)),
+    el('p', { class: 'srcline' }, 'La coupe ouverte est marquée sur le plan masse.'),
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn', onclick: () => void drawing((svg, name, format) => printSvg(svg, name, format, root)) }, 'Imprimer ou PDF'),
+      el('button', { class: 'btn', onclick: () => void drawing(saveSvg) }, 'SVG')), drawNote);
+  async function drawStyle(): Promise<void> {
+    const run = ++cardRun;
+    styles.forEach((b, i) => {
+      b.classList.toggle('on', !!i === cardOn);
+      b.setAttribute('aria-pressed', String(!!i === cardOn));
+    });
+    if (!cardOn) {
+      credit.hidden = true;
+      cardNote.textContent = 'Volumes et terrain seuls, pour dessiner.';
+      drawPlanStyle();
+      return scene.setCard(null);
+    }
+    cardNote.textContent = 'Rues, parcs et arbres : chargement…';
+    const got = await getDecor();
+    if (closed || run !== cardRun) return;
+    const trees = treesNow(got);
+    scene.setCard({ base: paintBase(got, 3072), trees });
+    credit.hidden = false;
+    shown = got;
+    drawPlanStyle();
+    drawStrip();
+    cardNote.textContent = decorNote(got, trees, !!survey);
+  }
   const projectBox = el('section', {});
   const siteBox = el('section', {});
   const windBox = el('section', {}, el('p', { class: 'srcline' }, 'Vent : chargement…'));
   void windAt(dossier.parcel.codeInsee, lon, lat)
     .then((w) => windBox.replaceChildren(windSection(w)))
     .catch(() => windBox.replaceChildren(el('p', { class: 'missing' }, 'Vent : données non récupérées.')));
-  panel.append(projectBox, sunBox, mapBox, windBox, siteBox);
+  const transit = createTransit({
+    frame, stage: scene.stage, views,
+    // On a narrow screen half the height is too little for a district.
+    wide: () => { if (views.dataset.mode !== 'scene' && matchMedia('(max-width: 820px)').matches) modes[2].click(); },
+  });
+  let importFrame = 0;
+  const imports = importSection({
+    stage: scene.stage, frame, parcel, parcelId: dossier.parcel.id, ground: () => site?.ground ?? null, baseZ: () => model.project.baseZ,
+    // Typing or holding an arrow moves a model many times a second: the plan, the cut and the sun follow once a frame.
+    onChange: () => {
+      if (closed) return;
+      scene.update();
+      cancelAnimationFrame(importFrame);
+      importFrame = requestAnimationFrame(() => {
+        if (closed) return;
+        drawPlanStyle();
+        if (cutOn) drawCut();
+        updateMap();
+      });
+    },
+  });
+  const modelsNow = () => imports.models().filter((m) => m.placement().visible);
+  let level = model.project.baseZ;
+  panel.append(projectBox, imports.root, styleBox, cutBox, drawBox, sunBox, mapBox, transit.root, windBox, siteBox);
+  google.before(transit.button);
 
 
   function draw(): void {
@@ -392,17 +619,81 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     projectBox.querySelectorAll<HTMLElement>('[data-wall]').forEach((f) => f.classList.toggle('on', f.dataset.wall === `${ring}/${wall}`));
   }
 
+  // --- buildings taken away --------------------------------------------------
+  const scopeBox = pick('Enlever', [['un', 'Ce bâtiment'], ['parcelle', 'Sa parcelle'], ['ilot', 'Bâtiments accolés']], 'un');
+  let picking = false;
+  let pickNote = 'Le bâtiment existant de la parcelle est enlevé d’office.';
+  /** Everything that shows or counts the surroundings. */
+  function changedSite(): void {
+    look();
+    scene.setSite(seen, showExisting);
+    drawPlanStyle();
+    plan.refresh();
+    if (cutOn) drawCut();
+    drawSite();
+    prepareMap();
+  }
+  async function take(p: Pt): Promise<void> {
+    if (!site) return;
+    const say = (text: string) => { pickNote = text; drawSite(); };
+    const all = site.neighbours;
+    const i = buildingAt(all, p);
+    if (i < 0) return say('Pas de bâtiment ici.');
+    let list = [i];
+    let what = '';
+    if (scopeBox.value === 'ilot') list = joined(all, i);
+    if (scopeBox.value === 'parcelle') {
+      say('Recherche de la parcelle (cadastre)…');
+      const [x, y] = frame.toLonLat(p);
+      const got = await parcelAtPoint(x, y).catch(() => null);
+      if (closed) return;
+      if (!got || got.distanceM) return say('Parcelle non récupérée (cadastre) : réessayez, ou enlevez ce bâtiment seul.');
+      list = [...new Set([i, ...standingOn(all, outerRings(got.geometry, frame))])];
+      what = ` sur la parcelle ${got.id}`;
+    }
+    const ids = list.flatMap((k) => all[k].id ?? []);
+    if (!ids.length) return say('Bâtiment sans identifiant IGN : il ne peut pas être enlevé.');
+    const now = new Set(model.project.hidden);
+    // A second click on what is gone puts it back.
+    const back = now.has(all[i].id ?? '');
+    for (const id of ids) if (back) now.delete(id); else now.add(id);
+    pickNote = `${ids.length} bâtiment${ids.length > 1 ? 's' : ''}${what} ${back ? 'remis' : 'enlevé'}${ids.length > 1 ? 's' : ''}. Ctrl+Z pour annuler.`;
+    model.edit({ hidden: now.size ? [...now] : undefined });
+  }
+  let pressed: [number, number] | null = null;
+  views.addEventListener('pointerdown', (e) => { pressed = picking && e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
+  views.addEventListener('pointerup', (e) => {
+    if (!pressed || Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 4) return;
+    const t = e.target as Element;
+    const p = sceneBox.contains(t) && t.tagName === 'CANVAS' ? scene.pointAt(e.clientX, e.clientY) : planBox.contains(t) ? plan.at(e.clientX, e.clientY) : null;
+    if (p) void take(p);
+  }, true);
+
   function drawSite(): void {
     clear(siteBox);
     siteBox.append(el('p', { class: 'eyebrow' }, 'Site'), el('p', { class: 'srcline' }, siteNote));
-    const own = site?.neighbours.filter((b) => b.onParcel).length ?? 0;
+    const own = seen?.neighbours.filter((b) => b.onParcel).length ?? 0;
     if (own) {
       siteBox.append(el('button', { class: 'btn', onclick: () => {
         showExisting = !showExisting;
-        scene.setSite(site, showExisting);
-        drawSite();
-        prepareMap();
-      } }, `${showExisting ? 'Masquer' : 'Afficher'} l’existant sur la parcelle (${own})`));
+        changedSite();
+      } }, `${showExisting ? 'Masquer de nouveau' : 'Revoir'} les bâtiments enlevés (${own})`));
+    }
+    const mine = model.project.hidden?.length ?? 0;
+    siteBox.append(
+      el('div', { class: 'vw-field' }, el('label', { for: scopeBox.id }, 'Enlever'), scopeBox),
+      el('div', { class: 'actions' },
+        el('button', { class: `btn${picking ? ' on' : ''}`, 'aria-pressed': String(picking), onclick: () => {
+          picking = !picking;
+          views.classList.toggle('picking', picking);
+          drawSite();
+        } }, picking ? 'Terminer' : 'Choisir sur le plan ou la 3D'),
+        mine ? el('button', { class: 'btn', onclick: () => model.edit({ hidden: undefined }) }, `Tout remettre (${mine})`) : null),
+      el('p', { class: 'srcline', role: 'status' }, pickNote));
+    if (site?.ground) {
+      const zs = parcel.map((p) => groundAt(site!.ground!, p));
+      const [lo, hi] = [Math.min(...zs), Math.max(...zs)];
+      siteBox.append(fact('Terrain, aux angles de la parcelle', `${n(lo, 1)} à ${n(hi, 1)} m NGF`), fact('Dénivelé', `${n(hi - lo, 1)} m`));
     }
     if (parts.length > 1) siteBox.append(el('p', { class: 'vw-alert' }, `Parcelle en ${parts.length} morceaux : seul le plus grand est dessiné.`));
   }
@@ -412,8 +703,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   let mapped: Project | null = null;
   let mapFrame = 0;
   function refresh(): void {
+    if (model.project.baseZ !== level) {
+      level = model.project.baseZ;
+      imports.refresh();
+    }
     if (covered || closed) return;
+    if (model.project.hidden !== seenFor) changedSite();
     scene.update();
+    if (cutOn) drawCut();
     plan.update();
     if (mapOn && model.project !== mapped) {
       mapped = model.project;
@@ -444,13 +741,15 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     if (closed) return;
     const ground = b.status === 'fulfilled' ? b.value : null;
     site = { neighbours: a.status === 'fulfilled' ? a.value : [], ground };
+    siteArrived(site);
+    look();
     const flat = site.neighbours.filter((x) => x.height === null).length;
     siteNote = [
       a.status === 'fulfilled'
         ? `${site.neighbours.length} bâtiments BD TOPO, hauteurs approximatives en 3D (écart de plusieurs mètres possible${flat ? ` ; ${flat} sans hauteur, dessinés à plat` : ''}).`
         : 'Voisins indisponibles (service IGN) : les ombres des voisins manquent.',
       ground ? `Terrain ${ground.source}.` : 'Terrain indisponible : sol dessiné plat.',
-      'Cadastre indicatif, ce n’est pas un bornage. Arbres et toitures en pente non dessinés.',
+      'Cadastre indicatif, ce n’est pas un bornage. Toitures en pente non dessinées.',
     ].join(' ');
     if (ground) {
       const z = Math.round((parcel.reduce((s, p) => s + groundAt(ground, p), 0) / parcel.length) * 20) / 20;
@@ -470,9 +769,15 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         if (closed || !r) return;
         survey = r;
         if (mapOn) prepareMap();
+        if (cardOn) void drawStyle();
+        if (cutOn) drawCut();
       });
     }
-    scene.setSite(site, showExisting);
+    scene.setSite(seen, showExisting);
+    if (cutOn) drawCut();
+    transit.setSite(site);
+    imports.refresh();
+    if (cardOn) void drawStyle();
     scene.update();
     plan.refresh();
     drawSite();
@@ -499,8 +804,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     closed = true;
     setWorkshopHandle(null);
     cancelAnimationFrame(mapFrame);
+    sizeStrip.disconnect();
     document.removeEventListener('keydown', keys);
     plan.dispose();
+    transit.dispose();
+    cancelAnimationFrame(importFrame);
+    imports.dispose();
     scene.dispose();
     root.remove();
     onClose();
@@ -512,8 +821,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   draw();
   drawMap();
   drawSite();
+  cardOn = localStorage.getItem(STYLE) === 'maquette';
+  void drawStyle();
   if (import.meta.env.DEV) {
-    Object.assign(window, { __volume: { model, plan, scene, parcel, setSun: scene.setSun, ready: () => site !== null, frame, grid: () => grid, site: () => site, survey: () => survey } });
+    Object.assign(window, { __volume: { model, plan, scene, transit, parcel, setSun: scene.setSun, ready: () => site !== null, frame, grid: () => grid, site: () => site, survey: () => survey } });
   }
 }
 

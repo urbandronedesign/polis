@@ -18,7 +18,10 @@ import { floorAreaOf, heightOf, type Model } from '../volume/model';
 import { createToolbar } from '../volume/toolbar';
 import { createTools, type Tools } from '../volume/tools3d';
 import { createLayer, type Layer } from './layer';
-import { widen } from '../volume/shape';
+import { keep } from '../data/keep';
+import { groundAt, type Site3D } from '../volume/site3d';
+import { FRESH, MAX_MARGIN, areasOf, cornersOf, createHistory, cutKey, hasBuildings, startMargin, startOutlines, storedCut, type Cut, type Outline } from './cut';
+import { createCutEditor, type CutEditor } from './cutEditor';
 import { geoidHeight } from './geoid';
 
 type Cesium = typeof CesiumNS;
@@ -30,6 +33,10 @@ export interface RealisticInput {
   title: string;
   frame: Frame;
   parcel: Pt[][];
+  /** Other people's land inside the parcel. */
+  enclaves: Pt[][];
+  /** Buildings and ground around (IGN), once received. */
+  site: Promise<Site3D>;
   /** A point of the street side, when known: the view opens from there. */
   street?: Pt;
   /** The workshop's model, shared: an edit here is an edit there. */
@@ -89,9 +96,16 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   let layer: Layer | null = null;
   let tools: Tools | null = null;
   let seen = { baseZ: NaN };
-  let clearSite = true;
-  // Google's walls rarely stand exactly on the cadastral line: without a margin, slivers remain.
-  let margin = 0.5;
+  const land = [...input.parcel, ...input.enclaves];
+  const corners = cornersOf(land);
+  const saved = storedCut(input.title);
+  const cut = createHistory<Cut>(saved?.cut ?? FRESH);
+  /** The cadastre has changed the parcel since the cut was drawn. */
+  const elsewhere = !!saved && saved.corners !== corners;
+  /** True as long as the outline is still that one. */
+  const moved = () => elsewhere && cut.value.start === 'drawn' && cut.value.outlines === saved!.cut.outlines;
+  let site: Site3D | null = null;
+  let editor: CutEditor | null = null;
   /** Metres around the parcel; 0 = the whole city. */
   let radius = 100;
 
@@ -100,20 +114,41 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   const check = (label: string, value: boolean, apply: (v: boolean) => void) =>
     el('label', { class: 'rv-check' },
       el('input', { type: 'checkbox', ...(value ? { checked: true } : {}), onchange: (e) => { apply((e.target as HTMLInputElement).checked); draw(); } }), label);
-  const marginInput = el('input', { id: 'rv-margin', class: 'inp mono', type: 'number', step: 0.5, min: 0, max: 10, value: margin, oninput: (e) => {
-    margin = Math.min(10, Math.max(0, Number((e.target as HTMLInputElement).value) || 0));
-    draw();
+  const marginInput = el('input', { id: 'rv-margin', class: 'inp mono', type: 'number', step: 0.5, min: 0, max: MAX_MARGIN, value: cut.value.margin, 'aria-describedby': 'rv-cut-note',
+    oninput: () => {
+      cut.live({ ...cut.value, margin: Math.min(MAX_MARGIN, Math.max(0, Number(marginInput.value) || 0)) });
+      cutChanged();
+    },
+    onchange: () => {
+      cut.commit();
+      marginInput.value = String(cut.value.margin);
+    } });
+  const clearBox = el('input', { type: 'checkbox', onchange: () => {
+    if (!clearBox.checked) editCut(false);
+    cut.set({ ...cut.value, on: clearBox.checked });
+    cutChanged();
   } });
+  const choice = (v: Cut['start'], text: string) => el('option', { value: v }, text);
+  const drawnChoice = choice('drawn', 'Contour modifié');
+  const ownChoice = choice('buildings', 'Bâtiments');
+  const startInput = el('select', { id: 'rv-start', class: 'inp', 'aria-describedby': 'rv-cut-note', onchange: () => {
+    const start = startInput.value as Cut['start'];
+    cut.set(start === 'drawn' ? { ...cut.value, on: true, start, outlines: outlines() } : { on: true, start, margin: startMargin(start), outlines: [] });
+    cutChanged();
+  } }, choice('parcel', 'Parcelle'), ownChoice, drawnChoice);
+  const cutButton = el('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', onclick: () => editCut(!editor) }, 'Modifier la découpe');
+  const cutNote = el('p', { id: 'rv-cut-note', class: 'srcline', role: 'status' });
   const usage = el('p', { class: 'srcline' });
   const reach = el('select', { id: 'rv-radius', class: 'inp', onchange: () => { radius = Number(reach.value); near(); } },
     ...[[50, '50 m'], [100, '100 m'], [200, '200 m'], [0, 'Toute la ville']].map(([v, t]) => el('option', { value: v, ...(v === radius ? { selected: true } : {}) }, String(t))));
   const controls = el('div', { class: 'rv-panel', hidden: true },
     el('div', { class: 'vw-field' }, el('label', { for: 'rv-radius' }, 'Voisins jusqu’à'), reach),
     check('Mon volume', showVolume, (v) => { showVolume = v; }),
-    check('Vider la parcelle', clearSite, (v) => { clearSite = v; marginInput.disabled = !v; }),
+    el('label', { class: 'rv-check' }, clearBox, 'Vider la parcelle'),
+    el('div', { class: 'vw-field' }, el('label', { for: 'rv-start' }, 'Découpe'), startInput),
     el('div', { class: 'vw-field' },
       el('label', { for: 'rv-margin' }, 'Marge autour'), marginInput, el('span', { class: 'muted' }, 'm')),
-    el('p', { class: 'srcline' }, 'Augmentez la marge s’il reste des morceaux de l’ancien bâtiment. Elle peut entamer les voisins.'),
+    cutNote, cutButton,
     el('div', { class: 'vw-field' },
       el('label', { for: 'rv-offset' }, 'Décalage vertical'),
       el('input', { id: 'rv-offset', class: 'inp mono', type: 'number', step: 0.5, min: -20, max: 20, value: 0, oninput: (e) => {
@@ -125,8 +160,8 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   const toolbar = createToolbar(model);
   toolbar.root.classList.add('rv-tools');
   toolbar.root.hidden = true;
-  const undo = el('button', { class: 'btn', title: 'Ctrl+Z', onclick: () => model.undo() }, 'Annuler');
-  const redo = el('button', { class: 'btn', title: 'Ctrl+Y', onclick: () => model.redo() }, 'Rétablir');
+  const undo = el('button', { class: 'btn', title: 'Ctrl+Z', onclick: () => step('undo') }, 'Annuler');
+  const redo = el('button', { class: 'btn', title: 'Ctrl+Y', onclick: () => step('redo') }, 'Rétablir');
   const facts = el('span', { class: 'mono', 'aria-live': 'polite' });
   const back = el('button', { class: 'btn', onclick: () => close() }, 'Retour à l’atelier');
   const root = el('div', { class: 'rv', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Vue réaliste' },
@@ -138,6 +173,13 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   const say = (text: string) => { status.textContent = text; status.hidden = !text; };
   const keys = (e: KeyboardEvent) => {
     e.stopPropagation(); // not twice: the workshop underneath listens too
+    if (editor) {
+      const k = e.key.toLowerCase();
+      const way = !(e.ctrlKey || e.metaKey) || e.altKey ? null : k === 'z' && !e.shiftKey ? 'undo' : k === 'y' || k === 'z' ? 'redo' : null;
+      if (way) step(way);
+      if (way || editor.key(e)) e.preventDefault();
+      return;
+    }
     if (toolbar.key(e)) e.preventDefault();
   };
   // On the document: after a click in the 3D view, no element of this screen has the focus.
@@ -148,8 +190,9 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   /** Only what an edit changes, drawn at once: it runs on every step of a drag. */
   function drawVolume(): void {
     const p = model.project;
-    undo.disabled = !model.canUndo();
-    redo.disabled = !model.canRedo();
+    const steps = editor ? cut : model;
+    undo.disabled = !steps.canUndo();
+    redo.disabled = !steps.canRedo();
     facts.textContent = `H ${heightOf(p).toFixed(2).replace('.', ',')} m · planchers ${floorAreaOf(p).toFixed(0)} m²`;
     if (!kept || closed || n === null) return;
     if (p.baseZ !== seen.baseZ) return draw();
@@ -180,11 +223,10 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
 
   function draw(): void {
     if (!kept || closed) return;
-    const { C, viewer, tiles } = kept;
+    const { C, viewer } = kept;
     seen = { baseZ: model.project.baseZ };
     const at = (r: Pt[], h: number) => r.map((p) => C.Cartesian3.fromDegrees(...input.frame.toLonLat(p), h));
     viewer.entities.removeAll();
-    const cut = clearSite && C.ClippingPolygonCollection.isSupported(viewer.scene) ? widen(input.parcel, margin) : [];
     if (n !== null) {
       const base = model.project.baseZ + n + offset;
       layer?.setBase(base);
@@ -196,19 +238,145 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
           polyline: { positions: at(closedRing, base + 0.3), width: 3, arcType: C.ArcType.NONE, material: line, depthFailMaterial: line.withAlpha(0.45) },
         });
       }
-      // Clearing the parcel also removes Google's ground: put a plain one back, at the workshop's level.
-      for (const ring of cut) {
-        viewer.entities.add({
-          name: 'Sol de la parcelle',
-          polygon: {
-            hierarchy: new C.PolygonHierarchy(at(ring, 0)), height: base - 4, extrudedHeight: base - 0.05,
-            material: C.Color.fromCssColorString('#CFC8B8'), arcType: C.ArcType.GEODESIC,
-          },
-        });
-      }
     }
     drawVolume();
-    tiles.clippingPolygons = new C.ClippingPolygonCollection({ polygons: cut.map((r) => new C.ClippingPolygon({ positions: at(r, 0) })) });
+    drawCut();
+    viewer.scene.requestRender();
+  }
+
+  // --- the cut -----------------------------------------------------------------
+  /** Metres above the lowest floor, from IGN's ground; flat until it is received. */
+  const height = (p: Pt) => (site?.ground ? groundAt(site.ground, p) - model.project.baseZ : 0);
+
+  let computed: { key: string; list: Outline[] } | null = null;
+  function outlines(): Outline[] {
+    const c = cut.value;
+    if (c.start === 'drawn') return c.outlines;
+    const around = site?.neighbours ?? [];
+    const start = c.start === 'buildings' && hasBuildings(land, around) ? 'buildings' : 'parcel';
+    const key = `${start} ${c.margin} ${around.length}`;
+    if (computed?.key !== key) computed = { key, list: startOutlines(start, land, around, c.margin) };
+    return computed.list;
+  }
+
+  let masked = '';
+  /** Hides the city inside the cut, and puts a plain ground at IGN's heights where Google's is gone. */
+  function drawCut(): void {
+    if (!kept || closed) return;
+    const { C, viewer, tiles } = kept;
+    const able = C.ClippingPolygonCollection.isSupported(viewer.scene);
+    const areas = cut.value.on && able ? areasOf(outlines()) : [];
+    if (n !== null) layer?.setGround(areas, height);
+    const key = JSON.stringify(areas);
+    if (able && key !== masked) {
+      masked = key;
+      const at = (r: Pt[]) => r.map((p) => C.Cartesian3.fromDegrees(...input.frame.toLonLat(p)));
+      // Replaced, not changed in place, unlike the planes: polygons hold nothing on the graphics card,
+      // and a collection changed in place keeps every polygon it ever had, slower at each step of a drag.
+      tiles.clippingPolygons = new C.ClippingPolygonCollection({ polygons: areas.map((a) => new C.ClippingPolygon({ positions: at(a.outline), holes: a.holes.map(at) })) });
+    }
+    viewer.scene.requestRender();
+  }
+
+  function cutPanel(): void {
+    const c = cut.value;
+    const around = site?.neighbours ?? [];
+    clearBox.checked = c.on;
+    drawnChoice.hidden = drawnChoice.disabled = c.start !== 'drawn';
+    ownChoice.disabled = !!site && !hasBuildings(land, around);
+    startInput.value = c.start;
+    startInput.disabled = !c.on;
+    marginInput.disabled = !c.on || c.start === 'drawn';
+    if (document.activeElement !== marginInput) marginInput.value = String(c.margin);
+    cutNote.textContent = [
+      !c.on ? 'La ville de Google est entière.'
+        : c.start === 'drawn' ? 'Contour fait à la main : la marge ne s’y ajoute pas.'
+          : !site ? 'Bâtiments IGN en cours de chargement…'
+            : !around.length ? 'Bâtiments IGN absents ou non reçus : la marge peut entamer les voisins.'
+              : `${c.start === 'parcel' ? 'Parcelle, et ce que ses bâtiments ont au-dehors.' : 'Bâtiments de la parcelle seuls (IGN) : cour et jardin restent.'} La marge s’arrête aux bâtiments voisins. S’il reste des morceaux, modifiez la découpe.`,
+      c.on ? 'Sol uni : altitudes IGN, pas une image de Google.' : '',
+      moved() ? 'Limites cadastrales modifiées depuis : vérifiez ce contour.' : '',
+      unsaved ? 'Découpe non enregistrée : mémoire du navigateur pleine.' : '',
+    ].filter(Boolean).join(' ');
+  }
+
+  let unsaved = false;
+  let stored = cut.value;
+  let queued = false;
+  /** After any change of the cut: drawn once per image, saved with it. */
+  function cutChanged(): void {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      saveCut();
+      if (closed) return;
+      cutPanel();
+      drawCut();
+      editor?.refresh();
+      drawVolume();
+    });
+  }
+  function saveCut(): void {
+    if (cut.value === stored) return;
+    stored = cut.value;
+    unsaved = !keep(cutKey(input.title), JSON.stringify({ corners: moved() ? saved!.corners : corners, cut: cut.value }));
+  }
+
+  function step(way: 'undo' | 'redo'): void {
+    if (!editor) return model[way]();
+    cut[way]();
+    cutChanged();
+  }
+
+  let following = () => {};
+  function editCut(on: boolean): void {
+    if (on === !!editor || !kept || !layer) return;
+    if (on) {
+      const view = layer;
+      const { viewer } = kept;
+      tools?.setTool('push');
+      model.select(null);
+      if (!cut.value.on) {
+        cut.set({ ...cut.value, on: true });
+        cutChanged();
+      }
+      const put = (list: Outline[]) => ({ ...cut.value, start: 'drawn' as const, outlines: list });
+      editor = createCutEditor({
+        canvas: viewer.scene.canvas,
+        ground: (x, y) => view.onGround(x, y, height),
+        screen: (p) => view.screen(p, height(p)),
+        outlines,
+        live: (list) => { cut.live(put(list)); cutChanged(); },
+        commit: () => { cut.commit(); cutChanged(); },
+        reach: 200 + Math.max(...input.parcel.flat().map((p) => Math.hypot(...p))),
+        topView,
+        reset: () => { cut.set(FRESH); cutChanged(); },
+        finish: () => editCut(false),
+      });
+      root.querySelector('.rv-stage')!.append(editor.bar, editor.over);
+      following = viewer.scene.postRender.addEventListener(editor.place);
+      editor.refresh();
+    } else {
+      following();
+      editor?.dispose();
+      editor = null;
+      cutButton.focus();
+    }
+    toolbar.root.hidden = on;
+    cutButton.textContent = on ? 'Terminer la découpe' : 'Modifier la découpe';
+    cutButton.setAttribute('aria-pressed', String(on));
+    cutButton.classList.toggle('on', on);
+    drawVolume();
+  }
+
+  function topView(): void {
+    const { C, viewer } = kept!;
+    const far = Math.max(20, ...outlines().flatMap((o) => o.ring).map((p) => Math.hypot(...p)));
+    viewer.camera.setView({
+      destination: C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0, model.project.baseZ + (n ?? 45) + offset + far * 4.5),
+      orientation: { heading: 0, pitch: -C.Math.PI_OVER_TWO, roll: 0 },
+    });
     viewer.scene.requestRender();
   }
 
@@ -268,6 +436,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       kept?.viewer.destroy();
       kept?.box.remove();
       kept = { at, box, C, viewer, tiles };
+      masked = ''; // these tiles are whole
     } else host.append(kept.box);
     kept.viewer.resize();
     near();
@@ -275,13 +444,15 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     if (n !== null) {
       layer = createLayer(kept.C, kept.viewer, input.frame);
       const view = layer;
-      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], volumes: () => (showVolume ? view.stage.volumes() : []), hooks: { ...toolbar.hooks, onHover: () => {} } });
+      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], volumes: () => (showVolume && !editor ? view.stage.volumes() : []), hooks: { ...toolbar.hooks, onHover: () => {} } });
       toolbar.connect(tools);
       toolbar.root.hidden = false;
     }
-    draw();
-    if (import.meta.env.DEV) Object.assign(window, { __realistic: { layer, viewer: kept.viewer } });
     controls.hidden = false;
+    cutButton.disabled = n === null;
+    cutButton.title = n === null ? 'Altitudes non calées ici : le contour ne peut pas être posé au sol.' : '';
+    draw();
+    if (import.meta.env.DEV) Object.assign(window, { __realistic: { layer, viewer: kept.viewer, cut, outlines, height, tiles: kept.tiles } });
     usage.textContent = `${usageText()}. Le total exact est dans votre compte Cesium.`;
     say(expired && !renew && opened() >= limit() ? `Cette ouverture a plus de trois heures : des parties de la ville peuvent manquer. ${full()}` : n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : kept.C.ClippingPolygonCollection.isSupported(kept.viewer.scene) ? '' : 'Cette carte graphique ne permet pas de vider la parcelle : le bâtiment existant reste visible.');
     const { tiles } = kept;
@@ -294,7 +465,10 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
 
   function close(): void {
     if (closed) return;
+    editor?.dispose(); // ends a drag, so that it is saved
+    if (queued) saveCut();
     closed = true;
+    following();
     stop();
     document.removeEventListener('keydown', keys, { capture: true });
     tools?.dispose();
@@ -315,6 +489,14 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   }
   // The model outlives this screen, so the listener only acts while it is open.
   model.subscribe(() => { if (!closed) drawVolume(); });
+  void input.site.then((s) => {
+    if (closed) return;
+    site = s;
+    cutPanel();
+    drawCut();
+    editor?.refresh();
+  });
+  cutPanel();
   drawVolume();
   run();
 }

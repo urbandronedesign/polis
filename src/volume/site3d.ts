@@ -6,6 +6,8 @@ import { polygons } from './frame';
 import { overlapArea, pathsArea } from './shape';
 
 export interface Neighbour {
+  /** BD TOPO identifier. */
+  id?: string;
   ring: Pt[];
   /** Courtyards. */
   holes: Pt[][];
@@ -30,7 +32,8 @@ export interface Site3D {
 }
 
 export const HALF = 200;
-const GRID = 81;
+/** One altitude every 2.5 m: steps, banks and embankments show. */
+const GRID = 161;
 
 function bboxParam(f: Frame, half: number): string {
   const [w, s] = f.toLonLat([-half, -half]);
@@ -48,10 +51,11 @@ export async function fetchNeighbours(f: Frame, parcel: Pt[]): Promise<Neighbour
   const res = await fetch(`https://data.geopf.fr/wfs/ows?${q}`);
   if (!res.ok) throw new Error(`BD TOPO HTTP ${res.status}`);
   const json = (await res.json()) as {
-    features: { geometry: Geometry | null; properties: { hauteur: number | null; altitude_minimale_sol: number | null } }[];
+    features: { geometry: Geometry | null; properties: { cleabs?: string; hauteur: number | null; altitude_minimale_sol: number | null } }[];
   };
   return json.features.flatMap(({ geometry, properties }) =>
     (geometry ? polygons(geometry, f) : []).map(({ ring, holes }) => ({
+      id: properties.cleabs,
       ring,
       holes,
       height: properties.hauteur,
@@ -65,21 +69,21 @@ const LAYERS = [
   ['RGE ALTI', 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES'],
 ];
 
-/** Null when neither service has complete altitudes here. */
-export async function fetchGround(f: Frame): Promise<Ground | null> {
+/** Null when neither service has complete altitudes here. `reach`: half side (m); `grid`: samples per side. */
+export async function fetchGround(f: Frame, reach = HALF, grid = GRID): Promise<Ground | null> {
   // Pixels are cells: widen the box by half a cell so that their centres fall on the grid.
-  const half = HALF + HALF / (GRID - 1);
+  const half = reach + reach / (grid - 1);
   for (const [source, layer] of LAYERS) {
     const q = new URLSearchParams({
       SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: layer, STYLES: '', CRS: 'EPSG:4326',
-      WIDTH: String(GRID), HEIGHT: String(GRID), FORMAT: 'image/x-bil;bits=32', BBOX: bboxParam(f, half),
+      WIDTH: String(grid), HEIGHT: String(grid), FORMAT: 'image/x-bil;bits=32', BBOX: bboxParam(f, half),
     });
     try {
       const res = await fetch(`https://data.geopf.fr/wms-r/wms?${q}`);
       const buf = await res.arrayBuffer();
-      if (!res.ok || buf.byteLength !== GRID * GRID * 4) continue;
+      if (!res.ok || buf.byteLength !== grid * grid * 4) continue;
       const z = new Float32Array(buf);
-      if (z.every((v) => v > -50 && v < 5000)) return { z, n: GRID, half: HALF, source };
+      if (z.every((v) => v > -50 && v < 5000)) return { z, n: grid, half: reach, source };
     } catch { /* next source */ }
   }
   return null;

@@ -88,7 +88,8 @@ export function parisCalculations(zone: string | null, areaM2: number, plan: Par
     out.push({ label: gLabel, article: G, value: null, detail: refuse });
   } else {
     const P = streetWidth;
-    const plaf = plan.plafonds.length ? ` Plafond au plan : ${plan.plafonds.map((h) => `${h} m`).join(' / ')}.` : '';
+    const along = plan.plafonds.includes(25) && plan.filets.length ? ' Le plafond de 25 m ne s’applique pas en bordure des voies bordées de filets, dans la bande de constructibilité principale (UG.3.2.1 1°, p. 69).' : '';
+    const plaf = plan.plafonds.length ? ` Plafond au plan : ${plan.plafonds.map((h) => `${h} m`).join(' / ')}.${along}` : '';
     const kinds = new Map(plan.filets.map((f) => [`${f.haut}/${f.cour}`, f as Filet]));
     for (const f of kinds.values()) {
       const c = COLOURS[f.haut ?? ''];

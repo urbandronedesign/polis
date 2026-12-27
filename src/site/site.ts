@@ -10,7 +10,8 @@ import { solarProfile, type SolarProfile } from '../data/sun';
 import { clayHazardAt, risksForCommune, type RisksResult } from '../data/risks';
 import { transitStopsNear, type TransitStop } from '../data/transport';
 import { topographyAt, type Topography } from '../data/topography';
-import type { WindData } from '../data/wind';
+import type { HourlyTemp, WindData } from '../data/wind';
+import type { Climate, NoStation } from '../data/climate';
 import { environmentAt, type Environment } from '../data/environment';
 
 export interface SiteData {
@@ -22,6 +23,9 @@ export interface SiteData {
   environment: Environment | null;
   /** Arrives after the rest: undefined = still loading, null = unavailable. */
   wind?: WindData | null;
+  /** Measured at a station; same convention as `wind`. `hourly`: null = not read outside Paris; 'missing' = no answer. */
+  climate?: Climate | NoStation | null;
+  hourly?: HourlyTemp | 'missing' | null;
 }
 
 /** Gather every site section for a parcel. Sun is always present (computed). */

@@ -25,6 +25,7 @@ import { parisPlan, type ParisPlan, type PlanFact } from '../data/parisHeights';
 import type { Citation } from './rules';
 import { blankRuleSet } from './catalog';
 import type { DocumentType, TierAFacts } from './trust';
+import { planRulesOf } from './trust';
 import type { PluRule } from './rules';
 
 /** Where the GPU stores the document's written file (see `reglementFromGpu`). */
@@ -94,7 +95,8 @@ function withFailures(facts: LayerFacts): string[] {
 }
 
 function zoneWarnings(zones: GpuZone[]): string[] {
-  const real = zones.filter((z) => !z.limitOnly);
+  // The same zone can stand in two versions of the document.
+  const real = zones.filter((z, i) => !z.limitOnly && zones.findIndex((y) => !y.limitOnly && y.zoneCode === z.zoneCode) === i);
   const out: string[] = [];
   if (real.length > 1) {
     const list = real.map((z) => `${z.zoneCode ?? '?'} (${formatShare(z.share)})`).join(', ');
@@ -187,6 +189,7 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
     gpuDocId: zone?.documentId,
     citation,
     prescriptions: withFailures(prescriptions),
+    planRules: planRulesOf(prescriptions.typed),
     servitudes: withFailures(servitudes),
     isRnu,
   };

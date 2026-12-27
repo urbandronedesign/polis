@@ -19,7 +19,7 @@ import { PAGE_BREAK, pageAt } from '../plu/pdfText';
 // simpler documents, but only when the line holds nothing else (or "ZONE X – title"):
 // wrapped body text often starts a line with "zone UM dès lors que…".
 const HEADING =
-  /(?:(?:dispositions|r[èe]gles)\s+applicables\s+(?:à|a)\s+la\s+zone\s+([A-Z0-9][A-Za-z0-9]{0,7})\b|(?:^|[\n\f])[ \t]*zone\s+([A-Z0-9][A-Za-z0-9]{0,7})(?=[ \t]*(?:[\n\f]|$|[-–—:.])))/gi;
+  /(?:(?:dispositions|r[èe]gles|r[èe]glement)\s+applicables?\s+(?:à|a)\s+la\s+zone\s+([A-Z0-9][A-Za-z0-9]{0,7})\b|dispositions\s+applicables\s+aux\s+zones\s+[^().]{3,80}\(([A-Z0-9][A-Za-z0-9]{0,7})\)|(?:^|[\n\f])[ \t]*(?:chapitre\s+[IVXLC\d]+\s*[-–:]\s*(?:la\s+)?|r[èe]glement\s+de\s+la\s+)?zone\s+([A-Z0-9][A-Za-z0-9]{0,7})(?=[ \t]*(?:[\n\f]|$|[-–—:.])))/gi;
 
 /** Is this really a zone code (UA, URm1, 1AUh, N…) and not a word ("dans", "AGRICOLE")? */
 export function isZoneCode(s: string): boolean {
@@ -39,10 +39,10 @@ export function scanHeadings(text: string): Heading[] {
   HEADING.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = HEADING.exec(text)) !== null) {
-    const code = m[1] ?? m[2];
+    const code = m[1] ?? m[2] ?? m[3];
     if (!isZoneCode(code)) continue;
     const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);
-    out.push({ code, index: m.index, isToc: /\.{4,}/.test(after) });
+    out.push({ code, index: m.index, isToc: /\.{4,}|…{2,}|^[ \t.…]*(?:p\.\s?)?\d{1,3}[ \t]*(?:[\n\f]|$)/.test(after) });
   }
   return out;
 }
@@ -57,6 +57,9 @@ export function zoneCandidates(code: string): string[] {
   }
   return [...new Set(out)];
 }
+
+/** A zone can be called "UA-2+". */
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export interface ZoneChapter {
   text: string;
@@ -77,7 +80,7 @@ export function chapterByRunningHeader(
   code: string,
 ): { start: number; end: number } | null {
   if (!text.includes(PAGE_BREAK)) return null;
-  const spaced = code.split('').join(' ?'); // PDFs split codes: "URm 1", "UB c"
+  const spaced = code.split('').map(escaped).join(' ?'); // PDFs split codes: "URm 1", "UB c"
   // "Zone URm 1" (Lyon) or "ZONE URBAINE GÉNÉRALE (UG)" (Paris).
   const re = new RegExp(`(?:^|\\s)(?:[Zz]one|ZONE) (?:${spaced}|[^()]{3,80}\\(${spaced}\\))$`);
   const pages = text.split(PAGE_BREAK);
@@ -107,7 +110,7 @@ export function chapterByRunningHeader(
  * "ARTICLE US 1" (earlier ones are the table of contents) and run to the end.
  */
 function chapterByFirstArticle(text: string, code: string): number | null {
-  const re = new RegExp(`(?:^|[\\n\\f])ARTI ?CLE ${code}[ .]*1(?![\\d.]*\\d)`, 'g');
+  const re = new RegExp(`(?:^|[\\n\\f])ARTI ?CLE ${escaped(code)}[ .]*1(?![\\d.]*\\d)`, 'g');
   const last = [...text.matchAll(re)].pop();
   return last ? last.index + (/[\n\f]/.test(last[0][0]) ? 1 : 0) : null;
 }
@@ -116,15 +119,40 @@ function cap(text: string, maxChars: number): string {
   return text.length > maxChars ? text.slice(0, maxChars) : text;
 }
 
+/** Characters: about two pages. */
+const A_CHAPTER = 5000;
+
+/**
+ * The chapter a zone's heading opens. The same words also stand in lists of zones, contents
+ * pages and page headers, a few lines apart: the first stretch long enough is the chapter (a later
+ * part of the document can come back to the same zones), else the longest. It ends at the next real heading
+ * whose code is not this one or a sub-zone of it (a UM chapter keeps its UMa sections).
+ */
+function chapterFrom(text: string, headings: Heading[], code: string): { start: Heading; end: number } | null {
+  const c = code.toLowerCase();
+  let best: { start: Heading; end: number } | null = null;
+  for (const start of headings) {
+    if (best && best.end - best.start.index >= A_CHAPTER) break;
+    if (start.code.toLowerCase() !== c) continue;
+    const end = headings.find((h) => h.index > start.index && !h.code.toLowerCase().startsWith(c))?.index ?? text.length;
+    if (!best || end - start.index > best.end - best.start.index) best = { start, end };
+  }
+  return best;
+}
+
 /**
  * Return the chapter of `text` covering `zoneCode`. Falls back to the whole
  * (capped) text when no heading matches. Sub-zone headings under the matched
  * chapter (e.g. UCe1b inside a UC chapter) are kept, not treated as the end.
  */
 export function findZoneChapter(text: string, zoneCode: string, maxChars = 400_000): ZoneChapter {
+  // Real chapters only (drop table-of-contents entries).
+  const headings = scanHeadings(text).filter((h) => !h.isToc);
   for (const c of zoneCode ? zoneCandidates(zoneCode) : []) {
     const r = chapterByRunningHeader(text, c);
-    if (r) {
+    const titled = r && chapterFrom(text, headings, c);
+    // A header printed only on the pages of a table is inside the real chapter.
+    if (r && !(titled && titled.start.index <= r.start && titled.end >= r.end && titled.end - titled.start.index > 2 * (r.end - r.start))) {
       return {
         text: cap(text.slice(r.start, r.end), maxChars),
         matchedCode: c,
@@ -132,43 +160,24 @@ export function findZoneChapter(text: string, zoneCode: string, maxChars = 400_0
         firstPage: pageAt(text, r.start),
       };
     }
-    if (scanHeadings(text).some((h) => !h.isToc && h.code === c)) break; // exact heading wins over a parent
+    if (headings.some((h) => h.code === c)) break; // exact heading wins over a parent
   }
 
-  if (zoneCode && !scanHeadings(text).some((h) => !h.isToc)) {
+  if (zoneCode && !headings.length) {
     const start = chapterByFirstArticle(text, zoneCode);
     if (start !== null) {
       return { text: cap(text.slice(start), maxChars), matchedCode: zoneCode, whole: false, firstPage: pageAt(text, start) };
     }
   }
 
-  // Real chapters only (drop table-of-contents entries with dot leaders).
-  const headings = scanHeadings(text).filter((h) => !h.isToc);
   if (!headings.length || !zoneCode) {
     return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
   }
 
-  const cands = zoneCandidates(zoneCode).map((c) => c.toLowerCase());
-  let start: Heading | null = null;
-  let matched: string | null = null;
-  for (const cand of cands) {
-    // First real chapter for the most specific candidate that appears.
-    const h = headings.find((x) => x.code.toLowerCase() === cand);
-    if (h) {
-      start = h;
-      matched = h.code;
-      break;
-    }
-  }
-  if (!start || matched === null) {
-    return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
-  }
-
-  // Chapter ends at the next real heading whose code is NOT the matched code or a
-  // sub-zone of it (so a UM chapter keeps its UMa/UMb sub-sections).
-  const m = matched.toLowerCase();
-  const next = headings.find((h) => h.index > start!.index && !h.code.toLowerCase().startsWith(m));
-  const end = next ? next.index : text.length;
+  const found = zoneCandidates(zoneCode).map((c) => chapterFrom(text, headings, c)).find(Boolean);
+  if (!found) return { text: cap(text, Math.min(maxChars, 40_000)), matchedCode: null, whole: true };
+  const { start, end } = found;
+  const matched = start.code;
   return {
     text: cap(text.slice(start.index, end).trim(), maxChars),
     matchedCode: matched,

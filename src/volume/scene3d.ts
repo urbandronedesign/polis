@@ -5,22 +5,49 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ringsOf, topOf } from './blocks';
 import { emptyGroup, flatFace, floorLines, loop, prism, wallFace } from './mesh3d';
-import { edge } from './shape';
+import { edge, inside } from './shape';
 import { testLevels, type Model } from './model';
 import { createTools, type Mark, type ToolHooks } from './tools3d';
 import type { Pt } from './frame';
-import { groundAt, type Ground, type Site3D } from './site3d';
+import { groundAt, HALF, type Ground, type Site3D } from './site3d';
 import type { SunGrid } from './sunhours';
+import { clipRing } from '../context/geo';
+import { CARD, type Tree } from './maquette';
+import { boardMesh, capMeshes, crownRadius, dropGroup, reliefMesh, treeMeshes } from './maquette-scene';
+import { axes, type Cut } from './section';
+import type { Solid } from './shade';
+import { createSoftLight } from './softlight';
 
 const SUN_DISTANCE = 600;
 /** Half width (m) of the area that casts and receives shadows. */
 const SHADOW_HALF = 170;
+/** Still for this long (ms) before the soft light of the card model is worked out. */
+const STILL = 160;
+const BOARD_BOX = { x0: -HALF, y0: -HALF, x1: HALF, y1: HALF };
 
-const colour = (name: string) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888');
+/** The ground is drawn first, so that a layer can lie on it without being cut by its bumps (transit-scene.ts). */
+export const GROUND_ORDER = -2;
+
+export const colour = (name: string) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888');
+
+/** What an extra layer of the 3D view needs. */
+export interface Stage3D {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  orbit: OrbitControls;
+  host: HTMLElement;
+  canvas: HTMLCanvasElement;
+  render(): void;
+  /** Altitude drawn at y = 0. */
+  datum(): number;
+  volumes(): THREE.Mesh[];
+  /** Called after each image; returns how to stop. */
+  onDraw(f: () => void): () => void;
+}
 
 /** `street`: a point on the street side when known; the first view comes from there. */
 export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -42,7 +69,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   orbit.target.set(0, 5, 0);
   orbit.update();
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a2, 1.5));
+  const ambient = new THREE.HemisphereLight(0xffffff, 0xb8b2a2, 1.5);
+  scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -67,24 +95,56 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
 
   const context = new THREE.Group();
   const project = new THREE.Group();
-  scene.add(context, project);
+  /** Base and trees of the card model. */
+  const decor = new THREE.Group();
+  const woods = new THREE.Group();
+  scene.add(context, project, decor, woods);
+  const study = { background: scene.background as THREE.Color, ground: mats.ground.color.clone(), neighbour: mats.neighbour.color.clone(), existing: mats.existing.color.clone(), edges: mats.edges.color.clone() };
+  let card: { base: THREE.CanvasTexture; trees: Tree[] } | null = null;
+  let soft: ReturnType<typeof createSoftLight> | null = null;
+  let last: { site: Site3D | null; showExisting: boolean } = { site: null, showExisting: false };
   let volumes: THREE.Mesh[] = [];
   let z0 = model.project.baseZ; // altitude drawn at y = 0
 
   // --- render only when something changed ------------------------------------
+  const drawn = new Set<() => void>();
   let queued = false;
+  let still = 0;
+  let softFrame = 0;
+  /** While a picture is being made, the view waits. */
+  let posing = false;
+  /** Something of the picture changed while it was being made. */
+  let spoiled = false;
+  let gone = false;
+  function settle(): void {
+    clearTimeout(still);
+    cancelAnimationFrame(softFrame);
+    soft?.restart();
+    if (!soft || posing) return;
+    still = window.setTimeout(function more() {
+      if (soft && !soft.step()) softFrame = requestAnimationFrame(more);
+    }, STILL);
+  }
   function render(shadows = false): void {
+    if (posing || gone) return;
     if (shadows) renderer.shadowMap.needsUpdate = true;
+    settle();
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      if (posing) return;
+      // The soft light leaves the shadows of its last direction behind.
+      if (soft) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);
+      drawn.forEach((f) => f());
     });
   }
   orbit.addEventListener('change', () => render());
 
   function setSite(site: Site3D | null, showExisting: boolean): void {
+    spoiled = true;
+    last = { site, showExisting };
     emptyGroup(context);
     const g = site?.ground;
     if (g) {
@@ -94,19 +154,23 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mats.ground);
       m.receiveShadow = true;
+      m.renderOrder = GROUND_ORDER;
       context.add(m);
     } else {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), mats.ground);
       m.receiveShadow = true;
+      m.renderOrder = GROUND_ORDER;
       context.add(m);
     }
     for (const [mat, list] of [
       [mats.neighbour, site?.neighbours.filter((n) => !n.onParcel)],
       [mats.existing, showExisting ? site?.neighbours.filter((n) => n.onParcel) : []],
     ] as const) {
-      const geos = (list ?? []).map((n) => {
+      const geos = (list ?? []).flatMap((n) => {
         const base = Number.isFinite(n.groundZ) ? n.groundZ - z0 : 0;
-        return prism(n.ring, base - 1, base + (n.height ?? 0.2), n.holes);
+        // On the card model, buildings stop at the edge of the board.
+        const [ring, holes] = card ? [clipRing(n.ring, BOARD_BOX), n.holes.map((h) => clipRing(h, BOARD_BOX)).filter((h) => h.length > 2)] : [n.ring, n.holes];
+        return ring.length > 2 ? [prism(ring, base - 1, base + (n.height ?? 0.2), holes)] : [];
       });
       if (!geos.length) continue;
       const all = mergeGeometries(geos);
@@ -115,10 +179,145 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       m.castShadow = m.receiveShadow = true;
       context.add(m, new THREE.LineSegments(new THREE.EdgesGeometry(all, 30), mats.edges));
     }
+    drawDecor();
     render(true);
   }
 
+  function drawDecor(): void {
+    dropGroup(decor);
+    const ground = last.site?.ground ?? null;
+    if (card || cut) decor.add(boardMesh(ground, z0));
+    if (ground && (card || cut)) decor.add(reliefMesh(ground, z0));
+    planted = '';
+    drawTrees();
+  }
+  let planted = '';
+  /** Only the trees, and only when others are shown than before: this runs on every step of a drag. */
+  function drawTrees(): void {
+    if (!card) return dropGroup(woods);
+    // A tree standing where the project is drawn would stick out of it; one across the section would show as a hollow shell.
+    const free = card.trees.filter((t) => (last.showExisting || !model.project.blocks.some((b) => inside(t.at, b.outline)))
+      && (!cut || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > crownRadius(t.height)));
+    const now = free.map((t) => card!.trees.indexOf(t)).join();
+    if (now === planted && woods.children.length) return;
+    planted = now;
+    dropGroup(woods);
+    woods.add(treeMeshes(free, last.site?.ground ?? null, z0));
+  }
+
+  // --- the site cut open -----------------------------------------------------
+  const caps = new THREE.Group();
+  scene.add(caps);
+  let cut: { line: Cut; plane: THREE.Plane } | null = null;
+  /** Takes away what stands before the section line and fills what it cuts. */
+  function setCut(line: Cut | null, solids: Solid[]): void {
+    spoiled = true;
+    const was = !!cut;
+    dropGroup(caps);
+    cut = null;
+    renderer.clippingPlanes = [];
+    if (line) {
+      const { look } = axes(line);
+      // A finger's width before the filled faces, so that they are not cut themselves.
+      const plane = new THREE.Plane(new THREE.Vector3(look[0], 0, -look[1]), -(line.a[0] * look[0] + line.a[1] * look[1]) + 0.03);
+      cut = { line, plane };
+      renderer.clippingPlanes = [plane];
+      caps.add(capMeshes(line, solids, model.project, last.site?.ground ?? null, z0));
+    }
+    if (was !== !!cut) drawDecor();
+    else drawTrees();
+    render(true);
+  }
+  /** Turns the view so that the cut faces it. */
+  function faceCut(): void {
+    if (!cut) return;
+    const { look, at, length } = axes(cut.line);
+    const c = at(length / 2);
+    const far = Math.max(60, length * 0.95);
+    const y = model.project.baseZ - z0;
+    camera.position.set(c[0] - look[0] * far, y + far * 0.45, -(c[1] - look[1] * far));
+    orbit.target.set(c[0], y + far * 0.12, -c[1]);
+    orbit.update();
+    render(true);
+  }
+
+  /** Card model: white blocks, painted base, trees, soft light. Null: the plain study view. */
+  function setCard(next: { base: HTMLCanvasElement; trees: Tree[] } | null): void {
+    spoiled = true;
+    card?.base.dispose();
+    soft?.dispose();
+    soft = null;
+    card = null;
+    if (next) {
+      const base = new THREE.CanvasTexture(next.base);
+      base.colorSpace = THREE.SRGBColorSpace;
+      base.anisotropy = 8;
+      card = { base, trees: next.trees };
+      soft = createSoftLight(renderer, scene, camera, sun, ambient);
+    }
+    scene.background = card ? new THREE.Color(CARD.table) : study.background;
+    mats.ground.map = card?.base ?? null;
+    mats.ground.needsUpdate = true;
+    mats.ground.color.copy(card ? new THREE.Color('#fff') : study.ground);
+    mats.neighbour.color.copy(card ? new THREE.Color(CARD.block) : study.neighbour);
+    mats.existing.color.copy(card ? new THREE.Color(CARD.existing) : study.existing);
+    mats.edges.color.copy(card ? new THREE.Color(CARD.edge) : study.edges);
+    // Shade from both faces: the plain view only needs the far one, but light would then creep in under the walls.
+    for (const m of [mats.neighbour, mats.existing, mats.building]) m.shadowSide = card ? THREE.DoubleSide : null;
+    ambient.intensity = card ? 2.7 : 1.5;
+    const half = card ? HALF * Math.SQRT2 : SHADOW_HALF;
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half });
+    sun.shadow.camera.updateProjectionMatrix();
+    setSite(last.site, last.showExisting);
+  }
+
+  /** The view as it is, `width` pixels wide, with its credit on a line below. Null when the drawing changed meanwhile. */
+  async function picture(width: number, credit: string): Promise<Blob | null> {
+    const ratio = renderer.getPixelRatio();
+    clearTimeout(still);
+    cancelAnimationFrame(softFrame);
+    if (posing) return null;
+    posing = true;
+    spoiled = false;
+    orbit.enabled = false;
+    const light = soft;
+    try {
+      renderer.setPixelRatio(Math.max(ratio, width / Math.max(1, host.clientWidth)));
+      if (light) {
+        light.restart();
+        while (!light.step()) {
+          await new Promise((r) => { setTimeout(r, 0); });
+          if (spoiled) return null;
+        }
+      } else {
+        renderer.shadowMap.needsUpdate = true;
+        renderer.render(scene, camera);
+      }
+      const out = document.createElement('canvas');
+      const line = Math.round(canvas.width / 50);
+      out.width = canvas.width;
+      out.height = canvas.height + 2 * line;
+      const c = out.getContext('2d')!;
+      c.fillStyle = '#fff';
+      c.fillRect(0, 0, out.width, out.height);
+      c.drawImage(canvas, 0, 0);
+      c.fillStyle = '#1c1b16';
+      c.font = `${line * 0.8}px sans-serif`;
+      c.textBaseline = 'middle';
+      c.fillText(credit, line, canvas.height + line, out.width - 2 * line);
+      return await new Promise((r) => { out.toBlob(r, 'image/png'); });
+    } finally {
+      posing = false;
+      if (!gone) {
+        orbit.enabled = true;
+        renderer.setPixelRatio(ratio);
+        render(true);
+      }
+    }
+  }
+
   function update(): void {
+    spoiled = true;
     emptyGroup(project);
     const p = model.project;
     const y = p.baseZ - z0;
@@ -141,6 +340,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
         project.add(new THREE.Mesh(wallFace(w.a, w.b, y + z1, y + z2), mats.picked));
       }
     }
+    drawTrees();
     tools.refresh();
     render(true);
   }
@@ -182,6 +382,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   }
 
   function setSun(v: [number, number, number]): void {
+    spoiled = true;
     const up = v[2] > 0.01;
     sun.intensity = up ? 1.8 : 0;
     sun.position.set(v[0], v[2], -v[1]).multiplyScalar(SUN_DISTANCE);
@@ -198,6 +399,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     point: new THREE.PointsMaterial({ color: colour('--marginal'), size: 9, sizeAttenuation: false, depthTest: false }),
   };
   function show(marks: Mark[]): void {
+    if (posing || (!marks.length && !overlay.children.length)) return;
     emptyGroup(overlay);
     const y = model.project.baseZ - z0;
     for (const m of marks) {
@@ -206,13 +408,18 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
           : m.kind === 'outline' ? loop(m.ring, y + m.z, markMats.line)
             : new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(m.p[0], y + m.z, -m.p[1])]), markMats.point));
     }
-    render();
+    // The pointer passing over the building must not undo the soft light.
+    if (soft?.ready && !queued && !posing) soft.under(overlay);
+    else render();
   }
   const tools = createTools({
     canvas, model, parcel, hooks, show,
     aim(ray, x, y) {
       const b = canvas.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
+      // What the section took away cannot be picked.
+      ray.near = 0;
+      if (cut && cut.plane.distanceToPoint(ray.ray.origin) < 0) ray.near = ray.ray.distanceToPlane(cut.plane) ?? Infinity;
     },
     pixelSize: (at) => (2 * camera.position.distanceTo(at) * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight),
     volumes: () => volumes,
@@ -230,6 +437,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   const resize = new ResizeObserver(() => {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!w || !h) return;
+    spoiled = true;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -238,11 +446,46 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   });
   resize.observe(host);
 
+  const stage: Stage3D = {
+    scene, camera, orbit, host, canvas,
+    render: () => render(),
+    datum: () => z0,
+    volumes: () => volumes,
+    onDraw(f) {
+      drawn.add(f);
+      return () => { drawn.delete(f); };
+    },
+  };
+
   return {
+    stage,
     update,
     setSite,
     setSun,
     setSunMap,
+    setCard,
+    setCut,
+    faceCut,
+    /** Ground position of what is under a pixel of the page, taken just inside the face that is hit. */
+    pointAt(x: number, y: number): Pt | null {
+      const b = canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
+      if (cut && cut.plane.distanceToPoint(ray.ray.origin) < 0) ray.near = ray.ray.distanceToPlane(cut.plane) ?? Infinity;
+      const faces = caps.children.flatMap((g) => meshes(g as THREE.Group));
+      const hit = ray.intersectObjects([...volumes, ...meshes(context), ...faces], false)[0];
+      if (!hit || hit.object.userData.block !== undefined || hit.object.name === 'projet') return null;
+      if (cut && faces.includes(hit.object as THREE.Mesh)) {
+        // On a cut face: the building is just behind it, whatever the angle of view.
+        const inward = cut.plane.normal;
+        return [hit.point.x + inward.x * 0.1, -(hit.point.z + inward.z * 0.1)];
+      }
+      const p = hit.point.addScaledVector(ray.ray.direction, 0.15);
+      return [p.x, -p.z];
+    },
+    picture,
+    /** Whether the soft light is finished (browser tests). */
+    settled: () => !soft || soft.ready,
     setDatum(z: number) { z0 = z; },
     tools,
     /** Outline of the first volume read back from the mesh on screen (used to check both views agree). */
@@ -257,8 +500,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       return [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
     },
     /** Draws now and waits for the graphics card, for speed tests. */
-    drawNow() {
-      renderer.shadowMap.needsUpdate = true;
+    drawNow(shadows = true) {
+      renderer.shadowMap.needsUpdate = shadows;
       renderer.render(scene, camera);
       const gl = renderer.getContext();
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -274,13 +517,24 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       const o = new THREE.Vector3(p[0], z - z0, -p[1]);
       return suns.filter(([x, y, u]) => !new THREE.Raycaster(o, new THREE.Vector3(x, u, -y)).intersectObjects(solid).length).length;
     },
+    /** What the graphics card holds and drew last (leak and load tests). */
+    load: () => ({ ...renderer.info.memory, triangles: renderer.info.render.triangles, calls: renderer.info.render.calls }),
     gpu(): string {
       const gl = renderer.getContext();
       const x = gl.getExtension('WEBGL_debug_renderer_info');
       return x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : 'inconnu';
     },
     dispose() {
+      gone = spoiled = true;
+      dropGroup(woods);
       resize.disconnect();
+      posing = true;
+      clearTimeout(still);
+      cancelAnimationFrame(softFrame);
+      soft?.dispose();
+      card?.base.dispose();
+      dropGroup(decor);
+      dropGroup(caps);
       tools.dispose();
       setSunMap(null, null);
       orbit.dispose();

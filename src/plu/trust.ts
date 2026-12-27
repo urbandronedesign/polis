@@ -26,10 +26,20 @@ export interface TierAFacts {
   citation: Citation;
   /** Prescriptions surfaciques/linéaires and SUP touching the parcel. */
   prescriptions: string[];
+  /** Prescriptions whose official type is the subject of a rule. Quoted as published, never read as a value. */
+  planRules?: PlanRule[];
   servitudes: string[];
   /** True when the parcel is governed by the Règlement National d'Urbanisme. */
   isRnu: boolean;
 }
+
+export interface PlanRule { key: RuleKey; text: string }
+
+/** CNIG types with a rule of the same subject. 11 (implantation), 40 and 42 mix several subjects: left in the list only. */
+const PLAN_RULES: Record<string, RuleKey> = { '38': 'ces', '39': 'hauteur_max_m', '41': 'aspect_exterieur', '44': 'stationnement_per_logement' };
+
+export const planRulesOf = (typed: { type: string; text: string }[] = []): PlanRule[] =>
+  typed.flatMap(({ type, text }) => (PLAN_RULES[type] && !/en limite de parcelle$/.test(text) ? [{ key: PLAN_RULES[type], text }] : []));
 
 /** Subset of RuleKey the Python engine consumes directly. */
 const ENGINE_KEYS: ReadonlySet<RuleKey> = new Set<RuleKey>([

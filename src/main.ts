@@ -9,7 +9,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { createMap, type BaseLayer } from './map/map';
 import { geocode } from './data/geocode';
 import { fetchParcelDossier, type ParcelDossier } from './plu/fetch';
-import { windAt } from './data/wind';
+import { hourlyTempAt, windAt } from './data/wind';
+import { climateAt } from './data/climate';
 import { centroid } from './data/geometry';
 import { fetchSiteData, type SiteData } from './site/site';
 import { fetchReglementText } from './plu/documents';
@@ -19,7 +20,7 @@ import { extractRules } from './plu/extract';
 import { confirmRule, markUndetermined } from './plu/rules';
 import { toFeasibilityPluRules } from './plu/trust';
 import { ollamaAvailable } from './llm/ollama';
-import { renderDossier, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
+import { renderRulesPanel, renderSitePanel, renderSynthesis, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
 import { renderBrief, type BriefHandlers } from './ui/brief';
 import { openSettings } from './ui/settings';
 import { openWorkshopHandle } from './volume/handle';
@@ -54,7 +55,7 @@ const parcelMap = createMap(mapEl);
 // (e.g. `await __kb.stats()`, `await __kb.exportAll()`). Stripped in prod builds.
 if (import.meta.env.DEV) (window as unknown as { __kb: typeof kb }).__kb = kb;
 
-type View = 'dossier' | 'brief';
+type View = 'site' | 'rules' | 'brief';
 interface State {
   dossier: ParcelDossier | null;
   site: SiteData | null;
@@ -62,7 +63,7 @@ interface State {
   brief: Brief | null;
   review: BriefReview | null;
 }
-let state: State = { dossier: null, site: null, view: 'dossier', brief: null, review: null };
+let state: State = { dossier: null, site: null, view: 'site', brief: null, review: null };
 
 renderEmpty(dock, chooseProject);
 
@@ -70,9 +71,12 @@ renderEmpty(dock, chooseProject);
 
 if (!SHOW_CAPACITY) document.querySelector<HTMLElement>('[data-step="feasibility"]')?.style.setProperty('display', 'none');
 
-function setRail(step: 'parcel' | 'dossier' | 'brief' | 'volume' | 'feasibility'): void {
+function setRail(step: View | 'volume'): void {
   document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((b) => {
+    b.disabled = !state.dossier && b.dataset.step !== 'site';
     b.classList.toggle('on', b.dataset.step === step);
+    if (b.dataset.step === step) b.setAttribute('aria-current', 'step');
+    else b.removeAttribute('aria-current');
   });
 }
 
@@ -83,10 +87,13 @@ function rerender(): void {
   }
   if (state.view === 'brief' && state.brief) {
     setRail('brief');
-    renderBrief(dock, state.brief, state.review, briefHandlers);
+    renderBrief(dock, state.brief, state.review, briefHandlers, renderSynthesis(state.dossier, state.site));
+  } else if (state.view === 'rules') {
+    setRail('rules');
+    renderRulesPanel(dock, state.dossier, handlers);
   } else {
-    setRail('dossier');
-    renderDossier(dock, state.dossier, handlers, state.site);
+    setRail('site');
+    renderSitePanel(dock, state.dossier, handlers, state.site);
   }
   if (document.getElementById('workshop')) setRail('volume'); // site data can arrive while it is open
 }
@@ -134,7 +141,7 @@ const handlers: DossierHandlers = {
     if (!state.dossier) return;
     const gpuDocId = state.dossier.tierA.gpuDocId;
     if (!gpuDocId) {
-      alert('Aucun identifiant de document GPU pour cette parcelle (RNU ?).');
+      alert('Le Géoportail de l’urbanisme n’a pas de document pour cette parcelle : il n’y a pas de règlement à récupérer ici.');
       return;
     }
     const ta = reglementBox();
@@ -197,7 +204,7 @@ const handlers: DossierHandlers = {
     else localStorage.removeItem(`polis.voie.${d.parcel.id}`);
     rerender();
   },
-  onVolume: () => openVolume(),
+  onStep: (step) => goTo(step),
   onMaps() {
     const p = state.dossier?.parcel;
     if (!p) return;
@@ -224,7 +231,12 @@ function openVolume(): void {
   if (document.getElementById('workshop')) return;
   setRail('volume');
   void import('./volume/workshop')
-    .then((m) => m.openWorkshop(d, rerender, saveNow))
+    .then((m) => {
+      // Meanwhile: a second click, or another parcel.
+      if (document.getElementById('workshop')) return;
+      if (state.dossier === d) m.openWorkshop(d, rerender, saveNow);
+      rerender();
+    })
     .catch((e: Error) => { alert(`Atelier volume indisponible : ${e.message}`); rerender(); });
 }
 
@@ -263,10 +275,7 @@ const briefHandlers: BriefHandlers = {
     const cfg = buildFeasibilityConfig(rules, state.brief, state.dossier.terrainAreaM2);
     downloadJson(cfg, `feasibility-${state.dossier.parcel.id.replace(/\s+/g, '-')}.json`);
   },
-  onBack() {
-    state.view = 'dossier';
-    rerender();
-  },
+  onBack: () => goTo('site'),
 };
 
 // --- project file ----------------------------------------------------------
@@ -288,7 +297,7 @@ function chooseProject(): void {
 let opening = false;
 async function openFile(file: File): Promise<void> {
   if (opening) return;
-  if (document.getElementById('workshop')) return alert('Revenez d’abord au dossier, puis ouvrez le projet.');
+  if (document.getElementById('workshop')) return alert('Fermez d’abord l’atelier volume, puis ouvrez le projet.');
   opening = true;
   try {
     const done = await openProject(await file.text(), selectAt);
@@ -462,7 +471,7 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
 
     state.dossier = dossier;
     state.site = null;
-    state.view = 'dossier';
+    state.view = 'site';
     state.brief = null;
     state.review = null;
     parcelMap.showParcel(dossier.parcel.geometry);
@@ -483,6 +492,18 @@ async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null>
             site.wind = w;
             rerender();
           });
+          // Hour by hour comes from the wind's own file, so it never costs a download of its own.
+          const hourly = wind.then(() => hourlyTempAt(dossier.parcel.codeInsee)).catch(() => 'missing' as const);
+          void climateAt(dossier.parcel.codeInsee, { lon: lon0, lat: lat0, alt: site.topography?.elevationM ?? null })
+            .catch((e: Error) => { console.warn('Climat', e); return null; })
+            .then(async (c) => {
+              const mine = () => state.site === site;
+              if (!mine()) return;
+              site.climate = c;
+              rerender();
+              site.hourly = await hourly;
+              if (mine()) rerender();
+            });
         }
       })
       .catch((e: Error) => {
@@ -505,8 +526,11 @@ parcelMap.onPick((lon, lat) => void selectAt(lon, lat));
 // --- search ----------------------------------------------------------------
 
 let searchTimer: number | undefined;
+/** Enter came before the results of what is typed: open the first one when they arrive. */
+let enterWaits = false;
 searchInput.addEventListener('keydown', (e) => {
   const list = [...searchResults.children] as HTMLElement[];
+  if (e.key === 'Enter' && !list.length) enterWaits = true;
   if (searchResults.hidden || !list.length) return;
   const at = list.findIndex((x) => x.ariaSelected === 'true');
   if (e.key === 'Enter') {
@@ -523,6 +547,10 @@ searchInput.addEventListener('keydown', (e) => {
 searchInput.addEventListener('input', () => {
   window.clearTimeout(searchTimer);
   const q = searchInput.value;
+  // The list of the previous words must not be opened by mistake.
+  searchResults.replaceChildren();
+  searchResults.hidden = true;
+  enterWaits = false;
   searchTimer = window.setTimeout(async () => {
     if (q.trim().length < 3) {
       searchResults.hidden = true;
@@ -530,6 +558,7 @@ searchInput.addEventListener('input', () => {
     }
     try {
       const hits = await geocode(q);
+      if (searchInput.value !== q) return; // a slow answer to older words
       searchResults.replaceChildren();
       for (const h of hits) {
         const li = document.createElement('li');
@@ -542,6 +571,8 @@ searchInput.addEventListener('input', () => {
         searchResults.append(li);
       }
       searchResults.hidden = hits.length === 0;
+      if (enterWaits) (searchResults.firstElementChild as HTMLElement | null)?.click();
+      enterWaits = false;
     } catch {
       searchResults.hidden = true;
     }
@@ -597,6 +628,14 @@ function showChat(on: boolean): void {
 }
 chatToggle.addEventListener('click', () => showChat(chatBox.hidden));
 
+/** The site first (Site, Règles), the project second (Brief, Volume). Nothing is locked: the order is a guide. */
+function goTo(step: View | 'volume'): void {
+  if (step === 'volume') return openVolume();
+  if (step === 'brief') return openBrief();
+  state.view = step;
+  rerender();
+}
+
 // --- stepper navigation ----------------------------------------------------
 
 document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
@@ -605,11 +644,7 @@ document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
     const step = btn.dataset.step;
     // The workshop covers the dossier and the brief: going there closes it (the drawing is saved).
     if (step !== 'volume') openWorkshopHandle()?.close();
-    if (step === 'brief' || step === 'feasibility') openBrief();
-    else if (step === 'volume') openVolume();
-    else {
-      state.view = 'dossier';
-      rerender();
-    }
+    if (step === 'maps') handlers.onMaps();
+    else goTo(step === 'feasibility' ? 'brief' : step as View | 'volume');
   });
 });

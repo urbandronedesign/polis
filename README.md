@@ -1,8 +1,8 @@
 # Polis — Site + PLU Dossier & Feasibility (France)
 
-A **teaching tool for a design school** (not for commercial work): pick a French parcel and get a **cited Site + PLU dossier**
-(zoning, règlement, cadastre, sun/risks/transport/topography/climate), then enter the **client brief**
-and get an early **feasibility read** — before design starts. Local, single-user, private.
+A **teaching tool for a design school** (not for commercial work): it starts with the **analysis of a site**
+(climate, sun, relief, risks, transport, maps, then the PLU rules, each with its source). The **project comes second**: a brief that
+starts from what the site says, then volumes in 2D and 3D. Local, single-user, private.
 
 > **Status:** 🚧 MVP feature-complete (A–D). The **feasibility engine**
 > ([`polis_feasibility/`](./polis_feasibility)) and **Milestones A–D** — parcel + PLU legal-trust core,

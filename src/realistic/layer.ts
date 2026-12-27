@@ -12,6 +12,7 @@ import { flatFace, floorLines, loop, prism, wallFace } from '../volume/mesh3d';
 import type { Pick } from '../volume/model';
 import { edge } from '../volume/shape';
 import type { Mark, Stage } from '../volume/tools3d';
+import { groundMesh } from './ground';
 
 type Cesium = typeof CesiumNS;
 export type Layer = ReturnType<typeof createLayer>;
@@ -19,6 +20,8 @@ export type Layer = ReturnType<typeof createLayer>;
 const FACE = '#F4F1E9';
 const LINE = '#2F5170';
 const PICKED = '#E0A100';
+const GROUND = '#CFC8B8';
+const RIM = '#A89F8B';
 
 export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   const { scene, camera } = viewer;
@@ -34,6 +37,7 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   });
 
   const solid = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
+  const ground = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
   const marks = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
   let meshes: THREE.Mesh[] = [];
   let last: { blocks: Block[]; pick: Pick | null } = { blocks: [], pick: null };
@@ -103,6 +107,16 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
     scene.requestRender();
   }
 
+  /** Plain ground under what is hidden. `height`: metres above the building's lowest floor. */
+  function setGround(areas: { outline: [number, number][]; holes: [number, number][][] }[], height: (p: [number, number]) => number): void {
+    ground.removeAll();
+    // Just under the floor, so the two do not fight.
+    const { top, rim, under } = groundMesh(areas, (p) => height(p) - 0.05);
+    add(ground, [top], GROUND, { flat: true });
+    add(ground, [rim, under], RIM, { flat: true });
+    scene.requestRender();
+  }
+
   function show(list: Mark[]): void {
     marks.removeAll();
     const faces = list.flatMap((m) => (m.kind === 'wall' ? [wallFace(m.a, m.b, m.z0, m.z1)] : m.kind === 'flat' ? [flatFace(m.rings, m.z)] : []));
@@ -147,24 +161,44 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   return {
     stage,
     setVolumes,
+    setGround,
     /** Ellipsoidal height of the building's lowest floor. */
     setBase(h: number) {
       matrix = place(h);
       inverse = C.Matrix4.inverseTransformation(matrix, new C.Matrix4());
       setVolumes(last.blocks, last.pick);
     },
-    /** Where a point is on the page (browser tests). */
-    pixel(p: [number, number], up: number): [number, number] {
+    /** Ground point under a pixel of the page, on the given heights; null towards the sky. */
+    onGround(x: number, y: number, height: (p: [number, number]) => number): [number, number] | null {
+      const ray = new THREE.Raycaster();
+      stage.aim(ray, x, y);
+      const { origin: o, direction: d } = ray.ray;
+      let p: [number, number] | null = null;
+      for (let i = 0, z = 0; i < 5; i++) {
+        const t = (z - o.y) / d.y;
+        if (!(d.y < -0.02) || !(t > 0)) return null;
+        p = [o.x + d.x * t, -(o.z + d.z * t)];
+        z = height(p);
+      }
+      return p;
+    },
+    /** Where a point is on the page; null behind the camera. */
+    screen(p: [number, number], up: number): [number, number] | null {
       const v = C.Matrix4.multiplyByPoint(matrix, new C.Cartesian3(p[0], p[1], up), new C.Cartesian3());
-      const q = C.SceneTransforms.worldToWindowCoordinates(scene, v)!;
+      const ahead = C.Cartesian3.dot(C.Cartesian3.subtract(v, camera.positionWC, new C.Cartesian3()), camera.directionWC);
+      const q = ahead > 0.5 ? C.SceneTransforms.worldToWindowCoordinates(scene, v) : undefined;
+      if (!q) return null;
       const b = canvas.getBoundingClientRect();
       return [b.left + q.x, b.top + q.y];
     },
+    /** The same, for a point known to be in sight (browser tests). */
+    pixel(p: [number, number], up: number): [number, number] { return this.screen(p, up)!; },
     dispose() {
       stage.drawButtons(false);
       stage.holdCamera(false);
       scene.light = light;
       scene.primitives.remove(solid);
+      scene.primitives.remove(ground);
       scene.primitives.remove(marks);
       meshes.forEach((m) => m.geometry.dispose());
     },
