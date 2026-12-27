@@ -1,6 +1,6 @@
 /** The open workshop, as seen from outside it (the assistant). Null when it is closed. */
 
-import type { Model } from './model';
+import type { Model, Project } from './model';
 
 export interface SunReading {
   /** 'off' = the map is not displayed, so nothing was computed. */
@@ -15,6 +15,8 @@ export interface SunReading {
 export interface WorkshopHandle {
   parcelId: string;
   model: Model;
+  /** The drawing as it would be saved now. */
+  drawing(): { corners: string; project: Project };
   /** m² of the building outside the parcel. */
   outside(): number;
   sun(): SunReading;

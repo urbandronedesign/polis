@@ -1,0 +1,113 @@
+/**
+ * The project file (.polis): one parcel's own work, to save, hand in or move to
+ * another computer. Never in it: keys, conversations, and PLU rules, because each
+ * person confirms those themselves.
+ */
+
+import { blankBrief, type Brief, type BriefUse } from '../brief/brief';
+import type { Geometry, Position } from '../data/apicarto';
+import { MAX_LEVELS, type Block } from '../volume/blocks';
+import type { Pt } from '../volume/frame';
+import type { Project } from '../volume/model';
+
+export interface Drawing {
+  /** The parcel's corners when it was drawn: tells when the cadastre has changed since. */
+  corners: string;
+  project: Project;
+}
+
+export interface ProjectFile {
+  format: 'polis';
+  version: 1;
+  savedAt: string;
+  /** `at`: a point inside the parcel, to find it again. */
+  parcel: { id: string; at: [number, number] };
+  drawing: Drawing | null;
+  brief: Brief | null;
+  streetWidthM: number | null;
+}
+
+const MAX_BYTES = 2_000_000;
+const USES: BriefUse[] = ['residential_sale', 'residential_rent', 'office', 'retail', 'mixed'];
+
+export class BadFile extends Error {}
+const need = (ok: unknown, what: string): void => { if (!ok) throw new BadFile(`Fichier Polis abîmé (${what}).`); };
+const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max;
+
+function ring(v: unknown): Pt[] {
+  need(Array.isArray(v) && v.length >= 3 && v.length <= 1000 && v.every((p) => Array.isArray(p) && p.length === 2 && p.every((c) => num(c, -5000, 5000))), 'contour');
+  return (v as Pt[]).map(([x, y]) => [x, y]);
+}
+
+function block(v: unknown): Block {
+  if (!obj(v)) throw new BadFile('Fichier Polis abîmé (volume).');
+  const { id, outline, holes, from, levels, floorH } = v;
+  need(num(id, 0, 1e9) && Number.isInteger(id) && num(from, 0, 500) && num(levels, 1, MAX_LEVELS) && Number.isInteger(levels) && num(floorH, 2, 8) && Array.isArray(holes) && holes.length <= 100, 'volume');
+  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number };
+}
+
+export function readDrawing(v: unknown): Drawing {
+  if (!obj(v) || !obj(v.project) || typeof v.corners !== 'string') throw new BadFile('Fichier Polis abîmé (dessin).');
+  const { blocks, baseZ, testRule, testSides } = v.project;
+  need(Array.isArray(blocks) && blocks.length <= 500 && num(baseZ, -500, 9000), 'dessin');
+  const list = (blocks as unknown[]).map(block);
+  need(new Set(list.map((b) => b.id)).size === list.length, 'volumes en double');
+  const sides = Array.isArray(testSides) ? testSides.filter((s): s is number => Number.isInteger(s) && num(s, 0, 1000)) : [];
+  return { corners: v.corners, project: { blocks: list, baseZ: baseZ as number, testRule: testRule === true, testSides: sides } };
+}
+
+function readBrief(v: unknown, parcelId: string): Brief {
+  if (!obj(v)) throw new BadFile('Fichier Polis abîmé (brief).');
+  const out = blankBrief(parcelId);
+  for (const k of ['targetGfaM2', 'avgUnitShabM2', 'targetStoreys', 'targetHeightM', 'budgetEur', 'timelineMonths', 'landPriceEur'] as const) {
+    need(v[k] === null || v[k] === undefined || num(v[k], -1e12, 1e12), 'brief');
+    out[k] = (v[k] as number | null | undefined) ?? null;
+  }
+  if (USES.includes(v.use as BriefUse)) out.use = v.use as BriefUse;
+  for (const k of ['sustainabilityGoals', 'goal'] as const) if (typeof v[k] === 'string') out[k] = v[k].slice(0, 20_000);
+  return out;
+}
+
+/** The file may come from anyone: only known fields are kept, each one checked. */
+export function readProjectFile(text: string): ProjectFile {
+  need(text.length <= MAX_BYTES, 'trop gros');
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    throw new BadFile('Ce fichier n’est pas un projet Polis.');
+  }
+  if (!obj(v) || v.format !== 'polis') throw new BadFile('Ce fichier n’est pas un projet Polis.');
+  if (v.version !== 1) throw new BadFile('Ce projet vient d’une version plus récente de Polis : mettez Polis à jour.');
+  const p = v.parcel;
+  if (!obj(p) || typeof p.id !== 'string' || !/^[\w -]{1,40}$/.test(p.id) || !Array.isArray(p.at) || !num(p.at[0], -180, 180) || !num(p.at[1], -90, 90)) throw new BadFile('Fichier Polis abîmé (parcelle).');
+  return {
+    format: 'polis', version: 1, savedAt: typeof v.savedAt === 'string' ? v.savedAt : '',
+    parcel: { id: p.id, at: [p.at[0], p.at[1]] },
+    drawing: v.drawing == null ? null : readDrawing(v.drawing),
+    brief: v.brief == null ? null : readBrief(v.brief, p.id),
+    streetWidthM: num(v.streetWidthM, 0.1, 500) ? v.streetWidthM : null,
+  };
+}
+
+/** A point surely inside: the mean of the corners falls outside an L-shaped parcel, on the neighbour. */
+export function pointInside(g: Geometry): [number, number] {
+  const polys = (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]) as Position[][][];
+  let best = { w: -1, at: [0, 0] as [number, number] };
+  for (const rings of polys) {
+    const ys = rings[0].map((p) => p[1]);
+    const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+    for (let i = 1; i < 16; i++) {
+      const y = lo + ((hi - lo) * i) / 16;
+      const xs = rings.flatMap((r) => r.flatMap(([x1, y1], k) => {
+        const [x2, y2] = r[(k + 1) % r.length];
+        return y1 > y !== y2 > y ? [x1 + ((y - y1) / (y2 - y1)) * (x2 - x1)] : [];
+      })).sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > best.w) best = { w: xs[k + 1] - xs[k], at: [(xs[k] + xs[k + 1]) / 2, y] };
+    }
+  }
+  return best.at;
+}
+
+export const fileName = (parcelId: string, day: string): string => `polis-${parcelId.replace(/\s+/g, '-')}-${day}.polis`;

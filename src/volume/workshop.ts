@@ -35,7 +35,7 @@ function loadProject(key: string, corners: string): { project: Project; moved: b
   }
 }
 
-export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void {
+export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave: () => void): void {
   const [lon, lat] = centroid(dossier.parcel.geometry);
   const frame = makeFrame(lon, lat);
   const parts = outerRings(dossier.parcel.geometry, frame).sort((a, b) => signedArea(b) - signedArea(a));
@@ -75,6 +75,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
       el('strong', {}, `Atelier volume — ${dossier.parcel.id}`),
       el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'), notice,
       el('span', { style: 'flex:1' }),
+      el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => onSave() }, 'Enregistrer le projet'),
       el('button', { class: 'btn', title: 'Modèle 3D de Google, avec votre clé Cesium', onclick: (e) => {
         const from = e.currentTarget as HTMLElement;
         void import('../realistic/view').then((m) => {
@@ -439,6 +440,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void): void 
   setWorkshopHandle({
     parcelId: dossier.parcel.id,
     model,
+    drawing: () => ({ corners: saved?.moved && model.project === saved.project ? '' : corners, project: model.project }),
     outside: () => outsideOf(model.project.blocks, parts),
     sun: () => (!mapOn ? { state: 'off', day }
       : !grid || model.project !== gridFor ? { state: 'waiting', day }

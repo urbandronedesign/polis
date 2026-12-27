@@ -25,6 +25,8 @@ export interface DossierHandlers {
   onVolume(): void;
   onPrint(): void;
   onDownloadMd(): void;
+  onSaveProject(): void;
+  onOpenProject(): void;
 }
 
 function fmtRuleValue(rule: PluRule): string {
@@ -35,13 +37,14 @@ function fmtRuleValue(rule: PluRule): string {
   return String(rule.value);
 }
 
-export function renderEmpty(dock: HTMLElement): void {
+export function renderEmpty(dock: HTMLElement, onOpenProject: () => void): void {
   clear(dock);
   dock.append(
     el('div', { class: 'dock-empty' },
       el('p', { class: 'eyebrow' }, 'Parcelle'),
       el('p', { class: 'muted' },
         'Cliquez une parcelle sur la carte, ou cherchez une adresse pour lancer le dossier Site + PLU.'),
+      el('div', { class: 'actions' }, el('button', { class: 'btn', title: 'Ctrl+O', onclick: () => onOpenProject() }, 'Ouvrir un projet…')),
     ),
   );
 }
@@ -377,6 +380,10 @@ export function renderDossier(
       el('button', { class: 'btn primary', onclick: () => handlers.onPrint() }, 'Exporter en PDF'),
       el('button', { class: 'btn', onclick: () => handlers.onDownloadMd() }, 'Markdown'),
       el('button', { class: 'btn', onclick: () => handlers.onVolume() }, 'Atelier volume 2D + 3D')),
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => handlers.onSaveProject() }, 'Enregistrer le projet'),
+      el('button', { class: 'btn', title: 'Ctrl+O', onclick: () => handlers.onOpenProject() }, 'Ouvrir un projet…')),
+    el('p', { class: 'srcline' }, 'Le fichier .polis contient la parcelle, le dessin, le brief et la largeur de voie. Ni clés, ni conversations, ni règles PLU : chacun les confirme lui-même.'),
   );
   dock.append(el('p', { class: 'disclaimer' }, DISCLAIMER));
 

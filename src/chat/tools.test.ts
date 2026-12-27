@@ -124,7 +124,7 @@ it('missing site data reads as "non récupéré", never as none', async () => {
 describe('actions', () => {
   const workshop = () => {
     const model = createModel({ blocks: oneBlock(square, 4, 3), baseZ: 0, testRule: false, testSides: [] });
-    return { parcelId: 'AB 12', model, outside: () => 0, sun: () => ({ state: 'off' as const, day: '2026-06-21' }) };
+    return { parcelId: 'AB 12', model, drawing: () => ({ corners: '', project: model.project }), outside: () => 0, sun: () => ({ state: 'off' as const, day: '2026-06-21' }) };
   };
   it('changes the building after a click, as one undo step', async () => {
     const w = workshop();
@@ -233,7 +233,7 @@ describe('conversation loop', () => {
     const model = createModel({ blocks: oneBlock(square, 4, 3), baseZ: 0, testRule: false, testSides: [] });
     const stop = new AbortController();
     const { host } = await setup({
-      workshop: () => ({ parcelId: 'AB 12', model, outside: () => 0, sun: () => ({ state: 'off', day: '' }) }),
+      workshop: () => ({ parcelId: 'AB 12', model, drawing: () => ({ corners: '', project: model.project }), outside: () => 0, sun: () => ({ state: 'off', day: '' }) }),
       approve: (_p, signal) => new Promise((r) => { signal.addEventListener('abort', () => r(false)); stop.abort(); }),
     });
     const t = turn(host, () => use('modifier_volume', '{"niveaux":7}'), { signal: stop.signal });

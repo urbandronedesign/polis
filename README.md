@@ -57,6 +57,7 @@ npm start              # after a build: the same app in an ordinary browser, htt
 - Drawings and the PLU knowledge base are in `%LOCALAPPDATA%\Polis\app`. Uninstalling keeps them.
 - Work done in a web browser is not carried over. The PLU knowledge base can be moved with export/import in the settings;
   drawings, briefs, settings and conversations cannot yet. The Cesium key is shared by both.
+- **Project file (`.polis`):** *Enregistrer le projet* (Ctrl+S) and *Ouvrir un projet…* (Ctrl+O, or drop the file on the window). It holds the parcel, the drawing, the brief and the street width; never keys, conversations or PLU rules.
 - Why Electron, and what comes next: [`design/desktop-app.md`](./design/desktop-app.md).
 
 For règlement extraction, run a local **Ollama** (`ollama serve`, model `gemma3:4b`).

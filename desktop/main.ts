@@ -79,7 +79,7 @@ function aboutData(): void {
     detail:
       `Dossier : ${folder}\n\nCe que vous aviez fait dans un navigateur (Chrome, Edge…) n’est pas repris ici. ` +
       'La base de connaissances PLU se transfère : dans les Réglages (⚙), exportez-la depuis le navigateur, puis importez-la ici. ' +
-      'Les dessins, les briefs, les réglages et les conversations ne se transfèrent pas encore.\n\nLa clé Cesium, elle, est commune aux deux.',
+      'Les dessins et les briefs se transfèrent parcelle par parcelle : « Enregistrer le projet », puis « Ouvrir un projet… ». Les réglages et les conversations ne se transfèrent pas.\n\nLa clé Cesium, elle, est commune aux deux.',
   });
   if (choice === 1) void shell.openPath(folder);
 }
@@ -102,6 +102,7 @@ async function open(): Promise<void> {
   server = await start();
   if (!server) return app.quit();
   limitPermissions();
+  nameDownloads();
   Menu.setApplicationMenu(menu());
 
   const win = (main = new BrowserWindow({
@@ -123,6 +124,14 @@ async function open(): Promise<void> {
   await win.loadURL(server.url);
   // Otherwise Chromium may erase the knowledge base by itself when the disk is nearly full.
   await win.webContents.executeJavaScript('navigator.storage.persist()').catch(() => {});
+}
+
+/** Every download asks where to go. */
+function nameDownloads(): void {
+  session.defaultSession.on('will-download', (_e, item) => {
+    const ext = path.extname(item.getFilename()).slice(1);
+    item.setSaveDialogOptions({ title: 'Enregistrer sous', defaultPath: path.join(app.getPath('documents'), item.getFilename()), filters: ext ? [{ name: ext === 'polis' ? 'Projet Polis' : ext.toUpperCase(), extensions: [ext] }] : [] });
+  });
 }
 
 app.on('web-contents-created', (_e, contents) => confine(contents));

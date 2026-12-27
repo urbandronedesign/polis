@@ -35,6 +35,7 @@ import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
 import { SHOW_CAPACITY } from './config';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
 import { reviewWithAgent, type BriefReview } from './agent/review';
+import { openProject, saveProject } from './project/project';
 import { moveOldKey } from './realistic/key';
 
 // Earlier versions left the Cesium key readable in the browser.
@@ -62,7 +63,7 @@ interface State {
 }
 let state: State = { dossier: null, site: null, view: 'dossier', brief: null, review: null };
 
-renderEmpty(dock);
+renderEmpty(dock, chooseProject);
 
 // --- render + handlers -----------------------------------------------------
 
@@ -76,7 +77,7 @@ function setRail(step: 'parcel' | 'dossier' | 'brief' | 'volume' | 'feasibility'
 
 function rerender(): void {
   if (!state.dossier) {
-    renderEmpty(dock);
+    renderEmpty(dock, chooseProject);
     return;
   }
   if (state.view === 'brief' && state.brief) {
@@ -196,6 +197,8 @@ const handlers: DossierHandlers = {
     rerender();
   },
   onVolume: () => openVolume(),
+  onSaveProject: () => saveNow(),
+  onOpenProject: () => chooseProject(),
   onPrint() {
     if (state.dossier) printDossier(state.dossier, state.site, state.review);
   },
@@ -213,7 +216,7 @@ function openVolume(): void {
   if (document.getElementById('workshop')) return;
   setRail('volume');
   void import('./volume/workshop')
-    .then((m) => m.openWorkshop(d, rerender))
+    .then((m) => m.openWorkshop(d, rerender, saveNow))
     .catch((e: Error) => { alert(`Atelier volume indisponible : ${e.message}`); rerender(); });
 }
 
@@ -257,6 +260,56 @@ const briefHandlers: BriefHandlers = {
     rerender();
   },
 };
+
+// --- project file ----------------------------------------------------------
+
+function saveNow(): void {
+  if (!state.dossier) return alert('Choisissez d’abord une parcelle.');
+  (document.activeElement as HTMLElement | null)?.blur(); // a value being typed counts too
+  saveProject(state.dossier, state.brief);
+}
+
+function chooseProject(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.polis';
+  input.addEventListener('change', () => { if (input.files?.[0]) void openFile(input.files[0]); });
+  input.click();
+}
+
+let opening = false;
+async function openFile(file: File): Promise<void> {
+  if (opening) return;
+  if (document.getElementById('workshop')) return alert('Revenez d’abord au dossier, puis ouvrez le projet.');
+  opening = true;
+  try {
+    const done = await openProject(await file.text(), selectAt);
+    if (!done || state.dossier !== done.dossier) return;
+    rerender();
+    if (done.drawing) openVolume();
+  } catch (e) {
+    alert((e as Error).message);
+  } finally {
+    opening = false;
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  const k = e.key.toLowerCase();
+  if (k !== 's' && k !== 'o') return;
+  e.preventDefault();
+  if (k === 's') saveNow();
+  else chooseProject();
+});
+// A file dropped anywhere on the window; without this the browser would leave Polis to show it.
+for (const type of ['dragover', 'drop'] as const) {
+  document.addEventListener(type, (e) => {
+    if (!e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    if (type === 'drop' && e.dataTransfer.files[0]) void openFile(e.dataTransfer.files[0]);
+  });
+}
 
 async function runExtraction(text: string): Promise<void> {
   if (!state.dossier) return;
@@ -354,14 +407,14 @@ function persistZoneToKb(): void {
 
 // --- parcel selection ------------------------------------------------------
 
-async function selectAt(lon: number, lat: number): Promise<void> {
+async function selectAt(lon: number, lat: number): Promise<ParcelDossier | null> {
   renderLoading(dock, 'Recherche de la parcelle et du zonage…');
   parcelMap.flyTo(lon, lat);
   try {
     const dossier = await fetchParcelDossier(lon, lat);
     if (!dossier) {
       renderLoading(dock, 'Aucune parcelle cadastrale à ce point.');
-      return;
+      return null;
     }
 
     // Knowledge base: if this (document, zone) has been extracted before, reuse
@@ -427,8 +480,10 @@ async function selectAt(lon: number, lat: number): Promise<void> {
       .catch(() => {
         /* providers already fail soft; leave the "loading" line */
       });
+    return dossier;
   } catch (e) {
     renderLoading(dock, `Erreur : ${(e as Error).message}`);
+    return null;
   }
 }
 
@@ -507,7 +562,7 @@ function showChat(on: boolean): void {
     workshop: openWorkshopHandle,
     reglementText: (id) => kb.getCachedText(id),
     geocode: (q) => geocode(q),
-    openParcel: selectAt,
+    openParcel: async (lon, lat) => void (await selectAt(lon, lat)),
   }, () => showChat(false)));
   chat.then((c) => c.open()).catch((e: Error) => { chat = null; showChat(false); alert(`Assistant indisponible : ${e.message}`); });
 }

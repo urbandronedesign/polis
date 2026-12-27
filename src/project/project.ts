@@ -1,0 +1,61 @@
+/** Saving and opening a project file from the app. */
+
+import { loadBrief, saveBrief, type Brief } from '../brief/brief';
+import { keep } from '../data/keep';
+import type { ParcelDossier } from '../plu/fetch';
+import { downloadJson } from '../report/export';
+import { openWorkshopHandle } from '../volume/handle';
+import { upgrade } from '../volume/model';
+import { fileName, pointInside, readDrawing, readProjectFile, type Drawing, type ProjectFile } from './file';
+
+const drawingKey = (id: string) => `polis.volume.${id}`;
+const streetKey = (id: string) => `polis.voie.${id}`;
+
+function storedDrawing(id: string): Drawing | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(drawingKey(id)) ?? 'null') as Drawing | null;
+    return s && readDrawing({ corners: s.corners, project: upgrade(s.project) });
+  } catch {
+    return null;
+  }
+}
+
+export function saveProject(d: ParcelDossier, brief: Brief | null): void {
+  const { id, geometry } = d.parcel;
+  const open = openWorkshopHandle();
+  const file: ProjectFile = {
+    format: 'polis', version: 1, savedAt: new Date().toISOString(),
+    parcel: { id, at: pointInside(geometry) },
+    // The open workshop first: it is right even when the browser's storage is full.
+    drawing: open?.parcelId === id ? open.drawing() : storedDrawing(id),
+    brief: brief ?? loadBrief(id),
+    streetWidthM: d.streetWidthM ?? null,
+  };
+  downloadJson(file, fileName(id, new Date().toLocaleDateString('sv')));
+}
+
+/** Null when the user gave up. `openParcel` shows the parcel and answers its dossier. */
+export async function openProject(text: string, openParcel: (lon: number, lat: number) => Promise<ParcelDossier | null>): Promise<{ dossier: ParcelDossier; drawing: boolean } | null> {
+  const file = readProjectFile(text);
+  const dossier = await openParcel(...file.parcel.at);
+  if (!dossier) throw new Error('La parcelle de ce projet n’a pas pu être chargée. Vérifiez la connexion internet, puis rouvrez le fichier. Rien n’a été changé.');
+  const { id } = dossier.parcel;
+  if (id !== file.parcel.id && !confirm(`Ce projet a été fait sur la parcelle ${file.parcel.id}. Le cadastre indique maintenant ${id} à cet endroit. L’ouvrir quand même ?`)) return null;
+
+  const mine = storedDrawing(id);
+  const myBrief = loadBrief(id);
+  const brief = file.brief && { ...file.brief, parcelId: id };
+  const lost = [
+    file.drawing && mine && JSON.stringify(mine.project) !== JSON.stringify(file.drawing.project) && 'le dessin',
+    brief && myBrief && Object.entries(brief).some(([k, v]) => myBrief[k as keyof Brief] !== v) && 'le brief',
+  ].filter(Boolean).join(' et ');
+  if (lost && !confirm(`Cet ordinateur a déjà un autre travail sur la parcelle ${id}. Ouvrir le fichier remplacera ${lost}. Pour les garder, annulez et enregistrez d’abord votre projet. Remplacer ?`)) return null;
+
+  if (file.drawing && !keep(drawingKey(id), JSON.stringify(file.drawing))) throw new Error('Mémoire du navigateur pleine : le projet n’a pas pu être ouvert. Rien n’a été changé.');
+  if (brief) saveBrief(brief);
+  if (file.streetWidthM) {
+    keep(streetKey(id), String(file.streetWidthM));
+    dossier.streetWidthM = file.streetWidthM;
+  }
+  return { dossier, drawing: !!file.drawing };
+}
