@@ -1,7 +1,7 @@
 /**
  * Refuse by default: sentences about what a règlement governs, false or without a source, and right answers.
  * Written before the logic they measure (governed.ts); its failures were then used to adjust it, like those of the other
- * five sets: these are regression tests, not a measure of new sentences (default6.test.ts gives that one). SHOW=1 prints them.
+ * five sets: these are regression tests, not a measure of new sentences (guard-refusal-6.test.ts gives that one). SHOW=1 prints them.
  */
 import { checkAnswer, plainText, refusals, type Evidence } from '../guard';
 import type { ChatSource } from '../tools';

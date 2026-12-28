@@ -1,5 +1,5 @@
 /**
- * Refuse by default, second set: another town, other extracts, other words than default.test.ts. Written after the
+ * Refuse by default, second set: another town, other extracts, other words than guard-refusal-1.test.ts. Written after the
  * logic was adjusted on the first set, and run once before it was looked at: see the report for that first figure.
  */
 import { checkAnswer, plainText, refusals, type Evidence } from '../guard';
