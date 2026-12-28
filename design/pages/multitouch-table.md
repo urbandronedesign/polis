@@ -32,7 +32,7 @@ The table: **Speechi, 85 or 86 inches, infrared touch, 10 touches, driven by a s
 **28 December 2026: the special table layout is gone (user's decision).** The « Table » button keeps the regular interface. It adds larger text and targets, the slow slide for
 every pointer, and « Demi-tour », which turns the map or the 3D for the person opposite. The panels are read from one side. A test forbids anything but text sizes in `table.css`.
 
-This plan fits inside [the next plan](../plan-next.md) and [the new layout](workflow-ux.md). It adds no phase.
+This plan fits inside [the next plan](../archive/plan-next.md) and [the new layout](workflow-ux.md). It adds no phase.
 
 ## 1. Verdict
 

@@ -3,6 +3,23 @@
 > **Update, 27 December 2026:** Polis is for a **design school**, not commercial work. Where this plan says
 > "studio" or "client", read "class" and "project brief". Capacity and GO / NO-GO stay hidden.
 
+## What remains (28 December 2026)
+
+The only list of open work. Older plans are in [`design/archive/`](./design/archive/README.md). Milestones A to D below are built.
+
+**Decided, in this order** ([details](./design/plan-2026-12-28.md))
+1. Cleaning: large files still to split (`workshop.ts`, `main.ts`, `tools3d.ts`, `ui/chat.ts`).
+2. Import of a whole Rhino project. Waits for one or two real student files.
+
+**Planned, each to be confirmed before it starts**
+- PLU: several values for one rule; Nantes « À vérifier » boxes folded; the check of the written conclusion; fewer right sentences withheld by the assistant (20 to 25 %, target 5 %).
+- Project: Garder / Surélever / Démolir; A1 sheets; teacher's review page; Calque ([interface plan](./design/ui-rework-plan.md)).
+- Library: Bibliothèque and Sources pages; backup restored on another PC; one request per map square; two PCs on one project ([data plan](./design/data-and-assets-plan.md)).
+- Model: cutting file, then 3D-print file.
+- Release: trial build for Windows, Mac and Linux, then the first public version.
+
+**Waiting for people:** trial by two students at the real table; the school's legal reading of the licence.
+
 ## Context — why this plan replaces the big one
 
 A market review (2026) killed the case for the full platform: **Autodesk Forma** (site analysis,
@@ -55,7 +72,7 @@ polis/
     data/           providers: apicarto.ts (GPU+cadastre), ign.ts, osm.ts,
                     weather.ts (Open-Meteo+NASA POWER), risks.ts (Géorisques), cache.ts
     plu/            THE core (legal-trust): fetch.ts (GPU zone/doc/prescriptions/SUP),
-                    documents.ts (règlement retrieval), extract.ts (Ollama grounded extraction),
+                    documents.ts (règlement retrieval),
                     rules.ts (PluRule schema + validator: no quote ⇒ 'undetermined'), trust.ts
     brief/          brief.ts (Brief schema: program/GFA, use, height/storeys, budget, goals + free text)
     agent/          review.ts (local agent: brief vs dossier → red-flags, advice, rough capacity check)

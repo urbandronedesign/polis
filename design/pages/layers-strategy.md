@@ -1,6 +1,6 @@
 # Layers: one strategy for every view
 
-27 December 2026. Steps 1 and 2 are built, the rest is a plan. How data look stays in [`data-representation.md`](data-representation.md), the page layout in [`workflow-ux.md`](workflow-ux.md), the order of all work in [`plan-next.md`](../plan-next.md).
+27 December 2026. Steps 1 and 2 are built, the rest is a plan. How data look stays in [`data-representation.md`](data-representation.md), the page layout in [`workflow-ux.md`](workflow-ux.md), the order of all work in [`plan-next.md`](../archive/plan-next.md).
 
 **In short.** Polis draws the same site in five places, each with its own code. Keep the drawing code, but give every layer one identity card. A student then starts from a question, not from a list, and carries the same layer from the map to the plan and the board, with the same colours and legend. Add few new layers: monuments first. The students' own observations come before ground cover. The school works in Paris and Nantes only.
 

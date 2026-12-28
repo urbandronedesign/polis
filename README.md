@@ -29,7 +29,7 @@ starts from what the site says, then volumes in 2D and 3D. Local, single-user, p
 |---|---|
 | App | TypeScript + **Vite**, in an **Electron** window or a browser; local Node server (`server/`) |
 | Map | **MapLibre GL** — IGN Géoplateforme + OSM tiles |
-| LLM | **Ollama + Gemma 4** (local, single-user) |
+| LLM | Assistant and brief review only: a model of your choice (local Ollama, a school server, or a paid service). PLU rules are read **without AI** |
 | Data | IGN API Carto (GPU + cadastre) · Open-Meteo · NASA POWER · Géorisques · OSM · **DVF** (market comps) |
 | Feasibility engine | **Python 3.11+**, `polis_feasibility` — **pure stdlib, zero dependencies** (dataclasses + hand-rolled IRR/NPV) so a hand-worked bilan reproduces to the euro with nothing installed |
 
@@ -38,8 +38,9 @@ starts from what the site says, then volumes in 2D and 3D. Local, single-user, p
 ```bash
 # App (Milestone A) — parcel + PLU core
 npm install
-npm run dev            # http://localhost:5173  (needs internet for IGN/BAN; Ollama for extraction)
-npm run test           # TypeScript tests
+npm run dev            # http://localhost:5173  (needs internet for IGN/BAN)
+npm run test           # TypeScript tests, about a minute
+npm run check          # types and tests, as GitHub does at each push
 
 # Feasibility engine — no install needed
 python -m unittest discover -s polis_feasibility/tests -t .                 # 30 tests, golden to the euro
@@ -73,10 +74,10 @@ npm start              # after a build: the same app in an ordinary browser, htt
 - **Project file (`.polis`):** *Enregistrer le projet* (Ctrl+S) and *Ouvrir un projet…* (Ctrl+O, or drop the file on the window). It holds the parcel, the drawing, the brief and the street width; never keys, conversations or PLU rules.
 - Why Electron, and what comes next: [`design/desktop-app.md`](./design/desktop-app.md).
 
-For règlement extraction, run a local **Ollama** (`ollama serve`, model `gemma3:4b`).
+PLU rules are read from the official règlement without AI. A model is only needed for the assistant and the brief review.
 
 ## Documentation
-- [`plan.md`](./plan.md) — roadmap (A–D) + the feasibility engine spec.
+- [`plan.md`](./plan.md) — what remains, roadmap (A–D) and the feasibility engine spec.
 - [`design/MASTER.md`](./design/MASTER.md) — design system tokens; [`design/system/index.html`](./design/system/index.html) — live catalogue.
 - [`CLAUDE.md`](./CLAUDE.md) — project instructions & the PLU trust rule.
 

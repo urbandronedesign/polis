@@ -2,7 +2,7 @@
 
 27 December 2026. For the school: students in Paris and Nantes, one touch table, up to 3 PCs on one shared Polis. **Steps 1 and 2a are built** (section 11).
 
-This plan **replaces sections 3, 4, 7, 8 and 9** of [the shared database plan](shared-database-plan.md). Its sections 2, 5 and 6 still hold, except where section 6 below says otherwise.
+This plan **replaces sections 3, 4, 7, 8 and 9** of [the shared database plan](archive/shared-database-plan.md). Its sections 2, 5 and 6 still hold, except where section 6 below says otherwise.
 
 ## 1. Decisions
 

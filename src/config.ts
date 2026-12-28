@@ -9,7 +9,7 @@
 
 /**
  * Capacity, programme fit and GO / NO-GO are hidden until they can be trusted: they
- * need conditional rules, plans and the parcel's shape (see plan-pro.md, phase 3).
+ * need conditional rules, plans and the parcel's shape (see design/archive/plan-pro.md, phase 3).
  */
 export const SHOW_CAPACITY: boolean = false;
 

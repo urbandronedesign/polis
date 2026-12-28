@@ -357,7 +357,7 @@ select.inp {
   .chat { position: fixed; left: 52px; top: 0; bottom: 0; z-index: 21; width: min(360px, calc(100vw - 52px)); box-shadow: var(--shadow); }
 }
 
-/* Volume workshop (design/tech-3d-review.md): plan + 3D + project panel */
+/* Volume workshop (design/archive/tech-3d-review.md): plan + 3D + project panel */
 .vw {
   position: fixed; inset: 0 0 0 52px; z-index: 20;
   display: grid; grid-template: auto 1fr / 1fr 310px;

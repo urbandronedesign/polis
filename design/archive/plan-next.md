@@ -2,7 +2,7 @@
 
 27 December 2026. Version 2, corrected after review by a specialist in web 3D and design teaching. The review's verdict was "go, after corrections, and do about half".
 
-Other plans stay valid for their details: [layers and density](site-analysis-3d-plan.md), [shared database](shared-database-plan.md), [new layout](pages/workflow-ux.md). This one sets the order across all of them. Technical details are in the annex.
+Other plans stay valid for their details: [layers and density](site-analysis-3d-plan.md), [shared database](shared-database-plan.md), [new layout](../pages/workflow-ux.md). This one sets the order across all of them. Technical details are in the annex.
 
 ## 1. Verdict
 
