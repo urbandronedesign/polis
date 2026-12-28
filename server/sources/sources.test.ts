@@ -69,6 +69,38 @@ describe('the list of services', () => {
 });
 
 describe('keeping answers', () => {
+  it('asks for the place alone when the exports of a portal fall silent, as in Paris on 28 December 2026', async () => {
+    const url = (x: number) => `https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/plub_hauteur/records?${new URLSearchParams({ where: `intersects(geo_shape, geom'POLYGON((${x} 48.857,${x + 0.0002} 48.857,${x + 0.0002} 48.8572,${x} 48.857))')`, select: 'hauteur,geo_shape', limit: '100' })}`;
+    const small = { total_count: 1, results: [{ hauteur: 25 }] };
+    let silent = true;
+    give = (u, _sent, signal) => !u.pathname.includes('/exports/') ? json(small)
+      : silent ? new Promise((_, fail) => { signal.addEventListener('abort', () => fail(signal.reason as Error)); }) : json([]);
+    const b = new Broker(store, net, () => t, async (ms) => { t += ms; }, 30);
+    const exportsAsked = () => asked.filter((a) => a.includes('/exports/')).length;
+    // More questions than turns at the portal: none may stay in line behind the silent ones.
+    const all = await Promise.all(Array.from({ length: 12 }, (_, i) => b.ask({ url: url(2.3 + i / 50) })));
+    for (const r of all) expect([r.status, JSON.parse(r.body.toString())]).toEqual([200, small]);
+    const before = exportsAsked();
+    await b.ask({ url: url(2.38) });
+    expect(exportsAsked()).toBe(before); // left alone for a while
+    silent = false;
+    t += 6 * 60_000;
+    expect(JSON.parse((await b.ask({ url: url(2.39) })).body.toString())).toEqual({ total_count: 0, results: [] });
+    expect(exportsAsked()).toBe(before + 1);
+  });
+  it('gives the old square with its date when both entrances are silent, and stops when the page leaves', async () => {
+    const url = `https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/plub_hauteur/records?${new URLSearchParams({ where: "intersects(geo_shape, geom'POLYGON((2.38 48.857,2.3802 48.857,2.3802 48.8572,2.38 48.857))')", select: 'hauteur,geo_shape', limit: '100' })}`;
+    give = () => json([]);
+    const b = new Broker(store, net, () => t, async (ms) => { t += ms; }, 30);
+    const at = t;
+    expect((await b.ask({ url })).state).toBe('new');
+    t += 40 * DAY;
+    give = () => { throw new Error('coupé'); };
+    expect(await b.ask({ url })).toMatchObject({ state: 'old', at });
+    const gone = new AbortController();
+    give = (_u, _s, signal) => new Promise((_, fail) => { signal.addEventListener('abort', () => fail(signal.reason as Error)); gone.abort(new Error('page partie')); });
+    await expect(b.ask({ url: url.replace('48.8572', '48.8573').replace(/2\.38/g, '2.31') }, { signal: gone.signal })).rejects.toThrow('page partie');
+  });
   it('asks once, keeps it across restarts, asks again when it is too old', async () => {
     const a = await make().ask({ url: RISKS });
     expect([a.state, asked.length]).toEqual(['new', 1]);

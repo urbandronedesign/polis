@@ -38,6 +38,9 @@ const LONGEST_PAUSE = 15 * 60;
 const HUSH = 15_000;
 /** Even when asked for again, an answer this young is given: a button cannot be used to flood a service. */
 const YOUNG = 10 * 60_000;
+/** No answer after this from a service's other entrance: it is left alone for a while, and the question asked as it was. */
+const STALL = 6000;
+const STALLED = 5 * 60_000;
 
 const text = (r: { body: Buffer }): string => r.body.toString('utf8');
 
@@ -121,10 +124,12 @@ export class Broker {
   private flights = new Map<string, Flight>();
   private hushed = new Map<string, { until: number; why: string }>();
   private best = new Map<string, string>();
+  /** Entrances that said nothing, and until when they are not used. */
+  private stalled = new Map<string, number>();
   constructor(readonly store: Store, private net: Net, private now: () => number = Date.now, private sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done, fail) => {
     const t = setTimeout(done, ms);
     signal.addEventListener('abort', () => { clearTimeout(t); fail(signal.reason as Error); }, { once: true });
-  })) {}
+  }), private stall = STALL) {}
 
   /** Answers one question of a page. Throws `NotListed`, `Down`, or the reason of the signal. */
   async ask(a: Ask, how: How = {}): Promise<Reply> {
@@ -147,6 +152,7 @@ export class Broker {
       return this.shared(`${this.key(s, q)}#${station}`, s, how, tally, async (inner) => this.station(s, q, station, inner));
     }
     const wider = range ? null : this.wider(s, q);
+    if (wider && wider.ask.url.pathname !== q.url.pathname) return this.otherEntrance(s, q, wider, how, tally);
     if (wider) {
       const got: Reply[] = [];
       let next: Question | null = wider.ask;
@@ -163,6 +169,44 @@ export class Broker {
       if (body) return { status: 200, type: wider.type, body, state: got.find((r) => r.state === 'old')?.state ?? got[0].state, at: Math.min(...got.map((r) => r.at!)) };
     }
     return this.one(s, q, range, how, tally);
+  }
+
+  /**
+   * The square comes from another entrance of the service than the question (at the open data portals, the exports). That
+   * one can fall silent alone, as in Paris on 28 December 2026: the question is then asked as it was, for its place only.
+   */
+  private async otherEntrance(s: Service, q: Question, wider: Wider, how: How, tally: { calls: number }): Promise<Reply> {
+    const key = this.key(s, wider.ask);
+    const cut = (r: Reply): Reply | null => {
+      const body = r.state === 'passed' ? null : wider.cut([r.body]);
+      return body && { ...r, status: 200, type: wider.type, body };
+    };
+    if ((this.stalled.get(s.id) ?? 0) <= this.now() || this.known(key)) {
+      const slow = new AbortController();
+      const timer = setTimeout(() => slow.abort(new Down(`${s.name} ne répond pas.`)), this.stall);
+      try {
+        const got = cut(await this.one(s, wider.ask, undefined, { ...how, signal: how.signal ? AbortSignal.any([how.signal, slow.signal]) : slow.signal }, tally));
+        if (got) return got;
+      } catch {
+        how.signal?.throwIfAborted();
+        if (slow.signal.aborted) {
+          this.stalled.set(s.id, this.now() + STALLED);
+          this.count(s, { failures: 1 });
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    try {
+      return await this.one(s, q, undefined, how, tally);
+    } catch (e) {
+      how.signal?.throwIfAborted();
+      // Both silent: what was kept of the square, however old, with its date.
+      const old = this.known(key);
+      const got = old && cut({ status: 200, type: old.type, body: old.body, state: 'old', at: old.checkedAt });
+      if (got) return got;
+      throw e;
+    }
   }
 
   /**
