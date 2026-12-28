@@ -64,7 +64,7 @@ Size compares the work: S is small, M medium, L large.
 ### Not recommended
 
 - Price prediction, price at a named address, capacity totals, site score.
-- Simulation of wind between buildings: it needs hours of calculation and an expert.
+- Wind comfort or safety classes, or any wind study: they need an expert and a validated model. (An approximate wind between buildings, marked as a trial, exists to compare and understand: `src/analysis/windfield`.)
 - Copying Google's 3D: barred by their terms.
 - Several people editing the same project at once.
 - Generated images of the project inside Polis: they blur what is measured and what is imagined.

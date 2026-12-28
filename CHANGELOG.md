@@ -1,0 +1,41 @@
+# Nouveautés de Polis
+
+## 0.2.0
+
+Première version publiée.
+
+### Installer
+
+| Votre ordinateur | Fichier |
+|---|---|
+| Windows | `Polis-Windows.exe` |
+| Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
+| Mac Intel | `Polis-Mac-Intel.dmg` |
+| Linux | `Polis-Linux.AppImage` |
+
+Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
+
+- **Windows** : cliquez « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** : glissez Polis dans Applications et ouvrez-le. Après le refus, allez dans Réglages Système, « Confidentialité et sécurité », puis cliquez « Ouvrir quand même ».
+- **Linux** : rendez le fichier exécutable, puis ouvrez-le.
+
+### Nouveau
+
+- **Mises à jour** : sous Windows et Linux, Polis propose les nouvelles versions et les installe si vous acceptez. Sur Mac, il ouvre la page de téléchargement.
+- **Nouvelle interface** : tout tient dans un seul cadre. Étapes à gauche, liste, vue, détails à droite, assistant en bas. Sombre par défaut, un bouton pour passer en clair. Polis s’ouvre sur la liste des projets.
+- **Planches** : votre titre, votre nom et votre groupe s’écrivent sur la feuille.
+- **Brief** en cinq parties : enjeux, intention, usagers, surfaces par pièce, contraintes reprises des règles.
+- **Dossier des projets** : choisissez où Polis range vos projets, et retrouvez ceux d’avant.
+- **Projets** : plusieurs projets sur une même parcelle, avec le prénom de chacun, enregistrés tout seuls. Bouton « Projets » : versions, corbeille, retour à un jour précédent.
+- **Fichiers `.polis`** : un double-clic sur un projet l’ouvre dans Polis. Il contient maintenant les modèles importés. **Mettez Polis à jour sur tous les ordinateurs avant d’échanger ces fichiers** : une version plus ancienne répond « Ce fichier n’est pas un projet Polis ».
+- **PLU** : les chiffres viennent seulement du règlement officiel, à Paris et dans 24 communes de Nantes Métropole. Ailleurs, une règle se saisit à la main, avec sa preuve.
+- **Hauteurs** de Paris et de Nantes sur la carte, et planches PLU, arbres et relief.
+- **Toits** : le même bâtiment a le même toit depuis toutes les parcelles. Leur forme reste approchée.
+- **Scans 3D** (`.ply`, `.sog`) : à placer, tourner, mettre à l’échelle et découper.
+- **Table tactile** : une main posée ou plusieurs doigts ne valident plus une règle.
+
+### Limites sur Mac et Linux
+
+- La clé Cesium et celles de l’assistant ne sont pas enregistrées : il faut les redonner à chaque ouverture.
+- Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
+- Ces versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.

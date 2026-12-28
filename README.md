@@ -46,7 +46,17 @@ python -m unittest discover -s polis_feasibility/tests -t .                 # 30
 python -m polis_feasibility.cli polis_feasibility/examples/tilleuls.json    # sample bilan → GO
 ```
 
-### Desktop app (Windows)
+### Desktop app
+
+Download the latest version: [Windows](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Windows.exe), [Mac, Apple chip](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Mac-Apple.dmg),
+[Mac, Intel](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Mac-Intel.dmg), [Linux](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Linux.AppImage). On Windows and Linux it then offers new versions by
+itself; on a Mac it opens the download page. What changed: [CHANGELOG.md](CHANGELOG.md).
+
+To publish a version: set `version` in `package.json` (`npm version 0.3.0 --no-git-tag-version`), describe it in `CHANGELOG.md`, commit
+and push, then `git tag v0.3.0 && git push origin v0.3.0`. [release.yml](.github/workflows/release.yml) builds the three systems, opens each app,
+and publishes only if all three work. A tag with a hyphen (`v0.3.0-rc.1`) is a trial that installed copies do not see.
+
+To build it here:
 
 ```bash
 npm run app            # build, then open the desktop window

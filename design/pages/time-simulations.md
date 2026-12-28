@@ -17,7 +17,7 @@ Three words, never mixed on screen: **mesuré** (an instrument), **modélisé** 
 | Outdoor comfort (UTCI), sun against shade, by day | **Yes, to compare two places at one hour** | SOLWEIG 1D equations for radiant temperature, official UTCI polynomial, two winds | SOLWEIG's code (agreement, not exactness), UTCI authors' test set | The temperature it will be; the effect of wind between buildings; cooling by trees or water |
 | Comfort after sunset | **No** | Heat given back by ground and walls is the main effect at night, and this model has none of it | | |
 | Wind by season and part of the day | **Rose only** | Counts of recorded hours | Same counting as `data/wind.ts` | Anything about a street or a courtyard |
-| Wind through the streets | **No** | Needs CFD with a validated mesh. Arrows would be decoration | | |
+| Wind through the streets | **Trial, to compare large zones and see where a project makes it windier** | Steady flow equations, 4 m cells, ratio to open ground in 4 classes | AIJ wind-tunnel cases A, C, E: within one class 97 %, exact class 52 % (a constant answer gives 54 %) | The wind at a point; shelter; comfort or safety; the effect of trees, slope or gusts |
 | Rain and runoff over time | **No** | Slope and flow direction do not change with the hour, and nothing open gives the drains or how the soil drinks. The hour's rain is in the weather chart; the slope belongs to the relief layer | | |
 | Noise by hour | **No** | Only Lden and Ln (night) maps are published: two pictures, not a clock. They stay in the noise theme | | |
 | Air (NO₂) by hour | **No** | A yearly mean: one picture | | |

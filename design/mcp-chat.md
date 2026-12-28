@@ -54,6 +54,8 @@ Each call goes to `POST /mcp/call` on 127.0.0.1, then to the open page by server
   click in Polis, 40 s at most; a later click does nothing.
 - The methods of `skills/` are offered as MCP prompts.
 - **Polis cannot check what Claude writes there.** The instructions, the quotes and a reminder travel with the results; nothing more.
+- **Files joined in Polis are not visible to Claude** (`src/chat/files/` belongs to the bar only). They are joined in Claude directly, where Polis
+  checks nothing of what is said of them. The settings and the MCP instructions say so.
 - claude.ai in a browser and the mobile app need a public address: not for Polis.
 
 ## Trust rules, and where they are enforced
@@ -77,6 +79,19 @@ The model's thinking is never shown: it is full of unchecked figures. The bar on
 
 **Lessons.** When told an answer is wrong, a model may propose a lesson (`proposer_lecon`). It stays in the browser; the person accepts,
 copies or deletes it. It is never given to a model and never changes a method by itself.
+
+## Analyses and the student's own words (evening of 27 December 2026, not tested)
+
+- `resultats_analyses` reads what the analyses handed over (`shownNow`, `src/document/facts.ts`), with source, date and kind. It starts
+  nothing. What is missing reads "pas encore calculé" with the place to begin it. Anything about the PLU is left out: it has its own tools.
+  The street wind never gives its result: it is a trial, often wrong at one point.
+- `ouvrir_analyse` opens an analysis; the person starts the calculation. The names are in `src/chat/analyses.ts`, compared with `src/analysis/host.ts` by a test.
+- `releve_et_synthese` gives the field notes (`fieldFacts`, without those held back) and the sentences of the synthesis. Known author names are
+  taken out; a name written in a note by somebody else cannot be recognised. Refused until the person has chosen their project in this window.
+  To an internet model it goes only after an agreement of its own (`src/chat/share.ts`), asked for at the first reading, place by place.
+  For Claude through MCP the agreement is a box in the settings, because the server accepts a click for changes only.
+  Another person or project (`forgetShares`): every agreement to send to the internet is forgotten, questions, brief and joined files included.
+  The guard weighs these words as what the person typed, never as data of Polis; after them, a search for an address needs a click.
 
 ## Outside MCP servers in Polis: no, for now
 

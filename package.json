@@ -1,6 +1,6 @@
 {
   "name": "polis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "author": "urbandronedesign",
@@ -16,8 +16,9 @@
     "start": "node dist-electron/start.js",
     "lab": "node dist-electron/lab.js",
     "app": "npm run build && electron .",
-    "app:build": "npm run build && electron-builder --win --x64",
-    "app:test": "node scripts/desktop-test.mjs"
+    "app:build": "npm run build && electron-builder --publish never",
+    "app:test": "node scripts/desktop-test.mjs",
+    "app:smoke": "node scripts/desktop-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -25,6 +26,7 @@
     "@sparkjsdev/spark": "2.5.0",
     "cesium": "^1.148.1",
     "clipper2-ts": "^3.0.1",
+    "electron-updater": "^6.8.11",
     "maplibre-gl": "^4.7.1",
     "pdfjs-dist": "^6.1.200",
     "rhino3dm": "^9.2.0",
@@ -56,10 +58,21 @@
       "fr",
       "en-US"
     ],
-    "publish": null,
+    "publish": {
+      "provider": "github",
+      "owner": "urbandronedesign",
+      "repo": "polis"
+    },
     "npmRebuild": false,
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "desktop/icon.png"
     },
     "nsis": {
@@ -74,7 +87,49 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
-      "grantFileProtocolExtraPrivileges": false
-    }
+      "grantFileProtocolExtraPrivileges": false,
+      "resetAdHocDarwinSignature": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/icon.png",
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Polis-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Polis parle à l’assistant installé sur le réseau de l’école."
+      }
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/icon.png",
+      "category": "Education",
+      "artifactName": "Polis-${version}-${arch}.${ext}"
+    },
+    "fileAssociations": [
+      {
+        "ext": "polis",
+        "name": "Projet Polis",
+        "description": "Projet Polis",
+        "mimeType": "application/x-polis",
+        "role": "Editor"
+      }
+    ]
   }
 }

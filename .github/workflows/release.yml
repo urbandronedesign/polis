@@ -1,0 +1,95 @@
+# The installers of Polis, for Windows, Mac and Linux.
+#   Started by hand (Actions, "Run workflow"): builds and opens each app, publishes nothing.
+#   Tag v1.2.3: the same, then a public release. Installed copies on Windows and Linux offer it by themselves.
+#   Tag v1.2.3-rc.1 (with a hyphen): a pre-release, which no installed copy sees.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: The tag, the version and the change list agree
+        shell: bash
+        run: node scripts/release-notes.mjs "${{ github.ref_type == 'tag' && github.ref_name || '' }}" > /dev/null
+
+      # The tests use Windows' own tools (key encryption, sandbox); build machines are slower than ours.
+      - if: runner.os == 'Windows'
+        run: npx vitest run --testTimeout=30000
+
+      - run: npm run app:build
+
+      # An invalid signature makes a Mac say that the app is damaged, and nothing else would notice.
+      - if: runner.os == 'macOS'
+        run: for app in release/mac*/Polis.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
+
+      - name: Open the app
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node scripts/desktop-smoke.mjs polis-${{ runner.os }}.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: polis-${{ runner.os }}
+          retention-days: 7
+          path: |
+            release/Polis-*
+            release/latest*.yml
+            polis-*.png
+
+  publish:
+    needs: package # all three: a version that one system lacks is not published
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+          merge-multiple: true
+      - name: Publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "$TAG" > notes.md
+          cd built/release
+          # The same files under names that never change, for links. Updates read latest.yml, never these.
+          cp Polis-Setup-*.exe Polis-Windows.exe
+          cp Polis-*-arm64.dmg Polis-Mac-Apple.dmg
+          cp Polis-*-x64.dmg Polis-Mac-Intel.dmg
+          cp Polis-*.AppImage Polis-Linux.AppImage
+          case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; *) kind=(--latest) ;; esac
+          gh release create "$TAG" --verify-tag --title "Polis ${TAG#v}" --notes-file ../../notes.md "${kind[@]}" ./*
+      # Older versions become drafts: hidden from visitors, never deleted. Three stay, to be able to go back.
+      - name: Retire old releases
+        continue-on-error: true
+        shell: bash
+        run: |
+          gh release list --limit 200 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[3:][].tagName' |
+            while read -r old; do gh release edit "$old" --draft; done

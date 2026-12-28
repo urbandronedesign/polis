@@ -4,10 +4,15 @@
  */
 
 import { app, BrowserWindow, dialog, Menu, session, shell, type WebContents } from 'electron';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { labAddresses, newCode, readLab, writeLab } from '../server/lab';
+import { folders } from '../server/library/backup';
+import { libraryDir } from '../server/library/folder';
+import { placeOf } from '../server/library/place';
 import { PORT, serve, serveLab, type Serving } from '../server/serve';
 import { createSession } from '../server/session';
+import { updates } from './updates';
 
 // Drawings and the PLU knowledge base are in this folder. Not Electron's default,
 // %APPDATA%\Polis: the encrypted Cesium key already lives there (server/secrets.ts).
@@ -21,8 +26,34 @@ let server: Serving | null = null;
 /** Only this window may use the local server: other programs of the computer do not know its secret. */
 const access = createSession();
 let main: BrowserWindow | null = null;
+folders.pick = async (title, buttonLabel) => {
+  if (!main) return null;
+  const { canceled, filePaths } = await dialog.showOpenDialog(main, { title, buttonLabel, properties: ['openDirectory', 'createDirectory'] });
+  return canceled ? null : filePaths[0] ?? null;
+};
 /** With the code it was started with: the file may have changed since. */
 let shared: (Serving & { code: string }) | null = null;
+
+const newVersions = updates(() => main, () => shared !== null);
+
+/** A project opened from the desktop: a double click gives its path. It waits here until the page is ready. */
+const projectIn = (args: string[]) => args.slice(1).find((a) => /\.polis$/i.test(a) && !a.startsWith('-'));
+let asked = projectIn(process.argv);
+let ready = false;
+async function openAsked(): Promise<void> {
+  if (!asked || !ready || !main) return;
+  const file = asked;
+  asked = undefined;
+  try {
+    // Handed over as text: beyond this it no longer fits in one message. Polis itself opens bigger ones, from its own menu.
+    if ((await stat(file)).size > 100_000_000) throw new Error('Ce projet est lourd (plus de 100 Mo) : ouvrez-le depuis Polis, bouton « Projets », « Ouvrir un fichier .polis… ».');
+    const detail = JSON.stringify({ name: path.basename(file), data: (await readFile(file)).toString('base64') });
+    // Not awaited: the page may ask a question before it answers. It checks the file as it does any other.
+    void main.webContents.executeJavaScript(`document.dispatchEvent(new CustomEvent('polis:project', { detail: ${detail} })); 0`, true).catch(() => {});
+  } catch (e) {
+    dialog.showMessageBoxSync(main, { type: 'warning', title: 'Polis', buttons: ['Fermer'], noLink: true, message: `Projet non ouvert : ${path.basename(file)}`, detail: (e as Error).message });
+  }
+}
 
 const isPolis = (url: string) => server !== null && URL.canParse(url) && new URL(url).origin === server.url;
 const openOutside = (url: string) => {
@@ -79,11 +110,13 @@ async function start(): Promise<Serving | null> {
 }
 
 function aboutData(): void {
+  let projects = 'dossier choisi illisible, voir « Projets »';
+  try { projects = placeOf(libraryDir()); } catch { /* said above */ }
   const choice = dialog.showMessageBoxSync(main!, {
     type: 'info', title: 'Mes données', buttons: ['Fermer', 'Ouvrir le dossier'], defaultId: 0, cancelId: 0, noLink: true,
-    message: 'Vos dessins et vos lectures de PLU restent sur cet ordinateur.',
+    message: 'Vos projets, vos dessins et vos lectures de PLU restent sur cet ordinateur.',
     detail:
-      `Dossier : ${folder}\n\nCe que vous aviez fait dans un navigateur (Chrome, Edge…) n’est pas repris ici. ` +
+      `Dossier : ${folder}\nBibliothèque des projets : ${projects}\n\nCe que vous aviez fait dans un navigateur (Chrome, Edge…) n’est pas repris ici. ` +
       'La base de connaissances PLU se transfère : dans les Réglages (⚙), exportez-la depuis le navigateur, puis importez-la ici. ' +
       'Les dessins et les briefs se transfèrent parcelle par parcelle : « Enregistrer le projet », puis « Ouvrir un projet… ». Les réglages et les conversations ne se transfèrent pas.\n\nLa clé Cesium, elle, est commune aux deux.',
   });
@@ -125,7 +158,10 @@ async function share(): Promise<void> {
 
 function menu(): Menu {
   return Menu.buildFromTemplate([
-    { label: 'Fichier', submenu: [{ label: 'Mes données…', click: aboutData }, { label: 'Partager sur le réseau du labo…', click: () => void share() }, { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    { label: 'Fichier', submenu: [{ label: 'Mes données…', click: aboutData }, { label: 'Partager sur le réseau du labo…', click: () => void share() }, { label: `Rechercher une mise à jour… (version ${app.getVersion()})`, click: () => void newVersions.ask() }, { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
+    // On a Mac, copy and paste only work through this menu.
+    ...(process.platform === 'darwin' ? [{ role: 'editMenu' as const }] : []),
     {
       label: 'Affichage',
       submenu: [
@@ -145,7 +181,7 @@ async function open(): Promise<void> {
   Menu.setApplicationMenu(menu());
 
   const win = (main = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, title: 'Polis', backgroundColor: '#F4F1E9',
+    width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, title: 'Polis', backgroundColor: '#16150F',
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false }, // spelling would download dictionaries
   }));
   win.once('ready-to-show', () => { win.maximize(); });
@@ -163,6 +199,9 @@ async function open(): Promise<void> {
   await win.loadURL(access.link(new URL(server.url).host)); // gives the window its secrets, then opens Polis
   // Otherwise Chromium may erase the knowledge base by itself when the disk is nearly full.
   await win.webContents.executeJavaScript('navigator.storage.persist()').catch(() => {});
+  ready = true;
+  void openAsked();
+  if (!testFolder || process.env.POLIS_TEST_UPDATE) newVersions.atLaunch();
 }
 
 /** Every download asks where to go. */
@@ -177,11 +216,16 @@ app.on('web-contents-created', (_e, contents) => confine(contents));
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { server?.close(); shared?.close(); });
 
+// On a Mac, the double click comes this way.
+app.on('open-file', (e, file) => { e.preventDefault(); asked = file; void openAsked(); });
+
 // Two Polis at once would write over each other's drawings.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, args) => {
+    asked = projectIn(args) ?? asked;
     if (!main) return;
+    void openAsked();
     if (main.isMinimized()) main.restore();
     main.focus();
   });

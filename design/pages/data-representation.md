@@ -122,7 +122,7 @@ Section: slope written on the cut face. Always say the share of roofs measured.
   0.8 on the aerial photo. The same grey is used whenever a PLU layer or a question is on: the plan's pinks and mauves read as zones. It comes back with the last of them. Reason: at 0.62 on a coloured plan, a class could look like its neighbour in the legend. `truth.test.ts` checks this for every class.
 - **Parcel:** 3.5 px line, 8 px halo.
 - **Prescription:** `#a8003c`, solid. **Servitude:** ink, long dashes (9-4), 1.4 px. **Zone limit:** ink dash-dot with its plate. None of them uses a colour of a noise class or of a metro line.
-- **Filet (Paris):** always solid `#a8003c` here; the official pattern is in words ("Filet noir" on the street side, the motif in the legend, the heights in the card). A drawn pattern that differs from the plan's would be a false quote.
+- **Filet (Paris):** always solid `#a8003c` here; the official pattern is in words ("Filet noir" on the street side, the motif in the legend, the heights in the card). A drawn pattern that differs from the plan's would be a false quote. Checked on 27/12/2026 against the City's own « plan détaillé » (service `DU_PLUb_PlanDetaille`, layers 84 to 135, read on regles-urbanisme.paris.fr): in widths of the line, « tireté court » is 1 on, 0.33 off; « tireté long » 2 on, 0.67 off; « tireté mixte » 1.65, 0.5, 0.5, 0.5; « hachure » 0.33 on, 0.33 off, no wider than the line; « pointillé » round dots 1.1 wide every 1.5. The workshop's 2D plan has the six kinds but other proportions: its « tireté court » (2 on, 1.25 off) looks like the City's « tireté long ». Not copied here for that reason.
 - **Prescriptions and servitudes** are asked for the studied parcel only. Anywhere else the card says "Prescriptions connues pour la parcelle étudiée seulement": no answer is not "none".
 - **Protections (Paris):** one ink, five lines: dotted for greenery, solid for buildings, short dashes for reserved plots, dash-dot for sizes, long dashes for sectors. Short names on the map, full names in the legend and the card.
 - **Heights on the plan:** areas and lines, both or neither. In Nantes one parcel touches "R+1+C" (area) and "R+3+C" (line, blue `#0f4a96`): the legend says both.
@@ -135,3 +135,16 @@ Section: slope written on the cut face. Always say the share of roofs measured.
 - **Credits:** one line, each producer once, only those that answered. Stops: Île-de-France Mobilités or OpenStreetMap, never both.
 - **Labels** of sun, wind and slope from zoom 17. Every mark obeys its `from`, "always" ones too.
 - **A click never moves the map** to another view; only a row of the panel may, when its shape is out of sight. The map may slide a little to make room for the card.
+
+## Extracts kept in the repository (`src/context/extracts`)
+Paris and the 24 towns of Nantes Métropole, made by `scripts/city-extracts.mjs`, fetched only when a theme asks. Elsewhere the theme is not offered, or says why.
+
+| File | Source, licence | What it holds |
+|---|---|---|
+| `prix.json` | DGFiP, DVF géolocalisées, delivery of October 2026, sales of 2023 to 2025; cadastre Etalab 01/09/2026. Licence Ouverte 2.0 and DGFiP's conditions (no finding people again) | Median €/m² and number of sales per section; under 11 sales, neither |
+| `formes.json` | Cerema, zones climatiques locales, SPOT 2022, version of 10/12/2024. Licence Ouverte 2.0 | Class, mean height, built, sealed and planted share, outline to 6 m |
+| `population-2021.json` | INSEE, Filosofi 2021, squares of 200 m, published 12/02/2026. Licence Ouverte 2.0 | The fields of the six population maps, and INSEE's flag of estimated values |
+| `limites.json` | geo.api.gouv.fr (IGN) | Where the extracts stop |
+
+- **Population:** 2021 when the whole view is inside the extract, else IGN's service, 2015. The year is in the subtitle, the notes and the reading; the two are never mixed in one map.
+- **Urban form colours:** built dark brown, planted light green, sealed grey, water blue: checked for all pairs with the dataviz validator. Inside a family, hatching and the code on the map.

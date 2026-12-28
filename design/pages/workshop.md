@@ -39,3 +39,49 @@ Ribbons lying on the ground, width proportional to vehicles an hour in one direc
 buildings. Rails keep their official colour; all buses of a street make one `--muted` ribbon with their total. A part hidden by a building shows
 through, lighter. Masts are all 42 m high and only carry names. Not counted or not running: a thin ribbon and words, never a guessed width.
 Names are placed one by one and left out when there is no room; the lists in the panel hold every value. The key is a strip under the views.
+
+## Gizmo (`.gz-*`, `src/volume/gizmo.ts`)
+Lines drawn in SVG over the view, with real buttons on their ends: the same in the workshop and in the Google view. Behaviour in `ops.ts` and
+`gesture.ts`, commands in `commands.ts`: none of them knows what the tool bar looks like.
+- **Fixed colours, white halo** (the image behind can be any colour): red and green for the two flat axes, blue for up and for turning, ink for the
+  centre, amber while held. Colour is never alone: arrow = move, square = stretch, ball = height, arc = turn, ring = move flat, white dot = corner.
+- **Constant size on screen.** Arm 96px, 140px for fingers, 160px on a table. Target 30px, 48px for fingers, 56px on a table.
+- **Only the handles that can be used**: none for an axis seen end on, a plane seen from the side, or one that would lie on another (the most used stays).
+  The upright arm shortens to stay below the tool bar.
+- **Words beside the hand** (`.gz-tip`): exact value, what was caught (amber bar), then what it does to the limit of the parcel. A fact, never « conforme ».
+  Above a finger, beside a mouse. « Dépasse » is decided by the area outside every part of the parcel (other people's land inside it is outside),
+  with the function and the threshold of the panel's alert: the two cannot disagree. « Limite » alone means the whole wall is on it, to the centimetre;
+  otherwise « aligné : … » or « un angle du mur sur : … ». A quarter turn says « perpendiculaire à … ».
+- **A typed number is read whole or refused**, and belongs to what is picked now. A drawing that could not be opened again is refused, in words.
+- **Everything by finger.** What a key does has a visible twin: Alt « Copier », Maj « Proportions gardées », Ctrl « Accrochage : Non », double click
+  « Pivot : Déplacer » (all in the gizmo's menu); Maj + click « Plusieurs » (3D, plan and list); right button « Tourner la vue » (`.vw-turn`, bottom
+  right, fingers only, keeps the drawing begun); Entrée and Échap `.vw-ends`; the keyboard: `.pad`, beside any number field that is touched.
+- `touch-action: none` on a handle must win over `touch.css`, or Windows takes the finger back after a few pixels.
+- **On Google's image** only our own data is caught or measured: parcel, volumes, IGN's buildings.
+
+## Paris filets on the plan (`.p-filet`)
+The kind of line is the rule (UG.3.2.4, p. 73-74), so each has the proportions of the City's own « plan détaillé » (`src/volume/filets.ts`, no DOM,
+for the map and the boards too), in the map's `#a8003c`, 5px wide, name always written. A gap under 1.6px, or a line too short for three repeats, is drawn
+as a thin 2px line: half a pattern reads as another kind, and a full solid line is « continu ». Unknown code: a hollow line and « ? ».
+(The map draws them all solid, see [`data-representation.md`](data-representation.md) §5.)
+
+## Streets in the section
+A distance and what it is measured between (« entre façade et limite », « entre façades »); a garden may be part of it, so it is never called the width of
+the street. None when another street, named or not, lies between. At more than 5° from square: « le long de la coupe ». Never from the project. « Retrait » (or « Débord ») is the
+project's own distance to that limit. Limit not met: no distance.
+
+## Variants and sloped roofs (not tested yet, 27 December 2026)
+**Variants.** Two at most, A and B (`variants.ts`). The one shown is the project's drawing; the other waits in `project.variants`, so every step (duplicate, switch, rename,
+delete) is undone like any other. Ground floor level, buildings taken away and confirmed rules are the parcel's: shared. Kept beside the drawing (`variants-part.ts`), never in it.
+**« Comparer »** (`compare.ts`): one 3D view cut in two halves, one camera, one date and hour; a table with the difference B − A. Nothing is drawn meanwhile. Sun hours
+only when both were worked out for the same day; « non calculé » otherwise.
+**Sloped roof** (`pitch.ts`, `pitch-geo.ts`; Modifier, « Toit en pente »): one or two planes over the last floor, by angle or height. `topOf` stays the eaves, `summitOf` is the ridge.
+A volume put on top makes the roof flat again. Not counted in floor areas, wind and particles; the shade it receives is drawn level on the plan. No hips, valleys or overhangs.
+
+## Trees planted by the student (not tried in a browser yet)
+- « Planter » (toolbar, key A; also in the panel, for the plan alone): a tap on the ground plants, a tap on a planted tree picks it, a drag moves it, « Supprimer » removes it. One undo step each. Two fingers move the view.
+- Told apart by shape and colour: double ring and cross on plans, blue crown and a ring on the ground in 3D, « planté par vous » in words. Codes, counts and sources of existing trees never include them.
+- An empty size box means « taille supposée »: an order of size chosen by Polis, never shown as a fact.
+- Variants A and B each have their own list (`Project.plants`). Under a volume a tree is kept, dashed on the plan, neither drawn in 3D nor counted. Outside the parcel: allowed and said.
+- Nothing is said about planting duties of the PLU.
+- Saved as the optional project part `plantations`, checked when read (`src/volume/plant.ts`).

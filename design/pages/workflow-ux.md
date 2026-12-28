@@ -1,6 +1,6 @@
 # The path through Polis: page rules
 
-Status: second version, 27 December 2026. Reviewed by an architect-designer ("build with changes"), changes included. Not built, except where said.
+Status: second version, 27 December 2026. Reviewed by an architect-designer ("build with changes"), changes included. The interface itself was built on 28 December 2026 from [`ui-rework-plan.md`](../ui-rework-plan.md), which wins where the two differ.
 Overrides [`MASTER.md`](../MASTER.md) and [`workshop.md`](./workshop.md) slice by slice, as each is built (§9). Tokens do not change.
 How data look (trees, roofs, simulations) is in [`data-representation.md`](./data-representation.md): this page only says where they go.
 Based on a walk through the real app: 93 rue Sedaine, Paris 11e, and 12 rue des Tables Claudiennes, Lyon 1er, at 1600, 1366 and 1100 px.

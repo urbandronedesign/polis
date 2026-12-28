@@ -30,66 +30,37 @@ screen. French decimals (`0,4`), and units keep their case (`m²`, never `M²`).
 
 ## 1. Colour tokens
 
-Register: **warm survey paper + ink**, a single **blueprint-indigo** accent for action/place, and
-**semantic verdict** colours kept clear of the accent. Neutrals are warm (hue-biased), not pure grey.
-Design both themes — do not invert. Style components through tokens, never raw hex.
+Register (« L'Établi », 28 December 2026): **neutral greys**, warm by a hair, a single **steel-blue** accent for action and place, and
+**semantic verdict** colours kept clear of the accent. Style components through tokens, never raw hex. The file is the source: `src/styles/tokens.css`.
 
-### Light (`:root`, `:root[data-theme="light"]`)
-| Token | Hex | Use |
-|---|---|---|
-| `--paper` | `#F4F1E9` | app ground (with faint survey grid) |
-| `--surface` | `#FCFBF8` | cards, panels, inputs |
-| `--surface-2` | `#EDE9DE` | rails, chips, subtle fills |
-| `--sunken` | `#EAE5D8` | map canvas well |
-| `--ink` | `#1C1B16` | primary text |
-| `--muted` | `#615C4D` | secondary text |
-| `--faint` | `#928B79` | field outlines, dashed marks. **Never text** (3.3:1) |
-| `--hairline` | `#D9D3C4` | dividers, borders |
-| `--hairline-2` | `#C8C1AE` | button borders (1.7:1: decorative only) |
-| `--grid` | `rgba(28,27,22,.055)` | background survey grid |
-| `--accent` | `#2F5170` | primary action, active step, selected parcel |
-| `--accent-ink` | `#274462` | accent text/links (AA on paper) |
-| `--accent-tint` | `#E3E8EE` | accent fills (selected parcel, quote block) |
-| `--go` | `#4E7B52` | verdict GO (sage) |
-| `--marginal` | `#9C6E23` | verdict MARGINAL (amber) |
-| `--nogo` | `#A24A32` | verdict NO-GO (terracotta) |
-| `--go-tint` `--marginal-tint` `--nogo-tint` | `#E4EBE1` `#F0E8D6` `#F1E1DA` | verdict banner grounds |
+| Token | Dark (default) | Light | Use |
+|---|---|---|---|
+| `--paper` | `#111110` | `#e4e2dc` | bar, rail, ground |
+| `--surface` | `#1b1b19` | `#f6f5f2` | list, details, cards |
+| `--surface-2` | `#252522` | `#ebe9e4` | line of actions, group headings |
+| `--raised` | `#32312d` | `#dedbd3` | hover |
+| `--field` | `#0f0f0e` | `#ffffff` | fields |
+| `--sunken` | `#0a0a09` | `#d3d0c8` | behind a sheet or the map |
+| `--ink` | `#ebe9e2` | `#1c1b16` | text |
+| `--muted` | `#a9a69a` | `#57534a` | secondary text |
+| `--faint` | `#7d7a6e` | `#7f796b` | outlines, dashes. **Never text** |
+| `--hairline` `--hairline-2` | `#302f2b` `#4a4841` | `#d2cfc6` `#b5b0a3` | dividers; borders of buttons and panels |
+| `--accent` `--accent-ink` | `#8db2d8` `#b7d0e8` | `#2f5170` `#274462` | action; accent text |
+| `--accent-tint` `--accent-btn-ink` | `#21303f` `#10161c` | `#dbe4ee` `#fcfbf8` | chosen row; text on a filled button |
+| `--go` `--marginal` `--nogo` | `#82ac86` `#cda059` `#d88a72` | `#3f6b44` `#8a5d17` `#9a4029` | verdicts |
+| `--go-tint` `--marginal-tint` `--nogo-tint` | `#1f2a20` `#2e2717` `#331f18` | `#e2ebdf` `#f2e8d2` `#f3e0d9` | their grounds |
 
-### Dark (`@media (prefers-color-scheme: dark)`, `:root[data-theme="dark"]`)
-| Token | Hex |
-|---|---|
-| `--paper` | `#16150F` |
-| `--surface` | `#1E1C14` |
-| `--surface-2` | `#262318` |
-| `--sunken` | `#131209` |
-| `--ink` | `#ECE8DB` |
-| `--muted` | `#A79F89` |
-| `--faint` | `#7A745F` |
-| `--hairline` | `#332F22` |
-| `--hairline-2` | `#413C2C` |
-| `--grid` | `rgba(236,232,219,.05)` |
-| `--accent` | `#8DB2D8` |
-| `--accent-ink` | `#B7D0E8` |
-| `--accent-tint` | `#22303F` |
-| `--go` / `--marginal` / `--nogo` | `#82AC86` / `#CDA059` / `#CE8069` |
-| `--go-tint` / `--marginal-tint` / `--nogo-tint` | `#1F2A20` / `#2C2515` / `#2C1B15` |
-
-**Theme rule:** define the palette on `:root`; redefine tokens under the dark media query **and** under
-`:root[data-theme="dark"]` / `:root[data-theme="light"]` so the viewer toggle wins in both directions.
-Primary-button text is `--accent-btn-ink`: paper white in light, dark ink (`#10161c`) on the light-blue dark-mode accent.
 `color-scheme` and `accent-color` follow the theme, so scrollbars, sliders and the date picker do too.
-**Today `index.html` fixes `data-theme="light"` and the app has no theme switch:** dark is kept correct but users cannot reach it.
+**Dark is the default** (user's decision, 28 December 2026); « Réglages → Apparence » switches to light and keeps the choice on this computer (`src/ui/theme.ts`).
+The plan, the 3D model, prints and pictures stay on light paper in both themes (`.paper` in `tokens.css`).
 
 ### Contrast (computed, WCAG 2)
-| Pair | Light | Dark |
+| Pair | Dark | Light |
 |---|---|---|
-| `--ink` on `--surface` | 16.7 | 13.9 |
-| `--muted` on `--surface` / `--surface-2` / `--accent-tint` | 6.5 / 5.5 / 5.4 | 6.5 / 6.0 / 5.1 |
-| `--accent-ink` on `--accent-tint` (selected) | 8.2 | 8.5 |
-| `--accent-btn-ink` on `--accent` | 8.0 | 8.2 |
-| `--accent` on `--surface` (focus ring) | 8.0 | 7.7 |
-| `--faint` on `--surface` (outlines, 3:1 needed) | 3.3 | 3.7 |
-| `--go` / `--marginal` / `--nogo` on their tint | **4.0 / 3.7** / 4.6 | 5.8 / 6.3 / 5.4 |
+| ink / muted on surface | 14.2 / 7.1 | 15.8 / 7.0 |
+| muted on surface-2 | 6.3 | 6.3 |
+| accent ink on tint, filled button | 8.5, 8.2 | 7.8, 8.0 |
+| go, marginal, nogo on their tint | 5.8, 6.2, 5.8 | 5.1, 4.7, 5.2 |
 
 So text on a tint is always `--ink`; the semantic colour is the border or the glyph.
 
@@ -97,25 +68,22 @@ So text on a tint is always `--ink`; the semantic colour is the border or the gl
 
 ## 2. Typography
 
-Two roles + a "drawing register":
-- **Grotesk (UI):** headings, body, labels. The system stack: `system-ui, -apple-system,
-  "Segoe UI", Roboto, sans-serif` (Segoe UI on Windows). No web font.
-- **Mono (data):** **all figures** — areas, €, ratios, coordinates, citations. Stack
-  `ui-monospace, "SF Mono", "Cascadia Code", "Consolas", monospace` with `font-variant-numeric: tabular-nums`.
-- **Drawing-register labels (`.eyebrow`):** uppercase, `letter-spacing:.16em`, 11px, mono, colour `--muted`. Field labels: 10.5px,
-  `.08em`. Section labels are real headings (`h3.eyebrow` under an `h2`).
+Two faces, shipped with Polis (IBM Plex, open licence, `src/styles/fonts/`):
+- **Sans (UI):** headings, body, labels, what the student writes.
+- **Mono (data):** **all figures**: areas, €, ratios, coordinates, citations, with `font-variant-numeric: tabular-nums`.
+- Section labels (`.eyebrow`) are real headings, 13px, 600, in sentence case.
 - A **long value** (over 30 characters, or a list) is text: under its label, left-aligned, UI face (`.kv.long`).
 
-**Scale (px):** 10 (rail labels only) · 10.5 (chips, field labels) · 11 · 12 (sources) · 13 · 14 (body) · 16 · 18 · 20 (section title).
-Body `line-height:1.55`, measure ≤ ~65ch. Headings `font-weight:600`, `letter-spacing:-.01em`,
-`text-wrap:balance`. Figures are 14px in rows, 16–18px for a rule, always mono/tabular.
+**Scale (px):** 11 (rail status, minimum) · 12 (sources) · 13 (lists, body) · 14 (quotes, step title) · 17 (title of the details). At the table: 17 for text, 14 at least.
+Body `line-height:1.5`, measure ≤ ~65ch. Headings `font-weight:600`, `text-wrap:balance`. Figures always mono/tabular.
 
 ---
 
 ## 3. Spacing, grid, radius, elevation
 - **Spacing scale (px):** 4 · 6 · 8 · 10 · 14 · 16 · 18 · 22 · 26 · 34 · 52. Lay out with flex/grid `gap`, not per-element margins.
-- **Heights:** button 40px (32px in the workshop), drawing tool 36px, chip 28px, rail step 48 × 46px. Never under 24px.
-- **Radius:** `--r-input` 8px (fields, buttons), `--r-card` 12px (dialogs), `--r-chip` 5px (chips, map panels).
+- **Frame** (`shell.css`): bar 44 · actions 42 · rail 76 · list 272 (248 under 1450) · details 348 (320) · assistant 72. Every screen reads `--bar --act --rail --list --details --chat-h`; none writes these sizes itself. A page in the place of the map goes through `openPage()` (`src/ui/page.ts`).
+- **Heights:** button 38px, button of the bar or of the actions (`.tb`) 30px, row of a list (`.it`) 34px. By touch 44px, at the table 72px.
+- **Radius:** `--r-input` 5px, `--r-card` 6px, `--r-chip` 4px.
 - **Border:** 1px `--hairline` default; `--hairline-2` for buttons; `--faint` for fields, whose outline must be seen (3:1).
 - **Shadow (sparingly, floating surfaces only):**
   light `0 1px 0 rgba(28,27,22,.04), 0 8px 28px -18px rgba(28,27,22,.28)`;
@@ -158,7 +126,7 @@ fixed at the foot of the panel (`.dock-legal`), always in sight.
 
 - **Order of work (user's decision, 27 December 2026): the site first, the project second.** Everything follows it: rail, panels, export.
 - **Rail (left, 52px):** two titled groups, **Analyse** (Site · Règles · Cartes) then **Projet** (Brief · Volume), and Assistant at the foot. A 19px line icon **and** a 10px label. Disabled until a parcel is chosen; after that nothing is locked, the order is a guide.
-- **Synthesis (`dl.synth`, « À retenir »):** eight lines that open the Site panel, are recalled above the brief, and open the export. They only repeat data shown in full elsewhere; missing data says so.
+- **Synthesis (`dl.synth`, « À retenir »):** nine lines (heritage protections and the ABF included) that open the Site panel, are recalled above the brief, and open the export. They only repeat data shown in full elsewhere; missing data says so.
 - **States, the same for every control:**
 
   | State | Look |

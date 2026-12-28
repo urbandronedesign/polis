@@ -47,3 +47,5 @@ before it feeds capacity/feasibility; **logic uses only confirmed rules**. Every
 - Repo is **public** at `github.com/urbandronedesign/polis` (default branch `main`).
 - The user values **decisive, honest assessments** over agreement — give clear go/no-go calls.
 - `graphify-out/` and the local `Cesium 3d tile app.docx` are not committed; `.env` is git-ignored.
+- **Agents:** use `polis-builder` (Sonnet) for well-specified work. Use Opus only for PLU rules,
+  roof geometry, physics, security and final reviews. At most 3 agents at once; give each one a small task.
