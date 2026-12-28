@@ -1,13 +1,13 @@
 /* Imported Rhino and Blender models in the workshop's panel (src/import/section.ts) */
-.im-drop { padding: 10px; border: 1px dashed var(--faint); border-radius: var(--r-input); }
+.im-drop { padding: var(--sp-10); border: 1px dashed var(--faint); border-radius: var(--r-input); }
 .im-drop.on { background: var(--accent-tint); border: 1px solid var(--accent); }
-.im-drop .srcline { margin: 8px 0 0; padding: 0; }
+.im-drop .srcline { margin: var(--sp-8) 0 0; padding: 0; }
 .im > .srcline:empty, .im-error[hidden], .im-list [hidden] { display: none; }
-.im > .srcline { margin: 8px 0 0; padding: 0; }
+.im > .srcline { margin: var(--sp-8) 0 0; padding: 0; }
 .im-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .im-list .rstatus:empty { display: none; }
-.im-list .eyebrow { margin: 14px 0 6px; }
+.im-list .eyebrow { margin: var(--sp-14) 0 var(--sp-6); }
 .im-list .vw-field .inp { min-height: 32px; }
-.im-check { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; font-size: 14px; cursor: pointer; }
+.im-check { display: flex; align-items: center; gap: var(--sp-8); min-height: 32px; padding: 0 var(--sp-6); font-size: var(--text-l); cursor: pointer; }
 .im-check input { accent-color: var(--accent); }
-.im-lost { margin: 0 0 8px; overflow-wrap: anywhere; }
+.im-lost { margin: 0 0 var(--sp-8); overflow-wrap: anywhere; }

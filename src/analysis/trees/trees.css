@@ -1,8 +1,8 @@
 /* Arbres vus, couvert, parc (src/analysis/trees). The rest comes from facades/analysis.css and form/form.css. */
 .tr :is(.btn, .chip, .fx-pick, summary) { min-height: 44px; }
-.tr-part { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hairline-2); }
+.tr-part { display: grid; gap: var(--sp-8); padding-top: var(--sp-10); border-top: 1px solid var(--hairline-2); }
 .tr-part > * { min-width: 0; margin: 0; }
-.tr-part h4 { font-size: 14px; font-weight: 600; }
-.tr-big { font-size: 15px; line-height: 1.45; }
+.tr-part h4 { font-size: var(--text-l); font-weight: 600; }
+.tr-big { font-size: var(--text-xl); line-height: 1.45; }
 .tr-part svg[role='img'] { display: block; width: 100%; height: 14px; }
 .an-legend .tr-off { min-height: 44px; }

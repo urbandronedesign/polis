@@ -86,23 +86,25 @@ IBM Plex, shipped with Polis (`src/styles/fonts/`). Sans for words, mono for **a
 | `--font-ui` | `'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif` |
 | `--font-mono` | `'IBM Plex Mono', ui-monospace, 'Consolas', monospace` |
 
-| Size (px) | Use |
-|---|---|
-| 11 | rail status; the minimum for new work |
-| 12 | sources, chips |
-| 13 | body, lists |
-| 14 | quotes, step title |
-| 15 | hour, brief card titles |
-| 16 | fields by touch |
-| 17 | title of the details |
-| 20 | page title of a sheet |
-| 32 | a large figure |
+| Token | Value | Use |
+|---|---|---|
+| `--text-xs` | `11px` | rail status; the smallest on a screen |
+| `--text-s` | `12px` | sources, chips |
+| `--text-m` | `13px` | body, lists, quotes |
+| `--text-l` | `14px` | step title |
+| `--text-xl` | `15px` | hour, brief card titles |
+| `--text-field` | `16px` | fields by touch |
+| `--text-title` | `17px` | title of the details, of a window |
+| `--text-page` | `20px` | page title of a sheet |
+| `--text-figure` | `32px` | a large figure |
 
-Weights 400, 500, 600. Line height 1.5 for text, 1.2 to 1.45 in controls; measure about 65ch. There are **no size tokens yet**:
-some older sheets still use 9, 9.5, 10, 10.5, 11.5, 12.5, 13.5, 18, 19 and 40 px. Do not add more (the test counts them).
+Weights 400, 500, 600. Line height 1.5 for text, 1.2 to 1.45 in controls; measure about 65ch. Table mode has its own larger sizes
+(`table.css`). A size in px is allowed in three cases only: units of a drawing, a figure read from afar (each with a comment), and
+`climate.css`, which is pasted into printed documents that do not have the tokens.
 
 ## 3. Space, radius, size, motion, layers
-- **Space (px):** 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32. Lay out with `gap`, not per-element margins.
+- **Space:** `--sp-` and the number of pixels, below. Lay out with `gap`, not per-element margins. Odd values (1, 3, 5, 7, 18 px…) of older
+  sheets stay written as they are; new work takes the nearest token.
 - **Borders:** 1px `--hairline`; `--hairline-2` for buttons; `--faint` for fields (their outline must be seen).
 - **Heights:** `.btn` 38, `.tb` 30, list row `.it` 34. By touch 44 at least, 8 between targets.
 
@@ -111,8 +113,20 @@ some older sheets still use 9, 9.5, 10, 10.5, 11.5, 12.5, 13.5, 18, 19 and 40 px
 | `--r-input` | `5px` | fields, buttons |
 | `--r-card` | `6px` | cards, windows |
 | `--r-chip` | `4px` | chips, small boxes |
+| `--sp-2` | `2px` | inside a line |
+| `--sp-4` | `4px` | inside a line |
+| `--sp-6` | `6px` | between controls, inside a control |
+| `--sp-8` | `8px` | between controls, inside a control |
+| `--sp-10` | `10px` | between controls, inside a control |
+| `--sp-12` | `12px` | inside a card, between groups |
+| `--sp-14` | `14px` | inside a card, between groups |
+| `--sp-16` | `16px` | inside a card, between groups |
+| `--sp-20` | `20px` | between sections |
+| `--sp-24` | `24px` | between sections |
+| `--sp-32` | `32px` | between sections |
+| `--fast` | `150ms` | every transition |
 
-**Motion:** 150ms, `ease-out`, on colour, transform or opacity; no decoration; `prefers-reduced-motion` stops it.
+**Motion:** `--fast`, `ease-out`, on colour, transform or opacity; no decoration; `prefers-reduced-motion` stops it.
 
 **Layers** (`z-index`; inside one view use 1 to 7):
 

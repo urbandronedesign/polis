@@ -1,15 +1,15 @@
 /* « Et si l'hypothèse change ? » (src/analysis/whatif). Colours of the data are fixed, in paint.ts. */
-.wi { display: grid; gap: 10px; }
+.wi { display: grid; gap: var(--sp-10); }
 .wi p { margin: 0; }
 .wi.wi :is(.btn, .chip, .inp, summary), .wi-legend.wi-legend .btn { min-height: 44px; }
-.wi summary { display: flex; align-items: center; cursor: pointer; font-size: 13px; }
-.wi details p { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
-.wi-field { display: grid; gap: 4px; font-size: 13px; }
+.wi summary { display: flex; align-items: center; cursor: pointer; font-size: var(--text-m); }
+.wi details p { margin: 0 0 var(--sp-6); font-size: var(--text-m); color: var(--muted); }
+.wi-field { display: grid; gap: var(--sp-4); font-size: var(--text-m); }
 .wi-field label { color: var(--muted); }
 .wi progress { width: 100%; accent-color: var(--accent); }
-.wi-says { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--hairline-2); border-radius: var(--r-chip); font-size: 13px; }
-.wi-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.wi-table :is(th, td) { padding: 4px 6px 4px 0; border-top: 1px solid var(--hairline); font-weight: 400; text-align: left; vertical-align: top; }
+.wi-says { display: grid; gap: var(--sp-4); padding: var(--sp-8) var(--sp-10); border: 1px solid var(--hairline-2); border-radius: var(--r-chip); font-size: var(--text-m); }
+.wi-table { width: 100%; border-collapse: collapse; font-size: var(--text-m); }
+.wi-table :is(th, td) { padding: var(--sp-4) var(--sp-6) var(--sp-4) 0; border-top: 1px solid var(--hairline); font-weight: 400; text-align: left; vertical-align: top; }
 .wi-table thead th, .wi-table tbody th { color: var(--muted); }
 .wi-table .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wi-legend .wi-striped { background-image: repeating-linear-gradient(135deg, #0f4a96 0 4px, #84b9f3 4px 8px); }

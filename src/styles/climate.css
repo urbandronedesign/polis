@@ -42,5 +42,5 @@
 .cl-dialog { width: min(1080px, 94vw); max-height: 92vh; padding: 20px 22px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .cl-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .cl-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.cl-dialog-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.cl-dialog-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
 .cl-dialog .cl-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 6px 34px; }

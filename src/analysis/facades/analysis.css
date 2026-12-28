@@ -1,37 +1,37 @@
 /* Façades, roofs and views on the model (src/analysis). Colours of the data are fixed, in classes.ts and views/. */
-.an { display: grid; gap: 8px; }
+.an { display: grid; gap: var(--sp-8); }
 .an .eyebrow { margin: 0; }
 .an [hidden], .an-legend[hidden], .an-tip[hidden] { display: none; }
 .an .srcline, .an .missing { margin: 0; padding: 0; }
-.an .missing { padding: 8px 10px; font-size: 13px; }
-.an-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.an-chips > span { flex-basis: 100%; font-size: 13px; color: var(--muted); }
-.an-chips .chip { min-height: 32px; text-transform: none; letter-spacing: 0; font-family: var(--font-ui); font-size: 13px; }
-.an-chips .inp { width: auto; padding: 5px 8px; font-size: 13px; box-shadow: none; }
+.an .missing { padding: var(--sp-8) var(--sp-10); font-size: var(--text-m); }
+.an-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.an-chips > span { flex-basis: 100%; font-size: var(--text-m); color: var(--muted); }
+.an-chips .chip { min-height: 32px; text-transform: none; letter-spacing: 0; font-family: var(--font-ui); font-size: var(--text-m); }
+.an-chips .inp { width: auto; padding: 5px var(--sp-8); font-size: var(--text-m); box-shadow: none; }
 .an .vw-field:has(select) { grid-template-columns: 64px 1fr; padding-inline: 0; }
-.an-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.an-table { width: 100%; border-collapse: collapse; font-size: var(--text-m); }
 .an-table th { font-weight: 400; text-align: left; color: var(--muted); }
-.an-table :is(th, td) { padding: 4px 0 4px 6px; border-bottom: 1px dashed var(--hairline); }
+.an-table :is(th, td) { padding: var(--sp-4) 0 var(--sp-4) var(--sp-6); border-bottom: 1px dashed var(--hairline); }
 .an-table :is(th, td):first-child { padding-left: 0; }
 .an-table td, .an-table thead th:not(:first-child) { text-align: right; }
 .an-table td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .an-table .on :is(th, td) { background: var(--accent-tint); color: var(--ink); }
-.an-read { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--hairline-2); border-radius: var(--r-chip); }
-.an-read h4 { margin: 0; font-size: 13px; font-weight: 600; }
-.an-legend { gap: 6px 18px; max-height: min(170px, 21vh); overflow-y: auto; }
+.an-read { display: grid; gap: var(--sp-6); padding: var(--sp-8) var(--sp-10); border: 1px solid var(--hairline-2); border-radius: var(--r-chip); }
+.an-read h4 { margin: 0; font-size: var(--text-m); font-weight: 600; }
+.an-legend { gap: var(--sp-6) 18px; max-height: min(170px, 21vh); overflow-y: auto; }
 .an-title { display: grid; }
-.an-title strong { font-weight: 600; font-size: 14px; }
+.an-title strong { font-weight: 600; font-size: var(--text-l); }
 .an-title span { color: var(--muted); }
-.an-rows { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
-.an-rows li { display: inline-flex; align-items: center; gap: 6px; }
+.an-rows { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-14); margin: 0; padding: 0; list-style: none; }
+.an-rows li { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .an-swatch { flex: none; width: 24px; height: 14px; border: 1px solid var(--faint); }
 .an-foot { flex-basis: 100%; margin: 0; color: var(--muted); }
-.an-legend .an-off { min-height: 32px; padding: 4px 10px; font-size: 13px; margin-left: auto; }
+.an-legend .an-off { min-height: 32px; padding: var(--sp-4) var(--sp-10); font-size: var(--text-m); margin-left: auto; }
 .an-tip { position: absolute; top: 0; left: 0; }
 .an-pano, .an-plan { display: block; width: 100%; height: auto; border: 1px solid var(--faint); background: #fff; }
 .an-pano { image-rendering: pixelated; }
-.an-sides { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+.an-sides { position: relative; height: 16px; font-size: var(--text-xs); color: var(--muted); }
 .an-sides span { position: absolute; transform: translateX(-50%); }
 :root[data-input='touch'] :is(.an .btn, .an .chip, .an .inp, .an-legend .an-off) { min-height: 44px; }
-:root[data-input='touch'] .an-legend { font-size: 14px; max-height: min(260px, 30vh); }
-:root[data-input='touch'] .an-tip { font-size: 15px; }
+:root[data-input='touch'] .an-legend { font-size: var(--text-l); max-height: min(260px, 30vh); }
+:root[data-input='touch'] .an-tip { font-size: var(--text-xl); }

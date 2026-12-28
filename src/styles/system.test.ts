@@ -70,18 +70,26 @@ function ratchet(count: (css: string) => number, most: Record<string, number>) {
   const over = sheets.filter((f) => count(bare(read(f))) > (most[f] ?? 0)).map((f) => `${f}: ${count(bare(read(f)))} > ${most[f] ?? 0}`);
   expect(over).toEqual([]);
 }
-/** Under src/chat/ and the assistant's sheet belong to another piece of work for now. */
-const notYet = (f: string) => f.startsWith('src/chat/') || f === 'src/styles/chat-dock.css';
+/** Pasted into printed documents, which do not have the tokens (src/report/dossier.ts, src/document/styles.ts). */
+const PRINTED = 'src/styles/climate.css';
 
-describe('ratchets', () => {
-  const SCALE = new Set([11, 12, 13, 14, 15, 16, 17, 20, 32]);
-  const offScale = (css: string) => [...css.matchAll(/(?:font-size:\s*|(?<![-\w])font:\s*(?:[1-9]00\s+)?)([\d.]+)px/g)].filter((m) => !SCALE.has(Number(m[1]))).length;
-  it('no new font size outside the scale', () => {
-    ratchet(offScale, {
-      ...OFF_SCALE,
-      ...Object.fromEntries(sheets.filter(notYet).map((f) => [f, Infinity])),
-    });
+describe('sizes and spaces', () => {
+  /** A line that says why, in a comment beside it, may keep its pixels. */
+  const lines = (f: string) => read(f).split(/\r?\n/).filter((l) => !/\/\* (?:units of a drawing|read from afar)/.test(l)).join('\n');
+  const screens = sheets.filter((f) => f !== TOKENS && f !== PRINTED);
+  it('of text come from the tokens', () => {
+    const raw = screens.flatMap((f) => [...bare(lines(f)).matchAll(/(?:font-size:|(?<![-\w])font:)\s*[^;}/]*?[\d.]+px/g)].map((m) => `${f}: ${m[0]}`));
+    expect(raw).toEqual([]);
   });
+  it('that have a token use it', () => {
+    const steps = Object.keys(fixed).flatMap((n) => /^--sp-(\d+)$/.exec(n)?.[1] ?? []).join('|');
+    const raw = screens.flatMap((f) => [...bare(read(f)).matchAll(/(?<![-\w])(?:gap|row-gap|column-gap|padding(?:-\w+)*|margin(?:-\w+)*):\s*[^;}]+/g)]
+      .filter((m) => new RegExp(`(?<![\\w.-])(?:${steps})px`).test(m[0])).map((m) => `${f}: ${m[0]}`));
+    expect(raw).toEqual([]);
+  });
+});
+
+describe('ratchet', () => {
   it('no new raw colour', () => {
     ratchet((css) => (css.match(/#[0-9a-f]{3,8}\b/gi) ?? []).length, { ...RAW_HEX, [TOKENS]: Infinity });
   });
@@ -105,19 +113,6 @@ it('the catalogue and MASTER.md link only files that exist', () => {
 });
 
 /** 28 December 2026. */
-const OFF_SCALE: Record<string, number> = {
-  'src/analysis/existing/existing.css': 1,
-  'src/analysis/form/form.css': 5,
-  'src/analysis/water/analysis.css': 1,
-  'src/document/document.css': 1,
-  'src/fielddata/field.css': 2,
-  'src/styles/app.css': 12,
-  'src/styles/climate.css': 2,
-  'src/styles/map-layers.css': 2,
-  'src/styles/simulation.css': 1,
-  'src/styles/table.css': 1,
-  'src/synthesis-sheet/synthesis-sheet.css': 1,
-};
 const RAW_HEX: Record<string, number> = {
   'src/analysis/facades/analysis.css': 1,
   'src/analysis/shadewalk/shadewalk.css': 8,

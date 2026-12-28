@@ -68,4 +68,28 @@
   --r-input: 5px;
   --r-card: 6px;
   --r-chip: 4px;
+  /* Text. 11 is the smallest on a screen; 16 for a field by touch. Table mode has its own sizes (table.css). */
+  --text-xs: 11px;
+  --text-s: 12px;
+  --text-m: 13px;
+  --text-l: 14px;
+  --text-xl: 15px;
+  --text-field: 16px;
+  --text-title: 17px;
+  --text-page: 20px;
+  --text-figure: 32px;
+  /* Space between and inside things. */
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-6: 6px;
+  --sp-8: 8px;
+  --sp-10: 10px;
+  --sp-12: 12px;
+  --sp-14: 14px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  /* Movement. None when the person asks for less. */
+  --fast: 150ms;
 }

@@ -12,7 +12,7 @@ html { touch-action: pan-x pan-y; }
 :root[data-input='touch'] label:has(> :is([type='checkbox'], [type='radio'])) { min-height: 44px; }
 :root[data-input='touch'] :is([type='checkbox'], [type='radio']) { width: 22px; height: 22px; flex: none; }
 :root[data-input='touch'] summary { align-items: center; }
-:root[data-input='touch'] .actions { gap: 12px; }
+:root[data-input='touch'] .actions { gap: var(--sp-12); }
 /* A finger sliding on a slider or a button neither scrolls nor selects; a double tap does not zoom the page. */
 :root[data-input='touch'] :is(button, summary, label, select) { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 :root[data-input='touch'] [type='range'] { touch-action: none; }
@@ -34,37 +34,37 @@ html { touch-action: pan-x pan-y; }
 :root [data-pressed]:not(:disabled, .gz *, .rv-cut *, .sc-handle, .sc-grip) { background-image: linear-gradient(rgb(128 120 100 / .22), rgb(128 120 100 / .22)); }
 
 /* At least 8 px between two targets: the glass shows the finger several millimetres beside where it is. */
-:root[data-input='touch'] :is(.rail, .rail-group, .baselayer, .dock-jump, .ml-head, .ml-veil, .ml-back, .cm-tabs, .cm-out, .vw-group, .vw-blocks, .vw-species, .sm-what, .sm-bar, .history-fade, .wr-chips, .gz-end, .gz-pad, .vw-tools > div, .vw-more-row, .chat-row, .chat-menu section > div, .dv-chips, .an-chips, .an-row, .fx-step, .fx-actions, .fx-chips, .pt-chips, .pt-tools, .doc-order li, .doc-why, .doc-styles, .doc-part-head, .dv, .dv-tools, .fd-chips, .fd-checks, .fd-list, .fx-small, .fx-key, .sv-side fieldset, .ss-links, .ss-tabs, .ss-out, .cf-sent, .cf-sent li, .vt-row, .vt-pair, .vt-key.one, .ex-actions) { gap: 8px; }
-:root[data-input='touch'] details > summary { margin-block: 4px; }
+:root[data-input='touch'] :is(.rail, .rail-group, .baselayer, .dock-jump, .ml-head, .ml-veil, .ml-back, .cm-tabs, .cm-out, .vw-group, .vw-blocks, .vw-species, .sm-what, .sm-bar, .history-fade, .wr-chips, .gz-end, .gz-pad, .vw-tools > div, .vw-more-row, .chat-row, .chat-menu section > div, .dv-chips, .an-chips, .an-row, .fx-step, .fx-actions, .fx-chips, .pt-chips, .pt-tools, .doc-order li, .doc-why, .doc-styles, .doc-part-head, .dv, .dv-tools, .fd-chips, .fd-checks, .fd-list, .fx-small, .fx-key, .sv-side fieldset, .ss-links, .ss-tabs, .ss-out, .cf-sent, .cf-sent li, .vt-row, .vt-pair, .vt-key.one, .ex-actions) { gap: var(--sp-8); }
+:root[data-input='touch'] details > summary { margin-block: var(--sp-4); }
 :root[data-input='touch'] .stage .maplibregl-ctrl-top-right { top: 56px; }
-:root[data-input='touch'] .maplibregl-ctrl-group { display: grid; gap: 8px; }
-:root[data-input='touch'] .search-results { display: grid; gap: 8px; }
+:root[data-input='touch'] .maplibregl-ctrl-group { display: grid; gap: var(--sp-8); }
+:root[data-input='touch'] .search-results { display: grid; gap: var(--sp-8); }
 :root[data-input='touch'] .search-results[hidden] { display: none; }
 :root[data-input='touch'] .search-results li { display: flex; align-items: center; min-height: 44px; }
 :root[data-input='touch'] .dock-jump { flex-wrap: wrap; }
-:root[data-input='touch'] .dock-jump .chip { padding-inline: 6px; }
-:root[data-input='touch'] .ml-head .chip { padding-inline: 6px; }
-:root[data-input='touch'] .ml-themes label, :root[data-input='touch'] .ml-asked li + li, :root[data-input='touch'] .ml-link { margin-top: 8px; }
-:root[data-input='touch'] .ml-rows .ml-choice { gap: 8px; padding-block: 4px; }
-:root[data-input='touch'] :is(.ml-facts, .ml-facts ul) { gap: 8px; }
-:root[data-input='touch'] .ml-all > .ml-themes { margin-top: 8px; }
-:root[data-input='touch'] .ml-item .ml-link { margin-block: 8px 4px; }
+:root[data-input='touch'] .dock-jump .chip { padding-inline: var(--sp-6); }
+:root[data-input='touch'] .ml-head .chip { padding-inline: var(--sp-6); }
+:root[data-input='touch'] .ml-themes label, :root[data-input='touch'] .ml-asked li + li, :root[data-input='touch'] .ml-link { margin-top: var(--sp-8); }
+:root[data-input='touch'] .ml-rows .ml-choice { gap: var(--sp-8); padding-block: var(--sp-4); }
+:root[data-input='touch'] :is(.ml-facts, .ml-facts ul) { gap: var(--sp-8); }
+:root[data-input='touch'] .ml-all > .ml-themes { margin-top: var(--sp-8); }
+:root[data-input='touch'] .ml-item .ml-link { margin-block: var(--sp-8) var(--sp-4); }
 :root[data-input='touch'] .cm-field { min-height: 44px; }
-:root[data-input='touch'] .chat-pick { margin-block: 8px; min-height: 44px; }
-:root[data-input='touch'] .vw-panel :is(.vw-field, .vt-entry) { margin-block: 8px; }
-:root[data-input='touch'] .vw-panel .actions + details { margin-top: 8px; }
-:root[data-input='touch'] .vw-panel :is(.btn, .inp) + :is(.btn, .inp, label), :root[data-input='touch'] .vw-panel label:has(> [type='checkbox']) { margin-block: 8px; }
+:root[data-input='touch'] .chat-pick { margin-block: var(--sp-8); min-height: 44px; }
+:root[data-input='touch'] .vw-panel :is(.vw-field, .vt-entry) { margin-block: var(--sp-8); }
+:root[data-input='touch'] .vw-panel .actions + details { margin-top: var(--sp-8); }
+:root[data-input='touch'] .vw-panel :is(.btn, .inp) + :is(.btn, .inp, label), :root[data-input='touch'] .vw-panel label:has(> [type='checkbox']) { margin-block: var(--sp-8); }
 
 /* Rows of the panel that show their place on the map, and links in a line of text. */
-:root[data-input='touch'] .dock [data-map] { min-height: 44px; margin-block: 8px; }
+:root[data-input='touch'] .dock [data-map] { min-height: 44px; margin-block: var(--sp-8); }
 :root[data-input='touch'] .dock span[data-map] { display: inline-flex; align-items: center; }
 :root[data-input='touch'] .dock .kv[data-map]:not(.long) { align-items: center; }
-:root[data-input='touch'] :is(.srcline, .kv, .chat-data, .ml-pop, .ml-more) a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin-right: 8px; }
+:root[data-input='touch'] :is(.srcline, .kv, .chat-data, .ml-pop, .ml-more) a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin-right: var(--sp-8); }
 :root[data-input='touch'] .map-credit a { position: relative; }
 :root[data-input='touch'] .map-credit a::after { content: ''; position: absolute; inset: -24px 0 -4px; }
 
 /* « Enregistrer », « Annuler », « Fermer » of a long window stay in reach. */
-:root[data-input='touch'] :is(.modal, .modal.pj > div) > .actions:last-child { position: sticky; bottom: -20px; z-index: 1; margin-inline: -22px; padding: 12px 22px 20px; background: var(--surface); border-top: 1px solid var(--hairline); }
+:root[data-input='touch'] :is(.modal, .modal.pj > div) > .actions:last-child { position: sticky; bottom: -20px; z-index: 1; margin-inline: -22px; padding: var(--sp-12) 22px var(--sp-20); background: var(--surface); border-top: 1px solid var(--hairline); }
 :root[data-input='touch'] .modal { scroll-padding-block: 12px 96px; }
 /* A message lets the finger through to what it covers. */
 :root[data-input='touch'] .pj-toast { pointer-events: none; }
@@ -80,38 +80,38 @@ html { touch-action: pan-x pan-y; }
 :root[data-kb] .chat { padding-bottom: var(--kb); }
 :root[data-kb] .ml-facts { display: none; }
 :root[data-kb] .rail { overflow-y: auto; }
-:root[data-kb] .modal-backdrop { bottom: var(--kb); padding-block: 8px; }
+:root[data-kb] .modal-backdrop { bottom: var(--kb); padding-block: var(--sp-8); }
 :root[data-kb] .modal-backdrop .modal { max-height: 100%; }
-:root[data-kb] dialog:not(.page)[open] { max-height: calc(100vh - var(--kb) - 24px); margin-top: 12px; margin-bottom: auto; }
+:root[data-kb] dialog:not(.page)[open] { max-height: calc(100vh - var(--kb) - 24px); margin-top: var(--sp-12); margin-bottom: auto; }
 
 /* What Entrée and Échap do while a shape is drawn. */
 .vw-tools > .vw-ends { display: none; }
 :root[data-input='touch'] .vw-tools > .vw-ends:not([hidden]) { display: flex; width: fit-content; }
 .vw-ends [hidden] { display: none; }
 
-:root[data-input='touch'] .cite a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 8px; margin: -8px 0; }
-.touch-palm { position: fixed; z-index: 90; top: 12px; left: 50%; transform: translateX(-50%); padding: 10px 16px; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--faint); border-radius: var(--r-chip); box-shadow: var(--shadow); pointer-events: none; }
+:root[data-input='touch'] .cite a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 var(--sp-8); margin: -8px 0; }
+.touch-palm { position: fixed; z-index: 90; top: 12px; left: 50%; transform: translateX(-50%); padding: var(--sp-10) var(--sp-16); font-size: var(--text-field); color: var(--ink); background: var(--surface); border: 1px solid var(--faint); border-radius: var(--r-chip); box-shadow: var(--shadow); pointer-events: none; }
 .touch-palm[hidden] { display: none; }
 
 /* A long press reads the note a mouse reads by resting on a button. */
-.touch-note { position: fixed; z-index: 90; max-width: 340px; padding: 8px 12px; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--faint); border-radius: var(--r-chip); box-shadow: var(--shadow); pointer-events: none; }
+.touch-note { position: fixed; z-index: 90; max-width: 340px; padding: var(--sp-8) var(--sp-12); font-size: var(--text-l); color: var(--ink); background: var(--surface); border: 1px solid var(--faint); border-radius: var(--r-chip); box-shadow: var(--shadow); pointer-events: none; }
 .touch-note[hidden] { display: none; }
 
 /* Slide, then touch (src/ui/deliberate.ts) */
-.dl-card { position: fixed; inset: auto; box-sizing: border-box; width: min(440px, calc(100vw - 16px)); display: grid; gap: 14px; margin: 0; padding: 14px; box-shadow: var(--shadow); border: 1px solid var(--faint); border-left: 3px solid var(--accent); border-radius: var(--r-input); background: var(--surface); color: var(--ink); }
+.dl-card { position: fixed; inset: auto; box-sizing: border-box; width: min(440px, calc(100vw - 16px)); display: grid; gap: var(--sp-14); margin: 0; padding: var(--sp-14); box-shadow: var(--shadow); border: 1px solid var(--faint); border-left: 3px solid var(--accent); border-radius: var(--r-input); background: var(--surface); color: var(--ink); }
 .dl-card p { margin: 0; }
 .dl-what { font-weight: 600; }
 .dl-top { display: flex; justify-content: flex-end; }
 :root .dl-card button.dl-yes { min-width: 150px; min-height: 48px; }
 .dl-track { position: relative; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 18px; border: 1px solid var(--faint); border-radius: 28px; background: var(--surface-2); color: var(--muted); touch-action: none; user-select: none; -webkit-user-select: none; }
-.dl-knob { position: absolute; left: calc(50% - 24px); top: 3px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-btn-ink); font-size: 20px; }
-.dl-say { font-size: 14px; min-height: 3em; }
-.dl-row { display: flex; gap: 12px; justify-content: space-between; }
+.dl-knob { position: absolute; left: calc(50% - 24px); top: 3px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-btn-ink); font-size: var(--text-page); }
+.dl-say { font-size: var(--text-l); min-height: 3em; }
+.dl-row { display: flex; gap: var(--sp-12); justify-content: space-between; }
 .dl-row .btn { min-height: 44px; }
 /* Tables whose rows are chosen, and lists of chosen facts. */
-:root[data-input='touch'] .fx-table td:has(.fx-pick), :root[data-input='touch'] .fx-table th:has(.fx-pick) { padding-block: 4px; }
+:root[data-input='touch'] .fx-table td:has(.fx-pick), :root[data-input='touch'] .fx-table th:has(.fx-pick) { padding-block: var(--sp-4); }
 :root[data-input='touch'] .ss-links li { align-items: center; }
-:root[data-input='touch'] .ss-fact { padding: 12px; font-size: 14px; }
+:root[data-input='touch'] .ss-fact { padding: var(--sp-12); font-size: var(--text-l); }
 :root[data-input='touch'] .ss-out .inp { min-height: 44px; }
 :root[data-input='touch'] .an-field .inp { min-height: 44px; }
 :root[data-input='touch'] .vt-hours input { height: 44px; }
@@ -119,9 +119,9 @@ html { touch-action: pan-x pan-y; }
 /* Long windows and lists slide by themselves and do not pull the page behind them. */
 :root[data-input='touch'] :is(.dock, .modal, .modal.pj, .fd-body, .fd-card, .fd-dialog, .sv-side, .sv-pages, .ss-page, .ss-list, .vw-panel, .vw-more, .chat-menu, .ml-body, .an-legend, .dv-legend) { overscroll-behavior: contain; }
 /* The windows that fill the screen end above the keyboard of Windows. */
-:root[data-kb] .sv .sv-head { padding-block: 6px; }
+:root[data-kb] .sv .sv-head { padding-block: var(--sp-6); }
 /* The hint is only words: a handle under it can be taken. */
 :root[data-input='touch'] .vw-tools > .vw-hint { pointer-events: none; }
 /* Read at arm's length: nothing under 12 px, and choices in plain letters of 13 px. */
-:root[data-input='touch'] :is(.eyebrow, .field label, .ss-kind, .an-sides, .fd-pin > b, .fx-table td small) { font-size: 12px; }
-:root[data-input='touch'] :is(.fd, .fd-3d, .fd-dialog, .an, .an-strip, .pt, .pt-key) .chip { font-family: var(--font-ui); font-size: 13px; letter-spacing: 0; text-transform: none; }
+:root[data-input='touch'] :is(.eyebrow, .field label, .ss-kind, .an-sides, .fd-pin > b, .fx-table td small) { font-size: var(--text-s); }
+:root[data-input='touch'] :is(.fd, .fd-3d, .fd-dialog, .an, .an-strip, .pt, .pt-key) .chip { font-family: var(--font-ui); font-size: var(--text-m); letter-spacing: 0; text-transform: none; }

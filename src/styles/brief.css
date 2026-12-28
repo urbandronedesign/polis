@@ -1,38 +1,38 @@
 /* The Brief step: a page over the map, the five parts on the left, the constraints on the right. */
 .mid { position: relative; }
-#brief-page { position: absolute; inset: 0; z-index: 10; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px max(16px, calc(50% - 410px)) 32px; background: var(--paper); scrollbar-width: thin; }
+#brief-page { position: absolute; inset: 0; z-index: 10; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-12); padding: 18px max(var(--sp-16), calc(50% - 410px)) var(--sp-32); background: var(--paper); scrollbar-width: thin; }
 #brief-page[hidden] { display: none; }
 /* The map's own buttons have nothing to do here. */
 :root[data-brief] .act:not(.vw-bar) :is(.act-tools, #act-more, .baselayer) { display: none; }
 
-.bf-card { flex: none; padding: 14px 18px 18px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-input); }
-.bf-card h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font: 600 15px/1.4 var(--font-ui); }
-.bf-card h2 .n { font: 12px var(--font-mono); color: var(--muted); }
+.bf-card { flex: none; padding: var(--sp-14) 18px 18px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-input); }
+.bf-card h2 { display: flex; align-items: baseline; gap: var(--sp-10); margin: 0 0 var(--sp-12); font: 600 var(--text-xl)/1.4 var(--font-ui); }
+.bf-card h2 .n { font: var(--text-s) var(--font-mono); color: var(--muted); }
 .bf-card textarea.inp { width: 100%; resize: vertical; }
-.bf-card .field label { display: block; margin-bottom: 4px; font: 13px var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.bf-card .field label { display: block; margin-bottom: var(--sp-4); font: var(--text-m) var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--muted); }
 .bf-card .field :is(.inp, select) { width: 100%; }
 .bf-card .synth { grid-template-columns: 96px minmax(0, 1fr); gap: 0; margin: 0; }
-.bf-card .synth :is(dt, dd) { padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.bf-card .synth :is(dt, dd) { padding: var(--sp-6) 0; border-bottom: 1px solid var(--hairline); }
 .bf-card .synth .missing { color: var(--ink); }
-.bf-fold > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; color: var(--muted); }
+.bf-fold > summary { display: flex; align-items: center; gap: var(--sp-6); min-height: 32px; cursor: pointer; color: var(--muted); }
 .bf-fold > summary::before { content: '▸'; }
 .bf-fold[open] > summary::before { content: '▾'; }
-.bf-from { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+.bf-from { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin: var(--sp-8) 0; color: var(--muted); font-size: var(--text-m); }
 
-.bf-row { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 2.7fr) 44px; gap: 6px; margin-bottom: 6px; }
+.bf-row { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 2.7fr) 44px; gap: var(--sp-6); margin-bottom: var(--sp-6); }
 .bf-row .inp { width: 100%; min-width: 0; }
-.bf-head { font-size: 12px; font-weight: 600; color: var(--muted); }
-.bf-total { margin: 0; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
-.bf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 12px; align-items: end; }
+.bf-head { font-size: var(--text-s); font-weight: 600; color: var(--muted); }
+.bf-total { margin: 0; font: var(--text-m) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.bf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 var(--sp-12); align-items: end; }
 
 #brief-list .it { grid-template-columns: auto minmax(0, 1fr); }
 #brief-list .it .n { grid-area: 1 / 1 / span 2; min-width: 12px; }
 #brief-list .it > :is(span:not(.n), small) { grid-column: 2; }
 
-.bf-rules { margin: 8px 0; padding: 0; list-style: none; }
-.bf-rules li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 8px; padding: 6px 0; border-bottom: 1px solid var(--hairline); line-height: 1.35; }
+.bf-rules { margin: var(--sp-8) 0; padding: 0; list-style: none; }
+.bf-rules li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 var(--sp-8); padding: var(--sp-6) 0; border-bottom: 1px solid var(--hairline); line-height: 1.35; }
 .bf-rules .bf-mark { grid-area: 1 / 1 / span 2; align-self: center; font-family: var(--font-mono); }
-.bf-rules small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.bf-rules small { grid-column: 2; color: var(--muted); font-size: var(--text-s); }
 
 :root[data-input='touch'] .bf-fold > summary { min-height: 44px; }
 

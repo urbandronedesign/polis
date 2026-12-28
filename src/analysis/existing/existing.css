@@ -1,33 +1,33 @@
 /* « Garder ou démolir ? » (src/analysis/existing). Beside the shared pieces of facades/analysis.css. */
 .ex { min-width: 0; }
 .ex p, .ex h4, .ex ul { margin: 0; }
-.ex p { font-size: 13px; line-height: 1.5; }
-.ex .srcline { font-size: 12px; }
+.ex p { font-size: var(--text-m); line-height: 1.5; }
+.ex .srcline { font-size: var(--text-s); }
 .ex :is(.btn, .chip, summary) { min-height: 44px; }
-.ex summary { display: flex; align-items: center; cursor: pointer; font-size: 13px; }
-.ex summary::before { content: '▸'; margin-right: 6px; }
+.ex summary { display: flex; align-items: center; cursor: pointer; font-size: var(--text-m); }
+.ex summary::before { content: '▸'; margin-right: var(--sp-6); }
 .ex details[open] > summary::before { content: '▾'; }
-.ex-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-actions { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
 .ex-rows { display: grid; margin: 0; }
 .ex-rows > div { padding: 7px 0; border-top: 1px dashed var(--hairline); }
-.ex-rows dt { font-size: 13px; color: var(--muted); }
+.ex-rows dt { font-size: var(--text-m); color: var(--muted); }
 .ex-rows dd { margin: 3px 0 0; }
-.ex-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.ex-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-8); font-size: var(--text-l); color: var(--ink); overflow-wrap: anywhere; }
 .ex-value strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 /* How a value is known: always the word, and a line of its own kind. */
-.ex-kind { padding: 0 5px; font-size: 12px; color: var(--ink); border: 1px solid var(--ink); border-radius: var(--r-chip); }
+.ex-kind { padding: 0 5px; font-size: var(--text-s); color: var(--ink); border: 1px solid var(--ink); border-radius: var(--r-chip); }
 .ex-kind[data-kind='déclaré'] { border-style: double; border-width: 3px; }
 .ex-kind[data-kind='estimé'] { border-style: dashed; }
 .ex-kind[data-kind='calculé'] { border-style: dotted; border-color: var(--accent); }
-.ex dd small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); }
-.ex-none { font-size: 14px; font-style: italic; color: var(--muted); }
-.ex-warn { display: grid; gap: 4px; padding: 8px 10px 8px 26px; font-size: 13px; color: var(--ink); background: var(--marginal-tint); border-left: 3px solid var(--marginal); }
-.ex-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
-.ex-text { display: grid; gap: 4px; align-content: start; font-size: 13px; color: var(--ink); }
-.ex-text > span { font-weight: 600; font-size: 14px; }
-.ex-text > small { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
-.ex-text textarea { width: 100%; min-height: 88px; box-sizing: border-box; resize: vertical; font-family: var(--font-ui); font-size: 14px; line-height: 1.45; }
+.ex dd small { display: block; font-size: var(--text-s); line-height: 1.4; color: var(--muted); }
+.ex-none { font-size: var(--text-l); font-style: italic; color: var(--muted); }
+.ex-warn { display: grid; gap: var(--sp-4); padding: var(--sp-8) var(--sp-10) var(--sp-8) 26px; font-size: var(--text-m); color: var(--ink); background: var(--marginal-tint); border-left: 3px solid var(--marginal); }
+.ex-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--sp-10); }
+.ex-text { display: grid; gap: var(--sp-4); align-content: start; font-size: var(--text-m); color: var(--ink); }
+.ex-text > span { font-weight: 600; font-size: var(--text-l); }
+.ex-text > small { font-size: var(--text-s); line-height: 1.4; color: var(--muted); }
+.ex-text textarea { width: 100%; min-height: 88px; box-sizing: border-box; resize: vertical; font-family: var(--font-ui); font-size: var(--text-l); line-height: 1.45; }
 .ex-sides textarea { min-height: 150px; }
 .ex-old { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ex-strip .btn { min-height: 44px; }
-:root[data-input='touch'] .ex textarea { font-size: 16px; }
+:root[data-input='touch'] .ex textarea { font-size: var(--text-field); }

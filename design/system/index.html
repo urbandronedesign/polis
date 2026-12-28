@@ -66,11 +66,15 @@
     <tr><td><blockquote class="quote" data-measure>EXEMPLE : texte cité</blockquote></td><td><code>.quote</code></td><td></td></tr>
     <tr><td><div class="dock"><h2 data-measure>Titre des détails</h2></div></td><td><code>.dock h2</code></td><td></td></tr>
   </tbody></table></div>
+  <h3>Tailles communes</h3>
+  <p class="cat-use">Une feuille de style n’écrit jamais une taille en pixels : elle prend l’une de celles-ci. Le mode Table a les siennes, plus grandes.</p>
+  <div class="cat-stage" style="display:block" id="cat-sizes"></div>
 </section>
 
 <section id="mesures">
   <h2>Espacement, rayons, hauteurs</h2>
-  <p class="cat-use">Espaces avec <code>gap</code> (4, 6, 8, 10, 12, 14, 16 px), pas avec des marges élément par élément.</p>
+  <p class="cat-use">Espaces avec <code>gap</code> et un nom commun, pas avec des marges élément par élément. Tout mouvement dure <code>--fast</code>.</p>
+  <div class="cat-stage" id="cat-spaces"></div>
   <h3>Rayons et ombre</h3>
   <div class="cat-stage" id="cat-radii"></div>
   <h3>Hauteurs, mesurées sur les vrais composants</h3>
@@ -392,6 +396,23 @@
     const said = make('span', { className: 'cat-state' });
     said.dataset.token = name;
     return make('div', { className: 'cat-item' }, box, code(name), said);
+  }));
+
+  document.getElementById('cat-sizes').replaceChildren(...[['--text-xs', 'état d’une étape, le minimum'], ['--text-s', 'sources, puces'], ['--text-m', 'texte courant, citations'], ['--text-l', 'titre d’étape'], ['--text-xl', 'heure, cartes du brief'], ['--text-field', 'champs au doigt'], ['--text-title', 'titre des détails, d’une fenêtre'], ['--text-page', 'titre d’une planche'], ['--text-figure', 'grand chiffre']].map(([name, use]) => {
+    const said = make('span', { className: 'cat-state' });
+    said.dataset.token = name;
+    const sample = make('span', { textContent: use });
+    sample.style.fontSize = `var(${name})`;
+    const row = make('p', {}, sample, ' ', code(name), ' ', said);
+    row.style.cssText = 'display:flex;align-items:baseline;gap:var(--sp-12);margin:0 0 var(--sp-6)';
+    return row;
+  }));
+  document.getElementById('cat-spaces').replaceChildren(...['--sp-2', '--sp-4', '--sp-6', '--sp-8', '--sp-10', '--sp-12', '--sp-14', '--sp-16', '--sp-20', '--sp-24', '--sp-32'].map((name) => {
+    const bar = make('div', {});
+    bar.style.cssText = `width:var(${name});height:24px;background:var(--accent)`;
+    const said = make('span', { className: 'cat-state' });
+    said.dataset.token = name;
+    return make('div', { className: 'cat-item' }, bar, code(name), said);
   }));
 
   // Paths of index.html, src/ui/table.ts and src/ui/page.ts.
