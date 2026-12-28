@@ -178,10 +178,7 @@ const shell = mountShell([
     { label: 'Réglages de l’assistant…', run: () => openSettings('chat') },
   ]],
 ]);
-const table = mountTable(shell, {
-  turnMap: () => { parcelMap.map.rotateTo(parcelMap.map.getBearing() + 180); },
-  address: addressNow,
-});
+const table = mountTable({ turnMap: () => { parcelMap.map.rotateTo(parcelMap.map.getBearing() + 180); } });
 
 function showKeys(): void {
   const keys: [string, string][] = [['Ctrl + K', 'chercher une adresse'], ['Ctrl + J', 'ouvrir l’assistant'], ['Ctrl + S', 'enregistrer le projet'], ['Ctrl + O', 'ouvrir un fichier .polis'], ['Alt + 1 à 5', 'aller à une étape'], ['F6, Maj + F6', 'passer d’une zone de l’écran à la suivante, ou à la précédente'], ['Alt + T', 'aller aux outils de l’étape'], ['Flèches gauche et droite', 'passer d’un outil au suivant'], ['Ctrl + Z, Ctrl + Y', 'annuler, rétablir dans l’atelier'], ['Échap', 'annuler ce qui est en cours']];

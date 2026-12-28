@@ -15,8 +15,8 @@ export function alongTools(key: string, at: number, count: number): number | nul
   return key === 'Home' ? 0 : key === 'End' ? count - 1 : null;
 }
 
-/** In the order of the turn: bar, rail, list, view, details, assistant. Each may stand in several places. */
-const REGIONS = ['.bar, .tb-far', '.rail, .tb-near', '#list, .vw-list', '.mid, .vw-views, dialog.page', '#dock, .vw-panel', '#chat'];
+/** In the order of the turn: bar, rail, list, view, details, assistant. The workshop and the pages bring their own. */
+const REGIONS = ['.bar', '.rail', '#list, .vw-list', '.mid, .vw-views, dialog.page', '#dock, .vw-panel', '#chat'];
 const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
 const seen = (x: HTMLElement) => x.checkVisibility({ visibilityProperty: true }) && !x.closest('[inert]');
@@ -52,9 +52,7 @@ export function mountKeys(): void {
       const bar = target.closest?.<HTMLElement>('[role=toolbar]');
       if (!bar || e.altKey || e.shiftKey || !target.matches('button, a[href]')) return; // fields, radios and the 3D keep their arrows
       const all = usable(bar, 'button, a[href]');
-      const turned = bar.matches('.tb-far'); // upside down for the person it faces
-      const key = turned ? ({ ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' }[e.key] ?? e.key) : e.key;
-      const at = alongTools(key, all.indexOf(target), all.length);
+      const at = alongTools(e.key, all.indexOf(target), all.length);
       if (at === null) return;
       all[at].focus();
     }

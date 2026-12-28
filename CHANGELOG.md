@@ -34,7 +34,7 @@ Polis n’est pas signé : votre ordinateur affiche un avertissement la premièr
 - **Hauteurs** de Paris et de Nantes sur la carte, et planches PLU, arbres et relief.
 - **Toits** : le même bâtiment a le même toit depuis toutes les parcelles. Leur forme reste approchée.
 - **Scans 3D** (`.ply`, `.sog`) : à placer, tourner, mettre à l’échelle et découper.
-- **Table tactile** : une main posée ou plusieurs doigts ne valident plus une règle.
+- **Table tactile** : une main posée ou plusieurs doigts ne valident plus une règle. La table garde la même interface que l’ordinateur, avec des boutons et des textes plus grands, et un bouton « Demi-tour » pour la personne en face.
 
 ### Limites sur Mac et Linux
 

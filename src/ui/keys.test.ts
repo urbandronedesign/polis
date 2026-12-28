@@ -20,12 +20,9 @@ describe('the frame by the keyboard', () => {
 
 describe('what takes no focus', () => {
   it('is what a page or the workshop hides', () => {
-    expect(coveredBy(false, false, false)).toEqual([]);
-    expect(coveredBy(false, true, false)).toEqual(['#act', '#list', '.mid', '#dock']);
-    expect(coveredBy(true, true, false)).toContain('#workshop');
-    expect(coveredBy(true, false, false)).not.toContain('#workshop');
-  });
-  it('keeps the list of the « Table » layout, which lies over', () => {
-    expect(coveredBy(true, false, true)).not.toContain('#list');
+    expect(coveredBy(false, false)).toEqual([]);
+    expect(coveredBy(false, true)).toEqual(['#act', '#list', '.mid', '#dock']);
+    expect(coveredBy(true, true)).toContain('#workshop');
+    expect(coveredBy(true, false)).not.toContain('#workshop');
   });
 });

@@ -83,10 +83,10 @@ const SAY = 'Faites glisser le rond jusqu’à un bout, lentement. Puis levez le
  */
 export function deliberate(button: HTMLButtonElement, what: string, act: (finger: boolean) => void): HTMLButtonElement {
   let open: { close(): void } | null = null;
-  /** The card was opened in the « Table » layout: leaving the layout does not give the mouse its shortcut back. */
+  /** The card was opened in table mode: leaving the mode does not give the mouse its shortcut back. */
   let atTable = false;
   button.addEventListener('click', (e) => {
-    // In the table layout the slide is asked of every pointer.
+    // In table mode the slide is asked of every pointer.
     const table = document.documentElement.hasAttribute('data-table');
     if (!byFinger(e) && !table && !(open && atTable)) {
       open?.close();
@@ -102,7 +102,6 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   let timer = 0;
   let tick = 0;
   let pressed = -Infinity;
-  let turned = false;
   let laid = -Infinity;
   /** « Sans glisser » was touched, « Confirmer » opens soon. */
   let waiting = false;
@@ -141,14 +140,9 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
   row.after(card);
   const settle = () => {
     if (!card.isConnected) return close();
-    // On the far side of the table the card is turned: it is placed as that reader sees the screen, then mirrored.
-    const root = document.documentElement;
-    turned = root.hasAttribute('data-table') && root.dataset.panel === 'far' && !!row.closest('.dock, .vw-panel');
-    card.classList.toggle('dl-turned', turned);
-    const seen = (r: DOMRect) => (turned ? { left: innerWidth - r.right, right: innerWidth - r.left, top: innerHeight - r.bottom, bottom: innerHeight - r.top } : r);
-    const b = seen(button.getBoundingClientRect());
-    const at = seen(row.getBoundingClientRect());
-    const right = Math.max(...[...row.querySelectorAll('button')].map((x) => seen(x.getBoundingClientRect()).right), b.right);
+    const b = button.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    const right = Math.max(...[...row.querySelectorAll('button')].map((x) => x.getBoundingClientRect().right), b.right);
     const w = card.offsetWidth;
     const h = card.offsetHeight;
     // The advisory sentence at the foot of the panel stays in sight.
@@ -161,8 +155,8 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
     const y = below ? b.bottom + 8 : after || before ? foot - h - 8 : b.top - h - 8;
     const left = Math.max(8, Math.min(innerWidth - w - 8, x));
     const top = Math.max(8, y);
-    card.style.left = `${turned ? innerWidth - left - w : left}px`;
-    card.style.top = `${turned ? innerHeight - top - h : top}px`;
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
   };
   /** One contact anywhere else, before « Confirmer »: this is a sleeve, or someone else. */
   const stray = (e: PointerEvent) => {
@@ -219,7 +213,7 @@ function openCard(button: HTMLButtonElement, what: string, closed: () => void, a
 
   let slide: ReturnType<typeof createSlide> | null = null;
   let finger: number | null = null;
-  const place = () => { knob.style.transform = `translateX(${(turned ? -1 : 1) * (slide?.offset ?? 0)}px)`; };
+  const place = () => { knob.style.transform = `translateX(${slide?.offset ?? 0}px)`; };
   track.addEventListener('pointerdown', (e) => {
     if (inside.size > 1 || finger !== null || !yes.disabled || e.button !== 0) return;
     const k = knob.getBoundingClientRect();

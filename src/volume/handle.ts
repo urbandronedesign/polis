@@ -26,10 +26,8 @@ export interface WorkshopHandle {
   showAnalysis?(id: string): Promise<void>;
   /** Opens one page of the list of the workshop. */
   go?(page: string): void;
-  /** Turns the 3D view half round, for the person opposite (table layout). */
+  /** Turns the 3D view half round, for the person opposite (table mode). */
   turn?(): void;
-  /** The « Coupe » button. */
-  cut?(): void;
   /** « Vue réaliste »: Google's city, over the whole window. */
   google?(): void;
   /** Parcel, neighbours, ground and volume for Rhino or AutoCAD. */

@@ -29,9 +29,9 @@ a.tb { text-decoration: none; }
 .menus, .bar-end { display: flex; flex: none; gap: 4px; }
 .bar-end { margin-left: auto; }
 .bar .search { position: relative; inset: auto; flex: 0 1 340px; min-width: 150px; width: auto; margin: 0 10px 0 8px; }
-.bar .search svg { position: absolute; left: 10px; top: 7px; color: var(--muted); }
+.bar .search svg { position: absolute; left: 10px; top: calc(50% - 8px); color: var(--muted); }
 .bar .search .inp { height: 30px; padding: 0 10px 0 34px; box-shadow: none; font-family: var(--font-ui); }
-.bar .search-results { position: absolute; top: 34px; left: 0; min-width: 100%; width: max-content; max-width: 520px; margin: 0; z-index: 65; }
+.bar .search-results { position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 520px; margin: 0; z-index: 65; }
 .bar .search-results li.note { cursor: default; background: none; color: var(--ink); }
 .where { display: flex; gap: 14px; margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--muted); }
 .where b { font: 500 13px/1.5 var(--font-mono); color: var(--ink); }
@@ -157,7 +157,7 @@ a.tb { text-decoration: none; }
 .drawer .cl-fig { margin: 0; }
 .cl-plot { max-width: 420px; }
 
-/* --- by touch: targets are 44 px, the lines that hold them leave them room (the « Table » layout sets its own) --- */
+/* --- by touch: targets are 44 px, the lines that hold them leave them room --- */
 :root[data-input='touch'] { --act: 52px; }
 :root[data-input='touch'] a.tb { min-height: 44px; }
 :root[data-input='touch'] .strip { height: 52px; }
@@ -166,14 +166,14 @@ a.tb { text-decoration: none; }
 
 /* --- the open assistant covers the middle column only; its question line keeps the whole width --- */
 @media (min-width: 1100px) {
-  :root:not([data-table], [data-kb]) { --chat-closed: calc(72px + var(--kb, 0px)); } /* CLOSED in src/ui/chat.ts */
-  :root:not([data-table], [data-kb]) #app { height: calc(100vh - var(--chat-closed)); grid-template-rows: var(--bar) var(--act) minmax(0, 1fr); }
-  :root:not([data-table], [data-kb]) :is(.vw, .rv, dialog.page) { bottom: var(--chat-closed); }
-  :root:not([data-table], [data-kb]) .fd { bottom: var(--chat-closed); }
-  :root:not([data-table], [data-kb]) .chat.open { background: none; border-top: 0; pointer-events: none; }
-  :root:not([data-table], [data-kb]) .chat.open > * { pointer-events: auto; }
-  :root:not([data-table], [data-kb]) .chat.open > :is(.chat-form, .chat-foot) { background: var(--paper); }
-  :root:not([data-table], [data-kb]) .chat.open > .chat-panel { margin: 0 var(--details) 0 calc(var(--rail) + var(--list)); background: var(--surface); border: solid var(--hairline-2); border-width: 1px 1px 0; }
+  :root:not([data-kb]) { --chat-closed: calc(72px + var(--kb, 0px)); } /* CLOSED in src/ui/chat.ts */
+  :root:not([data-kb]) #app { height: calc(100vh - var(--chat-closed)); grid-template-rows: var(--bar) var(--act) minmax(0, 1fr); }
+  :root:not([data-kb]) :is(.vw, .rv, dialog.page) { bottom: var(--chat-closed); }
+  :root:not([data-kb]) .fd { bottom: var(--chat-closed); }
+  :root:not([data-kb]) .chat.open { background: none; border-top: 0; pointer-events: none; }
+  :root:not([data-kb]) .chat.open > * { pointer-events: auto; }
+  :root:not([data-kb]) .chat.open > :is(.chat-form, .chat-foot) { background: var(--paper); }
+  :root:not([data-kb]) .chat.open > .chat-panel { margin: 0 var(--details) 0 calc(var(--rail) + var(--list)); background: var(--surface); border: solid var(--hairline-2); border-width: 1px 1px 0; }
 }
 
 /* --- volume (src/volume/workshop.ts): the same frame, between the bar and the assistant --- */
@@ -221,7 +221,7 @@ a.tb { text-decoration: none; }
 .vw-views > .sm-bar .sm-hour { min-width: 6ch; flex: none; }
 /* Narrow: « Mesure » leaves room to « Annuler », and the hours of sunrise and sunset leave the noon alone. */
 @media (max-width: 1240px) {
-  :root:not([data-table]) .vw-row .vw-measure .inp { width: 52px; }
+  .vw-row .vw-measure .inp { width: 52px; }
   .vw-views > .sm-bar .sm-ends span:is(:first-child, :last-child) { display: none; }
 }
 /* What the tool asks for: at the foot of the 3D, away from the building */

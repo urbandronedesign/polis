@@ -21,15 +21,15 @@ export function leavePages(...except: (Element | undefined)[]): boolean {
   return all.length > 0;
 }
 
-/** What may not take the focus: what a page or the workshop hides. In the « Table » layout the list lies over both. */
-export function coveredBy(page: boolean, shop: boolean, table: boolean): string[] {
+/** What may not take the focus: what a page or the workshop hides. */
+export function coveredBy(page: boolean, shop: boolean): string[] {
   if (!page && !shop) return [];
-  return ['#act', ...(table ? [] : ['#list']), '.mid', '#dock', ...(page && shop ? ['#workshop'] : [])];
+  return ['#act', '#list', '.mid', '#dock', ...(page && shop ? ['#workshop'] : [])];
 }
 
 function cover(): void {
   const open = pages();
-  const under = new Set(coveredBy(!!open.length, !!document.getElementById('workshop'), document.documentElement.hasAttribute('data-table')));
+  const under = new Set(coveredBy(!!open.length, !!document.getElementById('workshop')));
   for (const place of ['#act', '#list', '.mid', '#dock', '#workshop']) {
     const box = document.querySelector<HTMLElement>(place);
     if (box) box.inert = under.has(place);
@@ -38,11 +38,10 @@ function cover(): void {
   document.querySelectorAll<HTMLDialogElement>('dialog.page').forEach((p) => { p.inert = p.open && p !== open.at(-1); });
 }
 
-/** Follows the workshop as it comes and goes, and the « Table » layout. */
+/** Follows the workshop as it comes and goes. */
 export function watchCover(): void {
   listen();
   new MutationObserver(cover).observe(document.body, { childList: true });
-  new MutationObserver(cover).observe(document.documentElement, { attributeFilter: ['data-table'] });
 }
 
 /** The line of actions of a page: its title, its commands, and the way out. */

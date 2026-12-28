@@ -1118,7 +1118,6 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       camera.position.set(2 * orbit.target.x - camera.position.x, camera.position.y, 2 * orbit.target.z - camera.position.z);
       orbit.update();
     },
-    cut: () => cutToggle.click(),
     google: () => google.click(),
     dxf,
     unsaved: () => unsaved,
