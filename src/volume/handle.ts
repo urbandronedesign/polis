@@ -30,6 +30,8 @@ export interface WorkshopHandle {
   turn?(): void;
   /** The « Coupe » button. */
   cut?(): void;
+  /** « Vue réaliste »: Google's city, over the whole window. */
+  google?(): void;
   /** Parcel, neighbours, ground and volume for Rhino or AutoCAD. */
   dxf?(): void;
   /** The browser is full: closing now loses the drawing. */

@@ -113,7 +113,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     }, label));
   // The count is on the button: opening Google's city spends a monthly allowance.
   const googleCount = el('small', {});
-  const google = el('button', { class: 'it', type: 'button', onclick: () => {
+  const google = tool('Vue réaliste', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', () => {
     if (covered) return;
     covered = true;
     const back = () => {
@@ -131,10 +131,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       back();
       alert(`Vue Google indisponible : ${err.message}`);
     });
-  } }, el('span', {}, 'Vue réaliste'), googleCount);
+  }, { 'aria-haspopup': 'dialog' });
+  /** The same, in the list of the workshop, with the count of the month. */
+  const googleRow = el('button', { class: 'it', type: 'button', onclick: () => google.click() }, el('span', {}, 'Vue réaliste'), googleCount);
   const countOnButton = () => {
     googleCount.textContent = `Google, à regarder : ${opened()} sur ${limit()} ce mois`;
-    google.title = `Ville 3D de Google, avec votre clé Cesium. ${usageText()}.`;
+    google.title = googleRow.title = `Ville 3D de Google, avec votre clé Cesium. ${usageText()}.`;
   };
   countOnButton();
   const toolsPlace = el('div', { class: 'act-tools' });
@@ -142,7 +144,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const root = el('div', { id: 'workshop', class: 'vw', role: 'region', 'aria-label': 'Atelier volume' },
     el('header', { class: 'act vw-bar', role: 'toolbar', 'aria-label': 'Actions du volume' },
       el('h1', {}, 'Volume'), toolsPlace, undo, redo, tool('Enregistrer', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', () => onSave(), { class: 'tb small', title: 'Enregistrer le projet (Ctrl+S)', 'aria-label': 'Enregistrer' }), el('span', { class: 'vw-gap' }),
-      el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Vues' }, ...modes), cutToggle),
+      el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Vues' }, ...modes), google, cutToggle),
     list, views, panel);
   views.append(notice);
   const dxf = (): void => {
@@ -731,7 +733,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       list.append(row);
     }
   }
-  list.append(google);
+  list.append(googleRow);
   go('projet');
   // One volume: it is the one that is worked on, so its operations are ready.
   if (!model.selected && model.project.blocks.length === 1) model.select({ block: model.project.blocks[0].id });
@@ -1117,6 +1119,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       orbit.update();
     },
     cut: () => cutToggle.click(),
+    google: () => google.click(),
     dxf,
     unsaved: () => unsaved,
     close,

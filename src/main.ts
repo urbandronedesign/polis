@@ -167,6 +167,7 @@ const shell = mountShell([
   ['Affichage', () => [
     { label: 'Liste à gauche', on: () => shell.isOpen('list'), run: () => shell.fold('list', !shell.isOpen('list')) },
     { label: 'Détails à droite', on: () => shell.isOpen('details'), run: () => shell.fold('details', !shell.isOpen('details')) },
+    { label: 'Vue réaliste (Google 3D)', off: () => !state.dossier, run: () => openVolume(() => openWorkshopHandle()?.google?.()) },
     { label: 'Graphiques du climat', on: () => !drawer.hidden, off: () => !state.site?.climate, run: () => showClimate(drawer.hidden) },
     null,
     { label: 'Interface claire', on: () => theme() === 'light', run: () => setTheme(theme() === 'dark' ? 'light' : 'dark') },
@@ -419,10 +420,10 @@ async function textArrived(): Promise<void> {
 // --- brief step (Milestone D) ----------------------------------------------
 
 /** three.js is only loaded when the workshop is opened. */
-function openVolume(): void {
+function openVolume(then?: () => void): void {
   const d = state.dossier;
   if (!d) return alert('Choisissez d’abord une parcelle.');
-  if (document.getElementById('workshop')) return;
+  if (document.getElementById('workshop')) return then?.();
   if (!desk.mine(d.parcel.id)) return void screens.ask();
   if (desk.replacing) return screens.toast('Un projet est en cours d’ouverture : l’atelier s’ouvrira ensuite.');
   setRail('volume');
@@ -432,6 +433,7 @@ function openVolume(): void {
       if (document.getElementById('workshop')) return;
       if (state.dossier === d && !desk.replacing) m.openWorkshop(d, rerender, () => void saveNow(), addressNow());
       rerender();
+      if (document.getElementById('workshop')) then?.();
     })
     .catch((e: Error) => { alert(`Atelier volume indisponible : ${e.message}`); rerender(); });
 }

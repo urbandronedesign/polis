@@ -178,7 +178,8 @@ a.tb { text-decoration: none; }
 
 /* --- volume (src/volume/workshop.ts): the same frame, between the bar and the assistant --- */
 .vw { inset: var(--bar) 0 var(--chat-h) var(--rail); grid-template: var(--act) minmax(0, 1fr) / var(--list) minmax(0, 1fr) var(--details); grid-template-areas: 'act act act' 'list mid details'; }
-.rv { top: var(--bar); left: var(--rail); }
+.rv { top: var(--bar); left: var(--rail); bottom: var(--chat-h); grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.rv > .vw-bar { grid-area: auto; } /* the places of the workshop are not its own */
 .vw-bar { grid-area: act; flex-wrap: nowrap; padding: 0 10px; background: var(--surface-2); border-bottom-color: var(--hairline-2); }
 .vw-gap { flex: 1; min-width: 4px; }
 .vw-row { display: flex; align-items: center; gap: 2px; }

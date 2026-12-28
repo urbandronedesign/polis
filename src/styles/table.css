@@ -66,7 +66,9 @@
 
 /* --- what stands in the frame --- */
 :root[data-table] .vw { inset: var(--bar) 0 calc(var(--chat-h) + var(--act)) 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'mid'; }
-:root[data-table] .rv { top: var(--bar); left: 0; }
+/* Its bar stands in the near row, like that of the workshop: the picture has the whole frame. */
+:root[data-table] .rv { top: var(--bar); left: 0; bottom: calc(var(--chat-h) + var(--act)); grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+:root[data-table] body:has(> .rv) .vw-panel { visibility: hidden; }
 /* A page keeps its own columns: only the view gives them up. */
 :root[data-table] dialog.page { --list: 340px; --details: 400px; inset: var(--bar) 0 calc(var(--chat-h) + var(--act)) 0; }
 /* The tools of the step behind an open page would act on what nobody sees. */
