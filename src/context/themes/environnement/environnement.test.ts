@@ -226,7 +226,7 @@ describe('grids and outlines', () => {
 
 describe('the maps', () => {
   it('have their own names, a source and a message when missing', () => {
-    expect(maps.map((m) => m.id)).toEqual(['bruit-lden', 'bruit-ln', 'arbres-paris', 'vegetation', 'espaces-verts', 'no2']);
+    expect(maps.map((m) => m.id)).toEqual(['bruit-lden', 'bruit-ln', 'arbres-paris', 'vegetation', 'espaces-verts', 'formes-chaleur', 'no2']);
     for (const m of maps) expect(m.source && m.missing && m.title && m.legend).toBeTruthy();
   });
   it('get darker with the noise, so they read in grey', () => {

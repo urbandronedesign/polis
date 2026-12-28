@@ -212,12 +212,37 @@ export const servitudes: MapLayer = {
 const RAMP = ['#84b9f3', '#519ced', '#257de0', '#1b64be', '#0f4a96', '#0a2a57'];
 /** "16", "20.5", "31 m": a plain number, which only serves to order the colours. */
 export const written = (s: string): number | null => (/^\d+([.,]\d+)?( ?m)?$/.test(s.trim()) ? parseFloat(s.replace(',', '.')) : null);
-/** One class per text of the plan. Numbers go from pale to dark; any other text stays grey, to be read in the plan's key. */
-export function heightClasses(texts: string[]): Klass[] {
-  const all = [...new Set(texts)];
-  const numbers = all.filter((t) => written(t) !== null).sort((a, b) => written(a)! - written(b)!);
-  const step = (i: number) => RAMP[numbers.length <= RAMP.length ? i : Math.floor((i * RAMP.length) / numbers.length)];
-  return [...numbers.map((t, i) => ({ id: t, label: `« ${t} »`, fill: step(i) })), ...all.filter((t) => written(t) === null).sort().map((t) => ({ id: t, label: `« ${t} »`, fill: PALE, unknown: true }))];
+/** Storeys above the ground floor: "R+3+C" gives 3, "R+C" 0. An order for the colours, never turned into metres. */
+export const storeys = (s: string): number | null => { const m = /^R(?:\+(\d+))?(?:\+[A-Z]+)?$/.exec(s.trim()); return m ? Number(m[1] ?? 0) : null; };
+/** How a height is written: storeys and their top ("R+C"), metres ("m"), metres not to be passed ("<"). Null: a text Polis does not read. */
+const notation = (s: string): { kind: string; unit: 'niveaux' | 'm'; v: number } | null => {
+  const n = storeys(s);
+  if (n !== null) return { kind: `R${/\+[A-Z]+$/.exec(s.trim())?.[0] ?? ''}`, unit: 'niveaux', v: n };
+  const most = s.trim().startsWith('<');
+  const v = written(s.trim().replace(/^<\s*/, ''));
+  return v === null ? null : { kind: most ? '<' : 'm', unit: 'm', v };
+};
+const MOTIFS: Klass['hatch'][] = [undefined, ...(['horizontal', 'dots', 'diagonal', 'cross'] as const).map((kind) => ({ kind, color: PAPER }))];
+/** Pale for the lowest, dark for the highest of those present, as far apart as the ramp allows. */
+export function ramp(values: number[]): (v: number) => string {
+  const all = [...new Set(values)].sort((a, b) => a - b);
+  const last = RAMP.length - 1;
+  return (v) => RAMP[all.length > RAMP.length ? Math.floor((all.indexOf(v) * RAMP.length) / all.length) : all.length < 2 ? 1 : Math.round((all.indexOf(v) * last) / (all.length - 1))];
+}
+/**
+ * One class per text of the plan, from pale to dark. Storeys and metres are ordered apart and never compared: each way of
+ * writing has its own motif. Only a text that Polis cannot read is grey. `beside`: heights of the lines, on the same scale.
+ */
+export function heightClasses(texts: string[], beside: string[] = []): Klass[] {
+  const all = [...new Set(texts)].map((t) => ({ t, n: notation(t) }));
+  const read = all.flatMap(({ t, n }) => (n ? [{ t, n }] : [])).sort((a, b) => (a.n.unit === b.n.unit ? 0 : a.n.unit === 'niveaux' ? -1 : 1) || a.n.v - b.n.v || (a.t < b.t ? -1 : 1));
+  const kinds = [...new Set(read.map(({ n }) => n.kind))];
+  const lines = beside.map(notation);
+  const tone = (['niveaux', 'm'] as const).map((unit) => ({ unit, of: ramp([...read.map(({ n }) => n), ...lines].flatMap((n) => (n?.unit === unit ? [n.v] : []))) }));
+  return [
+    ...read.map(({ t, n }): Klass => { const hatch = MOTIFS[kinds.indexOf(n.kind) % MOTIFS.length]; return { id: t, label: `« ${t} »`, fill: tone.find((x) => x.unit === n.unit)!.of(n.v), ...(hatch && { hatch }) }; }),
+    ...all.filter(({ n }) => !n).map(({ t }) => t).sort().map((t): Klass => ({ id: t, label: `« ${t} »`, fill: PALE, unknown: true })),
+  ];
 }
 
 interface HeightLine { text: string; act: string; lines: Pt[][] }
@@ -243,11 +268,12 @@ export function heightsSaid(d: ParcelDossier): { total: string; how?: string } {
 }
 
 /** One tone and one weight per level, so that the lines are told apart in black and white. Metres (heritage sectors) are dashed. */
-export function lineStyle(text: string): { color: string; width: number; dash?: number[]; level: number } {
-  const r = /^R(?:\+(\d+))?/.exec(text.trim());
-  const metric = r ? null : written(text);
-  const level = r ? Number(r[1] ?? 0) : metric !== null ? metric / 3 : 1;
-  return { color: RAMP[level < 1 ? 1 : level < 2 ? 2 : level < 3 ? 3 : level < 5 ? 4 : 5], width: Math.min(8, 1.2 + 0.75 * level), level, ...(!r && { dash: [3, 1] }) };
+export function lineStyle(text: string, tone?: (storeys: number) => string): { color: string; width: number; dash?: number[]; level: number } {
+  const r = storeys(text);
+  const metric = r === null ? written(text) : null;
+  // Metres only choose a weight for the dashes here: nothing says that three of them are a storey.
+  const level = r ?? (metric !== null ? metric / 3 : 1);
+  return { color: (r !== null && tone?.(r)) || RAMP[level < 1 ? 1 : level < 2 ? 2 : level < 3 ? 3 : level < 5 ? 4 : 5], width: Math.min(8, 1.2 + 0.75 * level), level, ...(r === null && { dash: [3, 1] }) };
 }
 /** A tick across the line where one height ends and another begins. */
 export function changes(all: { text: string; lines: Pt[][] }[], half = 4): Pt[][] {
@@ -295,14 +321,15 @@ export const heights: MapLayer = {
       zonesOf = areas.filter((f) => f.properties.typepsc === '39')
         .map((f) => ({ text: words(f), act: actOf(f.properties as DocProps), polys: polygons(f.geometry, place.frame) }));
     }
-    const classes = heightClasses(zonesOf.map((z) => z.text));
+    const classes = heightClasses(zonesOf.map((z) => z.text), along.map((a) => a.text));
+    const tone = ramp([...zonesOf, ...along].flatMap(({ text }) => storeys(text) ?? []));
     d.legend = paris ? 'Plafond des hauteurs, en mètres' : 'Texte du plan, tel que publié';
-    for (const c of classes) d.fills.push({ color: c.fill, dashed: c.unknown, polys: zonesOf.filter((z) => z.text === c.id).flatMap((z) => z.polys), key: 'hauteur' });
+    for (const c of classes) d.fills.push({ color: c.fill, hatch: c.hatch, dashed: c.unknown, polys: zonesOf.filter((z) => z.text === c.id).flatMap((z) => z.polys), key: 'hauteur' });
     d.fills = flattened(d.fills, view);
     d.rows = classes.map((c): ThemeRow => ({ c, value: '' }));
     let rank = 0;
     for (const z of zonesOf) for (const p of z.polys) { const m = middle([p], view); if (m && m.width > 12) d.marks.push({ at: m.at, svg: textPicture(z.text, { size: 12, bold: true }), rank: rank++ - m.width }); }
-    const texts = [...new Set(along.map((a) => a.text))].map((text) => ({ text, ...lineStyle(text), lines: joinLines(along.filter((a) => a.text === text).flatMap((a) => a.lines)) })).sort((a, b) => a.level - b.level);
+    const texts = [...new Set(along.map((a) => a.text))].map((text) => ({ text, ...lineStyle(text, tone), lines: joinLines(along.filter((a) => a.text === text).flatMap((a) => a.lines)) })).sort((a, b) => a.level - b.level);
     const clear = 15 + Math.max(0, ...place.parcel.flatMap((p) => p.ring.map((q) => Math.hypot(...q))));
     // The highest last: where two run side by side it stays in sight.
     for (const { text, color, width, dash, lines } of texts) {
@@ -323,6 +350,8 @@ export const heights: MapLayer = {
     d.total = said.total;
     if (said.how) d.notes.push(`${said.how}`);
     if (zonesOf.some((z) => /^[<>]/.test(z.text))) d.notes.push('« <10 » : maximum hors tout, en mètres. La moyenne du projet (hauteur de référence) a sa propre limite, au plan. Règlement du PLUm, p. 82 et 83.');
+    if (classes.some((c) => storeys(c.id) !== null) || along.some((a) => storeys(a.text) !== null)) d.notes.push('« R+3+C » : rez-de-chaussée, 3 étages et un couronnement, défini au règlement. Des niveaux, pas des mètres : Polis ne les convertit pas.');
+    if (new Set(classes.map((c) => c.hatch?.kind)).size > 1) d.notes.push('Le motif dit la façon d’écrire la hauteur (niveaux, mètres, maximum). À tons égaux, deux motifs ne disent pas la même hauteur.');
     if (!zonesOf.length && !along.length) d.notes.push('Aucune hauteur publiée sous forme de zone ici. Elle peut être écrite dans le règlement : non déterminé par ce plan.');
     d.notes.push('Citation du plan, pas une règle confirmée : d’autres articles peuvent abaisser ou relever cette valeur.', TO_CHECK);
     return { drawing: d, at: new Date(), source: paris ? PARIS : GPU, read: (p, reach) => { const z = [...zonesOf.filter((x) => inAny(p, x.polys)), ...along.filter((x) => x.lines.some((l) => toLine(l, p) <= reach)).map((x) => ({ ...x, text: `${x.text} (ligne)` }))]; return z.length ? { date: `Document : ${listed(z.map((x) => x.act))}`, text: `Inscrit au plan : ${[...new Set(z.map((x) => `« ${x.text} »`))].join(', ')} (à vérifier)`, key: 'hauteur' } : null; } };

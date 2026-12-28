@@ -1,0 +1,24 @@
+/* « Le climat demain ». Sizes that a finger needs come from touch.css. */
+.cf-body { padding: 4px 0 10px; }
+.cf-body > p { margin: 6px 0; }
+.cf-dates { display: flex; gap: 8px; margin: 8px 0; }
+.cf-key { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0; padding: 0; font-size: 12px; color: var(--muted); }
+.cf-key li { display: flex; align-items: center; gap: 6px; }
+.cf-key i { position: static !important; flex: none; transform: none !important; }
+.cf-key i.cf-range { width: 22px; }
+.cf-card { padding: 10px 0; border-top: 1px solid var(--hairline); }
+.cf-card h4, .cf-limits h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.cf-card .srcline { padding-bottom: 6px; }
+.cf-row { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.cf-season { width: 68px; flex: none; font-size: 12px; color: var(--muted); }
+.cf-track { position: relative; flex: 1; height: 18px; margin: 0 6px; border-bottom: 1px solid var(--hairline-2); }
+.cf-value { width: 58px; flex: none; text-align: right; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+/* A model, not a measurement: a hatched bar. The past is a hollow dot: shape tells them apart, not colour. */
+.cf-range { position: absolute; top: 3px; height: 12px; margin-left: -2px; border: 1.5px solid var(--accent); border-radius: 4px; background: repeating-linear-gradient(135deg, var(--accent) 0 1.5px, transparent 1.5px 5px); }
+.cf-mid { position: absolute; top: 0; width: 3px; height: 18px; margin-left: -1.5px; background: var(--ink); outline: 2px solid var(--surface); }
+.cf-past { position: absolute; top: 4px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--surface); outline: 2px solid var(--surface); }
+.cf-say { margin: 6px 0 0; font-size: 13px; }
+.cf-limits { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-tint); font-size: 13px; }
+.cf-limits ul { margin: 4px 0 0; padding-left: 18px; }
+:root[data-input='touch'] .cf a { display: inline-block; padding: 12px 6px; margin: -12px -6px; }
+@media (forced-colors: active) { .cf-range, .cf-past { border-color: CanvasText; } .cf-mid { background: CanvasText; } }

@@ -7,7 +7,8 @@ import { FLOORS } from '../map/map';
 import type { Frame, Pt } from '../volume/frame';
 import { areaShape, collection, lineShape, pointShape, type Shape } from './geometry';
 import type { Drawing, Mark, Picture, Stroke } from './model';
-import { svgOf } from './pictures';
+import { atNight, svgOf } from './pictures';
+import { atDusk } from './tree-style';
 
 /** Over a grey background (`quiet`), the colour seen stays nearest its own class; the legend shows the same veil. Checked in the tests. */
 export const VEIL = 0.8;
@@ -63,6 +64,8 @@ export interface Painter {
   /** Dashed squares: where the loaded data stop. */
   frames(reaches: number[], f: Frame | null): void;
   mark(shapes: Shape[]): void;
+  /** Names for a dark map, or for a light one. */
+  night(on: boolean): void;
 }
 
 export function painter(map: MlMap): Painter {
@@ -70,15 +73,24 @@ export function painter(map: MlMap): Painter {
   const mine = new Map<string, { layers: string[]; sources: string[] }>();
   const added = new Map<string, Promise<void>>();
 
+  let dark = false;
+  /** Over the dark map: ink and paper change places, and the trees have their own hues. Other colours keep theirs. */
+  const DUSK = [[INK, '#ebe9e2'], [PAPER, '#111110'], ...atDusk].flat();
+  const tone = (prop: 'color' | 'ring') => (dark ? ['match', ['get', prop], ...DUSK, ['get', prop]] : ['get', prop]) as never;
+  /** Paint that follows it. Surfaces do not: under one, the map stays light. */
+  const TONED: Record<string, ['color' | 'ring', string][]> = { line: [['color', 'line-color']], circle: [['color', 'circle-color'], ['ring', 'circle-stroke-color']] };
+  const pictures = new Map<string, Picture>();
+  const image = (p: Picture) => new Promise<HTMLImageElement>((done, fail) => {
+    const img = new Image(p.w * 2, p.h * 2);
+    img.onload = () => done(img);
+    img.onerror = () => fail(new Error('symbole non dessiné'));
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOf(dark ? atNight(p) : p))}`;
+  });
   const picture = (p: Picture): Promise<void> => {
     const known = added.get(p.id);
     if (known) return known;
-    const job = new Promise<void>((done, fail) => {
-      const img = new Image(p.w * 2, p.h * 2);
-      img.onload = () => { if (!map.hasImage(p.id)) map.addImage(p.id, img, { pixelRatio: 2 }); done(); };
-      img.onerror = () => { added.delete(p.id); fail(new Error('symbole non dessiné')); };
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOf(p))}`;
-    });
+    pictures.set(p.id, p);
+    const job = image(p).then((img) => { if (!map.hasImage(p.id)) map.addImage(p.id, img, { pixelRatio: 2 }); }, (e) => { added.delete(p.id); throw e; });
     added.set(p.id, job);
     return job;
   };
@@ -117,6 +129,20 @@ export function painter(map: MlMap): Painter {
   map.addLayer({ id: 'ml-mark-point', type: 'circle', source: 'ml-mark', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 17, 'circle-color': '#ffd23f', 'circle-stroke-color': INK, 'circle-stroke-width': 1.5 } });
 
   return {
+    night(on) {
+      if (on === dark) return;
+      dark = on;
+      for (const l of [...mine.values()].flatMap((x) => x.layers)) {
+        const type = map.getLayer(l)?.type ?? '';
+        if (l.includes('-areas')) continue;
+        if (type === 'fill') map.setPaintProperty(l, 'fill-color', tone('color'));
+        for (const [prop, paint] of TONED[type] ?? []) map.setPaintProperty(l, paint, tone(prop));
+      }
+      for (const p of pictures.values()) {
+        if (atNight(p) === p) continue;
+        void added.get(p.id)?.then(() => image(p)).then((img) => { if (dark === on && img && map.hasImage(p.id)) map.updateImage(p.id, img); }).catch(() => {});
+      }
+    },
     async show(id, d, f) {
       const n = (turn.get(id) ?? 0) + 1;
       turn.set(id, n);
@@ -138,7 +164,7 @@ export function painter(map: MlMap): Painter {
       const crowns = d.fills.filter((x) => x.over);
       if (crowns.length) {
         const s = source('lines-under', crowns.map((x) => areaShape(x.polys, f, { color: x.color, opacity: x.opacity ?? VEIL, pick: x.pick ?? '' })));
-        layer({ id: s, type: 'fill', source: s, minzoom: Math.min(...crowns.map((x) => x.from ?? 0)), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'], 'fill-antialias': false } }, FLOORS.lines);
+        layer({ id: s, type: 'fill', source: s, minzoom: Math.min(...crowns.map((x) => x.from ?? 0)), paint: { 'fill-color': tone('color'), 'fill-opacity': ['get', 'opacity'], 'fill-antialias': false } }, FLOORS.lines);
       }
       const fills = d.fills.filter((x) => !x.over);
       if (fills.length) {
@@ -153,13 +179,13 @@ export function painter(map: MlMap): Painter {
         const s = source('lines', groups.flatMap((g, i) => g.own.map((x) => lineShape(x.s.lines, f, { group: i, order: x.order, color: x.s.color, width: x.s.width, opacity: x.s.opacity, pick: x.s.pick ?? '' }))));
         groups.forEach((g, i) => layer({
           id: `${s}-${i}`, type: 'line', source: s, minzoom: g.from ?? 0, filter: ['==', ['get', 'group'], i], layout: { 'line-join': 'round', 'line-sort-key': ['get', 'order'] },
-          paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': ['get', 'opacity'], ...(g.dash ? { 'line-dasharray': g.dash } : {}) },
+          paint: { 'line-color': tone('color'), 'line-width': ['get', 'width'], 'line-opacity': ['get', 'opacity'], ...(g.dash ? { 'line-dasharray': g.dash } : {}) },
         }, FLOORS.lines));
       }
       // Added without a floor: above the parcel, points under names so that names keep clear of symbols.
       if (d.dots.length) {
         const s = source('dots', d.dots.map((x) => pointShape(x.at, f, { color: x.color, r: x.r, ring: x.ring, pick: x.pick ?? '', far: x.r * (x.pick ? 0.35 : 1), mid: x.r * (x.pick ? 0.55 : 1) })));
-        layer({ id: s, type: 'circle', source: s, paint: { 'circle-color': ['get', 'color'], /* Hundreds of trees: smaller from afar. */ 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, ['get', 'far'], 16.9, ['get', 'mid'], 17.2, ['get', 'r']], 'circle-stroke-color': ['get', 'ring'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 17, 1] } });
+        layer({ id: s, type: 'circle', source: s, paint: { 'circle-color': tone('color'), /* Hundreds of trees: smaller from afar. */ 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, ['get', 'far'], 16.9, ['get', 'mid'], 17.2, ['get', 'r']], 'circle-stroke-color': tone('ring'), 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 17, 1] } });
       }
       if (d.marks.length) {
         // An offset kept in the data comes back as text: only its number is, and the values are in the style.

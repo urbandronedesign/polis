@@ -108,7 +108,8 @@ const stopsMap: ThemeMap<Network> = {
   },
 };
 
-interface Walk { net: Network; bands: Poly[][] }
+interface Walk { net: Network; bands: Poly[][]; /** The stops did not come. */ lost?: string }
+const NO_STOPS: Network = { from: 'osm', stops: [], lines: {}, tracks: [], notes: [] };
 const BAND = ['#1b64be', '#519ced', '#b6d5f8'];
 const BAND_INK = '#0e3d7e';
 const BAND_VEIL = 0.55;
@@ -124,10 +125,13 @@ const walkMap: ThemeMap<Walk> = {
   async load(r) {
     const far = metres(MINUTES[MINUTES.length - 1]) + 300;
     const b = { x0: Math.min(r.view.x0, -far), y0: Math.min(r.view.y0, -far), x1: Math.max(r.view.x1, far), y1: Math.max(r.view.y1, far) };
-    const [net, bands] = await Promise.all([network(r, b), once(`pied ${r.lon},${r.lat}`, () => loadWalk(r.frame, r.lon, r.lat))]);
-    return { net, bands };
+    // The bands hold without the stops: one service that is down must not take the other away.
+    const [net, bands] = await Promise.all([
+      network(r, b).catch((e: unknown) => { if (e instanceof NotCovered) throw e; return null; }), once(`pied ${r.lon},${r.lat}`, () => loadWalk(r.frame, r.lon, r.lat)),
+    ]);
+    return net ? { net, bands } : { net: NO_STOPS, bands, lost: 'Arrêts : non récupérés, seuls les temps à pied sont dessinés' };
   },
-  draw({ net, bands }, t) {
+  draw({ net, bands, lost }, t) {
     const got = reached(net, bands);
     const near = new Set(got.flatMap((g) => g.stops));
     const seen = net.stops.filter((s) => inside(s.at, t.view));
@@ -142,7 +146,7 @@ const walkMap: ThemeMap<Walk> = {
       });
       const bus = lineNames(net, g.lines, (l) => l.mode === 'bus' && !l.night);
       if (bus.length) parts.push(`bus ${some(bus, most)}`);
-      return `${span(i)} · ${parts.length ? parts.join(' ; ') : g.stops.length ? 'aucune ligne de plus' : 'aucun arrêt'}`;
+      return lost ? span(i) : `${span(i)} · ${parts.length ? parts.join(' ; ') : g.stops.length ? 'aucune ligne de plus' : 'aucun arrêt'}`;
     }));
     const edge = (i: number) => `fill="none" stroke="${BAND_INK}" stroke-width="${f([0.6, 0.45, 0.35][i] * t.k)}"${i === 2 ? ` stroke-dasharray="${f(1.6 * t.k)} ${f(0.8 * t.k)}"` : ''}`;
     const rows: ThemeRow[] = texts.map((text, i) => ({
@@ -159,6 +163,7 @@ const walkMap: ThemeMap<Walk> = {
       notes: [
         `Depuis le centre de la parcelle ou du lieu, par les rues, à 4 km/h : ${MINUTES.map((m) => fr(metres(m))).join(', ')} m. Sans la pente, les feux ni la descente aux quais.`,
         `Contour simplifié par l’IGN, parfois 80 m trop loin, soit environ une minute.${over ? ' La zone de 15 min dépasse la feuille ; la légende compte aussi ce qui est au-delà.' : ''}`,
+        ...(lost ? [`${lost}.`] : []),
         ...net.notes,
         ...unnamed(left),
       ],

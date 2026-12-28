@@ -3,11 +3,12 @@
  * its 43 800 hours what the page shows of them.
  */
 
+import { useGateway } from '../data/gateway';
 import { windsOf, type Seasons } from './hour';
 import { measured, modelled, type Where } from './weather-load';
 import { meanSky, pack, realDays, unpack, type RealDays, type Weather } from './weather';
 
-export interface WeatherJob { at: Where; kind: 'mesure' | 'modele' }
+export interface WeatherJob { at: Where; kind: 'mesure' | 'modele'; key?: string | null }
 export interface WeatherReady { bytes: Uint8Array; real: RealDays; sky: ReturnType<typeof meanSky>; winds: { seasons: Seasons; complete: number }[] }
 export type WeatherAnswer = { ready: WeatherReady } | { lines: number } | { error: string };
 
@@ -32,6 +33,7 @@ async function keep(key: string, bytes: Uint8Array): Promise<void> {
 }
 
 scope.onmessage = async ({ data: job }) => {
+  useGateway(job.key);
   try {
     const key = keyOf(job);
     let w = await kept(key);

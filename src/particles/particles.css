@@ -1,0 +1,28 @@
+/* Moving particles over the 3D view (src/particles). Colours of the data: --wr-0 to --wr-3 (app.css) and the lines' own. */
+.pt { display: grid; gap: 8px; }
+.pt .eyebrow, .pt .srcline { margin: 0; }
+.pt-canvas { position: absolute; inset: 0; pointer-events: none; }
+.pt-canvas[hidden] { display: none; }
+.pt-box { display: grid; gap: 8px; }
+.pt-box:empty { display: none; }
+.pt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pt-chips .chip { min-height: 32px; }
+.pt-field { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+.pt-field .inp { width: 100%; padding: 6px 26px 6px 8px; font-family: var(--font-ui); box-shadow: none; }
+.pt-check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; cursor: pointer; }
+.pt-key { gap: 6px 20px; }
+.pt-title { display: grid; flex: 1 1 340px; }
+.pt-title strong { font-size: 14px; font-weight: 600; }
+.pt-rows { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.pt-rows li { display: inline-flex; align-items: center; gap: 6px; }
+.pt-rows i { width: 22px; flex: none; border-radius: 5px; outline: 1px solid var(--faint); }
+.pt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-left: auto; }
+.pt-pause { display: inline-flex; align-items: center; gap: 6px; min-width: 112px; min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.pt-pause svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pt-foot { flex-basis: 100%; margin: 0; color: var(--muted); }
+/* Only what is unfolded scrolls: the key and its source stay in sight. */
+.pt-foot[open] { max-height: 18vh; overflow-y: auto; }
+.pt-foot p { margin: 4px 0 0; }
+.pt-foot summary { cursor: pointer; }
+:root[data-input='touch'] .pt-key { font-size: 14px; }
+:root[data-input='touch'] :is(.pt .chip, .pt .inp, .pt .btn, .pt-check, .pt-key .btn, .pt-key .chip, .pt-foot summary) { min-height: 44px; }

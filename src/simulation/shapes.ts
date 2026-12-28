@@ -7,6 +7,7 @@ import { Earcut } from 'three/src/extras/Earcut.js';
 import type { Pt } from '../volume/frame';
 import { ringsOf, topOf, type Block } from '../volume/blocks';
 import { roofMesh } from '../volume/lod2';
+import { pitchTriangles } from '../volume/pitch-geo';
 import type { Neighbour } from '../volume/site3d';
 
 /** Nine numbers a triangle, corners counter-clockwise seen from outside. */
@@ -26,6 +27,8 @@ export interface SimTree {
   /** Radius of the crown. */
   radius: number;
   evergreen: boolean;
+  /** Planted in the project by the student: absent from every « sans le projet ». */
+  planted?: true;
 }
 
 /** Walls, top and, when it does not stand on the ground, underside. */
@@ -73,4 +76,4 @@ export function neighbourTriangles(b: Neighbour): Triangles | null {
 }
 
 export const projectSolidsOf = (blocks: Block[], baseZ: number): SimSolid[] =>
-  blocks.map((b) => ({ read: true, tri: prismTriangles(ringsOf(b), baseZ + b.from - (b.from > 0.01 ? 0 : DOWN), baseZ + topOf(b), b.from > 0.01) }));
+  blocks.map((b) => ({ read: true, tri: b.roof ? pitchTriangles(b, baseZ, b.from > 0.01 ? 0 : DOWN, b.from > 0.01) : prismTriangles(ringsOf(b), baseZ + b.from - (b.from > 0.01 ? 0 : DOWN), baseZ + topOf(b), b.from > 0.01) }));

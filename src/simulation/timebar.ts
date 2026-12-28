@@ -38,7 +38,7 @@ export function createTimeBar(o: { lon: number; lat: number; day: string; minute
     el('option', { value: 'jour' }, 'la journée'), el('option', { value: 'annee' }, 'l’année, à cette heure'));
   const speed = el('select', { class: 'inp', 'aria-label': 'Vitesse' }, ...SPEEDS.map(([v, name]) => el('option', { value: v }, name)));
   speed.value = '2';
-  const marks = el('select', { class: 'inp', 'aria-label': 'Dates repères', onchange: () => { if (marks.value) { stop(); go(marks.value, minutes); } } });
+  const marks = el('select', { class: 'inp sm-marks', 'aria-label': 'Dates repères', onchange: () => { if (marks.value) { stop(); go(marks.value, minutes); } } });
   const root = el('div', { class: 'sm-bar', role: 'group', 'aria-label': 'Date et heure' },
     play, el('span', { class: 'sm-what' }, what, speed), date, marks,
     el('div', { class: 'sm-slide' }, el('div', { class: 'sm-track' }, light, range), ends), hour);

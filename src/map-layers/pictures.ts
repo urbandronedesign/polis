@@ -63,3 +63,11 @@ export function stopPicture(net: Network, s: Stop, under?: string): Picture {
 
 export const svgOf = (p: Picture): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${p.w * 2}" height="${p.h * 2}" viewBox="0 0 ${p.w} ${p.h}" font-family="${FONT}">${p.body}</svg>`;
+
+/** The same name over the dark map: pale letters on a dark halo. A name in a colour of its own keeps its white halo. */
+export function atNight(p: Picture): Picture {
+  const halo = `fill="${PAPER}" stroke="${PAPER}"`;
+  const inks = [...p.body.matchAll(/<text[^>]* fill="([^"]+)"/g)].map((m) => m[1]);
+  if (!p.body.includes(halo) || inks.some((c) => c !== PAPER && c !== INK)) return p;
+  return { ...p, body: p.body.replace(/<text[^>]*>/g, (t) => (t.includes(halo) ? t.replace(halo, 'fill="#111110" stroke="#111110"') : t.replace(`fill="${INK}"`, 'fill="#ebe9e2"'))) };
+}

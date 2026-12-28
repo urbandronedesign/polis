@@ -255,3 +255,24 @@ describe('drawing', () => {
     expect(map.read!(net, frame.toLocal([2.379, 48.859]))).toMatch(/^Station de métro « Guillotière » · ligne D/);
   });
 });
+
+describe('walking times when the stops do not come', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('still draws the bands, and says what is missing', async () => {
+    const f = makeFrame(-1.56, 47.214);
+    const ring = (m: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => f.toLonLat([x * m * 0.6, y * m * 0.6]));
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+      if (String(u).includes('isochrone')) {
+        const m = Number(new URL(String(u)).searchParams.get('costValue'));
+        return new Response(JSON.stringify({ geometry: { type: 'Polygon', coordinates: [ring(m)] }, costValue: m, costType: 'distance', profile: 'pedestrian' }));
+      }
+      if (String(u).includes('geo.api.gouv.fr')) return new Response(JSON.stringify([{ codeDepartement: '44' }]));
+      return new Response('', { status: 504 });
+    }));
+    const map = maps.find((m) => m.id === 'transports-a-pied')!;
+    const got = await map.load({ frame: f, lon: -1.56, lat: 47.214, view: { x0: -600, y0: -600, x1: 600, y1: 600 }, parcel: [], codeInsee: '44109' }) as { bands: unknown[]; lost?: string };
+    expect(got.bands).toHaveLength(3);
+    expect(got.lost).toContain('Arrêts : non récupérés');
+    expect(map.read!(got, [0, 0])).toBe('Moins de 5 min à pied');
+  }, 30_000);
+});

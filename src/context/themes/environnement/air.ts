@@ -121,9 +121,9 @@ export const no2 = theme<Air>({
       body: t.areas(CLASSES[0], [d.view]) + LIMITS.map((_, i) => t.areas(CLASSES[i + 1], d.levels[i] ? [d.levels[i]!] : [])).join('')
         + (d.hole ? t.areas(OUT, [d.hole]) : '') + outlines(t, d.buildings),
       rows: [...CLASSES.map((c, i) => ({ c, value: percent(part((v) => rank(v, LIMITS) === i && !Number.isNaN(v))) })), ...(missing ? [{ c: OUT, value: percent(missing) }] : [])],
-      total: Number.isNaN(here) ? undefined : `${d.parcel ? 'Sur la parcelle' : 'Au centre de la carte'} : ${fr(here)} µg/m³`,
+      total: Number.isNaN(here) ? undefined : `${d.parcel ? 'Sur la parcelle' : 'Au centre de la carte'} : environ ${fr(here)} µg/m³`,
       notes: [
-        `Valeurs calculées par Airparif sur des carrés de 12,5 m, pas mesurées ici. Année ${YEAR} seule : la météo fait varier le résultat d’une année à l’autre.`,
+        `Valeurs calculées par Airparif sur des carrés de 12,5 m, pas mesurées ici ; entre les centres des carrés, Polis interpole. Année ${YEAR} seule : la météo fait varier le résultat d’une année à l’autre.`,
         'Repères : 10 µg/m³, recommandation de l’OMS ; 20, limite européenne en 2030 ; 40, limite actuelle.',
         'Ne montre pas les autres polluants (particules, ozone), ni l’air intérieur.',
       ],
@@ -131,6 +131,6 @@ export const no2 = theme<Air>({
   },
   read(d, p) {
     const v = at(d.grid, p);
-    return Number.isNaN(v) ? OUT.label : `NO₂ : ${fr(v, 1)} µg/m³ en moyenne sur ${YEAR} (calculé)`;
+    return Number.isNaN(v) ? OUT.label : `NO₂ : environ ${fr(v)} µg/m³ en moyenne sur ${YEAR} (calculé, pas mesuré)`;
   },
 });

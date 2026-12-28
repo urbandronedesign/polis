@@ -3,6 +3,7 @@
  * millimetres. What only makes sense on a screen ("cliquez", "zoom") is taken out. Pure but for `load`.
  */
 
+import { fieldBoard } from '../fielddata/board';
 import { INK, PALE, PAPER } from '../context/classes';
 import { fetchContext, type MapBuilding } from '../context/data';
 import { areaIn, type Box, type Poly } from '../context/geo';
@@ -11,7 +12,7 @@ import { theme, type ThemeDrawing, type ThemeMap, type ThemeTools } from '../con
 import { boxOf } from '../context/themes/risques/shapes';
 import type { ParcelDossier } from '../plu/fetch';
 import type { Pt } from '../volume/frame';
-import { DISCLAIMER, type PluRule } from '../plu/rules';
+import { DISCLAIMER, onlyWhere, type PluRule } from '../plu/rules';
 import { rulesOf, typedMark } from '../plu/typed';
 import { givesFigures } from '../plu/unchecked';
 import { fmtRuleValue } from '../ui/render';
@@ -102,7 +103,7 @@ export function rulesText(d: ParcelDossier): string[] {
   const names = (rs: PluRule[]) => rs.map((r) => r.label).join(', ');
   return [
     kept.length ? 'Règles confirmées par le lecteur :' : 'Aucune règle confirmée par le lecteur.',
-    ...kept.map((r) => `✓ ${r.label} : ${fmtRuleValue(r)} (${proof(r) || 'article non précisé'})${typed(r)}`),
+    ...kept.map((r) => `✓ ${r.label} : ${fmtRuleValue(r)}${onlyWhere(r)} (${proof(r) || 'article non précisé'})${typed(r)}`),
     ...(wait.length ? [`? ${givesFigures(d) ? 'À confirmer' : 'À lire dans le règlement'} : ${names(wait)}`] : []),
     ...(none.length ? [`— Non déterminé : ${names(none)}`] : []),
   ];
@@ -200,6 +201,7 @@ export function boardsOf(dossier: ParcelDossier): { plu: ThemeMap[]; environment
     environment: [
       board(dossier, { id: 'arbres', title: 'Arbres et essences', layers: [trees], scale: 1000 }),
       board(dossier, { id: 'relief-courbes', title: 'Relief : courbes de niveau', layers: [relief], scale: 2000 }),
+      ...[fieldBoard(dossier)].filter((b) => b !== null),
     ],
   };
 }

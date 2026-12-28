@@ -187,6 +187,17 @@ describe('the four answers', () => {
     expect(flood({ subject: [{ commune: { code: '37261', polys: everywhere }, plan: 'PPRI X', state: 'approuvé' }] })).toMatchObject({ is: 'non-couvert', text: expect.stringContaining('plan inondation approuvé (PPRI X)') });
     expect(flood({ paris: everywhere, limits: [{ name: 'PPRI Y', date: null, file: '', topic: 'eau', polys: everywhere }] })).toMatchObject({ is: 'zone', text: expect.stringContaining('zone précise non publiée') });
   });
+  it('regulatory plan: names every plan of the commune, nearest zones first', () => {
+    const commune = { code: '44109', polys: everywhere };
+    const subject = [{ commune, plan: 'PPRi-Sèvre Nantaise', state: 'approuvé' as const }, { commune, plan: 'PPRi-Loire aval dans l’agglomération nantaise', state: 'approuvé' as const }, { commune, plan: 'PPRi-Sèvre Nantaise', state: 'approuvé' as const }];
+    const zones = [zone({ plan: 'PPRI Loire aval dans l’agglomération nantaise', polys: [sq(300, 0, 20)] }), zone({ plan: 'PPRI Sèvre nantaise', polys: [sq(2000, 0, 20)] })];
+    const { is, text } = flood({ subject, zones });
+    expect(is).toBe('non-couvert');
+    expect(text).toMatch(/2 plans inondation.*Loire aval.*300 m.*Sèvre/);
+    expect(text.match(/Sèvre/g)).toHaveLength(1);
+    // Without zones in sight the order says nothing: both are still named.
+    expect(flood({ subject }).text).toMatch(/Sèvre.*Loire/);
+  });
   it('regulatory plan: a parcel beside a zone is next to it, not in it', () => {
     const answer = (x: number) => { const parcel = [sq(x, 0, 9.5)]; return planAnswer({ ...plan, zones: [zone()] }, atPlace(parcel), fromPlace(parcel)); };
     expect(answer(-20)).toMatchObject({ is: 'non-couvert', text: expect.stringMatching(/hors des zones colorées, mais à 1 m de/) });

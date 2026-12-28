@@ -79,7 +79,7 @@ export function capture(map: ThemeMap, data: unknown, view: Box, scale: Scale, s
   const got: ThemeDrawing = map.draw(data, tools);
   const { k } = tools;
   const hidden = new Set([...UNDER, ...skip]);
-  const out: Drawing = { ...blankDrawing(), legend: map.legend, rows: got.rows, total: got.total, notes: got.notes, k };
+  const out: Drawing = { ...blankDrawing(), legend: got.legend ?? map.legend, rows: got.rows, total: got.total, notes: got.notes, source: got.source, period: got.period, k };
   const stack: Style[] = [{ veil: '1' } as Style];
   let rank = 0;
 

@@ -8,13 +8,16 @@ import '../styles/map-layers.css';
 import { INK, PAPER } from '../context/classes';
 import { inAny } from '../context/themes/risques/shapes';
 import type { ThemeRow } from '../context/theme';
-import { AROUND, type ParcelMap } from '../map/map';
+import { type ParcelMap } from '../map/map';
 import { NotCovered } from '../context/theme';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
 import { el } from '../ui/dom';
 import { usesFingers } from '../ui/touch';
+import { onlyWhere } from '../plu/rules';
+import { notReadYet } from '../plu/unread';
 import { fmtRuleValue } from '../ui/render';
+import { loadShared } from './shared';
 import { makeFrame, polygons, type Pt } from '../volume/frame';
 import { centroid } from '../data/geometry';
 import { factsOf, ruleState, type Fact } from './facts';
@@ -29,12 +32,16 @@ import { askedBy, forget, QUESTIONS, questionsOf, readSaved, sameSet, VEILS, wri
 import { hatchPicture, painter, PARCEL, shapesOf, VEIL } from './render';
 
 export interface LayersHost {
-  stage: HTMLElement;
+  /** Where the layers and their legends stand, and the line of key facts under the map. */
+  list: HTMLElement;
+  line: HTMLElement;
   dock: HTMLElement;
   map: ParcelMap;
   /** Studies the parcel at this point instead. */
   onStudy(lon: number, lat: number): void;
   goTo(step: 'site' | 'rules'): void;
+  /** Opens « Planches » on this map. */
+  toBoard(id: string): void;
 }
 export interface Layers {
   /** After every change of parcel, site data or rules, once the panel is drawn again. */
@@ -69,9 +76,10 @@ function swatchOf({ c, mark, swatch }: ThemeRow, k: number, strength = VEIL): HT
   return box;
 }
 
-export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: LayersHost): Layers {
+export function mountLayers({ list, line, dock, map: parcelMap, onStudy, goTo, toBoard }: LayersHost): Layers {
   const { map } = parcelMap;
   const paint = painter(map);
+  parcelMap.onNight((dark) => { paint.night(dark); document.documentElement.toggleAttribute('data-night', dark); });
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let dossier: ParcelDossier | null = null;
@@ -105,27 +113,20 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
   const themes = el('div', { class: 'ml-themes' });
   const asked = el('div', { class: 'ml-asked' });
   /** One line once a question has chosen for the reader: the legend that answers it comes at once. */
-  const byTheme = el('details', { class: 'ml-all', open: true }, el('summary', {}, icon(DOWN, 'turn'), el('span', {}, 'Toutes les couches, par thème')), themes);
+  const byTheme = el('details', { class: 'ml-all', open: true }, el('summary', {}, icon(DOWN, 'turn'), el('span', {}, 'Ajouter une couche')), themes);
   const body = el('div', { class: 'ml-body', id: 'ml-body' },
+    legend,
     asked,
     byTheme,
-    legend,
     el('p', { class: 'ml-note' }, 'Une surface colorée à la fois. Les données s’arrêtent au cadre pointillé autour de la parcelle.'));
   const count = el('span', { class: 'ml-count' });
-  const fold = el('button', { class: 'ml-fold', type: 'button', 'aria-expanded': 'true', 'aria-controls': 'ml-body', onclick: () => setOpen(box.classList.contains('closed')) }, icon(DOWN), 'Couches', count);
-  const near = (label: string, title: string, metres: number) => el('button', { class: 'chip', type: 'button', title, onclick: () => { if (dossier) parcelMap.frameParcel(dossier.parcel.geometry, metres); } }, label);
+  const fold = el('h2', { class: 'ml-fold' }, 'Couches affichées', count);
   const said = el('p', { class: 'sr-only', role: 'status' });
   const box = el('section', { class: 'ml', 'aria-label': 'Couches de la carte' },
-    el('div', { class: 'ml-head' }, fold, near('Parcelle', 'Cadrer sur la parcelle', AROUND), near('Secteur', 'Cadrer sur tout le carré de données', 600)), body, said);
+    el('div', { class: 'ml-head' }, fold), body, said);
   const strip = el('section', { class: 'ml-facts', 'aria-label': 'Repères du site' });
-  stage.append(box, strip);
-
-  function setOpen(on: boolean) {
-    box.classList.toggle('closed', !on);
-    body.hidden = !on;
-    fold.setAttribute('aria-expanded', String(on));
-  }
-  setOpen(stage.clientWidth >= 640);
+  list.append(box);
+  line.append(strip);
 
   const boxes = new Map<string, HTMLInputElement>();
   /** Map chosen in each family; the list has one entry for all of them. */
@@ -147,10 +148,10 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
         lines.set(l.id, item);
         return item;
       }), g === 'Histoire' && el('li', {}, el('button', { class: 'ml-link', type: 'button', onclick: () => {
-        const past = stage.querySelector<HTMLButtonElement>('[aria-controls="history"]');
+        const past = document.querySelector<HTMLButtonElement>('[aria-controls="history"]');
         if (past?.getAttribute('aria-expanded') === 'false') past.click();
         past?.focus();
-      } }, 'Cartes et photos anciennes (bouton « Passé »)')))));
+      } }, 'Cartes et photos anciennes (bouton « Ancien »)')))));
   }
 
   // ---- Loading and drawing ----
@@ -170,7 +171,7 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     if (!again || known?.is !== 'ready') states.set(l.id, { is: 'loading' });
     redraw();
     let next: State;
-    try { next = settled(await l.load(at, square(l.reach))); } catch (e) { next = failed(l, e); }
+    try { next = settled(await loadShared(l, at, square(l.reach))); } catch (e) { next = failed(l, e); }
     if (place !== at) return;
     states.set(l.id, next);
     if (active.includes(l.id)) await draw(l);
@@ -190,7 +191,8 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     paint.frames(reaches, place?.frame ?? null);
     const shown = active.map(layerById).flatMap((l) => { const s = l && states.get(l.id); return l && s?.is === 'ready' ? [{ l, got: s.got }] : []; });
     // The pinks and mauves of the plan would read as zones, or as an answer to the question.
-    parcelMap.quiet(active.some((id) => id.startsWith('plu-')) || (!!place && !!askedBy(active, place.codeInsee)) || shown.some(({ got }) => got.drawing.fills.some((f) => f.color && !f.over)));
+    const surface = shown.some(({ got }) => got.drawing.fills.some((f) => f.color && !f.over));
+    parcelMap.quiet(active.some((id) => id.startsWith('plu-')) || (!!place && !!askedBy(active, place.codeInsee)) || surface, surface);
     parcelMap.credit(place ? ['IGN', ...shown.flatMap(({ l, got }) => creditOf(got.source ?? l.source, place!.codeInsee))] : []);
   }
 
@@ -247,7 +249,6 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
         show(q.layers(code).filter((id) => existsIn(layerById(id)!, code)));
         save();
         byTheme.open = false;
-        foldFacts(true);
         body.scrollTop = 0;
         said.textContent = `${q.ask} ${active.length} couche${active.length > 1 ? 's' : ''} affichée${active.length > 1 ? 's' : ''}`;
       } }, q.ask)))));
@@ -255,8 +256,8 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     asked.replaceChildren(openAsked, now ? el('p', { class: 'ml-note' }, now.limit) : '',
       resumed && !same ? el('p', { class: 'ml-kept' }, el('b', {}, 'Couches reprises'), ' du dernier usage de cet ordinateur.') : '',
       el('p', { class: 'ml-back' },
-        now && before ? go('Mes couches d’avant', 'back', () => { const to = before!; before = null; show(to); save(); byTheme.open = true; foldFacts(false); }) : '',
-        wanted && !same ? go('Couches de départ', 'usual', () => { before = null; wanted = null; veils.forEach((_, id) => paint.veil(id, VEIL)); veils.clear(); forget(); resumed = false; show(usual); byTheme.open = true; foldFacts(false); }) : ''));
+        now && before ? go('Mes couches d’avant', 'back', () => { const to = before!; before = null; show(to); save(); byTheme.open = true; }) : '',
+        wanted && !same ? go('Couches de départ', 'usual', () => { before = null; wanted = null; veils.forEach((_, id) => paint.veil(id, VEIL)); veils.clear(); forget(); resumed = false; show(usual); byTheme.open = true; }) : ''));
     const back = (openAsked.open || !focus?.startsWith('q-') ? asked.querySelector<HTMLElement>(`[data-id="${focus}"]`) : null) ?? openAsked.querySelector<HTMLElement>('summary');
     if (focus) back?.focus();
   }
@@ -305,14 +306,6 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     const more = n > 0 && el('button', { type: 'button', class: 'ml-x ml-spread', 'aria-expanded': String(open), 'aria-label': label, title: label, 'data-id': `u-${id}`, onclick: () => { if (open) spread.delete(id); else spread.add(id); redraw(); } }, icon(DOWN));
     const list = open && el('ul', { class: 'ml-under' }, ...r.under!.map((u) => el('li', {}, button(u.pick, el('span', { class: 'mono' }, u.code), el('span', {}, u.name, u.name === u.latin ? '' : el('i', {}, ` ${u.latin}`)), el('span', { class: 'mono' }, u.value)))));
     return el('li', { class: 'ml-choice' }, button(r.pick, ...main), more, list);
-  }
-
-  function toBoard(id: string) {
-    const d = dossier;
-    if (!d) return;
-    void import('../context/view')
-      .then((m) => m.openContextMaps({ parcel: d.parcel.geometry, label: `${d.parcel.commune ?? ''} · parcelle ${d.parcel.id}`, codeInsee: d.parcel.codeInsee, dossier: d, first: id }))
-      .catch((e: Error) => { said.textContent = `Cartes indisponibles : ${e.message}`; });
   }
 
   function legendOf(l: MapLayer): HTMLElement {
@@ -365,9 +358,24 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     drawFacts();
   }
 
-  /** Folded by a question: the cells hid the metro of « Comment vient-on ici ? ». */
-  let factsFolded = false;
-  function foldFacts(on: boolean) { factsFolded = on; if (on) openFact = null; drawFacts(); }
+  /** All facts in sight, above the line, or only those that fit in it. */
+  let allFacts = false;
+  const others = el('button', { type: 'button', class: 'ml-others', 'data-id': 'fold', onclick: () => { allFacts = !allFacts; fitFacts(); } });
+  function fitFacts(): void {
+    strip.classList.remove('all');
+    others.hidden = false;
+    const cells = [...strip.querySelectorAll<HTMLElement>('li')];
+    const top = cells[0]?.offsetTop ?? 0;
+    const over = cells.filter((c) => c.offsetTop > top);
+    cells.forEach((c) => c.classList.toggle('over', over.includes(c)));
+    others.hidden = !over.length;
+    if (!over.length) allFacts = false;
+    strip.classList.toggle('all', allFacts);
+    others.textContent = allFacts ? 'Replier' : `+${over.length}`;
+    others.setAttribute('aria-expanded', String(allFacts));
+    others.setAttribute('aria-label', allFacts ? 'Replier les repères' : `Voir ${over.length} autres repères`);
+  }
+  new ResizeObserver(() => fitFacts()).observe(strip);
   function drawFacts() {
     const focus = strip.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
     const open = facts.find((f) => f.id === openFact);
@@ -375,11 +383,12 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     strip.replaceChildren(
       open ? el('div', { class: 'ml-fact-more', id: 'ml-fact-more', role: 'status' }, el('p', {}, el('b', {}, `${open.label} (${open.scope.toLowerCase()}). `), open.detail),
         el('button', { class: 'ml-link', type: 'button', 'data-id': 'more', onclick: () => read(open.step, open.row) }, 'Lire dans le panneau')) : '',
-      el('button', { type: 'button', class: 'chip ml-facts-fold', 'data-id': 'fold', 'aria-expanded': String(!factsFolded), onclick: () => foldFacts(!factsFolded) }, factsFolded ? 'Repères du site' : 'Replier les repères'),
-      factsFolded ? '' : el('ul', {}, ...facts.map((f) => el('li', {}, el('button', {
+      el('ul', {}, ...facts.map((f) => el('li', {}, el('button', {
         type: 'button', class: `ml-fact ${f.state}`, 'data-id': f.id, 'aria-expanded': String(f.id === openFact), 'aria-controls': 'ml-fact-more',
         'aria-label': `${f.label}, ${f.scope.toLowerCase()} : ${WORD[f.state] ?? f.value}`, onclick: () => { openFact = openFact === f.id ? null : f.id; drawFacts(); },
-      }, el('span', {}, f.label), el('b', {}, f.value), el('small', {}, f.scope))))));
+      }, el('span', {}, f.label), el('b', {}, f.value), el('small', {}, f.scope))))),
+      others);
+    fitFacts();
     if (focus) strip.querySelector<HTMLElement>(`[data-id="${focus}"]`)?.focus();
   }
 
@@ -423,7 +432,7 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     if (move && at.length && !at.some((c) => map.getBounds().contains(c))) {
       const all = at.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(at[0], at[0]));
       if (dossier) centroidOf(dossier).forEach(() => all.extend(centroidOf(dossier!)));
-      map.fitBounds(all, { padding: { top: 70, right: 40, bottom: 130, left: box.classList.contains('closed') ? 40 : box.offsetWidth + 40 }, maxZoom: 18, duration: calm() ? 0 : 500 });
+      map.fitBounds(all, { padding: { top: 70, right: 40, bottom: 60, left: 40 }, maxZoom: 18, duration: calm() ? 0 : 500 });
     }
     return true;
   }
@@ -431,7 +440,7 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
 
   async function fromPanel(r: string) {
     const { layer } = parts(r);
-    if (layer === 'fait') { factsFolded = false; openFact = parts(r).key; drawFacts(); strip.querySelector<HTMLElement>(`[data-id="${openFact}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
+    if (layer === 'fait') { openFact = parts(r).key; drawFacts(); strip.querySelector<HTMLElement>(`[data-id="${openFact}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
     const l = layerById(layer);
     if (!l) return;
     closeCard();
@@ -439,7 +448,6 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     for (let i = 0; i < 100 && states.get(layer)?.is === 'loading'; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (!active.includes(layer)) return;
     const shown = point(r, false, true, true);
-    if (box.classList.contains('closed') && stage.clientWidth >= 640) setOpen(true);
     const item = legend.querySelector<HTMLDetailsElement>(`[data-layer="${layer}"]`);
     if (item) { item.open = true; item.scrollIntoView({ block: 'nearest' }); item.classList.add('ml-here'); setTimeout(() => item.classList.remove('ml-here'), 1600); }
     said.textContent = shown ? `${l.title} : montré sur la carte` : `${l.title} : voir la légende`;
@@ -462,10 +470,10 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
   let card: maplibregl.Popup | null = null;
   const closeCard = () => { card?.remove(); card = null; };
 
-  /** The list lies over the map and MapLibre does not know it: a card goes beside the point, right of it unless only the left has room. */
+  /** A card goes beside the point, right of it unless only the left has room. */
   function beside(x: number, y: number, wide: number) {
     const [w, h] = [map.getContainer().clientWidth, map.getContainer().clientHeight];
-    const free = box.classList.contains('closed') ? 0 : box.offsetLeft + box.offsetWidth;
+    const free = 0;
     const [right, left] = [x + wide < w, x - wide >= free];
     const side = right || !left ? 'left' as const : 'right' as const;
     return { free, fits: right || left, anchor: y < 190 ? `top-${side}` as const : y > h - 190 ? `bottom-${side}` as const : side };
@@ -515,10 +523,10 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
     const link = (url?: string) => (url ? el('a', { href: url, target: '_blank' }, 'document') : null);
     return el('div', { class: 'ml-parcel' },
       el('p', {}, el('b', {}, `Parcelle ${parcel.section} ${parcel.numero}`), ` · ${parcel.contenanceM2.toLocaleString('fr-FR')} m² au cadastre · ${tierA.isRnu ? 'RNU' : tierA.zoneCode ? `zone ${tierA.zoneCode}` : 'zone non déterminée'}`),
-      ...kept.map((r) => el('div', { class: 'ml-rule' }, el('b', {}, `${r.typed ? '✎' : '✓'} ${r.label} : ${fmtRuleValue(r)}${r.special ? ' (cas particulier, déclaré applicable par vous)' : ''}${r.atTable ? ' · à la table' : ''}`), r.typed && el('small', { class: 'typed-mark' }, [typedMark(r), r.note].filter(Boolean).join('. ')), r.citation && el('q', {}, r.citation.quote.length > 160 ? `${r.citation.quote.slice(0, 159)}…` : r.citation.quote),
+      ...kept.map((r) => el('div', { class: 'ml-rule' }, el('b', {}, `${r.typed ? '✎' : '✓'} ${r.label} : ${fmtRuleValue(r)}${onlyWhere(r)}${r.special ? ' (cas particulier, déclaré applicable par vous)' : ''}${r.atTable ? ' · à la table' : ''}`), r.typed && el('small', { class: 'typed-mark' }, [typedMark(r), r.note].filter(Boolean).join('. ')), r.citation && el('q', {}, r.citation.quote.length > 160 ? `${r.citation.quote.slice(0, 159)}…` : r.citation.quote),
         r.citation && el('small', {}, `art. ${r.citation.article ?? '?'}${r.citation.page ? `, p. ${r.citation.page}` : ''} · `, link(r.citation.url ?? tierA.citation.url)))),
       wait.length > 0 && el('p', { class: 'ml-pending' }, el('b', {}, givesFigures(d) ? '? À confirmer : ' : '? À lire dans le règlement : '), wait.join(', ')),
-      none.length > 0 && el('p', { class: 'ml-undet' }, el('b', {}, '— Non déterminé : '), none.join(', ')),
+      none.length > 0 && el('p', { class: 'ml-undet' }, el('b', {}, notReadYet(d) ? 'Pas encore lu : ' : '— Non déterminé : '), none.join(', ')),
       el('p', { class: 'ml-note' }, 'Aide à la décision, pas un avis juridique.'),
       el('button', { class: 'ml-link', type: 'button', onclick: () => read('rules', '[data-gate]') }, 'Lire les règles dans le panneau'));
   }
@@ -591,7 +599,6 @@ export function mountLayers({ stage, dock, map: parcelMap, onStudy, goTo }: Laye
         active = wanted?.filter((id) => existsIn(layerById(id)!, d.parcel.codeInsee)) ?? defaults(d.parcel.codeInsee);
         before = null;
         byTheme.open = !askedBy(active, d.parcel.codeInsee);
-        factsFolded = !byTheme.open;
         tag(d, frame, place.parcel);
       } else if (place) place.site = s;
       if (fresh) active.map(layerById).forEach((l) => l && void load(l));

@@ -4,7 +4,7 @@ import type { Pt } from '../../volume/frame';
 import { ACCENT, INK, PALE, PAPER, type Klass } from '../classes';
 import { areaIn, clipRing, hatch, type Poly } from '../geo';
 import { theme, type ThemeDrawing, type ThemeMap, type ThemeTools } from '../theme';
-import { HECTARES, loadPopulation, ratio, residents, shown, squareAt, sum, type Field, type PopData, type Square } from './population/squares';
+import { HECTARES, loadPopulation, ratio, residents, shown, squareAt, sum, type Edition, type Field, type PopData, type Square } from './population/squares';
 
 // The blue ramp of `classes.ts`, checked as an ordinal scale on white with the dataviz validator.
 const RAMP = ['#84b9f3', '#519ced', '#257de0', '#1b64be', '#0f4a96', '#0a2a57'];
@@ -180,13 +180,14 @@ function draw(m: Spec, d: PopData, t: ThemeTools): ThemeDrawing {
   });
 
   const guessedShare = all > 0 ? residents(guessed, t.view) / all : 0;
+  const year = d.year ?? 2015;
   return {
-    body: body.join(''), rows,
+    body: body.join(''), rows, period: `situation de ${year}`, source: SOURCE[year],
     total: seen.length ? m.total({ ...d, squares: seen }, t) ?? undefined : 'Aucun ménage compté sur la carte',
     notes: [
       ...(seen.length ? m.notes({ ...d, squares: seen }, t) : []),
       ...(guessed.length ? [`Carré hachuré : moins de 11 ménages le plus souvent. L’INSEE y met la moyenne d’un groupe de carrés.${guessedShare >= 0.2 ? ' Ici, lisez l’ensemble, pas carré par carré.' : ''}`] : []),
-      'Situation de 2015 : ce qui a été construit depuis n’y est pas. Ne sont pas comptés les maisons de retraite, les foyers et les personnes sans abri ; des étudiants sont comptés chez leurs parents.',
+      `Situation de ${year} : ce qui a été construit depuis n’y est pas. Ne sont pas comptés les maisons de retraite, les foyers et les personnes sans abri ; des étudiants sont comptés chez leurs parents.`,
       'Carrés coupés par le bord : comptés selon la part visible.',
     ],
   };
@@ -194,14 +195,19 @@ function draw(m: Spec, d: PopData, t: ThemeTools): ThemeDrawing {
 
 function read(m: Spec, d: PopData, p: Pt): string {
   const s = squareAt(d.squares, p);
-  if (!s) return 'Aucun ménage compté dans ce carré en 2015, ou hors de France';
+  if (!s) return `Aucun ménage compté dans ce carré en ${d.year ?? 2015}, ou hors de France`;
   const v = m.value(s);
   return `Carré de 200 m · ${v === null ? 'non renseigné' : m.say(v)}${m.estimates && s.estimated ? ' (valeur estimée par l’INSEE)' : ''}`;
 }
 
+const SOURCE: Record<Edition, string> = {
+  2015: 'INSEE, Filosofi 2015, carrés de 200 m (Géoplateforme IGN), Licence Ouverte 2.0.',
+  2021: 'INSEE, Filosofi 2021, données au carreau de 200 m, publiées le 12/02/2026, Licence Ouverte 2.0.',
+};
+
 const toMap = (m: Spec): ThemeMap => theme<PopData>({
   id: m.id, title: m.title, legend: m.legend, scale: 10000,
-  source: 'INSEE, Filosofi 2015, carrés de 200 m (Géoplateforme IGN), Licence Ouverte 2.0.',
+  source: 'INSEE, Filosofi 2021 à Paris et Nantes Métropole, 2015 ailleurs, carrés de 200 m, Licence Ouverte 2.0.',
   missing: `${m.title} : données non récupérées`,
   load: loadPopulation,
   draw: (d, t) => draw(m, d, t),

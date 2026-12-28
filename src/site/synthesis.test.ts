@@ -33,6 +33,13 @@ describe('siteSynthesis', () => {
     expect(line('Relief', site({ topography: { elevationM: 40, slope: { slopePct: 1, aspectDeg: 90 } } as never })).text).toContain('presque plat');
     expect(line('Soleil', site()).text).toMatch(/à 18° .* 10 m de haut font environ 31 m/);
   });
+  it('heritage: counted, and a failed answer is never "none"', () => {
+    const of = (servitudes: string[]) => line('Protections', site(), dossier({ tierA: { ...dossier().tierA, servitudes } }));
+    expect(of(['AC1 · Boulangerie · Périmètre des abords', 'AC1 · Église Saint-Ambroise · Périmètre des abords — 3 % de la parcelle', 'AC2 · Ensemble urbain à Paris · Site', 'PT2 · x · y']).text)
+      .toMatch(/^2 protections de monuments historiques ou de leurs abords \(AC1\), 1 site inscrit ou classé \(AC2\)\. .*ABF/);
+    expect(of(['⚠ non vérifiées : surfaciques (API Carto indisponible)']).state).toBe('missing');
+    expect(of([]).text).toMatch(/pas complet/);
+  });
   it('a withdrawn rule is announced here, since the rules are now one step further', () => {
     const rules = blankRuleSet().map((r, i) => (i === 1 ? { ...r, review: { value: 2, why: 'x' } } : r));
     expect(line('Règles', site(), dossier({ rules })).text).toContain('1 valeur retirée, à revoir');

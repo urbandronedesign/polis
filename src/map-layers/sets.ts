@@ -31,7 +31,7 @@ export const QUESTIONS: Question[] = [
     layers: () => ['bati-epoques'] },
   { id: 'bati', ask: 'Comment le quartier est-il bâti ?', limit: 'Emprises au sol et largeurs de chaussée. Ni façades, ni matériaux, ni largeur de mur à mur.',
     layers: () => ['bati-pleins', 'bati-rues'] },
-  { id: 'habitants', ask: 'Qui habite autour ?', limit: 'Carrés de 200 m, données de 2015 : un quartier, jamais un immeuble.',
+  { id: 'habitants', ask: 'Qui habite autour ?', limit: 'Carrés de 200 m, données de 2021 à Paris et Nantes Métropole, de 2015 ailleurs : un quartier, jamais un immeuble.',
     layers: () => ['pop-densite'] },
 ];
 

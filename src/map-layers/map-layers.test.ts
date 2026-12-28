@@ -12,7 +12,7 @@ import { flattened, outline, shareOf, toPolys, merged } from './geometry';
 import { parts, planFactRef, planKey, ref, riskRef, stepOf, stopKey } from './links';
 import { blankDrawing, settled, square, toggled } from './model';
 import { shortened, svgOf, textPicture } from './pictures';
-import { heightClasses, linesOf, written } from './plu';
+import { heightClasses, linesOf, storeys, written } from './plu';
 import { creditOf, defaults, LAYERS } from './registry';
 import { byDash, shapesOf } from './render';
 
@@ -105,9 +105,27 @@ describe('PLU', () => {
   it('orders plain numbers and leaves any other text of the plan as it is', () => {
     expect(written('20.5')).toBe(20.5);
     expect(written('R+1+C')).toBeNull();
-    const c = heightClasses(['31 m', '16', 'R+1+C', '16']);
-    expect(c.map((x) => x.label)).toEqual(['« 16 »', '« 31 m »', '« R+1+C »']);
+    const c = heightClasses(['31 m', '16', 'voir plan', '16']);
+    expect(c.map((x) => x.label)).toEqual(['« 16 »', '« 31 m »', '« voir plan »']);
     expect(c.map((x) => !!x.unknown)).toEqual([false, false, true]);
+  });
+  it('orders storeys as storeys: "R+1+C" is a height, not a missing one', () => {
+    expect([storeys('R+3+C'), storeys('R+12+A'), storeys('R+C'), storeys('R'), storeys('31 m'), storeys('Rue')]).toEqual([3, 12, 0, 0, null, null]);
+    const c = heightClasses(['R+3+C', 'R+10+C', 'R+1+C', '???']);
+    expect(c.map((x) => [x.id, !!x.unknown])).toEqual([['R+1+C', false], ['R+3+C', false], ['R+10+C', false], ['???', true]]);
+    expect(new Set(c.map((x) => x.fill)).size).toBe(4);
+    // Two notations of one level: same tone, another motif.
+    const [a, b] = heightClasses(['R+2+A', 'R+2+C']);
+    expect(a.fill).toBe(b.fill);
+    expect(a.hatch).not.toEqual(b.hatch);
+  });
+  it('never puts storeys and metres on one scale, and knows a maximum from a height', () => {
+    const c = heightClasses(['<24', 'R+1+C', '25 m', 'R+6+C']);
+    expect(c.some((x) => x.unknown)).toBe(false);
+    expect(c.map((x) => x.id)).toEqual(['R+1+C', 'R+6+C', '<24', '25 m']);
+    // Each notation has a motif of its own, so that equal tones are not read as equal heights.
+    expect(new Set(c.map((x) => x.hatch?.kind ?? 'uni')).size).toBe(3);
+    expect(c[0].hatch).toBeUndefined();
   });
   it('keeps the lines that polygons leave out', () => {
     expect(linesOf({ type: 'LineString', coordinates: [[2.38, 48.86], [2.381, 48.86]] }, frame)[0]).toHaveLength(2);

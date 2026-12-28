@@ -37,6 +37,9 @@ export interface Sheet {
   /** Parcel outline in local metres; empty when only a point is known. */
   parcel: Poly[];
   label: string;
+  /** What the student writes on the sheet. The name of the map always stays. */
+  title?: string;
+  by?: string;
   /** Marks each building with its index in `data`, for the on-screen reading. */
   indexed?: boolean;
 }
@@ -226,9 +229,11 @@ export function renderSheet(s: Sheet): string | null {
     for (const l of wrap(glue(str), size, width)) { y += size * 1.32; out.push(text(x, y, size, l, more)); }
   };
   const small = 2.45 * k;
-  para(about.title, 6 * k, 'font-weight="600"');
+  if (s.title) { para(s.title, 6 * k, 'font-weight="600"'); y += 1 * k; }
+  para(about.title, (s.title ? 4 : 6) * k, 'font-weight="600"');
   y += 1 * k;
   para(s.label, 2.9 * k, `fill="${MUTED}"`);
+  if (s.by) para(s.by, 2.9 * k);
   if (enlarged) { y += 1 * k; para(precision, 2.6 * k, 'font-weight="600"'); }
   y += 5 * k;
   y -= small * 1.32;

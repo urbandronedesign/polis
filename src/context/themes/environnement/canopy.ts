@@ -61,7 +61,7 @@ const wms = (layer: string, format: string, crs: string, box: string, w: number,
 })}`;
 
 /** End of the flight at the centre, or null: worth saying, not worth failing for. */
-async function flight(lon: number, lat: number): Promise<string | null> {
+export async function flight(lon: number, lat: number): Promise<string | null> {
   const e = 1e-5;
   const q = new URLSearchParams({
     SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'IGNF_LIDAR-HD_METADONNEE:metadata', OUTPUTFORMAT: 'application/json', COUNT: '1',

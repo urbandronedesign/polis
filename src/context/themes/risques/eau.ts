@@ -49,6 +49,9 @@ export const PPRI: Klass[] = [
 const WHITE_PARIS = 'les rues qui bordent une zone sont en zone bleu clair jusqu’à leur axe ; les ponts sur la Seine et l’allée des Cygnes sont en zone rouge';
 const PLAN_PARIS = 'PPRI de Paris, révisé le 19/04/2007';
 
+/** The same plan is written in two ways by two datasets: case, accents and dashes do not count. */
+const sameName = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 export function planAnswer(d: PlanData, test: Test, away: Away): Answer {
   const own = d.zones.filter((z) => test(z.polys));
   const names = [
@@ -65,8 +68,12 @@ export function planAnswer(d: PlanData, test: Test, away: Away): Answer {
   ] as Next[]).sort((a, b) => a.m - b.m)[0];
   if (next?.m <= BESIDE) return { is: 'non-couvert', text: `hors des zones colorées, mais à ${Math.max(1, Math.round(next.m))} m de : ${next.name}. ${next.paris ? `Dans ce plan, ${WHITE_PARIS}` : 'Les plans ne colorent pas toujours les rues'} : lire le plan` };
   if (test(d.paris)) return { is: 'hors', text: `secteur étudié, hors de toute zone du ${PLAN_PARIS}. Ce plan ne traite que le débordement de la Seine` };
-  const s = d.subject.filter((x) => test(x.commune.polys));
-  if (s.length) return { is: 'non-couvert', text: `${NOTHING}. La commune a pourtant un plan inondation ${s[0].state} (${s[0].plan}) : le consulter` };
+  // Several plans may cover one commune: naming only the first sends to the wrong river.
+  const plans = [...new Map(d.subject.filter((x) => test(x.commune.polys)).map((x) => [sameName(x.plan), x])).values()]
+    .map((x) => ({ ...x, m: Math.min(Infinity, ...d.zones.filter((z) => sameName(z.plan) === sameName(x.plan)).map((z) => away(z.polys))) }))
+    .sort((a, b) => (a.m === b.m ? 0 : a.m - b.m));
+  if (plans.length === 1) return { is: 'non-couvert', text: `${NOTHING}. La commune a pourtant un plan inondation ${plans[0].state} (${plans[0].plan}) : le consulter` };
+  if (plans.length) return { is: 'non-couvert', text: `${NOTHING}. La commune a pourtant ${plans.length} plans inondation : ${plans.map((x) => `${x.plan}, ${x.state}${Number.isFinite(x.m) ? ` (zone la plus proche à ${Math.round(x.m / 10) * 10} m)` : ''}`).join(' ; ')}. Les consulter` };
   return { is: 'non-couvert', text: NOTHING };
 }
 
@@ -139,7 +146,7 @@ const plan = theme<PlanData>({
       rows: [
         ...cityRows, ...rows,
         ...(marks ? [row({ id: 'perimetre', label: 'Limite d’un plan (servitude PM1)', fill: INK, unknown: true }, '', 'line')] : []),
-        blank(d.outside ? 'Aucune zone publiée ici (les rues ne sont pas toujours colorées). Ne veut pas dire « aucun risque »' : 'Hors des zones, ou rue et pont non colorés : voir ci-dessous'),
+        blank(d.outside ? 'Aucune zone publiée ici (les rues ne sont pas toujours colorées). Ne veut pas dire « aucun risque »' : 'Hors des zones, ou rue et pont que le plan ne colore pas'),
       ],
       total: onParcel(planAnswer(d, atPlace(d.parcel), fromPlace(d.parcel)), d.parcel),
       notes,
@@ -193,6 +200,10 @@ export function toFloods(drawn: Drawn[], cause: string): HazardData['floods'] {
   });
 }
 
+/** The State's service lost some accents for good ("Vall?es"). Only whole words that leave no doubt are written again. */
+export const mended = (s: string): string => [['Vall?e', 'Vallée'], ['vall?e', 'vallée'], ['S?vre', 'Sèvre'], ['agglom?ration', 'agglomération'], ['Agglom?ration', 'Agglomération'], ['M?tropole', 'Métropole'], ['afluent', 'affluent']]
+  .reduce((t, [from, to]) => t.replaceAll(from, to), s);
+
 export function hazardAnswer(d: HazardData, test: Test, away: Away): Answer {
   const hit = d.floods.filter((f) => test(f.polys));
   const rough = d.rough.filter((r) => test(r.polys)).map((r) => r.cause);
@@ -232,7 +243,7 @@ const hazard = theme<HazardData>({
     if (!limits.length !== !about.length) throw new Error('périmètres d’étude incomplets');
     return {
       view, parcel, floods: drawn.flatMap((d, i) => toFloods(d, CAUSES[i].name)),
-      studied: limits.flatMap((l) => l.polys), names: [...new Set(about.map((f) => (f.v.nom ?? '').replace(/_/g, ' ').replace(/^TRI\s+(d[eu’]\s*)?/i, '')).filter(Boolean))],
+      studied: limits.flatMap((l) => l.polys), names: [...new Set(about.map((f) => mended(f.v.nom ?? '').replace(/_/g, ' ').replace(/^TRI\s+(d[eu’]\s*)?/i, '')).filter(Boolean))],
       rough: [{ cause: 'cours d’eau', polys: river.flatMap((f) => f.polys) }, { cause: 'mer', polys: sea.flatMap((f) => f.polys) }],
     };
   },

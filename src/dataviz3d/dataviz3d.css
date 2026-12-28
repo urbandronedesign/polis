@@ -1,0 +1,36 @@
+/* Themes on the 3D model (src/dataviz3d). Colours of the data are fixed, in their own modules. */
+.dv { display: grid; gap: 6px; }
+.dv .eyebrow { margin: 0; }
+.dv-label { font-size: 13px; }
+.dv .inp { width: 100%; padding: 6px 28px 6px 8px; font-family: var(--font-ui); box-shadow: none; }
+.dv .missing { margin: 4px 0; }
+.dv .srcline { margin: 0; }
+.dv-plain { margin: 4px 0; padding: 8px 10px; font-size: 13px; border: 1px solid var(--hairline-2); border-radius: var(--r-chip); }
+.dv-check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; cursor: pointer; }
+.dv-check input { accent-color: var(--accent); }
+.dv-legend { gap: 6px 20px; max-height: min(170px, 21vh); overflow-y: auto; }
+.dv-title { display: grid; flex: 1 1 300px; }
+.dv-title strong { font-size: 14px; font-weight: 600; }
+.dv-title .dv-advice { font-size: inherit; }
+.dv-warn::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--marginal); transform: rotate(45deg) scale(.8); }
+.dv-rows { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.dv-rows li { display: inline-flex; align-items: center; gap: 6px; }
+.dv-rows img { flex: none; }
+.dv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-left: auto; }
+.dv-tools .btn { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.dv-chips { display: inline-flex; align-items: center; gap: 6px; }
+.dv-chips .chip { min-height: 32px; }
+.dv-read, .dv-line { margin: 0; }
+.dv-rows, .dv-line { flex-basis: 100%; }
+.dv-read .chip { margin-left: 8px; }
+.dv-line p { margin: 4px 0 0; color: var(--muted); }
+.dv-line summary { cursor: pointer; }
+.dv-tip { max-width: 340px; white-space: normal; }
+.dv-here { position: absolute; top: 0; left: 0; z-index: 1; padding: 2px 7px; font-size: 12px; font-weight: 600; pointer-events: none; color: var(--surface); background: var(--ink); border-radius: var(--r-chip); }
+.dv-names { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.dv-names img { position: absolute; top: 0; left: 0; }
+.dv-names img[hidden] { display: none; }
+.dv-here[hidden], .dv-tip[hidden] { display: none; }
+:root[data-input='touch'] .dv-legend { font-size: 14px; max-height: 260px; }
+:root[data-input='touch'] :is(.dv-tools .btn, .dv-chips .chip, .dv-read .chip, .dv-check, .dv .inp) { min-height: 44px; }
+:root[data-input='touch'] .dv-tip { font-size: 15px; }

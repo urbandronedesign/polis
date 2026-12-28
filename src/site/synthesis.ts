@@ -1,5 +1,5 @@
 /**
- * "À retenir": the site in eight lines, read before any brief or drawing. Each line only repeats
+ * "À retenir": the site in a few lines, read before any brief or drawing. Each line only repeats
  * data shown in full elsewhere in the analysis; what is missing or still loading says so.
  */
 
@@ -90,11 +90,29 @@ function rules(d: ParcelDossier): Omit<Point, 'label'> {
   };
 }
 
+/** Heritage: the first thing to know on a French parcel, since the ABF then has a say. Counted from the published servitudes, never from the map. */
+const FAILED = /non vérifiées/;
+const HERITAGE: [RegExp, string, string][] = [
+  [/^AC1\b/, 'protection de monument historique ou de ses abords (AC1)', 'protections de monuments historiques ou de leurs abords (AC1)'],
+  [/^AC2\b/, 'site inscrit ou classé (AC2)', 'sites inscrits ou classés (AC2)'],
+  [/^AC4\b/, 'site patrimonial remarquable (AC4)', 'sites patrimoniaux remarquables (AC4)'],
+];
+function protections({ tierA }: ParcelDossier): Omit<Point, 'label'> {
+  const found = HERITAGE.flatMap(([code, one, many]) => {
+    const n = tierA.servitudes.filter((s) => code.test(s)).length;
+    return n ? [`${n} ${n > 1 ? many : one}`] : [];
+  });
+  if (found.length) return { text: `${found.join(', ')}. Avis ou accord de l’architecte des Bâtiments de France (ABF) à vérifier : voir « Servitudes ».` };
+  if (tierA.servitudes.some((s) => FAILED.test(s))) return missing('Servitudes non récupérées : cela ne veut pas dire « aucune protection ».');
+  return { text: 'Aucune publiée au Géoportail de l’urbanisme pour cette parcelle. Il n’est pas complet partout : à vérifier en mairie.' };
+}
+
 export function siteSynthesis(d: ParcelDossier, site: SiteData | null): Point[] {
   const of = (label: string, read: (s: SiteData) => Omit<Point, 'label'>): Point => ({ label, ...(site ? read(site) : LOADING) });
   return [
     { label: 'Terrain', text: `${d.terrainAreaM2.toLocaleString('fr-FR')} m² au cadastre.` },
     of('Relief', relief), of('Soleil', sun), of('Climat', climate), of('Vent', wind), of('Accès', access), of('Risques', risks),
+    { label: 'Protections', ...protections(d) },
     { label: 'Règles', ...rules(d) },
   ];
 }

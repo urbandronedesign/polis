@@ -51,6 +51,11 @@ export interface Drawing {
   lost?: string;
   /** Neighbouring shapes that must stay apart, such as buildings: a thin pale edge. */
   edges?: boolean;
+  /** Replaces the layer's own, when what answered depends on the place. */
+  source?: string;
+  period?: string;
+  /** Side (m) of the square its figures are counted on, when it is not the whole square loaded. */
+  side?: number;
   /** Size of the legend symbols: those of a sheet grow with it. */
   k?: number;
 }

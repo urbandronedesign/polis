@@ -66,6 +66,8 @@ export interface ThemeDrawing {
   /** Replace those of the map when what answered depends on the place. */
   legend?: string;
   source?: string;
+  /** Period the data speak of: "situation de 2021". */
+  period?: string;
 }
 
 export interface ThemeMap<T = unknown> {

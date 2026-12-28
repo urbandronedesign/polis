@@ -40,7 +40,9 @@ describe('what is remembered', () => {
 describe('catalogue', () => {
   it('has one entry for each layer, and none for a layer that is gone', () => expect(Object.keys(CATALOG).sort()).toEqual(LAYERS.map((l) => l.id).sort()));
   it('lets no sheet of population, clay or air go down to the plan of one parcel', () => {
-    for (const [id, e] of Object.entries(CATALOG)) if (/^pop-|argiles|no2|nappe|densite/.test(id)) expect([e.drawn.plan, e.drawn.volume], id).toEqual(['no', 'no']);
+    for (const [id, e] of Object.entries(CATALOG)) if (/^pop-|argiles|no2|nappe|densite/.test(id)) expect(e.drawn.plan, id).toBe('no');
+    // In 3D too, what is drawn at 1:25 000 would lie about a street.
+    for (const id of ['sol-argiles', 'inondation-nappe']) expect(CATALOG[id].drawn.volume, id).toBe('no');
   });
   it('agrees with the source on the licence, in both directions', () => {
     for (const l of LAYERS) {

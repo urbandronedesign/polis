@@ -1,7 +1,7 @@
 /** Puts the themed maps of src/context on the live map, and turns the six "Bâti" sheets into themes of the same kind. */
 
 import {
-  ageClass, AGES, DENSITIES, densityClass, HEIGHTS, heightClass, SOLID, solidClass, useClass, USES, widthClass, WIDTHS, type Klass,
+  ageClass, AGES, DENSITIES, densityClass, doubtfulHeight, HEIGHTS, heightClass, SOLID, solidClass, useClass, USES, widthClass, WIDTHS, type Klass,
 } from '../context/classes';
 import { fetchContext, fetchStreetsAndWater, type MapBuilding, type Street } from '../context/data';
 import { densityGrid, lengthIn, type Box, type Cell } from '../context/geo';
@@ -64,7 +64,7 @@ export function fromTheme(map: ThemeMap, o: ThemeOptions): MapLayer {
       if (!o.apart) drawing.fills = flattened(drawing.fills, view);
       o.more?.(drawing, data, view);
       return {
-        drawing, at, source: sourceAt(map.source, codeInsee, stopsFrom(data)),
+        drawing, at, source: sourceAt(drawing.source ?? map.source, codeInsee, stopsFrom(data)),
         read: map.read && ((p) => {
           const text = map.read!(data, p);
           return NOTHING_SAID.test(text) ? null : { text };
@@ -83,6 +83,7 @@ export function describeBuilding(b: MapBuilding): string {
     uses(b) || 'Usage non renseigné',
     b.height && b.height > 0 ? `${fr(b.height, 1)} m à la gouttière` : 'hauteur non renseignée',
     b.floors && b.floors > 0 ? `${b.floors} niveau${b.floors > 1 ? 'x' : ''} avec le rez-de-chaussée` : 'étages non renseignés',
+    ...(doubtfulHeight(b) ? ['à vérifier : hauteur et étages ne concordent pas'] : []),
     b.since ? `construit en ${b.since.slice(0, 4)}` : 'date non renseignée',
   ].join(' · ');
 }

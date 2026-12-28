@@ -23,6 +23,9 @@ export const TREE_GROUPS: TreeGroup[] = [
   { id: 'autres', label: 'Autres essences', light: '#77705f', dark: '#a79f89' },
   { id: 'inconnu', label: 'Essence non renseignée', light: '#ffffff', dark: '#1e1c14' },
 ];
+/** Over the dark map, in the order above. The species stays written beside the dot: colour is never the only sign. */
+const DUSK = ['#9cc94f', '#e0ae45', '#b79cff', '#d98bb0', '#ff7d9f', '#5fa8f0', '#8f7bff', '#3cc4d4', '#c2baa4'];
+export const atDusk: [day: string, dusk: string][] = DUSK.map((c, i) => [TREE_GROUPS[i].light, c]);
 export const treeGroup = (id: TreeGroupId): TreeGroup => TREE_GROUPS.find((g) => g.id === id)!;
 
 const GENERA: Partial<Record<TreeGroupId, string>> = {

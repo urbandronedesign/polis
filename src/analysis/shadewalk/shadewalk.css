@@ -1,0 +1,15 @@
+/* « Le chemin à l’ombre » and « Un jour d’été en 2050 ». Added to analysis.css (.an) and form.css (.fx). */
+.sw :is(.btn, .chip, .inp, summary) { min-height: 44px; }
+.vw-legend.an-legend:has([class*='sw-swatch']) .an-off { min-height: 44px; }
+.sw .chip { text-align: left; white-space: normal; }
+.sw .inp { width: auto; max-width: 100%; }
+.sw-big { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 600; }
+.sw-key { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.sw-key li { display: flex; align-items: center; gap: 8px; }
+.sw-key svg { flex: none; }
+.sw-limits { display: grid; gap: 6px; }
+.sw-swatch-1 { background-image: repeating-linear-gradient(90deg, #2f62a3 0 5px, #fcfbf8 5px 8px); }
+.sw-swatch-2 { background-image: repeating-linear-gradient(90deg, #8fb3dc 0 3px, #fcfbf8 3px 7px); }
+.sw-swatch-4 { background-image: repeating-linear-gradient(90deg, #7c7566 0 2px, #fcfbf8 2px 5px); }
+.sw-swatch-0 { background-color: #2f62a3; }
+.sw-swatch-3 { background-color: #f2b632; }

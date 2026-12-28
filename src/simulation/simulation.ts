@@ -27,6 +27,7 @@ import { clearSky, LINKE } from './sky';
 import { createTimeBar } from './timebar';
 import { clearMean, dayFor, hoursOf, KEYS, unpack, valueAt, type Weather } from './weather';
 import { createPress, isTouch } from '../ui/touch';
+import { gatewayKey } from '../data/gateway';
 import type { WeatherAnswer, WeatherReady } from './weather.worker';
 import type { Answer, Ask, Sent } from './worker';
 
@@ -57,6 +58,8 @@ export interface SimulationOptions {
   onPlan?(m: { grid: SunGrid; url: string; /** A value in words; null where the plan alone can't tell (two winds). */ words(v: number): string | null } | null): void;
   /** True while a click in the view means something else (drawing, choosing a building). */
   busy?(): boolean;
+  /** A map goes on: a theme of the model (src/dataviz3d) must leave it. */
+  onMap?(): void;
 }
 
 const MAPS: [MapKind | '', string][] = [
@@ -129,7 +132,7 @@ export function createSimulation(o: SimulationOptions) {
     if (!withTrees || !grown) return [];
     // A tree of unknown size casts no shade, as it is drawn without a crown.
     return grown.trees.flatMap((t) => (t.crown && t.known ? [{
-      at: t.at, z: ground0 ? groundAt(ground0, t.at) : flatZ, height: t.height, radius: t.crown.radius, evergreen: t.record?.cycle?.value === 'persistant',
+      at: t.at, z: ground0 ? groundAt(ground0, t.at) : flatZ, height: t.height, radius: t.crown.radius, evergreen: t.record?.cycle?.value === 'persistant', ...(t.planted ? { planted: true as const } : {}),
     }] : []));
   }
 
@@ -142,13 +145,14 @@ export function createSimulation(o: SimulationOptions) {
       const tri = neighbourTriangles(b);
       if (tri) (b.onParcel ? existing : solids).push({ tri, read: away(b, o.parcel) <= READ_WITHIN });
     }
-    return { parcel: o.parcel, lon, lat, solids, existing, stands: n.showExisting, ground: n.site!.ground, flatZ: n.baseZ, trees: treesAround(n.site!.ground, n.baseZ).filter((t) => !inside(t.at, o.parcel)), horizon: horizon ?? null };
+    return { parcel: o.parcel, lon, lat, solids, existing, stands: n.showExisting, ground: n.site!.ground, flatZ: n.baseZ, trees: treesAround(n.site!.ground, n.baseZ).filter((t) => !t.planted && !inside(t.at, o.parcel)), horizon: horizon ?? null };
   }
   function project(n: SiteNow): ProjectShape {
     const models = n.models.map((m) => ({ read: true, tri: prismTriangles(m.rings, m.base, m.top, true) }));
-    const treesBefore = treesAround(n.site!.ground, n.baseZ).filter((t) => inside(t.at, o.parcel));
+    const all = treesAround(n.site!.ground, n.baseZ);
+    const treesBefore = all.filter((t) => !t.planted && inside(t.at, o.parcel));
     const under = [...n.blocks.map((b) => b.outline), ...n.models.map((m) => m.rings[0])];
-    return { solids: [...projectSolidsOf(n.blocks, n.baseZ), ...models], treesBefore, trees: treesBefore.filter((t) => !under.some((r) => inside(t.at, r))) };
+    return { solids: [...projectSolidsOf(n.blocks, n.baseZ), ...models], treesBefore, trees: [...treesBefore.filter((t) => !under.some((r) => inside(t.at, r))), ...all.filter((t) => t.planted)] };
   }
   /** Sends what has changed. False while the site is not there. */
   function sync(): boolean {
@@ -323,7 +327,7 @@ export function createSimulation(o: SimulationOptions) {
       end({ state: 'ok', w: got, real, sky, winds, limits: limitsOf(got) });
     };
     const z = o.now().site?.ground ? o.now().baseZ : null;
-    w.postMessage({ kind, at: { lon, lat, alt: z, codeInsee: o.codeInsee } });
+    w.postMessage({ kind, key: gatewayKey(), at: { lon, lat, alt: z, codeInsee: o.codeInsee } });
   }
   function limitsOf(w: Weather): Limits {
     const out = {} as Limits;
@@ -411,6 +415,7 @@ export function createSimulation(o: SimulationOptions) {
   o.stage.host.append(tip);
 
   function setMap(v: MapKind | ''): void {
+    if (v) o.onMap?.();
     map = v;
     mapBox.value = v;
     tellState();

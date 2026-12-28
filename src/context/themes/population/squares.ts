@@ -5,13 +5,16 @@
  * - the number of residents is real in every square. Every other figure of a square with fewer than
  *   11 households is an estimate, spread from a group of squares, and flagged;
  * - the file holds inhabited squares only, so an absent square means no tax household there.
- * IGN also serves copies of the 2021 edition, but calls them tests or "données non officielles".
+ * In Paris and Nantes Métropole the squares are those of 2021, cut out of INSEE's own file (scripts/city-extracts.mjs), with the
+ * same reservations. Elsewhere IGN's service still gives 2015: the year is said each time, the two are never mixed in one map.
  */
 
 import type { Geometry } from '../../../data/apicarto';
 import { polygons, signedArea, type Frame, type Pt } from '../../../volume/frame';
 import { fetchContext, type ContextData } from '../../data';
 import { areaIn, type Box, type Poly } from '../../geo';
+import { beyond, extract, prepared, type Squares } from '../../extracts';
+import { fromLaea } from '../../extracts/laea';
 import type { ThemeRequest } from '../../theme';
 
 const LAYER = 'INSEE.FILOSOFI.INDICATORS:carreaux_200m';
@@ -31,7 +34,8 @@ export interface Square extends Record<Field, number | null> {
   /** All figures but `ind` are INSEE estimates. */
   estimated: boolean;
 }
-export interface PopData { squares: Square[]; base: ContextData }
+export type Edition = 2015 | 2021;
+export interface PopData { squares: Square[]; base: ContextData; /** Default: 2015. */ year?: Edition }
 
 /** Mainland France with Corsica, Martinique, La Réunion: INSEE publishes no square elsewhere. */
 const COVERED = [[-5.5, 41, 9.8, 51.3], [-61.3, 14.3, -60.7, 15], [55.1, -21.5, 55.9, -20.8]];
@@ -55,6 +59,26 @@ export function parseSquares(json: unknown, frame: Frame): Square[] {
   });
 }
 
+/** Squares of the extract that meet the view. Lines: [east, north, estimated, ...FIELDS], in steps of 200 m. */
+export function squares2021(e: Squares, frame: Frame, view: Box): Square[] {
+  if (e.fields.slice(3).join() !== FIELDS.join()) throw new Error('extrait de population illisible');
+  return e.squares.flatMap(([x, y, estimated, ...v]) => {
+    const corner = (i: number, j: number) => frame.toLocal(fromLaea((x + i) * 200, (y + j) * 200));
+    const [cx, cy] = corner(0.5, 0.5);
+    if (cx < view.x0 - 200 || cx > view.x1 + 200 || cy < view.y0 - 200 || cy > view.y1 + 200) return [];
+    const ring = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+    return [{ ...Object.fromEntries(FIELDS.map((f, i) => [f, v[i]])) as Record<Field, number>, poly: { ring, holes: [] }, estimated: estimated === 1 }];
+  });
+}
+/** 2021 when the whole view lies in the extract: a square that is not in it would read as "nobody lives here". */
+async function choose(r: ThemeRequest): Promise<{ squares: Square[]; year: Edition }> {
+  if (prepared(r.codeInsee)) {
+    const [limits, e] = await Promise.all([extract('limites'), extract('population')]);
+    if (!beyond(limits, r.frame, r.view, limits.margin - 200).length) return { squares: squares2021(e, r.frame, r.view), year: 2021 };
+  }
+  return { squares: await fetchSquares(r.frame, r.view), year: 2015 };
+}
+
 async function fetchSquares(frame: Frame, view: Box): Promise<Square[]> {
   const [w, s] = frame.toLonLat([view.x0, view.y0]);
   const [e, n] = frame.toLonLat([view.x1, view.y1]);
@@ -69,17 +93,18 @@ async function fetchSquares(frame: Frame, view: Box): Promise<Square[]> {
 }
 
 /** The population maps share one answer. A failed one is forgotten. */
-let last: { key: string; got: Promise<Square[]> } | null = null;
+let last: { key: string; got: ReturnType<typeof choose> } | null = null;
 
-export async function loadPopulation({ frame, view, lon, lat }: ThemeRequest): Promise<PopData> {
+export async function loadPopulation(r: ThemeRequest): Promise<PopData> {
+  const { frame, view, lon, lat, codeInsee } = r;
   if (!covered(lon, lat)) throw new Error('l’INSEE ne publie pas ces carrés pour ce territoire');
-  const key = JSON.stringify([lon, lat, view]);
-  if (last?.key !== key) last = { key, got: fetchSquares(frame, view) };
+  const key = JSON.stringify([lon, lat, view, codeInsee]);
+  if (last?.key !== key) last = { key, got: choose(r) };
   const mine = last;
   try {
     // Buildings and water are already in memory: the sheet asked for them first.
-    const [squares, base] = await Promise.all([mine.got, fetchContext(frame, view, 0)]);
-    return { squares, base };
+    const [got, base] = await Promise.all([mine.got, fetchContext(frame, view, 0)]);
+    return { ...got, base };
   } catch (e) {
     if (last === mine) last = null;
     throw e;

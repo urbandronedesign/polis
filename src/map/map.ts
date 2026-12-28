@@ -12,6 +12,7 @@ import { bbox } from '../data/geometry';
 import { getSettings } from '../config';
 import { periodTiles, type Period } from './history';
 import { createPress, isTouch } from '../ui/touch';
+import { ignorePalms } from './palm';
 import '../styles/map-credit.css';
 
 // Basemap tile URLs come from user settings (IGN plan/ortho + OSM by default,
@@ -44,7 +45,9 @@ export interface ParcelMap {
   whenReady(fn: () => void): void;
   setBase(layer: BaseLayer): void;
   /** Turns every background grey and pale while a coloured surface lies over it; false brings the colours back. */
-  quiet(on: boolean): void;
+  quiet(on: boolean, surface?: boolean): void;
+  /** Called now and each time the ground turns dark or light: names are drawn for it. */
+  onNight(cb: (dark: boolean) => void): void;
   /** Producers of what is drawn over the background, for the one credit line. */
   credit(names: string[]): void;
   /** Lay a historical map or photo over the basemap, under the parcel; null removes it. */
@@ -71,7 +74,12 @@ export const QUIET = {
   plan: { 'raster-saturation': -1, 'raster-brightness-min': 0.4 },
   photo: { 'raster-saturation': -1, 'raster-brightness-min': 0.8 },
 } as const;
-const LIVELY = { 'raster-saturation': 0, 'raster-brightness-min': 0 };
+const LIVELY = { 'raster-saturation': 0, 'raster-brightness-min': 0, 'raster-brightness-max': 1 };
+/** In the dark theme: the plan is turned over in grey, the photo is dimmed. Not under a coloured surface: its colours are read against paper, like its legend. */
+const NIGHT = {
+  plan: { 'raster-saturation': -1, 'raster-brightness-min': 0.82, 'raster-brightness-max': 0.1 },
+  photo: { 'raster-saturation': -0.15, 'raster-brightness-min': 0, 'raster-brightness-max': 0.72 },
+} as const;
 
 export function createMap(container: HTMLElement): ParcelMap {
   const map = new maplibregl.Map({
@@ -81,7 +89,10 @@ export function createMap(container: HTMLElement): ParcelMap {
     zoom: 12,
     // One line of our own (`credit`): the built-in one repeats producers and hides under the buttons.
     attributionControl: false,
+    // Two hands sliding up laid the map down, and no button puts it straight again.
+    touchPitch: false,
   });
+  ignorePalms(container, map.getCanvasContainer());
   map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
@@ -100,6 +111,7 @@ export function createMap(container: HTMLElement): ParcelMap {
   let base: BaseLayer = 'plan';
   let past = false;
   let grey = false;
+  let paper = false;
   let over: string[] = [];
   const credits = () => {
     const { basemapPlan, basemapOrtho } = getSettings();
@@ -115,7 +127,16 @@ export function createMap(container: HTMLElement): ParcelMap {
   credits();
   const calmed = (id: string) => {
     if (!map.getLayer(id)) return;
-    for (const [k, v] of Object.entries(grey ? QUIET[id === 'ign_ortho' || id === HISTORY ? 'photo' : 'plan'] : LIVELY)) map.setPaintProperty(id, k, v);
+    const kind = id === 'ign_ortho' || id === HISTORY ? 'photo' : 'plan';
+    const how = { ...LIVELY, ...(!paper && document.documentElement.dataset.theme === 'dark' ? NIGHT[kind] : grey ? QUIET[kind] : {}) };
+    for (const [k, v] of Object.entries(how)) map.setPaintProperty(id, k, v);
+  };
+
+  const nights: ((dark: boolean) => void)[] = [];
+  const isNight = () => !paper && !past && base !== 'ortho' && document.documentElement.dataset.theme === 'dark';
+  const calmAll = () => {
+    ['ign_plan', 'ign_ortho', 'osm', HISTORY].forEach(calmed);
+    nights.forEach((f) => f(isNight()));
   };
 
   let ready = false;
@@ -150,6 +171,8 @@ export function createMap(container: HTMLElement): ParcelMap {
     });
     map.addLayer({ id: FLOORS.top, type: 'background', layout: { visibility: 'none' } });
     ready = true;
+    calmAll();
+    new MutationObserver(calmAll).observe(document.documentElement, { attributeFilter: ['data-theme'] });
     pending.splice(0).forEach((fn) => fn());
   });
 
@@ -163,11 +186,8 @@ export function createMap(container: HTMLElement): ParcelMap {
     const [minLon, minLat, maxLon, maxLat] = bbox(geom);
     const dLat = metres / 111_300;
     const dLon = dLat / Math.cos((minLat * Math.PI) / 180);
-    const room = map.getContainer().clientWidth;
-    // The list of layers, open or about to be.
-    const left = document.querySelector('.ml.closed') || room < 640 ? 0 : 264;
     map.fitBounds([[minLon - dLon, minLat - dLat], [maxLon + dLon, maxLat + dLat]], {
-      padding: { top: 60, right: 20, bottom: 110, left: left + 28 }, maxZoom: 19, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500,
+      padding: { top: 40, right: 40, bottom: 40, left: 28 }, maxZoom: 19, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500,
     });
   }
 
@@ -184,15 +204,17 @@ export function createMap(container: HTMLElement): ParcelMap {
       whenReady(() => setData([]));
     },
     whenReady,
-    quiet(on) {
-      if (on === grey) return;
-      grey = on;
-      whenReady(() => ['ign_plan', 'ign_ortho', 'osm', HISTORY].forEach(calmed));
+    quiet(on, surface = on) {
+      if (on === grey && surface === paper) return;
+      [grey, paper] = [on, surface];
+      whenReady(calmAll);
     },
+    onNight(cb) { nights.push(cb); cb(isNight()); },
     credit(names) { over = names; credits(); },
     setBase(layer) {
       base = layer;
       credits();
+      whenReady(calmAll);
       whenReady(() => {
         map.setLayoutProperty('ign_plan', 'visibility', layer === 'plan' ? 'visible' : 'none');
         map.setLayoutProperty('ign_ortho', 'visibility', layer === 'ortho' ? 'visible' : 'none');
@@ -202,6 +224,7 @@ export function createMap(container: HTMLElement): ParcelMap {
     showHistory(period, opacity) {
       past = !!period;
       credits();
+      whenReady(calmAll);
       whenReady(() => {
         if (map.getLayer(HISTORY)) map.removeLayer(HISTORY);
         if (map.getSource(HISTORY)) map.removeSource(HISTORY);

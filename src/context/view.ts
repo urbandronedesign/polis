@@ -4,8 +4,10 @@ import './context.css';
 import type { Geometry } from '../data/apicarto';
 import { centroid } from '../data/geometry';
 import { clear, el } from '../ui/dom';
+import { openPage, pageHead } from '../ui/page';
 import { usesFingers } from '../ui/touch';
 import { makeFrame, polygons } from '../volume/frame';
+import { setTitleBlock, TITLE_FIELDS, titleBlock } from './titleblock';
 import { fetchContext, type ContextData, type MapBuilding } from './data';
 import { printSvg, saveSvg } from './output';
 import { boardsOf, sheetOf } from '../map-layers/boards';
@@ -28,6 +30,8 @@ export interface ContextMapsOptions {
   /** Map shown first: its id on the live map. */
   first?: string;
   onClose?: () => void;
+  /** Other pages offered in the list: the drawings of the project, the documents. */
+  also?: { name: string; items: { label: string; say?: string; run: () => void }[] }[];
 }
 
 const kinds = Object.keys(MAPS) as MapKind[];
@@ -64,8 +68,19 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
   const groups = [{ name: 'Bâti', maps: kinds as (MapKind | ThemeMap)[] }, ...(own.plu.length ? [{ name: 'PLU', maps: own.plu as (MapKind | ThemeMap)[] }] : []),
     ...GROUPS.map((g) => (g.name === 'Environnement' ? { ...g, maps: [...own.environment, ...g.maps] } : g))];
   const titleOf = (k: MapKind | ThemeMap) => (typeof k === 'string' ? MAPS[k].title : k.title);
-  const tabs = el('div', { class: 'cm-tabs', role: 'group', 'aria-label': 'Carte' });
-  const themes = el('div', { class: 'cm-tabs', role: 'group', 'aria-label': 'Thème' }, ...(groups.length > 1 ? groups.map((g) => el('button', { class: 'chip', type: 'button', onclick: () => choose(g.maps[0]) }, g.name)) : []));
+  const rows = new Map<MapKind | ThemeMap, HTMLButtonElement>();
+  const themes = groups.map((g) => el('details', { class: 'cm-group' }, el('summary', {}, g.name), ...g.maps.map((k) => {
+    const b = el('button', { class: 'it', type: 'button', onclick: () => choose(k) }, el('span', {}, titleOf(k)));
+    rows.set(k, b);
+    return b;
+  })));
+  const list = el('nav', { class: 'cm-list list-scroll', 'aria-label': 'Planches' }, ...themes,
+    ...(o.also ?? []).map((g) => el('details', { class: 'cm-group', open: true }, el('summary', {}, g.name), ...g.items.map((i) => el('button', { class: 'it', type: 'button', onclick: i.run }, el('span', {}, i.label), i.say ? el('small', {}, i.say) : null)))));
+  let typed = 0;
+  const field = ([key, label]: (typeof TITLE_FIELDS)[number]) => {
+    const input = el('input', { class: 'inp', maxlength: 80, autocomplete: 'off', value: titleBlock[key], oninput: () => { setTitleBlock(key, input.value); clearTimeout(typed); typed = window.setTimeout(() => { if (dialog.isConnected && data) show(); }, 250); } });
+    return el('label', { class: 'field' }, label, input);
+  };
   /** The scale this map asks for, or the one in use, if the data bear it. */
   function suited(k: MapKind | ThemeMap): Scale {
     const fits = scalesFor(k);
@@ -88,24 +103,26 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
   };
   const scalePick = pick('Échelle', SCALES, scale, (v) => `1:${v}`, (v) => { scale = v; });
   const real = el('input', { type: 'checkbox', onchange: () => page.classList.toggle('real', real.checked) });
-  const save = el('button', { class: 'btn primary', type: 'button', onclick: () => download() }, 'Télécharger le SVG');
-  const print = el('button', { class: 'btn', type: 'button', onclick: () => printSheet() }, 'Imprimer ou PDF');
+  const save = el('button', { class: 'btn', type: 'button', onclick: () => download() }, 'SVG');
+  const print = el('button', { class: 'btn primary', type: 'button', onclick: () => printSheet() }, 'Imprimer ou PDF');
 
+  const name = el('h2', {});
   const dialog = el('dialog', { class: 'cm', 'aria-labelledby': 'cm-title', onclose: () => { run++; dialog.remove(); o.onClose?.(); } },
-    el('header', { class: 'cm-head' },
-      el('div', {}, el('h2', { id: 'cm-title' }, 'Cartes de contexte'), el('p', { class: 'muted' }, o.label)),
-      el('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, 'Fermer')),
-    el('div', { class: 'cm-bar' },
-      themes, tabs,
-      pick('Feuille', Object.keys(FORMATS) as Format[], format, (v) => v, (v) => { format = v; }),
-      scalePick,
-      el('label', { class: 'cm-field' }, real, 'Agrandir'),
-      el('div', { class: 'cm-out' }, print, save)),
-    page, readout);
+    pageHead('cm-title', 'Planches', () => dialog.close()),
+    el('div', { class: 'cm-body' }, list,
+      el('div', { class: 'cm-mid' }, page, readout),
+      el('aside', { class: 'cm-side list-scroll', 'aria-label': 'Réglages de la planche' }, name, el('p', { class: 'muted' }, o.label),
+        pick('Feuille', Object.keys(FORMATS) as Format[], format, (v) => v, (v) => { format = v; }),
+        scalePick,
+        el('label', { class: 'cm-field' }, 'Agrandir à l’écran', real),
+        el('h3', {}, 'Cartouche'),
+        ...TITLE_FIELDS.map(field),
+        el('div', { class: 'actions' }, print, save),
+        el('p', { class: 'srcline' }, 'L’aperçu est adouci à l’écran. L’impression et les fichiers sont toujours sur papier blanc.'))));
 
   const sheet = (indexed = false) => {
     if (!data) return null;
-    const base = { format, scale, data, parcel, label: o.label, indexed };
+    const base = { format, scale, data, parcel, label: o.label, title: titleBlock.title.trim() || undefined, by: [titleBlock.author, titleBlock.group].map((x) => x.trim()).filter(Boolean).join(' · ') || undefined, indexed };
     if (typeof kind === 'string') return renderSheet({ ...base, kind });
     const got = loaded.get(keyOf(kind));
     return got && got !== 'waiting' && 'data' in got ? renderSheet({ ...base, kind: 'theme', theme: { map: kind, ...got } }) : null;
@@ -127,13 +144,12 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
 
   function show(): void {
     const group = groups.find((g) => g.maps.includes(kind))!;
-    const had = tabs.contains(document.activeElement) ? [...tabs.children].indexOf(document.activeElement!) : -1;
     const fits = scalesFor(kind);
     [...scalePick.querySelectorAll('option')].forEach((x, i) => { x.disabled = !fits.includes(SCALES[i]); });
     scalePick.title = fits.length < SCALES.length ? `Cette donnée se lit au 1:${minScaleOf(kind).toLocaleString('fr-FR')} ou de plus loin.` : '';
-    [...themes.children].forEach((b, i) => { b.classList.toggle('on', groups[i] === group); b.setAttribute('aria-pressed', String(groups[i] === group)); });
-    tabs.replaceChildren(...group.maps.map((k) => el('button', { class: k === kind ? 'btn on' : 'btn', type: 'button', 'aria-pressed': String(k === kind), onclick: () => choose(k) }, titleOf(k))));
-    if (had >= 0) (tabs.children[had] as HTMLElement | undefined)?.focus();
+    themes[groups.indexOf(group)].open = true;
+    rows.forEach((b, k) => { if (k === kind) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    name.textContent = titleOf(kind);
     if (typeof kind !== 'string' && data && !loaded.has(keyOf(kind))) void loadTheme(kind);
     const svg = sheet(true);
     save.disabled = print.disabled = !svg;
@@ -210,8 +226,7 @@ export function openContextMaps(o: ContextMapsOptions): () => void {
     if (svg) printSvg(svg, fileName(), format, dialog);
   }
 
-  document.body.append(dialog);
-  dialog.showModal();
+  openPage(dialog, '[data-step=maps]');
   const start = o.first && groups.flatMap((g) => g.maps).find((m) => (typeof m === 'string' ? CARD[m] : m.id) === sheetOf(o.first!));
   if (start) {
     kind = start;

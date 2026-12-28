@@ -57,7 +57,7 @@ export function factsOf(d: ParcelDossier, site: SiteData | null, lost = false, c
   const wait = b.filter((r) => ['a-confirmer', 'a-revoir', 'lue'].includes(ruleState(r))).length;
   const { tierA } = d;
 
-  return [
+  const all = [
     fact('regles', 'Règles retenues', 'Parcelle', '[data-gate]', tierA.isRnu ? { value: 'RNU', detail: 'Pas de document local : le Règlement National d’Urbanisme s’applique.' }
       : tierA.documentType === 'CC' ? { value: 'carte communale', detail: 'Carte communale : pas de règlement écrit.' }
         : { value: `${kept} sur ${b.length}`, detail: `${kept} règle${kept > 1 ? 's' : ''} confirmée${kept > 1 ? 's' : ''} sur cet ordinateur${typed ? `, dont ${typed} saisie${typed > 1 ? 's' : ''} par une personne` : ''}, ${wait} ${givesFigures(d) ? `lue${wait > 1 ? 's' : ''} mais à confirmer` : 'à lire dans le règlement'}, ${b.length - kept - wait} non déterminée${b.length - kept - wait > 1 ? 's' : ''}.`, state: kept ? 'known' : 'none' }),
@@ -100,4 +100,6 @@ export function factsOf(d: ParcelDossier, site: SiteData | null, lost = false, c
       : risks.risks.length ? { value: fr(risks.risks.length), detail: `Pour toute la commune, pas pour la parcelle : ${risks.risks.map((r) => r.label).join(', ')}. Géorisques (GASPAR).` }
         : { value: 'aucun', detail: 'Géorisques ne recense aucun risque pour la commune entière.', state: 'none' as const }))),
   ];
+  // What did not answer comes first: the strip must not hide it in « +N ».
+  return all.sort((a, b) => Number(b.state === 'missing') - Number(a.state === 'missing'));
 }
