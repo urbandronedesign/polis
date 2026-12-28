@@ -80,6 +80,13 @@ describe('keys and relay of the assistant', () => {
     expect(got).toEqual([]);
   });
 
+  it('lets joined files through, up to a limit', async () => {
+    expect((await ask('POST', '/api/assistant/anthropic/messages', { data: 'x'.repeat(24_000_000) })).status).toBe(200);
+    expect(got[0].body).toHaveLength(24_000_011);
+    expect((await ask('POST', '/api/assistant/anthropic/messages', { data: 'x'.repeat(33_000_000) }).catch(() => ({ status: 413 }))).status).toBe(413);
+    expect(got).toHaveLength(1);
+  }, 30_000);
+
   it('takes the key out of an error, and follows no redirection', async () => {
     mode = 'echo';
     const r = await ask('POST', '/api/assistant/anthropic/messages', {});
@@ -111,6 +118,21 @@ describe('keys and relay of the assistant', () => {
     expect(JSON.parse(moved.text).slots.server).toMatchObject({ set: true, hasKey: false, where: 'here' });
     expect(JSON.parse((await ask('DELETE', '/api/assistant/server')).text).slots).toMatchObject({ server: { set: false }, anthropic: { set: true } });
     expect(await ask('GET', '/api/assistant/server/models')).toMatchObject({ status: 409, headers: { 'x-polis-relay': 'config' } });
+  }, 30_000);
+
+  it('sends nothing to another address than the page showed, and does not write it', async () => {
+    await ask('PUT', '/api/assistant/server', { url: up });
+    const old = { ...page, 'X-Polis-To': encodeURIComponent('http://127.0.0.1:1/v1') };
+    for (const h of [old, page]) {
+      const r = await ask('POST', '/api/assistant/server/chat/completions', { a: 1 }, h);
+      expect(r).toMatchObject({ status: 409, headers: { 'x-polis-relay': 'moved' } });
+      expect(r.text).not.toContain(up);
+    }
+    expect((await ask('GET', '/api/assistant/server/models', undefined, old)).status).toBe(409);
+    expect(got).toEqual([]);
+    expect((await ask('POST', '/api/assistant/server/chat/completions', { a: 1 }, { ...page, 'X-Polis-To': encodeURIComponent(up) })).status).toBe(200);
+    expect(got).toHaveLength(1);
+    expect(got[0].headers).not.toHaveProperty('x-polis-to');
   }, 30_000);
 
   it('says when a server does not answer', async () => {

@@ -343,3 +343,47 @@ describe('Ollama models that answer from the internet', () => {
     }
   });
 });
+
+describe('where a question goes, looked at again before it leaves', () => {
+  const at = (port: number, set = true) => () => Response.json({ lab: false, slots: { server: { set, url: `http://127.0.0.1:${port}/v1`, where: 'here' }, cloud: { set: false }, anthropic: { set: false } } });
+  it('sees an address changed in another window, and one taken away', async () => {
+    const p = await import('./providers');
+    answers(at(1));
+    await p.refresh();
+    const shown = p.describe('server', 'm', 'm');
+    answers(at(2));
+    const now = await p.checked(shown);
+    expect(now.to).not.toBe(shown.to);
+    expect(now.address).toBe('http://127.0.0.1:2/v1');
+    answers(at(2, false));
+    await expect(p.checked(shown)).rejects.toMatchObject({ kind: 'config' });
+  });
+  it('tells the relay which address was shown, and understands its refusal', async () => {
+    const p = await import('./providers');
+    let said: string | null = '';
+    vi.stubGlobal('fetch', async (_: string, i: RequestInit) => {
+      said = new Headers(i.headers).get('X-Polis-To');
+      return Response.json({ error: 'L’adresse de ce serveur a changé.' }, { status: 409, headers: { 'X-Polis-Relay': 'moved' } });
+    });
+    await expect(p.providerOf('server', 'http://127.0.0.1:1/v1').chat('m')(ask, [], never, () => {})).rejects.toMatchObject({ kind: 'moved' });
+    expect(decodeURIComponent(said!)).toBe('http://127.0.0.1:1/v1');
+  });
+  it('keeps a vision test that worked, and never one that failed', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const p = await import('./providers');
+    answers(at(1));
+    await p.refresh();
+    const c = p.describe('server', 'aveugle', 'aveugle');
+    const about = () => { answers(() => Response.json({ data: [{ id: 'aveugle' }] })); return p.abilityOf(c, never); };
+    p.learnSees('server', 'aveugle', false);
+    expect((await about()).vision).toBe(false);
+    expect(kept.get('polis.chatSees') ?? '').not.toContain('aveugle');
+    expect(p.wasTested(c)).toBe(true);
+    p.testAgain(c);
+    expect((await about()).vision).toBeUndefined();
+    p.learnSees('server', 'aveugle', true);
+    expect((await about()).vision).toBe(true);
+    expect(kept.get('polis.chatSees')).toContain('aveugle');
+  });
+});

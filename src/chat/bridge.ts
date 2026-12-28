@@ -26,6 +26,8 @@ export async function withTicket(path: string): Promise<string> {
 const calls = new WeakMap<AbortSignal, McpCall>();
 /** The name the program gives itself. Nothing proves it. */
 export const askedBy = (signal: AbortSignal): string => calls.get(signal)?.client ?? '';
+/** Asked by a program outside Polis, not by the bar. */
+export const fromOutside = (signal: AbortSignal): boolean => calls.has(signal);
 /** The person clicked: false when the time was up, and Claude already knows that nothing is done. */
 export async function acceptCall(signal: AbortSignal): Promise<boolean> {
   const c = calls.get(signal);

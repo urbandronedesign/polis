@@ -8,7 +8,8 @@ import { isRemoteModel } from '../src/chat/address';
 import { readBody } from './assistant';
 import { forward } from './proxy';
 
-const MAX_BODY = 4_000_000;
+/** Joined files travel in base64 inside the request, as in assistant.ts. */
+const MAX_BODY = 32_000_000;
 interface Tags { models?: { name: string; size?: number; remote_host?: string; remote_model?: string }[] }
 
 /** `path` is what follows /api/ollama; the gate has already limited it to a few. */
@@ -28,6 +29,10 @@ export async function labOllama(target: string, path: string, req: IncomingMessa
       return void res.end(JSON.stringify({ models: here }));
     }
     const raw = await readBody(req, MAX_BODY);
+    if (!raw) {
+      res.setHeader('Connection', 'close'); // the rest was not read
+      return say(413, 'Envoi trop lourd : joignez moins de fichiers, ou commencez une nouvelle conversation.');
+    }
     let asked: Record<string, unknown> | null = null;
     try {
       asked = raw && (JSON.parse(raw.toString()) as Record<string, unknown>);

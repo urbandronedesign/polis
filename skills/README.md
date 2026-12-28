@@ -9,6 +9,13 @@ Une compétence est une méthode écrite pour un modèle connecté à Polis. Ell
 | `comparer-volumes` | Variantes du volume dessiné, soleil au sol, règles retenues |
 | `rediger-planche` | Textes d’une planche ou d’un oral, avec les sources |
 | `relire-projet` | Relecture d’un projet face au site, au brief et aux extraits du PLU |
+| `lire-vent-eau` | Vent entre les immeubles, chemin de l’eau, animation : sens et limites |
+| `lire-soleil-vues` | Soleil sur les façades et les toits, vues : sens et limites |
+| `lire-quartier-rues` | Forme du quartier, profils des rues, services à pied : sens et limites |
+| `lire-sol-chaleur` | Sol et plantes, forme urbaine et chaleur, climat futur : sens et limites |
+| `lire-releve` | Relecture des notes de terrain et de la synthèse de l’étudiant |
+
+Les limites des cinq dernières viennent des notes affichées par chaque analyse (`src/analysis`, `src/context/themes/environnement/form.ts`, `src/climate-future/data.ts`, `src/fielddata`). Si une note change là, changer le texte ici.
 
 ## Un seul texte
 
@@ -21,7 +28,7 @@ npx vitest run src/skills        échoue si un texte, un nom d’outil, un cas o
 
 - Le corps fait 3 000 caractères au plus, s’écrit comme le début d’un message, et ne contient aucune mesure : un petit modèle la répéterait comme une donnée.
 - Pas d’exemple qui ressemble à une donnée (un nom d’organisme, un article) : il finit dans une réponse.
-- Entre accents graves : seulement des noms d’outils, leurs arguments et les clés de règles.
+- Entre accents graves : seulement des noms d’outils, leurs arguments, les noms d’analyses (`src/chat/analyses.ts`) et les clés de règles.
 - Seul le corps arrive dans Polis et par MCP. Les autres fichiers du dossier ne servent qu’à Claude, une fois le dossier installé.
 
 ## Apprendre d’une erreur

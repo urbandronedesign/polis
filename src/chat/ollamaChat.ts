@@ -5,7 +5,7 @@
  */
 
 import { isRemoteModel } from './address';
-import { eachChunk, httpError, LlmError, parse, request, splitThinking, type Message, type Provider, type ToolCall, type Usage } from './llm';
+import { apart, eachChunk, httpError, LlmError, MAX_FILES, parse, request, splitThinking, type Message, type Provider, type ToolCall, type Usage } from './llm';
 
 /** The rules, the tools and a few long extracts. */
 const CONTEXT = 16_384;
@@ -21,8 +21,13 @@ interface Line {
 
 export function toOllama(messages: Message[]): object[] {
   const names = new Map<string, string>();
-  return messages.map((m) => {
+  return apart(messages).map((m) => {
     if (m.role === 'tool') return { role: 'tool', content: m.content, tool_name: names.get(m.tool_call_id) ?? '' };
+    if (m.role === 'user' && m.files?.length) {
+      // Pictures in a list of their own: the words say which is which, in the same order.
+      const images = m.files.flatMap((f) => (f.type === 'image' ? [f.data] : []));
+      return { role: 'user', content: [...m.files.flatMap((f) => (f.type === 'text' ? [f.text] : [])), m.content].join('\n\n'), ...(images.length ? { images } : {}) };
+    }
     if (m.role !== 'assistant') return { role: m.role, content: m.content };
     for (const t of m.tool_calls ?? []) names.set(t.id, t.function.name);
     return {
@@ -46,6 +51,15 @@ export function ollama(base: string): Provider {
       return (json.models ?? []).map((m) => ({
         id: m.name, name: m.name, ...(m.capabilities ? { tools: m.capabilities.includes('tools') } : {}), remote: isRemoteModel(m),
       })).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    /** Its list does not say what a model can do; the page of one model does. */
+    async about(model, signal) {
+      const json = (await request(`${base}/api/show`, { method: 'POST', signal, body: JSON.stringify({ model }) }).then((r) => r.json()).catch(() => null)) as { capabilities?: unknown; model_info?: Record<string, unknown> } | null;
+      const own = Object.entries(json?.model_info ?? {}).find(([k]) => k.endsWith('.context_length'))?.[1];
+      return {
+        context: typeof own === 'number' && own > 0 ? Math.min(own, CONTEXT) : CONTEXT, sure: true, pdf: false, bytes: MAX_FILES,
+        vision: Array.isArray(json?.capabilities) ? json.capabilities.includes('vision') : undefined,
+      };
     },
     chat: (model) => async (messages, tools, signal, onProgress) => {
       const res = await request(`${base}/api/chat`, { method: 'POST', signal, body: JSON.stringify({ model, messages: toOllama(messages), ...(tools.length ? { tools } : {}), stream: true, truncate: false, shift: false, options: { num_ctx: CONTEXT } }) });

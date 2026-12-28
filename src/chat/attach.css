@@ -1,0 +1,75 @@
+/* Files joined to a question (attach.ts). Only the look: tokens of design/MASTER.md, targets for fingers in touch.css. */
+.chat-form .cf-add { display: grid; place-items: center; width: 38px; padding: 0; }
+.chat-form .cf-add .chat-icon svg { width: 18px; height: 18px; }
+
+/* One more line under the conversation. */
+.chat .chat-panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+.chat-panel:has(.chat-consent) .cf-list { display: none; } /* the card names the files, and needs the room */
+.chat-panel:has(.chat-consent) .cf-again { display: none; } /* the card offers it */
+.cf-tray { display: flex; flex-direction: column; min-height: 0; max-height: calc(var(--chat-h) * .55); padding: 8px 12px; border-top: 1px solid var(--hairline); background: var(--surface); }
+.cf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; min-height: 0; overflow-y: auto; }
+/* Always in sight, whatever the number of files. */
+.cf-where, .cf-kept { flex: none; }
+.cf-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px; border: 1px solid var(--hairline-2); border-radius: var(--r-input); }
+.cf-row.refused { border-left: 3px solid var(--nogo); }
+.cf-row.blind { border-left: 3px solid var(--marginal); }
+img.cf-thumb { border: 1px solid var(--hairline-2); }
+.cf-thumb { width: 40px; height: 40px; border-radius: var(--r-chip); background: var(--surface-2); object-fit: cover; display: grid; place-items: center; color: var(--muted); }
+.cf-words { display: grid; gap: 1px; min-width: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.cf-words strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--ink); }
+.cf-state { color: var(--ink); overflow-wrap: anywhere; }
+.cf-remove { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--muted); cursor: pointer; }
+.cf-remove:disabled { opacity: .4; cursor: default; }
+.cf-remove:hover:enabled { background: var(--surface-2); color: var(--ink); }
+.cf-where { margin: 8px 0 0; padding-left: 8px; border-left: 3px solid var(--hairline-2); font-size: 13px; font-weight: 600; }
+.cf-where.net { border-left-color: var(--marginal); }
+.cf-where .btn { min-height: 32px; margin-left: 4px; font-size: 12px; }
+.cf-kept { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+
+.cf-veil { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; background: var(--accent-tint); outline: 2px dashed var(--accent); outline-offset: -6px; }
+.cf-veil p { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+
+.cf-sent { display: grid; gap: 4px; margin: -4px 0 10px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.cf-sent li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.cf-open, .cf-forget, .cf-ref { min-width: 32px; min-height: 32px; padding: 2px 6px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--accent-ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.cf-open { font-weight: 600; }
+.cf-ref { position: relative; min-height: 0; padding: 0 6px; line-height: 1.6; background: var(--accent-tint); font-size: .9em; white-space: nowrap; }
+/* In a line of text: the target is larger than what shows, so that the lines keep their height. */
+.cf-ref::after { content: ''; position: absolute; inset: 50% 0 auto; height: 32px; translate: 0 -50%; }
+.chat-text :is(p, li):has(.cf-ref) { line-height: 32px; }
+:is(.cf-open, .cf-forget, .cf-ref):hover { background: var(--surface-2); }
+.cf-notice { font-size: 13px; }
+
+.cf-view { width: min(1000px, calc(100vw - 32px)); height: calc(100vh - 48px); max-width: none; max-height: none; padding: 0; border: 1px solid var(--hairline-2); border-radius: var(--r-card); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.cf-view[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.cf-view::backdrop { background: rgb(0 0 0 / .45); }
+.cf-view header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--hairline); font-size: 13px; }
+.cf-view header > div { flex: 1; min-width: 0; display: grid; }
+.cf-view header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cf-view header div span { color: var(--muted); font-size: 12px; }
+.cf-view .btn { min-height: 38px; }
+.cf-page { overflow: auto; padding: 14px; background: var(--sunken); text-align: center; }
+.cf-read { display: none; }
+.cf-page.both { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.cf-page.both .cf-read { display: block; padding: 12px; border: 1px solid var(--hairline-2); border-radius: var(--r-input); background: var(--surface); }
+.cf-view .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-tint); }
+.cf-page img { max-width: 100%; height: auto; background: #fff; }
+.cf-page pre { margin: 0 auto; max-width: 80ch; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.55 var(--font-ui); }
+
+/* Fingers: 44 px, as in touch.css. */
+:root[data-input='touch'] .cf-remove { width: 44px; height: 44px; }
+:root[data-input='touch'] :is(.cf-open, .cf-forget, .cf-where .btn, .cf-view .btn) { min-width: 44px; min-height: 44px; }
+:root[data-input='touch'] #chat .cf-ref { min-width: 44px; min-height: 0; }
+:root[data-input='touch'] .cf-ref::after { height: 44px; }
+:root[data-input='touch'] .chat-text :is(p, li):has(.cf-ref) { line-height: 44px; }
+
+.cf-doubt { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--marginal); font-weight: 600; }
+
+/* The rule, written by Polis above the model's words. */
+.chat-rule { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--hairline-2); border-left: 3px solid var(--accent); border-radius: var(--r-input); background: var(--surface); }
+.chat-rule .eyebrow { margin: 0 0 6px; }
+.chat-rule .reading + .reading { margin-top: 10px; }
+.chat-missing { margin: 6px 0 0; }
+.chat-missing:first-child { margin: 0; }
+.chat-where { min-height: 44px; }
+.chat-rule .reading:last-child { margin-bottom: 0; padding-bottom: 0; }

@@ -24,7 +24,8 @@ export interface AssistantState { slots: Record<Slot, SlotState>; encrypted: boo
 
 export const ANTHROPIC = 'https://api.anthropic.com/v1';
 const VERSION = '2026-10-21';
-const MAX_BODY = 4_000_000;
+/** Joined files travel in base64 inside the request; the page stops at 24 MB of them (src/chat/llm.ts). */
+const MAX_BODY = 32_000_000;
 const CONNECT_MS = 15_000;
 
 /** What the page may ask of each server, and nothing else. */
@@ -58,7 +59,7 @@ export function checkEntry(slot: Slot, given: { url?: unknown; key?: unknown }, 
   return { url, key: key ?? (before?.url === url ? before.key : '') };
 }
 
-const say = (res: ServerResponse, status: number, body: unknown, relay?: 'config' | 'unreachable') => {
+const say = (res: ServerResponse, status: number, body: unknown, relay?: 'config' | 'unreachable' | 'moved') => {
   if (res.headersSent) return void res.destroy();
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(relay ? { 'X-Polis-Relay': relay } : {}) });
   res.end(JSON.stringify(body));
@@ -101,7 +102,13 @@ export function createAssistant(store = new KeyStore(undefined, 'assistant'), { 
     const entry = (await read())[slot];
     if (!entry) return say(res, 409, { error: 'Ce serveur n’est pas encore réglé. Ouvrez les Réglages.' }, 'config');
     const body = await readBody(req, MAX_BODY);
-    if (!body) return say(res, 413, { error: 'Conversation trop longue. Commencez-en une nouvelle.' }, 'config');
+    // The page says which address it showed. Another one may have been set since, in another window: nothing goes there unseen.
+    if (slot !== 'anthropic' && (req.headers['x-polis-to'] === undefined ? req.method === 'POST' : req.headers['x-polis-to'] !== encodeURIComponent(entry.url))) {
+      return say(res, 409, { error: 'L’adresse de ce serveur a changé. Cette demande n’est pas partie.' }, 'moved');
+    }
+    // The rest of it was not read: the next question must not wait behind it on this connection.
+    if (!body) res.setHeader('Connection', 'close');
+    if (!body) return say(res, 413, { error: 'Envoi trop lourd : joignez moins de fichiers, ou commencez une nouvelle conversation.' }, 'config');
 
     const url = new URL((slot === 'anthropic' ? anthropic : entry.url) + path);
     // Built here from nothing: no cookie, origin or other header of the page goes out.

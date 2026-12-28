@@ -31,26 +31,24 @@ export function printDossier(dossier: ParcelDossier, site: SiteData | null, revi
   };
 }
 
-/** Download the dossier as a Markdown file. */
-export function downloadDossierMarkdown(dossier: ParcelDossier, site: SiteData | null, review: BriefReview | null = null): void {
-  const model = buildDossier(dossier, site, new Date(), review);
-  const md = toMarkdown(model);
-  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeName(dossier.parcel.id)}.md`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Download an object as a pretty-printed JSON file. */
-export function downloadJson(obj: unknown, filename: string): void {
-  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+/** Hands a file to the browser, to be saved where the person wants. */
+export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  // A big file is still being read after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Download the dossier as a Markdown file. */
+export function downloadDossierMarkdown(dossier: ParcelDossier, site: SiteData | null, review: BriefReview | null = null): void {
+  const md = toMarkdown(buildDossier(dossier, site, new Date(), review));
+  downloadBlob(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `${safeName(dossier.parcel.id)}.md`);
+}
+
+/** Download an object as a pretty-printed JSON file. */
+export function downloadJson(obj: unknown, filename: string): void {
+  downloadBlob(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' }), filename);
 }

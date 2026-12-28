@@ -22,7 +22,7 @@ import { rulesOf, TYPED, typedLabel, typedMark } from '../plu/typed';
 import { givesFigures, NO_FIGURES } from '../plu/unchecked';
 import type { ParcelDossier } from '../plu/fetch';
 import type { SiteData } from '../site/site';
-import { AT_TABLE, DISCLAIMER, type PluRule } from '../plu/rules';
+import { AT_TABLE, DISCLAIMER, onlyWhere, type PluRule } from '../plu/rules';
 import type { BriefReview } from '../agent/review';
 
 export type Block =
@@ -123,13 +123,14 @@ export function buildDossier(
 
     // 3. Règlement (Tier B) — confirmed with citations, undetermined listed honestly
     const all = rulesOf(dossier);
-    const confirmed = all.filter((r) => r.confirmed && r.provenance === 'confirmed');
-    const undetermined = all.filter((r) => r.provenance === 'undetermined');
+    // No quote, no rule: whatever its marks say, it is listed with what is not determined.
+    const confirmed = all.filter((r) => r.confirmed && r.provenance === 'confirmed' && !!r.citation?.quote?.trim());
+    const undetermined = all.filter((r) => r.provenance === 'undetermined' || (r.confirmed && r.provenance === 'confirmed' && !r.citation?.quote?.trim()));
     const ruleBlocks: Block[] = [];
     if (!isUnreadPsmv(dossier) && !givesFigures(dossier) && dossier.rules.some((r) => r.readings?.length)) ruleBlocks.push({ kind: 'text', text: NO_FIGURES });
     if (confirmed.length) {
       for (const r of confirmed) {
-        ruleBlocks.push({ kind: 'kv', label: r.typed ? `${r.label} — ${typedMark(r)}` : r.label, value: `${fmtRuleValue(r)}${r.special ? ' (secteur ou cas particulier, déclaré applicable par l’utilisateur)' : ''}${r.atTable ? ` (${AT_TABLE})` : ''}`, source: r.typed ? [ruleCite(r), r.citation?.url, r.note].filter(Boolean).join(' · ') : ruleCite(r) });
+        ruleBlocks.push({ kind: 'kv', label: r.typed ? `${r.label} — ${typedMark(r)}` : r.label, value: `${fmtRuleValue(r)}${onlyWhere(r)}${r.special ? ' (secteur ou cas particulier, déclaré applicable par l’utilisateur)' : ''}${r.atTable ? ` (${AT_TABLE})` : ''}`, source: r.typed ? [ruleCite(r), r.citation?.url, r.note].filter(Boolean).join(' · ') : ruleCite(r) });
         if (r.citation?.quote)
           ruleBlocks.push({ kind: 'quote', text: r.citation.quote, cite: r.typed ? `${ruleCite(r)} · ${typedMark(r)}` : ruleCite(r) });
       }

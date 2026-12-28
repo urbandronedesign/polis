@@ -151,12 +151,12 @@ lines.on('close', () => process.exit(0));
 export function extension(script: string, skills: Skill[]): Buffer {
   const manifest = {
     manifest_version: '0.3', name: 'polis', display_name: 'Polis', version: '0.1.0',
-    description: 'Lit la parcelle, le PLU et le volume ouverts dans Polis, sur cet ordinateur.',
+    description: 'Lit la parcelle, le PLU, les analyses et le volume ouverts dans Polis, sur cet ordinateur.',
     author: { name: 'Polis' },
     server: { type: 'node', entry_point: 'server/index.mjs', mcp_config: { command: 'node', args: ['${__dirname}/server/index.mjs'], env: {} } },
     tools: TOOLS.map(({ name, description }) => ({ name, description })),
     ...(skills.length ? { prompts: skills.map((k) => ({ name: k.name, description: k.description, arguments: ['demande'], text: k.body })), prompts_generated: true } : {}),
-    compatibility: { platforms: ['win32'], runtimes: { node: '>=18.0.0' } },
+    compatibility: { platforms: ['win32', 'darwin', 'linux'], runtimes: { node: '>=18.0.0' } },
   };
   return zip([['manifest.json', JSON.stringify(manifest, null, 2)], ['server/index.mjs', script]]);
 }
