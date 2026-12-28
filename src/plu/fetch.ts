@@ -127,12 +127,13 @@ export async function fetchParcelDossier(lon: number, lat: number): Promise<Parc
   if (!parcel) return null;
 
   const warnings: string[] = [];
-  const [zones, documents] = await Promise.all([
+  // Together: none of them needs the answer of another.
+  const [zones, documents, prescriptions, servitudes] = await Promise.all([
     zonesForParcel(parcel, lon, lat),
     documentsForParcel(parcel).catch((): GpuDocument[] => []),
+    prescriptionsForParcel(parcel),
+    servitudesForParcel(parcel),
   ]);
-  const prescriptions = await prescriptionsForParcel(parcel);
-  const servitudes = await servitudesForParcel(parcel);
 
   // A zone that merely touches the parcel's limit never governs it.
   const zone = zones.find((z) => !z.limitOnly);

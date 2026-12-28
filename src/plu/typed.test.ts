@@ -199,7 +199,7 @@ describe('a rule typed by hand: kept and carried', () => {
   });
   const file = (typedRules: unknown) => JSON.stringify({ format: 'polis', version: 1, savedAt: '', parcel: { id: '69386 AK 0102', at: [4.8, 45.7] }, drawing: null, brief: null, streetWidthM: null, typedRules });
   it('goes through a .polis file, marked, and waits for a person where it is opened', () => {
-    const [out] = toFile(open().typed);
+    const [out] = toFile(open().typed!.map((t) => t.entry));
     expect(out.origin).toBe(TYPED);
     expect(out).not.toHaveProperty('confirmed');
     const back = readProjectFile(file([out])).typedRules!;

@@ -55,8 +55,9 @@ export function buildFeasibilityConfig(
   terrainAreaM2: number,
   all: PluRule[] = [],
 ): FeasibilityConfig {
-  const product = USE_TO_PRODUCT[brief.use];
-  const mode = engineMode(brief.use);
+  const use = brief.use || 'residential_sale';
+  const product = USE_TO_PRODUCT[use];
+  const mode = engineMode(use);
 
   // The engine has no setback inputs yet, and its product codes are not French
   // destinations: passing these confirmed rules would crash it. They stay in the dossier.

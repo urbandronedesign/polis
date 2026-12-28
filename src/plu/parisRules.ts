@@ -129,8 +129,8 @@ export function parisCalculations(zone: string | null, areaM2: number, plan: Par
     const v = selcMin(areaM2, green);
     out.push({
       label: sLabel, article: S,
-      value: v === null ? 'aucun minimum au tableau (terrain < 150 m²)' : `${v.toLocaleString('fr-FR')} m²`,
-      detail: `Terrain = cette parcelle seule, ${num(areaM2)} m², ${green ? 'dans' : 'hors'} secteur végétal ou ceinture verte. Exceptions au 2° de l’article.`,
+      value: v === null ? 'aucun minimum au tableau (terrain < 150 m²)' : `${v.toLocaleString('fr-FR')} m², si la parcelle est bien ${green ? 'dans le' : 'hors du'} secteur végétal`,
+      detail: `Secteur lu dans les données de la Ville, à vérifier au plan. Terrain = cette parcelle seule, ${num(areaM2)} m². Exceptions au 2° de l’article.`,
     });
   }
   return out;

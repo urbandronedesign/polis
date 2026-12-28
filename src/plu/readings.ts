@@ -15,7 +15,7 @@ import { isNantesPsmv, isPlum, plumRulesZone, withoutPlumHeritage } from './nant
 import { withoutRunningLines } from './runningLines';
 
 /** Raise when the reader offers different values: zones saved before are then read again. */
-export const READER_VERSION = 8;
+export const READER_VERSION = 9;
 
 export type ReadingKind =
   | 'value'
@@ -610,6 +610,14 @@ function doubt(readings: Reading[], names: Names, text: string, zoneCode: string
   }
 }
 
+const HOUSING = /habitation|logement|toutes\s+(?:les\s+)?(?:sous-)?destinations/i;
+const OTHER_USE = /commerc|bureau|livraison|[ée]quipement|artisan|h[ôo]tel|h[ée]bergement|industri|entrep[ôo]t|secteurs?\s+primaire|tertiaire/i;
+/** « Non réglementé » in the table of shops or deliveries says nothing about housing: the passage is only to be read. */
+const notForHousing = (r: Reading): Reading => {
+  const words = `${r.scope ?? ''} ${r.quote}`;
+  return r.key === 'stationnement_per_logement' && r.kind === 'non_reglemente' && OTHER_USE.test(words) && !HOUSING.test(words) ? { ...r, kind: 'a_lire' } : r;
+};
+
 export function readChapter(chapter: string, zone: string, firstPage?: number): ChapterReading {
   const plum = isPlum(chapter);
   const zoneCode = plum ? plumRulesZone(zone) : zone;
@@ -629,7 +637,7 @@ export function readChapter(chapter: string, zone: string, firstPage?: number): 
   if (A_OR_N.test(zone) && !plum) readings.push(...namesOnly(topics, 'Aucune valeur lue dans cet article : à lire dans le document.').filter((r) => !readings.some((x) => x.key === r.key)));
   // The zone's own article already sends to the general provisions: once is enough.
   const twice = (r: Reading) => r.article === PREAMBLE && r.kind === 'renvoi' && readings.some((x) => x !== r && x.key === r.key && x.kind === 'renvoi' && !x.otherSector);
-  const kept = readings.filter((r) => !twice(r));
+  const kept = readings.filter((r) => !twice(r)).map(notForHousing);
   return { readings: kept, missing: absent.filter((t) => !kept.some((r) => r.key === PRIMARY[t] && r.kind === 'renvoi')) };
 }
 

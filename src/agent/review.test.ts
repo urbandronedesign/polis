@@ -81,7 +81,7 @@ describe('reviewBrief — deterministic red-flags', () => {
   });
 
   it('flags disallowed destination', () => {
-    const r = reviewBrief(ctx({ rules: { ces: 0.5, hauteur_max_m: 12, destinations_autorisees: ['office'] } }), true);
+    const r = reviewBrief(ctx({ brief: { ...blankBrief('p'), use: 'residential_sale' }, rules: { ces: 0.5, hauteur_max_m: 12, destinations_autorisees: ['office'] } }), true);
     expect(r.flags.some((f) => f.title.includes('Destination'))).toBe(true);
   });
 
@@ -89,6 +89,24 @@ describe('reviewBrief — deterministic red-flags', () => {
     const r = reviewBrief(ctx({ brief: { ...blankBrief('p'), targetGfaM2: 2600, targetHeightM: 18 }, tierA: tierA({ isRnu: true }) }), true);
     const sevs = r.flags.map((f) => f.severity);
     expect(sevs.indexOf('high')).toBeLessThanOrEqual(sevs.indexOf('medium') === -1 ? 99 : sevs.indexOf('medium'));
+  });
+});
+
+describe('for a student', () => {
+  const kept = (quote: string) => ({ key: 'hauteur_max_m' as const, label: 'Hauteur', tier: 'B' as const, value: 15, unit: 'm', provenance: 'confirmed' as const, confirmed: true, citation: { quote, article: 'UG.3.2.1' } });
+  const high = (quote: string) => reviewBrief(ctx({ brief: { ...blankBrief('p'), targetHeightM: 18 }, rules: { hauteur_max_m: 15 }, all: [kept(quote)] })).flags.filter((f) => f.title.startsWith('Hauteur cible'));
+  it('a height that holds on one part is to compare, with its condition', () => {
+    const [f, ...more] = high('Au-delà de la bande de constructibilité principale, la hauteur est limitée à 15 mètres.');
+    expect(more).toEqual([]);
+    expect(f.severity).toBe('medium');
+    expect(f.detail).toContain('Au-delà de la bande');
+  });
+  it('a height without condition is still flagged', () => expect(high('La hauteur est limitée à 15 mètres.')[0].severity).toBe('high'));
+  it('asks about the place and the people, not the money', () => {
+    const r = reviewBrief(ctx({ brief: { ...blankBrief('p'), rooms: [{ name: 'Atelier', areaM2: 120, note: '' }] } }));
+    expect(r.flags.some((f) => /Surfaces|Programme/.test(f.title))).toBe(false);
+    expect(r.questions.join(' ')).not.toMatch(/foncière|budget/i);
+    expect(r.questions.join(' ')).toMatch(/Pour qui/);
   });
 });
 

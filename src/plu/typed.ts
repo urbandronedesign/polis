@@ -7,6 +7,7 @@
  */
 
 import { keep } from '../data/keep';
+import { workKey } from '../project/pointer';
 import { findZoneChapter, scanHeadings, type Heading } from '../kb/chunk';
 import { sameZone, splitArticles, type Article } from './articles';
 import { RULE_CATALOG } from './catalog';
@@ -619,17 +620,18 @@ export function readTyped(v: unknown): TypedRule[] {
 }
 
 /** For a file: who confirmed stays out of it. */
-export const toFile = (states: TypedState[] | undefined): (TypedRule & { origin: string })[] =>
-  (states ?? []).map(({ entry: { confirmed: _, atTable: __, ticks: ___, ...entry } }) => ({ ...entry, origin: TYPED }));
+export const toFile = (rules: KeptRule[]): (TypedRule & { origin: string })[] =>
+  rules.map(({ confirmed: _, atTable: __, ticks: ___, ...entry }) => ({ ...entry, origin: TYPED }));
 
 const same = (a: TypedRule, b: TypedRule) => (['key', 'value', 'unit', 'article', 'page', 'quote', 'documentId', 'zoneCode'] as const).every((k) => a[k] === b[k]);
 /** A file confirms nothing: its rules wait for a person, unless that very rule was already confirmed in this browser. */
 export const fromFile = (list: TypedRule[], mine: KeptRule[]): KeptRule[] => list.map((x) => mine.find((m) => same(m, x)) ?? { ...x, confirmed: false });
 
-const KEY = (parcelId: string) => `polis.saisie.${parcelId}`;
+/** By project: what a person confirmed in theirs is not confirmed in another one. */
+const KEY = (parcelId: string, store: Storage) => `polis.saisie.${workKey(parcelId, store)}`;
 export function loadTyped(parcelId: string, store: Storage = localStorage): KeptRule[] {
   try {
-    const raw = JSON.parse(store.getItem(KEY(parcelId)) ?? '[]') as Partial<KeptRule>[];
+    const raw = JSON.parse(store.getItem(KEY(parcelId, store)) ?? '[]') as Partial<KeptRule>[];
     return readTyped(raw).map((r, i) => ({ ...r, confirmed: raw[i].confirmed === true, ...(raw[i].atTable === true ? { atTable: true as const } : {}),
       ...(Array.isArray(raw[i].ticks) ? { ticks: raw[i].ticks!.filter((t) => typeof t === 'string').slice(0, 12) } : {}) }));
   } catch {
@@ -638,8 +640,8 @@ export function loadTyped(parcelId: string, store: Storage = localStorage): Kept
 }
 /** False when the browser could not keep them. */
 export function saveTyped(parcelId: string, list: KeptRule[], store: Storage = localStorage): boolean {
-  if (list.length) return keep(KEY(parcelId), JSON.stringify(list), store);
-  store.removeItem(KEY(parcelId));
+  if (list.length) return keep(KEY(parcelId, store), JSON.stringify(list), store);
+  store.removeItem(KEY(parcelId, store));
   return true;
 }
 

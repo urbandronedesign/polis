@@ -9,9 +9,9 @@
  */
 
 import { RISKS_MISSING } from '../site/wording';
-import type { Brief, BriefUse } from '../brief/brief';
+import { roomsTotal, type Brief, type BriefUse } from '../brief/brief';
 import { roughCapacity, type RoughCapacity } from '../brief/capacity';
-import type { PluRule, RuleKey } from '../plu/rules';
+import { onlyWhere, type PluRule, type RuleKey } from '../plu/rules';
 import { typedMark } from '../plu/typed';
 import { planText } from '../plu/planText';
 import type { FeasibilityPluRules } from '../plu/trust';
@@ -69,8 +69,11 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
   const questions: string[] = [];
 
   // 1. Programme not quantified
-  if (brief.targetGfaM2 == null || brief.targetGfaM2 <= 0) {
-    flags.push({ severity: 'high', title: 'Programme non chiffré', detail: 'Aucune SdP cible dans le brief.' });
+  const rooms = roomsTotal(brief.rooms);
+  if (rooms === null && !(brief.targetGfaM2 && brief.targetGfaM2 > 0)) {
+    flags.push({ severity: 'medium', title: 'Surfaces à écrire', detail: 'Aucune surface dans le brief : écrivez les pièces ou les usages, même approximatifs.' });
+  } else if (rooms !== null && brief.targetGfaM2 && rooms > brief.targetGfaM2) {
+    flags.push({ severity: 'medium', title: 'Surfaces à revoir', detail: `Les pièces font ${rooms} m² utiles, plus que la surface de plancher visée (${brief.targetGfaM2} m²).` });
   }
 
   // 2. GFA vs PLU envelope (the killer red-flag)
@@ -101,7 +104,15 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
     flags.push({ severity: 'medium', title: 'Deux hauteurs au plan', detail: `Comparez la cible avec les deux. ${two}` });
   }
   if (brief.targetHeightM != null && rules.hauteur_max_m != null && brief.targetHeightM > rules.hauteur_max_m) {
-    flags.push({
+    const kept = ctx.all?.find((x) => x.key === 'hauteur_max_m' && x.confirmed);
+    const where = kept ? `${onlyWhere(kept)}${kept.special ? ', cas particulier' : ''}` : '';
+    // A height that holds on one part of the parcel is compared by the student, never declared exceeded.
+    if (where) flags.push({
+      severity: 'medium',
+      title: 'Hauteur cible à comparer',
+      detail: `Cible ${brief.targetHeightM} m. Vous avez retenu ${rules.hauteur_max_m} m${where}. Ailleurs sur la parcelle, une autre hauteur peut s’appliquer.`,
+    });
+    else flags.push({
       severity: 'high',
       title: 'Hauteur cible > hauteur max PLU',
       detail: `Cible ${brief.targetHeightM} m > plafond ${rules.hauteur_max_m} m (${origin('hauteur_max_m', 'confirmé')}).${two ? ' Le plan donne deux hauteurs : voir « Deux hauteurs au plan ».' : ''}`,
@@ -118,8 +129,8 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
   }
 
   // 5. Allowed use
-  const product = USE_TO_PRODUCT[brief.use];
-  if (rules.destinations_autorisees && rules.destinations_autorisees.length && !rules.destinations_autorisees.includes(product)) {
+  const product = brief.use && USE_TO_PRODUCT[brief.use];
+  if (product && rules.destinations_autorisees && rules.destinations_autorisees.length && !rules.destinations_autorisees.includes(product)) {
     flags.push({ severity: 'high', title: 'Destination non autorisée', detail: `L’usage « ${brief.use} » n’est pas dans les destinations autorisées (${origin('destinations_autorisees', 'confirmées')}).` });
   }
 
@@ -145,11 +156,18 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
     flags.push({ severity: 'medium', title: 'Terrain en pente', detail: `Pente ~${site.topography.slope.slopePct} % — accès, terrassement et coûts à anticiper.` });
   }
 
-  // --- questions to the client (from gaps) ---
-  if (brief.landPriceEur == null) questions.push('Quelle est la charge foncière demandée ?');
-  if (brief.budgetEur == null) questions.push('Quel budget d’opération cible ?');
-  if (brief.timelineMonths == null) questions.push('Quel calendrier prévisionnel (durée de l’opération) ?');
-  if (!brief.sustainabilityGoals.trim()) questions.push('Objectifs environnementaux / énergie (RE2020, certification) ?');
+  // --- questions to the student (from gaps): the place, the people, the idea ---
+  if (!brief.seen?.trim()) questions.push('Qu’avez-vous vu, entendu ou mesuré sur place, que les données ne disent pas ?');
+  if (!brief.goal.trim()) questions.push('Que doit changer ce projet, ici, et pourquoi ?');
+  if (!brief.users?.trim()) questions.push('Pour qui est ce projet, à quelles heures, avec quels besoins ?');
+  if (!brief.use) questions.push('À quoi servira le bâtiment ?');
+  if (brief.goal.trim() && brief.seen?.trim()) questions.push('Quel point de l’analyse du site votre intention utilise-t-elle, et lequel laisse-t-elle de côté ?');
+  if (!brief.sustainabilityGoals.trim()) questions.push('Que gardez-vous du bâtiment, du sol et des arbres existants ?');
+  if (showCapacity) {
+    if (brief.landPriceEur == null) questions.push('Quelle est la charge foncière demandée ?');
+    if (brief.budgetEur == null) questions.push('Quel budget d’opération cible ?');
+    if (brief.timelineMonths == null) questions.push('Quel calendrier prévisionnel (durée de l’opération) ?');
+  }
   if (capacity?.verdict === 'tight' || capacity?.verdict === 'infeasible')
     questions.push('Le programme est-il flexible si l’enveloppe PLU le contraint ?');
   if (capacity?.missing.length) questions.push(`Peut-on confirmer les règles manquantes : ${capacity.missing.join(', ')} ?`);
@@ -174,14 +192,17 @@ export function buildReviewPrompt(ctx: ReviewContext, review: BriefReview): stri
     review.capacity
       ? `Enveloppe PLU estimée : ${review.capacity.sdpMaxM2 ?? 'non calculable'} m² (fit ${review.capacity.programFit ?? '—'})`
       : 'Capacité constructible : non évaluée — ne donne aucun avis sur la faisabilité ni sur la surface constructible.',
-    `Usage : ${brief.use}`,
+    `Usage : ${brief.use || 'à choisir'}`,
     `Objectif : ${brief.goal || '(non précisé)'}`,
+    ...(brief.users?.trim() ? [`Usagers : ${brief.users.trim().slice(0, 2000)}`] : []),
+    ...(brief.seen?.trim() ? [`Observé sur place par l’étudiant : ${brief.seen.trim().slice(0, 2000)}`] : []),
+    ...(brief.rooms?.length ? [`Surfaces utiles voulues (pas la surface de plancher) : ${brief.rooms.slice(0, 40).map((r) => `${r.name || 'sans nom'} ${r.areaM2 ?? '?'} m²`).join(' ; ')}`] : []),
     ...(ctx.all?.some((r) => r.typed) ? [`Règles saisies par une personne, pas lues par Polis : ${ctx.all.filter((r) => r.typed).map((r) => r.label).join(', ')}`] : []),
     `Signaux détectés : ${review.flags.map((f) => f.title).join(' ; ') || 'aucun'}`,
   ].join('\n');
 
   return [
-    'Tu es un assistant qui aide un architecte à examiner un brief client face à un dossier de site + PLU.',
+    'Tu es un assistant qui aide un étudiant en design à examiner son brief face à un dossier de site + PLU.',
     'Utilise UNIQUEMENT les faits fournis ci-dessous. N’invente aucune règle ni aucun chiffre.',
     'Rédige une synthèse courte (5–8 phrases) : cohérence du brief, risques principaux, et 2–3 conseils.',
     'Rappelle que l’analyse est indicative et ne constitue pas un avis juridique.',

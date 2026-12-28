@@ -46,6 +46,59 @@ export type RuleKey =
 
 export type RuleValue = number | string | string[];
 
+const PLACE = /(?:au[-\s]del[àa]\s+d|[àa]\s+l['’]int[ée]rieur\s+d|en\s+dehors\s+d|en\s+(?:bordure|fond|limite|c(?:œ|oe)ur)\s+d|dans\s+(?:la|une|les)\s+(?:bande|marge|profondeur)|sur\s+une\s+profondeur|(?:sur|pour)\s+les\s+terrains)[^,.;:()]{3,140}/gi;
+const EXCEPTION = /(?:sauf|toutefois|except[ée]|hormis|[àa]\s+l['’]exception|par\s+d[ée]rogation)[^.;]*$/i;
+/** The sentence of the figure, in the passage on one line. */
+function sentenceOf(quote: string, value: number) {
+  const text = quote.replace(/\*/g, '').replace(/\s+/g, ' ');
+  const figures = [value, Math.round(value * 1e4) / 100].map((v) => String(v).replace('.', '[.,]')).join('|');
+  const at = text.search(new RegExp(`(?<![\\d.,])(?:${figures})(?![.,]?\\d)\\s*(?:m\\b|m[èe]tres?|%)`, 'i'));
+  if (at < 0) return null;
+  const from = Math.max(text.lastIndexOf('. ', at) + 1, text.lastIndexOf(';', at) + 1);
+  const stop = text.slice(at).search(/\.(?:\s|$)|;/);
+  return { text, at, from, sentence: text.slice(from, stop < 0 ? undefined : at + stop) };
+}
+/**
+ * The words of the passage that say where on the parcel a value holds ("Au-delà de la bande de constructibilité principale"),
+ * copied, or null. Looked for in the sentence of the figure only. Null does not mean "everywhere": the passage stays to be read.
+ */
+export function placeSaid(quote: string, value: RuleValue | null): string | null {
+  if (typeof value !== 'number') return null;
+  const read = sentenceOf(quote, value);
+  if (!read) return null;
+  const { at, from, sentence } = read;
+  // "…principale Au-delà de…": a title runs into its sentence once the lines are joined. The nearest words before the figure win.
+  const found = [...sentence.matchAll(PLACE)].flatMap((m) => {
+    const last = Math.max(0, ...[...m[0].matchAll(/\s(?=Au[-\s]del|En\s|Dans\s|Sur\s|Pour\s)/g)].map((x) => x.index + 1));
+    return EXCEPTION.test(sentence.slice(0, m.index)) ? [] : [{ at: from + m.index + last, words: m[0].slice(last).trim() }];
+  });
+  return (found.filter((f) => f.at < at).pop() ?? found[0])?.words ?? null;
+}
+const WHEN = /(?<!\p{L})(?:lorsqu(?:e\s|['’])|en\s+cas\s+d|si\s+(?:l|un|c|s|d))[^,.;:]{3,260}/giu;
+/** "4° Façades ne comportant pas de baie Les façades…": a title that names a case, up to the sentence it runs into. */
+const CASE_TITLE = /^\d{1,2}°\s*((?:Façades?|Terrains?|Constructions?|Bâtiments?|Parties?)\s.{4,160}?)(?=\s[A-ZÀ-Ý][a-zà-ÿ’']*\s|\s*$)/u;
+/**
+ * Every condition printed with the value, copied: the title that names the case, "Lorsqu’une façade comporte…", the place.
+ * An empty list does not mean "everywhere": the passage stays to be read.
+ */
+export function caseSaid(quote: string, value: RuleValue | null, scope?: string): string[] {
+  if (typeof value !== 'number') return [];
+  const place = placeSaid(quote, value);
+  const { text, at, from, sentence } = sentenceOf(quote, value) ?? {};
+  const when = text === undefined ? [] : [...sentence!.matchAll(WHEN)].map((m) => ({ at: from! + m.index, words: m[0].trim(), except: EXCEPTION.test(sentence!.slice(0, m.index)) }));
+  const before = when.filter((w) => w.at < at!);
+  // "15 m, sauf lorsque…" is an exception; "Toutefois, lorsque…, 15 m" is a condition.
+  const said = before.length ? before : when.filter((w) => !w.except).slice(0, 1);
+  const title = CASE_TITLE.exec((scope ?? '').replace(/\*/g, '').replace(/\s+/g, ' ').trim())?.[1];
+  const all = [title, ...said.map((w) => w.words), place].filter((x): x is string => !!x);
+  return all.filter((x, i) => !all.some((y, j) => j !== i && y.includes(x) && (y.length > x.length || j < i)));
+}
+/** The words that follow a value: ", seulement : « … » et « … »". */
+export const caseText = (said: string[]): string => (said.length ? `, seulement : ${said.map((x) => `« ${x} »`).join(' et ')}` : '');
+/** Printed right after a kept value: 15 m alone would be read as the height of the whole parcel. */
+export const onlyWhere = (rule: Pick<PluRule, 'typed' | 'confirmed' | 'citation' | 'value' | 'note'>): string =>
+  (rule.confirmed && !rule.typed && rule.citation ? caseText(caseSaid(rule.citation.quote, rule.value, rule.note)) : '');
+
 export interface PluRule<T extends RuleValue = RuleValue> {
   key: RuleKey;
   /** Human label in an architect's voice (e.g. "Emprise au sol (CES)"). */

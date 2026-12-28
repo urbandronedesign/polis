@@ -4,6 +4,9 @@ import {
   isUsableForLogic,
   confirmRule,
   markUndetermined,
+  caseSaid,
+  onlyWhere,
+  placeSaid,
   type PluRule,
 } from './rules';
 import { toFeasibilityPluRules, pendingConfirmations } from './trust';
@@ -117,5 +120,29 @@ describe('feasibility payload emits only confirmed, determined rules', () => {
   it('counts pending confirmations', () => {
     const rules = [ruleB(), confirmRule(ruleB({ key: 'ces', value: 0.5, unit: '', citation: { quote: 'CES 0,5', article: 'UA 9' } }))];
     expect(pendingConfirmations(rules)).toBe(1);
+  });
+});
+
+describe('where a value holds, in the words of the passage', () => {
+  it.each([
+    ['2° Limitation des hauteurs au-delà de la bande de constructibilité principale*\nAu-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée\nà 15 mètres à partir de la surface de nivellement* de l’îlot.', 15, 'Au-delà de la bande de constructibilité principale'],
+    ['La hauteur est limitée à 12 m en bordure de voie.', 12, 'en bordure de voie'],
+    ['La hauteur est limitée à 12 m, sauf en bordure de voie.', 12, null],
+    ['En fond de parcelle, 6 m. La hauteur maximale est de 12 m.', 12, null],
+    ['La hauteur maximale est de 12,5 m.', 12.5, null],
+    ['Dans la bande de 20 m, l’emprise ne dépasse pas 60 %.', 0.6, 'Dans la bande de 20 m'],
+  ])('%s', (quote, value, said) => expect(placeSaid(quote, value)).toBe(said));
+  it.each([
+    ['2° Façades* comportant des baies* Lorsqu’une façade* à édifier en vis-à-vis d’une limite séparative* comporte une ou plusieurs baies* constituant l’éclairement premier de pièces principales*, le nu extérieur doit être implanté à une distance minimale de 6 mètres par rapport à la limite.', 6, undefined, ['Lorsqu’une façade à édifier en vis-à-vis d’une limite séparative comporte une ou plusieurs baies constituant l’éclairement premier de pièces principales']],
+    ['En cas d’implantation en retrait, le nu extérieur de la façade* doit être implanté à une distance minimale de 3 mètres par rapport à la limite séparative*.', 3, '4° Façades* ne comportant pas de baie Les façades* ne comportant pas de baie peuvent être implantées en limite', ['Façades ne comportant pas de baie', 'En cas d’implantation en retrait']],
+    ['Toutefois, lorsque la voie est étroite, le recul est de 4 m.', 4, undefined, ['lorsque la voie est étroite']],
+    ['Le recul est de 4 m, sauf lorsque la voie est étroite.', 4, undefined, []],
+    ['Le recul est de 4 m.', 4, '1° Dispositions générales En bordure de voie', []],
+  ])('says every condition: %s', (quote, value, scope, said) => expect(caseSaid(quote, value, scope)).toEqual(said));
+  it('goes with a kept value, not with a typed one, whose proof stands beside it', () => {
+    const rule = { confirmed: true, value: 12, citation: { quote: 'La hauteur est limitée à 12 m en bordure de voie.' } };
+    expect(onlyWhere(rule)).toBe(', seulement : « en bordure de voie »');
+    expect(onlyWhere({ ...rule, typed: true })).toBe('');
+    expect(onlyWhere({ ...rule, confirmed: false })).toBe('');
   });
 });
