@@ -13,10 +13,17 @@ import path from 'node:path';
 const PROTECT = (verb: 'Protect' | 'Unprotect') =>
   `$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${verb}($b,$null,'CurrentUser'))`;
 
+/**
+ * What Windows PowerShell inherits. Without `PSModulePath`: started from PowerShell 7, Polis would hand it the modules
+ * of the other version, and it could no longer load its own.
+ */
+export const forPowerShell = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
+
 function dpapi(verb: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const exe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
-    const p = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', PROTECT(verb)], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const p = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', PROTECT(verb)], { env: forPowerShell(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     let out = '';
     p.stdout.on('data', (d) => (out += d));
     p.on('error', reject);

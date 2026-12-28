@@ -1,6 +1,10 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { appFolder } from './secrets';
+import { appFolder, forPowerShell } from './secrets';
+
+it('hands Windows PowerShell nothing of PowerShell 7', () => {
+  expect(forPowerShell({ PSModulePath: 'C:/7', psmodulepath: 'x', PATH: 'p' })).toEqual({ PATH: 'p' });
+});
 
 describe('where Polis keeps its own files', () => {
   it('follows each system', () => {

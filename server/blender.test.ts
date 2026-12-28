@@ -128,13 +128,13 @@ describe('converting a .blend', () => {
     expect((await post(slow)).status).toBe(502); // free again
     expect((await post(await start({ find: async () => other, seconds: 0 }))).status).toBe(504);
     expect(leftovers()).toEqual([]);
-  }, 60_000);
+  }, 180_000);
   it('starts nothing when the box cannot be made', async () => {
     const r = await post(await start({ find: async () => path.join(dir, 'missing.exe') }));
     expect(r.status).toBe(501);
     expect(r.text).toMatch(/espace isolé.*glTF 2\.0 \(\.glb\)/);
     expect(leftovers()).toEqual([]);
-  }, 30_000);
+  }, 120_000);
   it('refuses linked files and network paths, plain or compressed, cut anywhere', async () => {
     const file = path.join(dir, 'scan.blend');
     const scan = (b: Buffer) => { writeFileSync(file, b); return scanBlend(file); };

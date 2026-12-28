@@ -10,6 +10,7 @@ import { DEFS } from '../src/chat/tooldefs';
 import { SKILLS } from '../src/skills';
 import { createMcp, type McpCall, type McpState } from './mcp';
 import { extension, stdioScript } from './mcpScript';
+import { forPowerShell } from './secrets';
 
 // Other work may slow this computer down.
 vi.setConfig({ testTimeout: 30_000 });
@@ -243,7 +244,7 @@ describe('connection to Claude', () => {
     writeFileSync(file, extension(stdioScript(path.join(dir, 'mcp'), SKILLS), SKILLS));
     const out = path.join(dir, 'out');
     if (process.platform !== 'win32') return;
-    execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Expand-Archive -LiteralPath $env:Z -DestinationPath $env:O'], { env: { ...process.env, Z: file, O: out } });
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Expand-Archive -LiteralPath $env:Z -DestinationPath $env:O'], { env: { ...forPowerShell(), Z: file, O: out } });
     const m = JSON.parse(readFileSync(path.join(out, 'manifest.json'), 'utf8'));
     expect(m).toMatchObject({ manifest_version: '0.3', name: 'polis', server: { type: 'node' } });
     expect(readFileSync(path.join(out, m.server.entry_point), 'utf8')).toContain('tools/list');

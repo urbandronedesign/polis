@@ -1,6 +1,7 @@
 /** Asks for a folder with Windows' own window, for a Polis opened in a browser (`npm start`). The page only hears what was chosen. */
 
 import { execFile } from 'node:child_process';
+import { forPowerShell } from '../secrets';
 
 const SCRIPT = `
 Add-Type -AssemblyName System.Windows.Forms
@@ -17,7 +18,7 @@ export async function pickOnWindows(title: string, button: string): Promise<stri
   try {
     const out = await new Promise<string>((ok, no) => {
       execFile('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
-        { env: { ...process.env, POLIS_ASK: `${title} (« ${button} » avec OK)` }, windowsHide: true, encoding: 'utf8' }, (e, text) => (e ? no(new Error('La fenêtre de choix n’a pas pu s’ouvrir.')) : ok(text)));
+        { env: { ...forPowerShell(), POLIS_ASK: `${title} (« ${button} » avec OK)` }, windowsHide: true, encoding: 'utf8' }, (e, text) => (e ? no(new Error('La fenêtre de choix n’a pas pu s’ouvrir.')) : ok(text)));
     });
     return out.trim() ? Buffer.from(out.trim(), 'base64').toString('utf8') : null;
   } finally {

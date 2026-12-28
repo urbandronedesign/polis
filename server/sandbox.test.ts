@@ -21,7 +21,7 @@ const run = (exe: string, args: string[], seconds = 60, signal?: AbortSignal) =>
 describe.runIf(canBox)('the box', () => {
   it('is deleted after a run, a failure and a stop, and so is the lasting one of earlier versions', async () => {
     const mine = new Set<string>();
-    const watch = setInterval(() => boxes().forEach((b) => mine.add(b)), 50);
+    const watch = setInterval(() => boxes().forEach((b) => mine.add(b)), 5);
     try {
       expect((await run(path.join(root, 'System32', 'where.exe'), ['/?'])).code).not.toBeNull();
       expect((await run(path.join(dir, 'missing.exe'), [])).code).toBeNull();
