@@ -1,0 +1,145 @@
+# Le volume
+
+L’étape « Volume » est l’atelier 2D et 3D : dessiner des volumes sur la parcelle, les comparer, voir le soleil et le vent, placer des modèles et des scans. Tout y est « Volume non vérifié au PLU » : l’atelier ne dit jamais qu’un dessin est conforme.
+
+## Ouvrir l’atelier {#volume-open}
+
+Cliquez « Volume » dans la barre des étapes. Il faut une parcelle. Au premier dessin, un volume de départ est posé sur la parcelle. Le dessin s’enregistre de lui-même, pour cette parcelle, sur cet ordinateur.
+
+Les voisins et le terrain viennent de l’IGN et arrivent après quelques secondes. Tant que « Chargement des voisins et du terrain (IGN)… » est écrit, les ombres et les coupes sont incomplètes. Les hauteurs des voisins sont approximatives : un écart de plusieurs mètres est possible. Le cadastre est indicatif, ce n’est pas un bornage.
+
+## L’écran {#volume-screen}
+
+| Zone | Contenu |
+|---|---|
+| En haut | Outils de dessin, « Mesure », « Annuler », « Rétablir », « Enregistrer », vues « Plan », « 2D + 3D », « 3D », « Vue réaliste », « Coupe » |
+| Liste à gauche | Les sujets : volumes, variantes, arbres, modèles, scans, site, données, soleil, analyses, coupe, dessins |
+| Au centre | Le plan et la vue 3D |
+| À droite | Le détail du sujet choisi |
+
+Dans la vue 3D, `N` en haut à droite et l’échelle en bas à gauche vous repèrent. Le bouton « Vue réaliste » est décrit [plus bas](#volume-google).
+
+## Dessiner {#volume-draw}
+
+| Outil | Touche | Geste |
+|---|---|---|
+| « Pousser-tirer » | `P` | Tirer un toit pour ajouter des étages, pousser un mur |
+| « Rectangle » | `R` | Un coin, puis le coin opposé |
+| « Polygone » | `L` | Un coin après l’autre ; fermez sur le premier, avec `Entrée` ou « Fermer la forme » |
+| « Déplacer » | `M` | Saisir un volume et le porter |
+| « Scinder » | `C` | Deux points d’une ligne qui traverse le volume |
+| « Mesurer » | `D` | Distance entre deux points ; angle et surface à plat à partir de trois |
+| « Planter » | `A` | Voir [les arbres](#volume-trees) |
+| « Étage seul » | `E` | Pousser un mur ne change que l’étage visé |
+
+On dessine sur le sol ou sur un toit, pas sur un mur. Pour une taille exacte, tapez les nombres : ils vont dans la case « Mesure ». Pour un rectangle, écrivez largeur et profondeur, par exemple « 12,50 × 8 », puis `Entrée`. `Échap` annule le tracé en cours.
+
+« Plusieurs », ou `Maj` + clic, choisit plusieurs volumes. « Supprimer » ou la touche `Suppr` retire ce qui est choisi. `Ctrl + Z` annule, `Ctrl + Y` rétablit.
+
+Au doigt, « Fermer la forme » et « Annuler le tracé » remplacent le clavier, et « Tourner la vue » laisse un doigt tourner la caméra.
+
+## Les poignées du volume {#volume-gizmo}
+
+Avec « Pousser-tirer » ou « Déplacer », un volume choisi montre des poignées : flèches rouge et verte pour déplacer, carrés pour étirer, poignée bleue pour monter, arc pour tourner, point blanc sur un angle.
+
+- Tirez une poignée. La valeur exacte s’écrit à côté de la main, avec ce qu’elle a accroché.
+- Cliquez une poignée, ou pressez `Entrée` dessus, pour taper une valeur. Le nombre est lu en entier ou refusé.
+- Le bouton à trois points ouvre « Réglages du gizmo » : « Axes » (« Volume », « Limite », « Rue », « Nord »), « Pivot », « En tirant » (« Déplacer » ou « Copier »), « En étirant » (« Un sens » ou « Proportions gardées »), « Accrochage ».
+
+Au clavier, `Alt` copie et `Maj` garde les proportions. Les mots « Hors de la parcelle » ou « Limite » près de la main sont des faits sur le dessin, pas un jugement de conformité.
+
+## Les commandes « Modifier » {#volume-commands}
+
+Choisissez un volume : les commandes sont à droite, sous « Modifier » (touche `O`). Une commande est un seul pas à annuler. Un bouton grisé dit au survol ce qui lui manque.
+
+| Commande | Effet |
+|---|---|
+| « + étage », « − étage » | `Page ↑`, `Page ↓` |
+| « Retrait en haut » | Les derniers étages reculent |
+| « Toit en pente » | Un ou deux pans, donnés par l’angle ou la hauteur ; « Plat » l’enlève |
+| « Cour » | Creuse une cour au milieu |
+| « Décaler le contour » | Élargit ou resserre |
+| « Dupliquer » | `Ctrl + D` |
+| « Répéter » | Copies régulières |
+| « Miroir » | Retourne selon un axe |
+| « Coller à la limite » | Amène contre le côté le plus proche de la parcelle |
+| « Unir » | Un seul volume là où ils se touchent |
+| « Creuser les autres » | Le volume choisi creuse ceux qu’il traverse |
+| « Aligner », « Espacer » | Range plusieurs volumes |
+| « Tout choisir » | `Ctrl + A` |
+| « Grouper », « Dégrouper » | `Ctrl + G`, `Ctrl + Maj + G` |
+
+Un toit en pente ne compte pas les combles dans la somme des planchers, et le vent ne voit pas la pente. Un volume posé dessus remet le toit à plat.
+
+## Les mesures {#volume-figures}
+
+Le détail donne, par volume, « Niveaux », « Hauteur d’étage », les « Murs » réglables au centimètre, « Décroché » sur un mur et « Séparer le dernier étage ». Pour l’ensemble : « Hauteur », « Emprise dessinée », « Somme des planchers », le détail par étage et « Sol fini (NGF) ».
+
+Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire, ni une capacité. Polis signale un bâtiment qui dépasse la parcelle. « Repartir d’un rectangle » et « Tout effacer » demandent une confirmation.
+
+« Cas d’essai de recul » applique une règle inventée pour essayer l’outil. Ce n’est pas le PLU de la parcelle : ne la reprenez nulle part.
+
+## Variantes et arbres {#volume-variants}
+
+### Variantes A et B {#volume-compare}
+
+« Variantes » : « Dupliquer en variante B » garde A et vous laisse modifier la copie. Deux variantes au plus. « Comparer » coupe la vue en deux avec la même caméra, la même date et la même heure, et un tableau des écarts B − A. Les heures de soleil n’y sont que si elles ont été calculées pour les deux, le même jour ; sinon « non calculé ».
+
+Sol fini, bâtiments enlevés et règles sont communs aux deux.
+
+### Arbres {#volume-trees}
+
+« Planter » : un toucher au sol plante, un toucher sur un arbre planté le choisit, un glissement le déplace. Une case vide de hauteur ou de couronne veut dire « taille supposée » : un ordre de grandeur, pas une donnée. Les arbres plantés sont en bleu.
+
+« Arbres existants » montre les arbres connus, leurs essences et les protections publiées. Des arbres privés manquent souvent. Ce que chaque protection impose est dans le document : lisez-le.
+
+## Le site autour {#volume-site}
+
+Dans « Bâtiments et terrain », choisissez « Au clic » : « Lire son toit », « Enlever ce bâtiment », « Enlever ceux de sa parcelle » ou « Enlever ceux qui se touchent », puis « Choisir sur le plan ou la 3D ». Le bâtiment existant de la parcelle est enlevé d’office ; « Revoir » le remet. Un second clic sur un bâtiment enlevé le remet.
+
+« Transports » ajoute lignes et arrêts. « Données sur la maquette » colore la maquette avec un thème à la fois : bâtiments, habitants, air et bruit, sol et eau, règles du plan. Le gris hachuré veut dire donnée absente, jamais zéro. Blanc ne veut pas dire « aucun risque ». « Rendu et images » choisit « Étude » ou « Maquette », puis « Enregistrer l’image » ou « Ajouter au dossier d’analyse ».
+
+## Soleil, vent et climat {#volume-sun}
+
+« Soleil, vent et climat » règle la date et l’heure, en heure légale, et propose sous « Carte sur le site » :
+
+| Carte | Ce qu’elle dit |
+|---|---|
+| « Heures de soleil possibles, ce jour » ou « saison ou année » | Soleil direct si le ciel est clair |
+| « Part de ciel visible » | Ce que voit un point ; pas la lumière d’une pièce |
+| « Rayonnement reçu (kWh/m²) » | Sans la lumière renvoyée par sol et façades |
+| « Confort : soleil ou ombre (heure choisie) » | Estimation de jour, pour comparer deux lieux à une heure |
+
+« Montrer » compare « Avec le projet », « État actuel » et « Parcelle vide », ou leur différence. « Compter les arbres » les ajoute. Lisez « Méthode, hypothèses et sources ».
+
+Ce sont des calculs de Polis, pas une étude réglementaire d’ensoleillement, ni un rendement photovoltaïque. La météo vient d’une station ou d’un modèle, pas de la parcelle. Aucune carte de confort la nuit, ni quand le vent pèse autant que le soleil.
+
+## Analyses du site {#volume-analyses}
+
+« Analyses du site », puis « Choisir une analyse… » : vent entre les immeubles, chemin de l’eau, soleil sur façades et toits, vues, chemin à l’ombre, forme du quartier, rues, vivre à pied, garder ou démolir, sol et plantes, relevé. Une seule colore la maquette à la fois. Ce sont des calculs approchés, à comparer entre eux, pas des études.
+
+## Coupe et dessins à l’échelle {#volume-section}
+
+« Coupe » (ou « Couper le site ») ouvre la coupe de A à A’. Tirez A, A’ ou la ligne, sur le plan ou sur la maquette, ou tapez « Longueur » et « Direction ». `Alt` empêche l’accrochage aux limites. « Coupe précédente » revient d’un geste ; `Ctrl + Z` ne la touche pas. « Regarder de l’autre côté », « Face à la rue » et « Hauteurs » (multipliées) changent la lecture.
+
+« Dessins à l’échelle » produit « Plan masse » ou « Coupe » sur feuille A4 ou A3, à l’échelle choisie, avec cartouche et « Une seule encre » si voulu. « Imprimer ou PDF » ou « SVG ». À l’impression, gardez 100 %. « Exporter en DXF » donne parcelle, voisins, terrain et volume en mètres pour Rhino ou AutoCAD.
+
+## Importer un modèle {#volume-import}
+
+Sous « Modèles importés », « Importer un modèle… » ou déposez le fichier sur la vue 3D : `.3dm` (Rhino), `.blend`, `.glb`, `.gltf` ou `.obj`, 100 Mo au plus, dix modèles au plus par parcelle. Pour un `.blend`, Blender doit être installé sur l’ordinateur ; sinon exportez en `.glb`.
+
+Coordonnées Lambert-93 ou repère du DXF de Polis : le modèle se place seul. Sinon il est centré sur la parcelle : réglez « Vers l’est », « Vers le nord », « Rotation », « Hauteur du pied », « Unité du fichier » et « Axe vertical ». Vérifiez les dimensions : un `.obj` ne dit ni son unité ni son axe. Dans Rhino, enregistrez en mode Ombré, sans « Save small ». « Supprimer ce modèle » ne touche pas votre fichier.
+
+## Scans 3D {#volume-scan}
+
+« Scan 3D », puis « Ouvrir un scan… » : splats gaussiens en `.ply` ou `.sog`. Un nuage de points ou un maillage est refusé. Le scan reste sur cet ordinateur et n’entre pas dans le fichier `.polis`, seulement son nom, son placement et ses découpes. Ne mettez pas de nom de personne dans le nom du fichier.
+
+Le scan sert à regarder, jamais à mesurer : règles, soleil, plan, coupe et exports l’ignorent. Placez-le avec « Vers l’est », « Vers le nord », « Pied du scan » et « Rotation », et mettez-le à l’échelle avec « Échelle par une distance… » en donnant une longueur connue. « Découper le scan » retire ce qui gêne sans modifier le fichier. « Hauteur incertaine, vérifiez » demande de comparer le pied des murs avec les blocs.
+
+## La vue réaliste de Google {#volume-google}
+
+« Vue réaliste » montre votre volume dans la ville 3D de Google, par CesiumJS. Il faut votre propre clé Cesium ion : « Réglages », « Clé Cesium ion », avec l’accès aux « Google Photorealistic 3D Tiles ». La clé n’est envoyée qu’à Cesium, à l’ouverture de la vue. Chaque ouverture compte ; le bouton montre le compte du mois et vous fixez une limite. Une ouverture dure environ trois heures.
+
+C’est pour regarder seulement. Les conditions de Google interdisent d’en mesurer, recopier ou tracer l’image, de la mettre dans un document, ou de la montrer à côté d’une autre carte. Ne faites pas de capture d’écran pour vos planches. Les mesures ne portent que sur vos volumes, la parcelle et les bâtiments de l’IGN.
+
+Vous pouvez y modifier le volume, choisir « Voisins jusqu’à », « Qualité », « Mon volume », « Vider la parcelle », « Marge autour » et « Décalage vertical », puis « Retour à l’atelier ». Hors de France continentale, les altitudes peuvent ne pas être calées : la parcelle et le volume ne sont alors pas affichés.

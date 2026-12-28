@@ -15,7 +15,8 @@ The only list of open work. Older plans are in [`design/archive/`](./design/arch
 - Project: Garder / Surélever / Démolir; A1 sheets; teacher's review page; Calque ([interface plan](./design/ui-rework-plan.md)).
 - Library: Bibliothèque and Sources pages; backup restored on another PC; one request per map square; two PCs on one project ([data plan](./design/data-and-assets-plan.md)).
 - Model: cutting file, then 3D-print file.
-- Release: trial build for Windows, Mac and Linux, then the first public version.
+- Connectors: vector data of a server (WFS, ArcGIS), satellite images by date (Copernicus) ([connectors](./design/pages/connectors.md)).
+- Guide: screenshots; a teacher's chapter ([guide](./design/pages/guide.md)).
 
 **Waiting for people:** trial by two students at the real table; the school's legal reading of the licence.
 

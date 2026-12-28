@@ -22,6 +22,8 @@ starts from what the site says, then volumes in 2D and 3D. Local, single-user, p
 - **Maps for boards** — 29 maps to scale (SVG or PDF, A4 to A1): built fabric, environment, transport, population, risks. Each sheet prints its sources, dates and limits; what is not covered or not retrieved is never drawn as “nothing here”.
 - **Volume workshop** — draw and push/pull floors in 2D and 3D, live sun-hours map on roofs measured by IGN, DXF export, Google's 3D city as a preview (own Cesium key).
 - **Brief review** — enter the client's programme + goal; a **local agent** flags gaps, risks, and unrealistic goals against the dossier, including a rough capacity check.
+- **Guide** — F1 opens a guide in French and English: every feature, the data sources, the methods and their limits. It works offline.
+- **Connectors** — backgrounds from your own accounts (Mapbox, MapTiler, ArcGIS, HERE…) or your school's WMS and tile servers. Keys are encrypted on your computer; for looking only.
 - **Feasibility** — the Python engine returns regulatory capacity + **bilan promoteur / residual land value** and **investment DCF/IRR**, with a **GO / MARGINAL / NO-GO** verdict, binding constraint, and sensitivity.
 
 ## Tech stack

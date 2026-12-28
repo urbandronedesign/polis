@@ -46,6 +46,8 @@ export const dataDir = (): string => process.env.POLIS_DATA_DIR ?? path.join(app
 
 export class KeyStore {
   private memory: string | null = null;
+  /** Grows at each change: a reading begun before it must not bring the old key back. */
+  private turn = 0;
   readonly encrypted: boolean;
   private file: string;
   /** `null`: in memory only, never on the disk. */
@@ -59,10 +61,12 @@ export class KeyStore {
       await mkdir(path.dirname(this.file), { recursive: true });
       await writeFile(this.file, sealed);
     }
+    this.turn++;
     this.memory = key;
   }
   async get(): Promise<string | null> {
     if (this.memory || !this.encrypted) return this.memory;
+    const turn = this.turn;
     let sealed: Buffer;
     try {
       sealed = await readFile(this.file);
@@ -70,9 +74,12 @@ export class KeyStore {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;
     }
-    return (this.memory = (await dpapi('Unprotect', sealed)).toString());
+    const key = (await dpapi('Unprotect', sealed)).toString();
+    if (turn === this.turn) this.memory = key;
+    return turn === this.turn ? key : this.memory;
   }
   async clear(): Promise<void> {
+    this.turn++;
     this.memory = null;
     if (this.encrypted) await rm(this.file, { force: true });
   }

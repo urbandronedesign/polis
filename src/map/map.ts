@@ -34,7 +34,11 @@ function baseStyle(): StyleSpecification {
   };
 }
 
-export type BaseLayer = 'plan' | 'ortho' | 'osm';
+/** `private`: the image of a connector (src/connectors), given by `showPrivate`. */
+export type BaseLayer = 'plan' | 'ortho' | 'osm' | 'private';
+
+/** What a connector lays under everything. */
+export interface PrivateBase { tiles: string; size: number; maxzoom: number; photo: boolean; credit: [text: string, href: string][]; logo?: { src: string; href: string; name: string } }
 
 export interface ParcelMap {
   map: MlMap;
@@ -44,6 +48,8 @@ export interface ParcelMap {
   /** Runs once the style is there. */
   whenReady(fn: () => void): void;
   setBase(layer: BaseLayer): void;
+  /** The background of a connector. `sign` finishes each address as it leaves; `trouble` hears of the first image refused. */
+  showPrivate(base: PrivateBase, sign: (url: string) => string, trouble: (status: number) => void): void;
   /** Turns every background grey and pale while a coloured surface lies over it; false brings the colours back. */
   quiet(on: boolean, surface?: boolean): void;
   /** Called now and each time the ground turns dark or light: names are drawn for it. */
@@ -62,6 +68,7 @@ const PARCEL_SOURCE = 'parcel';
 export const FLOORS = { areas: 'floor-areas', marked: 'floor-marked', lines: 'floor-lines', top: 'floor-top' } as const;
 const PAST = 'floor-past';
 const HISTORY = 'history';
+const PRIVATE = 'private';
 /** Enough ground around the parcel to see its street and its neighbours. */
 export const AROUND = 70;
 
@@ -82,6 +89,9 @@ const NIGHT = {
 } as const;
 
 export function createMap(container: HTMLElement): ParcelMap {
+  let own: PrivateBase | null = null;
+  let sign = (url: string) => url;
+  let trouble: ((status: number) => void) | null = null;
   const map = new maplibregl.Map({
     container,
     style: baseStyle(),
@@ -91,6 +101,7 @@ export function createMap(container: HTMLElement): ParcelMap {
     attributionControl: false,
     // Two hands sliding up laid the map down, and no button puts it straight again.
     touchPitch: false,
+    transformRequest: (url) => ({ url: sign(url) }),
   });
   ignorePalms(container, map.getCanvasContainer());
   map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
@@ -115,33 +126,61 @@ export function createMap(container: HTMLElement): ParcelMap {
   let over: string[] = [];
   const credits = () => {
     const { basemapPlan, basemapOrtho } = getSettings();
-    const ign = base === 'osm' ? past : past || /geopf|ign/.test(base === 'plan' ? basemapPlan : basemapOrtho);
-    line.replaceChildren(...creditLine([...(ign ? ['IGN'] : []), ...(base === 'osm' ? ['OpenStreetMap'] : []), ...over]).flatMap((name, i): (Node | string)[] => {
+    const ign = base === 'osm' || base === 'private' ? past : past || /geopf|ign/.test(base === 'plan' ? basemapPlan : basemapOrtho);
+    const link = (text: string, href: string) => {
+      const a = document.createElement('a');
+      Object.assign(a, { href, target: '_blank', rel: 'noopener', textContent: text });
+      // This provider wants the place in the address of its « improve this map ».
+      if (href.startsWith('https://apps.mapbox.com/feedback/')) a.addEventListener('click', () => { const c = map.getCenter(); a.href = `https://apps.mapbox.com/feedback/#/${c.lng.toFixed(5)}/${c.lat.toFixed(5)}/${map.getZoom().toFixed(1)}`; });
+      return a;
+    };
+    const mine = base === 'private' && own ? own.credit : [];
+    line.replaceChildren(...mine.flatMap(([text, href], i): (Node | string)[] => [i ? ' · ' : 'Fond : ', href ? link(text, href) : text]), ...(mine.length ? [' — '] : []), ...creditLine([...(ign ? ['IGN'] : []), ...(base === 'osm' ? ['OpenStreetMap'] : []), ...over]).flatMap((name, i): (Node | string)[] => {
       const sep = i ? ' · ' : 'Données : ';
       if (name !== OSM) return [sep, name];
-      const a = document.createElement('a');
-      Object.assign(a, { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', textContent: name });
-      return [sep, a];
+      return [sep, link(name, 'https://www.openstreetmap.org/copyright')];
     }));
   };
   credits();
   const calmed = (id: string) => {
     if (!map.getLayer(id)) return;
-    const kind = id === 'ign_ortho' || id === HISTORY ? 'photo' : 'plan';
-    const how = { ...LIVELY, ...(!paper && document.documentElement.dataset.theme === 'dark' ? NIGHT[kind] : grey ? QUIET[kind] : {}) };
+    const kind = id === 'ign_ortho' || id === HISTORY || (id === PRIVATE && own?.photo) ? 'photo' : 'plan';
+    // A background the person chose keeps its own colours, unless a coloured surface lies over it.
+    const chosen = id === PRIVATE;
+    const night = !paper && document.documentElement.dataset.theme === 'dark' && !(chosen && kind === 'plan');
+    const how = { ...LIVELY, ...(night ? NIGHT[kind] : grey && (!chosen || paper) ? QUIET[kind] : {}) };
     for (const [k, v] of Object.entries(how)) map.setPaintProperty(id, k, v);
   };
 
   const nights: ((dark: boolean) => void)[] = [];
-  const isNight = () => !paper && !past && base !== 'ortho' && document.documentElement.dataset.theme === 'dark';
+  const isNight = () => !paper && !past && base !== 'ortho' && base !== 'private' && document.documentElement.dataset.theme === 'dark';
   const calmAll = () => {
-    ['ign_plan', 'ign_ortho', 'osm', HISTORY].forEach(calmed);
+    ['ign_plan', 'ign_ortho', 'osm', PRIVATE, HISTORY].forEach(calmed);
     nights.forEach((f) => f(isNight()));
   };
 
   let ready = false;
   const pending: (() => void)[] = [];
   const whenReady = (fn: () => void) => (ready ? fn() : pending.push(fn));
+
+  const logo = document.createElement('a');
+  Object.assign(logo, { className: 'maplibregl-ctrl map-logo', target: '_blank', rel: 'noopener', hidden: true });
+  map.addControl({ onAdd: () => logo, onRemove: () => logo.remove() }, 'bottom-left');
+  const showLogo = () => {
+    const l = base === 'private' ? own?.logo : undefined;
+    logo.hidden = !l;
+    if (!l) return logo.replaceChildren();
+    logo.href = l.href;
+    const img = document.createElement('img');
+    Object.assign(img, { src: l.src, alt: l.name });
+    logo.replaceChildren(img);
+  };
+  map.on('error', (e) => {
+    if ((e as { sourceId?: string }).sourceId !== PRIVATE) return void console.warn(e.error?.message);
+    // Never the address: it carries the key.
+    trouble?.((e.error as { status?: number }).status ?? 0);
+    trouble = null;
+  });
 
   map.on('load', () => {
     map.addSource(PARCEL_SOURCE, {
@@ -211,14 +250,26 @@ export function createMap(container: HTMLElement): ParcelMap {
     },
     onNight(cb) { nights.push(cb); cb(isNight()); },
     credit(names) { over = names; credits(); },
+    showPrivate(next, how, hear) {
+      [own, sign, trouble] = [next, how, hear];
+      whenReady(() => {
+        if (map.getLayer(PRIVATE)) map.removeLayer(PRIVATE);
+        if (map.getSource(PRIVATE)) map.removeSource(PRIVATE);
+        map.addSource(PRIVATE, { type: 'raster', tiles: [next.tiles], tileSize: next.size, maxzoom: next.maxzoom });
+        map.addLayer({ id: PRIVATE, type: 'raster', source: PRIVATE }, map.getLayer(HISTORY) ? HISTORY : PAST);
+      });
+      this.setBase('private');
+    },
     setBase(layer) {
       base = layer;
       credits();
+      showLogo();
       whenReady(calmAll);
       whenReady(() => {
         map.setLayoutProperty('ign_plan', 'visibility', layer === 'plan' ? 'visible' : 'none');
         map.setLayoutProperty('ign_ortho', 'visibility', layer === 'ortho' ? 'visible' : 'none');
         map.setLayoutProperty('osm', 'visibility', layer === 'osm' ? 'visible' : 'none');
+        if (map.getLayer(PRIVATE)) map.setLayoutProperty(PRIVATE, 'visibility', layer === 'private' ? 'visible' : 'none');
       });
     },
     showHistory(period, opacity) {

@@ -56,6 +56,7 @@ import { keepPlace, readPlace } from './place';
 import { leavePages, watchCover } from './ui/page';
 import { mountKeys, showKeys } from './ui/keys';
 import { createRuleActions } from './ui/ruleActions';
+import { chapterFor, openGuide, toggleGuide } from './help/guide';
 import { mountSearch } from './ui/search';
 
 // Earlier versions left the Cesium key readable in the browser.
@@ -164,6 +165,7 @@ const shell = mountShell([
     { label: 'Exporter l’analyse en Markdown', off: none, run: () => handlers.onDownloadMd() },
     { label: 'Exporter le volume en DXF', off: () => !openWorkshopHandle(), run: () => openWorkshopHandle()?.dxf?.() },
     null,
+    { label: 'Connecteurs : Mapbox, MapTiler, serveurs WMS…', run: () => void withConnectors().then((c) => c.openConnectors()) },
     { label: 'Réglages…', run: () => openSettings() },
     ...inApp(
       { label: 'Mes données…', run: () => askApp('data') },
@@ -189,6 +191,7 @@ const shell = mountShell([
     ),
   ]],
   ['Aide', () => [
+    { label: 'Guide de Polis', key: 'F1', run: () => openGuide(chapterFor(stepNow())) },
     { label: 'Raccourcis du clavier', run: () => showKeys() },
     { label: 'Réglages de l’assistant…', run: () => openSettings('chat') },
     ...inApp(null, { label: `Rechercher une mise à jour… (version ${version})`, run: () => askApp('update') }),
@@ -224,6 +227,14 @@ function sayNoParcel(): void {
 sayNoParcel();
 watchCover();
 mountKeys();
+/** The step on the screen, for the chapter of the guide. A page of the rail (Planches) is none of them. */
+const stepNow = (): string => (document.querySelector('dialog.page[data-rail][open]') ? '' : document.getElementById('workshop') ? 'volume' : state.view);
+// On the window and first: F1 is the browser's help, and the workshop listens to the keys too.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  e.preventDefault();
+  if (!e.repeat && !document.querySelector('dialog:modal')) toggleGuide(stepNow());
+}, { capture: true });
 
 /** The charts under the map. Closed, or opened again when the measures arrive. */
 let chartsOf: SiteData['climate'] | null = null;
@@ -747,6 +758,11 @@ document.querySelectorAll<HTMLButtonElement>('.baselayer [data-base]').forEach((
     parcelMap.setBase(btn.dataset.base as BaseLayer);
   });
 });
+
+// Private backgrounds (src/connectors): nothing is loaded, nor asked for, before the first use.
+let connectors: Promise<ReturnType<typeof import('./connectors/panel').mountConnectors>> | null = null;
+const withConnectors = () => (connectors ??= import('./connectors/panel').then((m) => m.mountConnectors(document.getElementById('connectors') as HTMLButtonElement, parcelMap)));
+document.getElementById('connectors')!.addEventListener('click', () => void withConnectors().then((c) => c.pick()));
 
 watchInput();
 mountHistory(document.querySelector<HTMLElement>('.stage')!, document.querySelector<HTMLElement>('.baselayer')!, parcelMap);

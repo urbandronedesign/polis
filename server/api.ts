@@ -6,6 +6,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createAssistant } from './assistant';
 import { blenderRoute } from './blender';
+import { connectorsRoute } from './connectors';
 import { BadRequest, getReglementPdf, parseReglementRequest } from './gpuArchive';
 import type { Lab } from './lab';
 import { labOllama } from './labOllama';
@@ -37,7 +38,7 @@ const reglement: Route = async (_req, res, query) => {
 };
 
 /** `services` is replaced in tests only. With `lab`, its gate has already let the request in. */
-export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab, { assistant = createAssistant(lab ? new KeyStore(null) : undefined, { lab: !!lab }), mcp = lab ? null : createMcp(), session = createSession(), library = lab ? null : libraryRoute(() => openLibrary(libraryDir()), () => placeOf(libraryDir()), libraryDir), sources = sourcesRoute(), linked = lab ? null : linkedRoute() } = {}) {
+export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab, { assistant = createAssistant(lab ? new KeyStore(null) : undefined, { lab: !!lab }), mcp = lab ? null : createMcp(), session = createSession(), library = lab ? null : libraryRoute(() => openLibrary(libraryDir()), () => placeOf(libraryDir()), libraryDir), sources = sourcesRoute(), linked = lab ? null : linkedRoute(), connectors = lab ? null : connectorsRoute() } = {}) {
   const guard = lab ? (_q: IncomingMessage, _s: ServerResponse, next: () => void) => next() : session.guard;
   const about: Route = async (_req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -61,6 +62,7 @@ export function createApi(services = SERVICES, store = new KeyStore(), lab?: Lab
       if (library && (path === '/api/library' || path.startsWith('/api/library/'))) return void library(url.slice('/api/library'.length), req, res);
       if (linked && path.startsWith('/api/linked/')) return void linked(url.slice('/api/linked'.length), req, res);
       if (path.startsWith('/api/sources/')) return void sources(url.slice('/api/sources'.length), req, res);
+      if (connectors && (path === '/api/connectors' || path.startsWith('/api/connectors/'))) return void connectors(path.slice('/api/connectors'.length), req, res);
       if (Object.hasOwn(routes, path)) return void routes[path](req, res, new URLSearchParams(cut < 0 ? '' : url.slice(cut)));
       if (path === '/api/assistant' || path.startsWith('/api/assistant/')) return void assistant(url.slice('/api/assistant'.length), req, res);
       if (mcp && (path === '/api/mcp' || path.startsWith('/api/mcp/'))) return mcp.page(url.slice('/api/mcp'.length), req, res);

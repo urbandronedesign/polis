@@ -1,0 +1,40 @@
+/* Private map services: the short list beside the backgrounds, and the page that sets them up */
+.cx-menu { position: fixed; inset: auto; margin: 0; width: min(320px, calc(100vw - 16px)); padding: var(--sp-12); overflow-y: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--hairline-2); border-radius: var(--r-input); box-shadow: var(--shadow); }
+.cx-menu section { margin-bottom: var(--sp-12); }
+.cx-menu h3 { margin: 0 0 var(--sp-4); font-size: var(--text-m); font-weight: 600; }
+.cx-menu > .btn { width: 100%; }
+.cx-pick { display: block; width: 100%; min-height: 32px; padding: var(--sp-6) var(--sp-10); text-align: left; border: 0; border-radius: var(--r-card); background: none; color: var(--ink); overflow-wrap: anywhere; }
+.cx-pick:hover, .cx-pick[aria-pressed='true'] { background: var(--accent-tint); }
+.cx-pick[aria-pressed='true'] { font-weight: 600; }
+.cx-note { margin: 0 0 var(--sp-10); padding: var(--sp-8) var(--sp-10); border-left: 3px solid var(--marginal); background: var(--marginal-tint); font-size: var(--text-m); }
+
+dialog.page > .cx-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-20) var(--sp-24) var(--sp-32); }
+.cx-body > h2 { margin: var(--sp-24) 0 var(--sp-4); font-size: var(--text-title); font-weight: 600; }
+.cx-lead { max-width: 75ch; margin: 0; font-size: var(--text-l); line-height: 1.5; }
+.cx-body > .srcline { max-width: 85ch; }
+.cx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--sp-14); align-items: start; }
+.cx-card { display: grid; gap: var(--sp-8); padding: var(--sp-14); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); font-size: var(--text-m); line-height: 1.45; }
+.cx-card.on { border-color: var(--accent); }
+.cx-card > :is(h3, p), .cx-linked p { margin: 0; }
+.cx-card h3 { display: flex; align-items: baseline; gap: var(--sp-8); font-size: var(--text-xl); font-weight: 600; }
+.cx-on { font-size: var(--text-s); font-weight: 500; color: var(--go); }
+.cx-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-4) var(--sp-12); margin: 0; }
+.cx-facts dt { color: var(--muted); }
+.cx-facts dd { margin: 0; }
+.cx-links a { color: var(--accent-ink); }
+.cx-card label { display: block; margin-bottom: var(--sp-4); font-size: var(--text-s); color: var(--muted); }
+.cx-card form, .cx-linked { display: grid; gap: var(--sp-8); }
+.cx-linked { padding-top: var(--sp-10); border-top: 1px solid var(--hairline); }
+.cx-field[hidden] { display: none; }
+.cx-field .inp { width: 100%; }
+.cx-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.cx-row > .inp { flex: 1 1 140px; min-width: 0; }
+.cx-row > :is(span, .cx-name) { flex: 1 1 140px; color: var(--muted); overflow-wrap: anywhere; }
+.cx-status { min-height: 1.45em; color: var(--ink); }
+.cx-status:empty { display: none; }
+
+/* A provider's logo stays on its map, unchanged: its conditions ask for it */
+.maplibregl-ctrl.map-logo { display: block; line-height: 0; }
+.maplibregl-ctrl.map-logo[hidden] { display: none; }
+.map-logo img { height: 23px; width: auto; }
+:root[data-input='touch'] .cx-pick { min-height: 44px; }
