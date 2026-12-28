@@ -4,7 +4,7 @@
  */
 
 import { el } from './dom';
-import { BRIEF_MAX, roomsTotal, type Brief, type BriefUse, type Room } from '../brief/brief';
+import { BRIEF_MAX, roomsTotal, USE_LABELS, type Brief, type Room } from '../brief/brief';
 import type { BriefReview, RedFlag } from '../agent/review';
 import { SHOW_CAPACITY } from '../config';
 import type { RoughVerdict } from '../brief/capacity';
@@ -22,14 +22,6 @@ export interface BriefHandlers {
   onExportConfig(): void;
   onBack(): void;
 }
-
-const USE_LABELS: Record<BriefUse, string> = {
-  residential_sale: 'Logement (vente)',
-  residential_rent: 'Logement (locatif)',
-  office: 'Bureau',
-  retail: 'Commerce',
-  mixed: 'Mixte',
-};
 
 const VERDICT_LABEL: Record<RoughVerdict, string> = {
   fits: 'Tient',

@@ -7,6 +7,13 @@
 import { keep } from '../data/keep';
 
 export type BriefUse = 'residential_sale' | 'residential_rent' | 'office' | 'retail' | 'mixed';
+export const USE_LABELS: Record<BriefUse, string> = {
+  residential_sale: 'Logement (vente)',
+  residential_rent: 'Logement (locatif)',
+  office: 'Bureau',
+  retail: 'Commerce',
+  mixed: 'Mixte',
+};
 
 /** One room or use asked for: useful floor area, not surface de plancher. */
 export interface Room {

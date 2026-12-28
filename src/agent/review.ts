@@ -9,7 +9,7 @@
  */
 
 import { RISKS_MISSING } from '../site/wording';
-import { roomsTotal, type Brief, type BriefUse } from '../brief/brief';
+import { roomsTotal, USE_LABELS, type Brief } from '../brief/brief';
 import { roughCapacity, type RoughCapacity } from '../brief/capacity';
 import { onlyWhere, type PluRule, type RuleKey } from '../plu/rules';
 import { typedMark } from '../plu/typed';
@@ -45,14 +45,6 @@ export interface ReviewContext {
   terrainAreaM2: number;
   site: SiteData | null;
 }
-
-const USE_TO_PRODUCT: Record<BriefUse, string> = {
-  residential_sale: 'residential_sale',
-  residential_rent: 'residential_rent',
-  office: 'office',
-  retail: 'retail',
-  mixed: 'residential_sale',
-};
 
 /** Deterministic red-flag review — the tested backbone (no LLM). */
 export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): BriefReview {
@@ -128,10 +120,10 @@ export function reviewBrief(ctx: ReviewContext, showCapacity = SHOW_CAPACITY): B
     });
   }
 
-  // 5. Allowed use
-  const product = brief.use && USE_TO_PRODUCT[brief.use];
-  if (product && rules.destinations_autorisees && rules.destinations_autorisees.length && !rules.destinations_autorisees.includes(product)) {
-    flags.push({ severity: 'high', title: 'Destination non autorisée', detail: `L’usage « ${brief.use} » n’est pas dans les destinations autorisées (${origin('destinations_autorisees', 'confirmées')}).` });
+  // 5. Use. The règlement speaks in its own words and the brief in five of ours: Polis puts them side by side, and says nothing more.
+  const uses = rules.destinations_autorisees;
+  if (brief.use && uses?.length) {
+    flags.push({ severity: 'medium', title: 'Destination à comparer', detail: `Vous avez choisi « ${USE_LABELS[brief.use]} ». La règle retenue dit : « ${uses.join(', ')} » (${origin('destinations_autorisees', 'confirmée')}). Comparez avec l’article : Polis ne tranche pas.` });
   }
 
   // 6. RNU

@@ -80,9 +80,13 @@ describe('reviewBrief — deterministic red-flags', () => {
     expect(r.flags.some((f) => f.title.includes('RNU'))).toBe(true);
   });
 
-  it('flags disallowed destination', () => {
-    const r = reviewBrief(ctx({ brief: { ...blankBrief('p'), use: 'residential_sale' }, rules: { ces: 0.5, hauteur_max_m: 12, destinations_autorisees: ['office'] } }), true);
-    expect(r.flags.some((f) => f.title.includes('Destination'))).toBe(true);
+  it('puts the use beside the words of the règlement, and decides nothing', () => {
+    const r = reviewBrief(ctx({ brief: { ...blankBrief('p'), use: 'residential_sale' }, rules: { ces: 0.5, hauteur_max_m: 12, destinations_autorisees: ['habitation', 'commerces'] } }), true);
+    const f = r.flags.find((x) => x.title.includes('Destination'))!;
+    expect(f).toMatchObject({ severity: 'medium', title: 'Destination à comparer' });
+    expect(f.detail).toContain('« Logement (vente) »');
+    expect(f.detail).toContain('« habitation, commerces »');
+    expect(JSON.stringify(r.flags)).not.toMatch(/non autorisée|residential/);
   });
 
   it('orders flags high-severity first', () => {
