@@ -19,9 +19,7 @@ import { hourlyTempAt, windAt } from './data/wind';
 import { climateAt } from './data/climate';
 import { centroid } from './data/geometry';
 import { fetchSiteData, type SiteData } from './site/site';
-import { reglementFromGpu } from './plu/gpu';
 import { printDossier, downloadDossierMarkdown, downloadJson } from './report/export';
-import { confirmRule, markUndetermined } from './plu/rules';
 import { toFeasibilityPluRules } from './plu/trust';
 import { gateway } from './data/gateway';
 import { renderRulesPanel, renderSitePanel, renderSynthesis, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
@@ -34,9 +32,7 @@ import { openWorkshopHandle } from './volume/handle';
 import { askLab } from './config';
 import { choicesOf } from './kb/choices';
 import { kb } from './kb/store';
-import { reglementReader } from './plu/reglement';
-import { cannotType, checkTyped, keepScan, rulesOf, scanText, type KeptRule } from './plu/typed';
-import { retainReading } from './plu/readings';
+import { rulesOf } from './plu/typed';
 import { blankBrief, loadBrief, saveBrief, type Brief } from './brief/brief';
 import { SHOW_CAPACITY } from './config';
 import { buildFeasibilityConfig } from './brief/feasibilityConfig';
@@ -51,13 +47,15 @@ import { mountField } from './fielddata';
 import { library } from './library/client';
 import { createDesk } from './library/desk';
 import { ELSEWHERE, takeParcel } from './library/window';
-import { applyKept, judge, setTyped, typedOf } from './project/kept';
+import { applyKept } from './project/kept';
 import { openOn, workKey } from './project/pointer';
 import { mountProjects } from './library/screens';
 import { moveOldKey } from './realistic/key';
 import { keepPlace, readPlace } from './place';
 import { leavePages, watchCover } from './ui/page';
-import { mountKeys } from './ui/keys';
+import { mountKeys, showKeys } from './ui/keys';
+import { createRuleActions } from './ui/ruleActions';
+import { mountSearch } from './ui/search';
 
 // Earlier versions left the Cesium key readable in the browser.
 void moveOldKey().catch(() => {});
@@ -180,16 +178,6 @@ const shell = mountShell([
   ]],
 ]);
 const table = mountTable({ turnMap: () => { parcelMap.map.rotateTo(parcelMap.map.getBearing() + 180); } });
-
-function showKeys(): void {
-  const keys: [string, string][] = [['Ctrl + K', 'chercher une adresse'], ['Ctrl + J', 'ouvrir l’assistant'], ['Ctrl + S', 'enregistrer le projet'], ['Ctrl + O', 'ouvrir un fichier .polis'], ['Alt + 1 à 5', 'aller à une étape'], ['F6, Maj + F6', 'passer d’une zone de l’écran à la suivante, ou à la précédente'], ['Alt + T', 'aller aux outils de l’étape'], ['Flèches gauche et droite', 'passer d’un outil au suivant'], ['Ctrl + Z, Ctrl + Y', 'annuler, rétablir dans l’atelier'], ['Échap', 'annuler ce qui est en cours']];
-  const box = el('dialog', { class: 'modal', 'aria-labelledby': 'keys-title' }, el('h2', { id: 'keys-title' }, 'Raccourcis du clavier'),
-    ...keys.map(([k, v]) => el('div', { class: 'kv' }, el('span', { class: 'v' }, k), el('span', {}, v))),
-    el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Fermer')));
-  box.addEventListener('close', () => box.remove());
-  document.body.append(box);
-  box.showModal();
-}
 
 const frameOn = (metres: number) => { if (state.dossier) parcelMap.frameParcel(state.dossier.parcel.geometry, metres); };
 const readRules = tool('Récupérer le règlement', 'M12 4v11M8 11l4 4 4-4M5 20h14', () => {
@@ -323,54 +311,10 @@ function openMaps(first?: string): void {
     .catch((e: Error) => alert(`Cartes indisponibles : ${e.message}`));
 }
 
+const rules = createRuleActions({ current: () => state.dossier, changed: rerender, persist: persistZoneToKb, replacing: () => desk.replacing });
+const { textOf } = rules;
 const handlers: DossierHandlers = {
-  onFetchFromGpu: () => reader.fetchFromGpu(),
-  onFindPassage: (words) => reader.find(words),
-  onRetain(key, index, applies, atTable) {
-    const d = state.dossier;
-    if (!d) return;
-    const source = { documentTitle: d.tierA.partition, url: d.tierA.citation.url };
-    d.rules = d.rules.map((r) => (r.key === key ? retainReading(r, index, source, applies, atTable) : r));
-    persistZoneToKb();
-    rerender();
-  },
-  onConfirm(key, atTable) {
-    if (!state.dossier) return;
-    state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? confirmRule(r, atTable) : r));
-    persistZoneToKb();
-    rerender();
-  },
-  onUndetermined(key) {
-    if (!state.dossier) return;
-    state.dossier.rules = state.dossier.rules.map((r) => (r.key === key ? markUndetermined(r) : r));
-    persistZoneToKb();
-    rerender();
-  },
-  async onCheckTyped(f) {
-    const d = state.dossier!;
-    return checkTyped(f, await textOf(d), d);
-  },
-  async onSaveTyped(f, atTable, ticked) {
-    const d = state.dossier;
-    const { gpuDocId, zoneCode } = d?.tierA ?? {};
-    if (!d || !gpuDocId || !zoneCode || cannotType(d)) return 'Aucune règle ne peut être saisie sur cette parcelle.';
-    const key = workKey(d.parcel.id);
-    const { errors, ticks, scan } = checkTyped(f, await textOf(d), d);
-    if (state.dossier !== d || workKey(d.parcel.id) !== key) return 'Un autre projet a été ouvert.';
-    const [error] = Object.values(errors);
-    if (error) return error;
-    if (ticks.some((t) => !ticked.includes(t.said))) return 'Un point à vérifier a changé. Contrôlez de nouveau la règle.';
-    const entry = { ...f, documentId: gpuDocId, zoneCode, confirmed: !scan, ticks: ticks.map((t) => t.said), ...(atTable ? { atTable: true } : {}) } as KeptRule;
-    return (await keepTyped(d, [...typedOf(d).filter((t) => t.key !== entry.key), entry])) ? null : 'Mémoire du navigateur pleine : la règle n’a pas pu être enregistrée.';
-  },
-  onConfirmTyped(key, atTable, ticked) {
-    const d = state.dossier;
-    if (d) void keepTyped(d, typedOf(d).map((t) => (t.key === key ? { ...t, confirmed: true, atTable: atTable || undefined, ticks: ticked } : t)));
-  },
-  onRemoveTyped(key) {
-    const d = state.dossier;
-    if (d) void keepTyped(d, typedOf(d).filter((t) => t.key !== key));
-  },
+  ...rules.handlers,
   onStreetWidth(m) {
     const d = state.dossier;
     if (!d) return;
@@ -391,29 +335,6 @@ const handlers: DossierHandlers = {
     if (state.dossier) downloadDossierMarkdown(state.dossier, state.site, state.review);
   },
 };
-
-// --- rules typed by a person (plu/typed.ts) --------------------------------
-
-/** The last document read: the browser may still be saving it. */
-let lastText: { id: string; text: string } | null = null;
-async function textOf(d: ParcelDossier): Promise<string | undefined> {
-  const id = d.tierA.gpuDocId;
-  if (!id) return undefined;
-  return lastText?.id === id ? lastText.text : (await kb.getCachedText(id)) ?? scanText(id);
-}
-/** False, and nothing changed, when the browser is full. */
-async function keepTyped(d: ParcelDossier, entries: KeptRule[]): Promise<boolean> {
-  // While another project is being opened, what is on the screen is still the one before.
-  if (desk.replacing || !(await setTyped(d, entries, textOf))) return false;
-  if (state.dossier === d) rerender();
-  return true;
-}
-async function textArrived(): Promise<void> {
-  const d = state.dossier;
-  if (!d?.typed?.length) return;
-  await judge(d, typedOf(d), textOf);
-  if (state.dossier === d) rerender();
-}
 
 // --- brief step (Milestone D) ----------------------------------------------
 
@@ -651,17 +572,6 @@ for (const type of ['dragover', 'drop'] as const) {
   });
 }
 
-/** Fetching and reading the règlement, always for the dossier it started with. */
-const reader = reglementReader({
-  current: () => state.dossier,
-  cachedText: async (id) => (lastText?.id === id ? lastText.text : kb.getCachedText(id)),
-  saveText: (id, text) => { lastText = { id, text }; void kb.saveCachedText(id, text); void textArrived(); },
-  saveScan: (id, pages) => { keepScan(id, pages); void textArrived(); },
-  fromGpu: reglementFromGpu,
-  say: (message) => alert(message),
-  changed: () => { persistZoneToKb(); rerender(); },
-});
-
 /** Persist the current zone's rule snapshot to the KB (process a PLU once). */
 function persistZoneToKb(): void {
   const d = state.dossier;
@@ -804,78 +714,10 @@ parcelMap.onPick((lon, lat) => {
 
 // --- search ----------------------------------------------------------------
 
-let searchTimer: number | undefined;
-/** Enter came before the results of what is typed: open the first one when they arrive. */
-let enterWaits = false;
-searchInput.addEventListener('keydown', (e) => {
-  const list = [...searchResults.querySelectorAll<HTMLElement>('li:not(.note)')];
-  if (e.key === 'Enter' && !list.length) enterWaits = true;
-  if (e.key === 'Escape' && !searchResults.hidden) { e.preventDefault(); searchResults.hidden = true; }
-  if (searchResults.hidden || !list.length) return;
-  const at = list.findIndex((x) => x.ariaSelected === 'true');
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    list[Math.max(at, 0)].click();
-  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault();
-    const next = e.key === 'ArrowDown' ? (at + 1) % list.length : (at <= 0 ? list.length : at) - 1;
-    list.forEach((x, k) => { x.ariaSelected = String(k === next); });
-  }
-});
-
-searchInput.addEventListener('input', () => {
-  window.clearTimeout(searchTimer);
-  const q = searchInput.value;
-  // The list of the previous words must not be opened by mistake.
-  searchResults.replaceChildren();
-  searchResults.hidden = true;
-  enterWaits = false;
-  searchTimer = window.setTimeout(async () => {
-    if (q.trim().length < 3) {
-      searchResults.hidden = true;
-      return;
-    }
-    try {
-      const hits = await geocode(q);
-      if (searchInput.value !== q) return; // a slow answer to older words
-      searchResults.replaceChildren();
-      for (const h of hits) {
-        const li = document.createElement('li');
-        li.textContent = h.label;
-        li.addEventListener('click', () => {
-          searchInput.value = h.label;
-          searched = { label: h.label, lon: h.lon, lat: h.lat };
-          searchResults.hidden = true;
-          screens.leave();
-          void selectAt(h.lon, h.lat);
-        });
-        searchResults.append(li);
-      }
-      searchResults.hidden = hits.length === 0;
-      if (!hits.length) sayNoResult('Aucune adresse trouvée', 'status');
-      if (enterWaits) (searchResults.firstElementChild as HTMLElement | null)?.click();
-      enterWaits = false;
-    } catch {
-      if (searchInput.value === q) sayNoResult('Pas de connexion : la recherche d’adresse a besoin d’internet', 'alert');
-    }
-  }, 250);
-});
-
-/** A line of the list that says why there is nothing to choose. */
-function sayNoResult(text: string, role: 'status' | 'alert'): void {
-  const said = el('span', { role });
-  searchResults.replaceChildren(el('li', { class: 'note' }, said));
-  searchResults.hidden = false;
-  requestAnimationFrame(() => { said.textContent = text; }); // written once it is there, so that it is announced
-}
-
-searchForm.addEventListener('submit', (e) => e.preventDefault());
-document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    searchInput.focus();
-    searchInput.select();
-  }
+mountSearch(searchForm, searchInput, searchResults, (hit) => {
+  searched = hit;
+  screens.leave();
+  void selectAt(hit.lon, hit.lat);
 });
 
 // --- base layer toggle -----------------------------------------------------

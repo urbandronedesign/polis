@@ -3,6 +3,8 @@
  * the arrows from tool to tool inside a toolbar.
  */
 
+import { el } from './dom';
+
 /** The region after `at` (-1: the focus is in none), round and round. */
 export const nextRegion = (count: number, at: number, back: boolean): number =>
   at < 0 ? (back ? count - 1 : 0) : (at + (back ? count - 1 : 1)) % count;
@@ -59,4 +61,15 @@ export function mountKeys(): void {
     e.preventDefault();
     e.stopPropagation();
   }, { capture: true });
+}
+
+/** « Aide »: the list of shortcuts. */
+export function showKeys(): void {
+  const keys: [string, string][] = [['Ctrl + K', 'chercher une adresse'], ['Ctrl + J', 'ouvrir l’assistant'], ['Ctrl + S', 'enregistrer le projet'], ['Ctrl + O', 'ouvrir un fichier .polis'], ['Alt + 1 à 5', 'aller à une étape'], ['F6, Maj + F6', 'passer d’une zone de l’écran à la suivante, ou à la précédente'], ['Alt + T', 'aller aux outils de l’étape'], ['Flèches gauche et droite', 'passer d’un outil au suivant'], ['Ctrl + Z, Ctrl + Y', 'annuler, rétablir dans l’atelier'], ['Échap', 'annuler ce qui est en cours']];
+  const box = el('dialog', { class: 'modal', 'aria-labelledby': 'keys-title' }, el('h2', { id: 'keys-title' }, 'Raccourcis du clavier'),
+    ...keys.map(([k, v]) => el('div', { class: 'kv' }, el('span', { class: 'v' }, k), el('span', {}, v))),
+    el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Fermer')));
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box);
+  box.showModal();
 }

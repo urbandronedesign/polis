@@ -8,8 +8,7 @@
 The only list of open work. Older plans are in [`design/archive/`](./design/archive/README.md). Milestones A to D below are built.
 
 **Decided, in this order** ([details](./design/plan-2026-12-28.md))
-1. Cleaning: large files still to split (`workshop.ts`, `main.ts`, `tools3d.ts`, `ui/chat.ts`).
-2. Import of a whole Rhino project. Waits for one or two real student files.
+1. Import of a whole Rhino project. Waits for one or two real student files.
 
 **Planned, each to be confirmed before it starts**
 - PLU: several values for one rule; Nantes « À vérifier » boxes folded; the check of the written conclusion; fewer right sentences withheld by the assistant (20 to 25 %, target 5 %).

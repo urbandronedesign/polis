@@ -12,99 +12,18 @@ import { togglePick } from './commands';
 import { faceOf } from './mesh3d';
 import { createGestures } from './gesture';
 import { createGizmo, type Gizmo, type GizmoHost } from './gizmo';
-import type { Model, Pick } from './model';
+import type { Pick } from './model';
 import { createOp, idsOf, m2, pickOf as picked, type OpContext, type Value } from './ops';
 import { catchPoint, refsOf, type Guide, type Refs } from './refs';
 import { edge, isValid } from './shape';
 import { PLANT_HINT, planterOf } from './plant-tool';
-import type { Neighbour } from './site3d';
+import { createMeasure } from './measure-tool';
+import { createPlantPick, offLine } from './plant-pick';
+import { HINT, REST_HINT, TOUCH_HINT, type Mark, type Rest, type Stage, type Tool } from './tool-types';
 import { isTouch, leapt, path, rests, slop, usesFingers } from '../ui/touch';
 import { extent, longestDir, rectangle, squared, type Snap } from './snap';
 
-export type Tool = 'push' | 'rect' | 'poly' | 'move' | 'split' | 'measure' | 'plant';
-
-export interface ToolHooks {
-  onTool(tool: Tool): void;
-  onHint(text: string): void;
-  onMeasure(text: string): void;
-  /** Corners placed so far: what the keyboard does (Entrée, Échap) then needs buttons too. */
-  onDrawing?(corners: number): void;
-  /** Several volumes are being picked one after the other, without Maj. */
-  onMany?(on: boolean): void;
-  /** One finger turns the view, whatever the tool. */
-  onTurning?(on: boolean): void;
-}
-
-/** What the tools draw over the building; heights in metres above its lowest floor. */
-export type Mark =
-  | { kind: 'wall'; a: Pt; b: Pt; z0: number; z1: number }
-  | { kind: 'flat'; rings: Pt[][]; z: number }
-  | { kind: 'outline'; ring: Pt[]; z: number }
-  | { kind: 'point'; p: Pt; z: number };
-
-/** A 3D view the tools can work in. Rays and meshes use x = east, y = up, z = south, in metres. */
-export interface Stage {
-  canvas: HTMLCanvasElement;
-  model: Model;
-  parcel: Pt[];
-  /** All the rings of the parcel: its other parts, and other people's land inside it. */
-  land?: Pt[][];
-  /** Points the raycaster through a pixel of the page. */
-  aim(ray: THREE.Raycaster, clientX: number, clientY: number): void;
-  /** Size of one pixel, in metres, at a point. */
-  pixelSize(at: THREE.Vector3): number;
-  /** One mesh per block, `userData.block` = its id. */
-  volumes(): THREE.Object3D[];
-  /** Ground and neighbours, when they should hide what is behind them. */
-  context(): THREE.Object3D[];
-  /** Height of the building's lowest floor in this view. */
-  base(): number;
-  /** Stops the camera while a face is dragged. */
-  holdCamera(held: boolean): void;
-  /** While drawing, the left button draws and the right one turns the view. */
-  drawButtons(on: boolean): void;
-  /** A finger the tools had taken is for the camera after all: a second one came to pinch with it. */
-  giveFinger?(e: PointerEvent): void;
-  show(marks: Mark[]): void;
-  hooks: ToolHooks;
-  /** For the gizmo: an element of the same size over the view, where a point is on the page (null behind), and each image drawn. */
-  over?: HTMLElement;
-  screen?(p: Pt, up: number): [number, number] | null;
-  onDraw?(f: () => void): () => void;
-  /** IGN's buildings around. Never anything taken from Google's tiles. */
-  neighbours?(): Neighbour[];
-  /** Direction of the street before the parcel, when it can be known. */
-  street?(): Promise<Pt | null>;
-  /** The picture behind belongs to someone else (Google): only our own points are measured. */
-  ownOnly?: boolean;
-}
-
-
-const HINT: Record<Tool, string> = {
-  push: 'Cliquez un toit pour le volume, un mur ou un angle pour le modifier seul. Tirez pour pousser. Maj : en choisir plusieurs.',
-  rect: 'Cliquez un premier coin, sur le sol ou sur un toit. Clic droit : tourner la vue.',
-  poly: 'Cliquez les coins un par un, sur le sol ou sur un toit. Clic droit : tourner la vue.',
-  move: 'Faites glisser un volume. Ce qui est posé dessus suit.',
-  split: 'Cliquez deux points sur le toit : le volume est scindé le long de cette ligne.',
-  measure: 'Cliquez deux points pour une distance, trois pour un angle et une surface. Échap : recommencer.',
-  plant: '', // PLANT_HINT, said by the plan too
-};
-/** Said to a finger, which has no right button. */
-const TOUCH_HINT: Partial<Record<Tool, string>> = {
-  push: 'Touchez un toit pour choisir le volume, un mur ou un angle pour le modifier seul. Deux doigts : la vue.',
-  measure: 'Touchez deux points pour une distance, trois pour un angle et une surface.',
-  split: 'Touchez deux points sur le toit : le volume est scindé le long de cette ligne.',
-  rect: 'Touchez un premier coin, puis l’autre, ou faites glisser. Deux doigts : déplacer et zoomer.',
-  poly: 'Touchez les coins un par un, sur le sol ou sur un toit. Deux doigts : déplacer et zoomer.',
-};
-
-/** Why the tools rest: points are taken on the scan, or one of its crops is drawn on the plan. */
-export type Rest = 'point' | 'crop' | 'compare';
-const REST_HINT: Record<Rest, string> = {
-  point: 'Touchez un point du scan. Glisser tourne la vue ; les outils de dessin attendent.',
-  crop: 'Découpe du scan : dessinez-la sur le plan. Ici, glisser tourne la vue ; les outils de dessin attendent.',
-  compare: 'Comparaison de deux variantes : on regarde, on ne dessine pas.',
-};
+export type { Mark, Rest, Stage, Tool, ToolHooks } from './tool-types';
 
 type Hit = { block: Block; face: ReturnType<typeof faceOf>; level: number; point: THREE.Vector3 };
 type Drawing = { z: number; host: Block | null; dir: Pt; pts: Pt[]; end: Snap | null; down: [number, number] | null };
@@ -139,7 +58,6 @@ export function createTools(h: Stage) {
   let many = false;
   /** The last press that picked something: a second one, at once, takes the whole volume. */
   let tapped: { t: number; at: [number, number]; block: number } | null = null;
-  let measured: { p: Pt; z: number }[] = [];
   let gizmo: Gizmo | null = null;
   const gestures = createGestures(model, (live) => {
     if (live) {
@@ -345,117 +263,9 @@ export function createTools(h: Stage) {
   }
 
   // --- measuring -------------------------------------------------------------
-  /** A corner or a middle near the pointer, on the ground, a floor or a roof; else the surface under it. */
-  function measurePoint(e: { clientX: number; clientY: number }): { p: Pt; z: number; label?: string } | null {
-    aim(e);
-    const hit = ray.intersectObjects([...h.volumes(), ...h.context()], false)[0];
-    const ground = hit ? null : onPlane(0);
-    const far = hit?.distance ?? ground?.distanceTo(ray.ray.origin) ?? 900;
-    let best: { p: Pt; z: number; label?: string } | null = null;
-    let d = usesFingers() ? 20 : 11;
-    const offer = (p: Pt, z: number, label: string) => {
-      const s = h.screen?.(p, z);
-      if (!s) return;
-      const k = Math.hypot(s[0] - e.clientX, s[1] - e.clientY);
-      if (k >= d || new THREE.Vector3(p[0], h.base() + z, -p[1]).distanceTo(ray.ray.origin) > far + 2) return;
-      [best, d] = [{ p, z, label }, k];
-    };
-    const ring = (r: Pt[], z: number, name: string) => r.forEach((a, i) => {
-      const b = r[(i + 1) % r.length];
-      offer(a, z, `angle ${name}`);
-      offer([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], z, `milieu, ${name}`);
-    });
-    ring(h.parcel, 0, 'de la parcelle');
-    model.project.blocks.forEach((b, i) => { for (const r of ringsOf(b)) for (const z of [b.from, topOf(b)]) ring(r, z, `du volume ${i + 1}`); });
-    for (const n of h.neighbours?.() ?? []) {
-      if (n.onParcel || !Number.isFinite(n.groundZ) || !n.ring.some((q) => Math.hypot(q[0], q[1]) < 150)) continue;
-      for (const z of [0, ...(n.height ? [n.height] : [])]) ring(n.ring, n.groundZ - model.project.baseZ + z, 'du voisin (IGN)');
-    }
-    if (best) return best;
-    const own = hit?.object.userData.block !== undefined;
-    if (h.ownOnly && !own) return null;
-    const q = hit?.point ?? ground;
-    return q && q.distanceTo(ray.ray.origin) < 900 ? { p: [q.x, -q.z], z: q.y - h.base() } : null;
-  }
-  const flatArea = (l: { p: Pt }[]) => Math.abs(l.reduce((s, a, i) => { const b = l[(i + 1) % l.length]; return s + a.p[0] * b.p[1] - b.p[0] * a.p[1]; }, 0)) / 2;
-  function readMeasure(next: { p: Pt; z: number } | null): string {
-    const l = next ? [...measured, next] : measured;
-    if (l.length < 2) { gizmo?.extra(l.length ? { path: [], dots: l.map((x) => [x.p, x.z]), tags: [] } : null); return ''; }
-    const tags = l.slice(1).map((b, i) => {
-      const a = l[i];
-      const [flat, up] = [Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]), b.z - a.z];
-      return { at: [[(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2], (a.z + b.z) / 2] as [Pt, number], text: `${m2(Math.hypot(flat, up))} m`, flat, up };
-    });
-    const { flat, up, text } = tags[tags.length - 1];
-    let words = Math.abs(up) > 0.02 && flat > 0.02 ? `${text} (à plat ${m2(flat)} m, hauteur ${m2(Math.abs(up))} m)` : text;
-    if (l.length > 2) {
-      const [a, b, c] = l.slice(-3);
-      const angle = Math.abs((((Math.atan2(a.p[1] - b.p[1], a.p[0] - b.p[0]) - Math.atan2(c.p[1] - b.p[1], c.p[0] - b.p[0])) * 180) / Math.PI + 540) % 360 - 180);
-      words = `${words} · angle ${angle.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}° · surface à plat ${flatArea(l).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m²`;
-    }
-    gizmo?.extra({ path: [[...l, ...(l.length > 2 ? [l[0]] : [])].map((x) => [x.p, x.z])], dots: l.map((x) => [x.p, x.z]), tags });
-    return words;
-  }
-  function measureMove(e: PointerEvent): void {
-    const q = measurePoint(e);
-    const words = measured.length ? readMeasure(q) : '';
-    if (words) hooks.onMeasure(words.split(' (')[0].split(' · ')[0]);
-    gizmo?.guide(q?.label ? { at: q.p } : undefined, q?.z ?? 0);
-    // Beside the pointer the length alone: all of it is in the line of help, clear of what is measured.
-    if (words) hooks.onHint(`Mesure : ${words}.${again()}`);
-    gizmo?.say(words || q?.label ? { text: words.split(' (')[0].split(' · ')[0] || 'Départ', label: q?.label, copy: false } : null, e);
-    gizmo?.draw();
-  }
-  function measureClick(e: PointerEvent): void {
-    const q = measurePoint(e);
-    if (!q) return hooks.onHint(h.ownOnly ? 'Ici, on ne mesure que vos volumes, la parcelle et les angles des bâtiments IGN : les conditions de Google interdisent de mesurer son image.' : 'Rien à mesurer ici.');
-    const first = measured[0];
-    if (measured.length > 2 && first && Math.hypot(q.p[0] - first.p[0], q.p[1] - first.p[1], q.z - first.z) < 0.01) { hooks.onHint(`Mesure : ${readMeasure(null)}.${again()}`); return; }
-    measured = [...measured, { p: q.p, z: q.z }];
-    const words = readMeasure(null);
-    gizmo?.guide(undefined, 0);
-    gizmo?.say(null);
-    hooks.onHint(words ? `Mesure : ${words}.${again()}` : 'Point suivant…');
-    hooks.onDrawing?.(measured.length);
-    if (words) hooks.onMeasure(words.split(' (')[0].split(' · ')[0]);
-  }
-  const again = () => (usesFingers() ? '' : ' Échap : recommencer.');
+  const measure = createMeasure({ h, ray, aim, onPlane }, () => gizmo);
   // --- planting --------------------------------------------------------------
-  /** Free ground under the pointer; else why there is none. The ground is IGN's, in the realistic view too. */
-  function soil(e: { clientX: number; clientY: number }): Pt | string {
-    aim(e);
-    const hit = ray.intersectObjects([...h.volumes(), ...h.context()], false)[0];
-    // Of what surrounds the project, the ground alone casts no shadow.
-    if (hit && (hit.object.userData.block !== undefined || hit.object.castShadow)) return 'On plante au sol, pas sur un bâtiment.';
-    if (hit) return [hit.point.x, -hit.point.z];
-    let p: Pt = [0, 0];
-    for (let i = 0, z = 0; i < 5; i++) {
-      const q = onPlane(z);
-      if (!q || q.distanceTo(ray.ray.origin) > 900) return 'Pas de sol ici.';
-      p = [q.x, -q.z];
-      z = planter.level(p);
-    }
-    return p;
-  }
-  /** The planted tree under the pointer: near its trunk, or on its crown, unless a building stands before it. */
-  function plantNear(e: PointerEvent): { id: number; at: Pt } | null {
-    if (!h.screen) return null;
-    aim(e);
-    const eye = ray.ray.origin.clone();
-    const wall = ray.intersectObjects([...h.volumes(), ...h.context().filter((o) => o.castShadow)], false)[0]?.distance ?? Infinity;
-    let best: { id: number; at: Pt } | null = null;
-    let d = isTouch(e) ? 22 : 10;
-    for (const t of planter.trees()) {
-      const z = planter.level(t.at);
-      const r = t.crown?.radius ?? 0;
-      const mid = new THREE.Vector3(t.at[0], h.base() + z + t.height * 0.64, -t.at[1]);
-      const [foot, heart] = [h.screen(t.at, z), h.screen(t.at, z + t.height * 0.64)];
-      if (!foot || !heart || mid.distanceTo(eye) - r > wall) continue;
-      const k = Math.min(offLine([e.clientX, e.clientY], foot, heart), Math.max(0, Math.hypot(heart[0] - e.clientX, heart[1] - e.clientY) - (0.7 * r) / h.pixelSize(mid)));
-      if (k < d) [best, d] = [{ id: t.planted!.id, at: t.at }, k];
-    }
-    return best;
-  }
+  const { soil, plantNear } = createPlantPick({ h, ray, aim, onPlane }, planter);
   /** The tree a finger or the mouse holds. */
   let carried: ReturnType<typeof planter.grab> = null;
   /** True when the press is on a planted tree, which is then held. */
@@ -481,8 +291,6 @@ export function createTools(h: Stage) {
     };
     return true;
   }
-
-  function unmeasure(): void { measured = []; gizmo?.extra(null); gizmo?.guide(undefined, 0); gizmo?.say(null); }
 
   // --- push/pull and move ----------------------------------------------------
   function pickOf(hit: Hit): Pick {
@@ -548,11 +356,6 @@ export function createTools(h: Stage) {
     }));
     return best;
   }
-  const offLine = (p: Pt, a: Pt, b: Pt) => {
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
-  };
   /** Shows which face a click would take. */
   function hover(e: PointerEvent): void {
     aim(e);
@@ -688,7 +491,7 @@ export function createTools(h: Stage) {
     }
     if (pressed?.adds) return;
     if (e.buttons & ~1) return; // turning the view
-    if (tool === 'measure') { if (!e.buttons) measureMove(e); return; }
+    if (tool === 'measure') { if (!e.buttons) measure.move(e); return; }
     if (tool === 'plant') return;
     at = e;
     if (isDrawTool()) {
@@ -724,7 +527,7 @@ export function createTools(h: Stage) {
     const tree = carried;
     release();
     if (!still || e.button !== 0) return;
-    if (tool === 'measure') return measureClick(e);
+    if (tool === 'measure') return measure.click(e);
     if (tool === 'plant') {
       if (tree) return hooks.onHint(planter.words());
       const at = soil(e);
@@ -759,7 +562,7 @@ export function createTools(h: Stage) {
     if (owner === null || owner === e.pointerId) release();
   };
   const onLeave = () => {
-    if (tool === 'measure') { gizmo?.guide(undefined, 0); gizmo?.say(null); if (measured.length) readMeasure(null); }
+    if (tool === 'measure') { gizmo?.guide(undefined, 0); gizmo?.say(null); if (measure.count()) measure.redraw(); }
     if (!drag && !drawing?.pts.length) clearMarks();
   };
   if (canvas.tabIndex < 0) canvas.tabIndex = -1; // written down, a canvas can then hold the keyboard
@@ -778,7 +581,7 @@ export function createTools(h: Stage) {
     turning = on;
     h.drawButtons(isDrawTool() && !aiming() && !on);
     hooks.onTurning?.(on);
-    hooks.onHint(on ? 'Un doigt tourne la vue, deux la déplacent. Touchez « Tourner la vue » pour reprendre l’outil.' : drawing?.pts.length || measured.length ? 'On reprend où l’on en était.' : idleHint());
+    hooks.onHint(on ? 'Un doigt tourne la vue, deux la déplacent. Touchez « Tourner la vue » pour reprendre l’outil.' : drawing?.pts.length || measure.count() ? 'On reprend où l’on en était.' : idleHint());
     gizmo?.draw();
   }
 
@@ -804,7 +607,7 @@ export function createTools(h: Stage) {
     planter.setOn(t === 'plant');
     drawing = null;
     drawRefs = caught = null;
-    unmeasure();
+    measure.clear();
     if (many && t !== 'push' && t !== 'move') { many = false; hooks.onMany?.(false); }
     hooks.onDrawing?.(0);
     clearMarks();
@@ -863,7 +666,7 @@ export function createTools(h: Stage) {
     /** Escape: first the drawing in progress, then back to push/pull. */
     cancel() {
       if (gestures.live()) { gizmo ? gizmo.cancel() : gestures.drop(); drag = null; return; }
-      if (measured.length) { unmeasure(); hooks.onDrawing?.(0); hooks.onMeasure(''); hooks.onHint(idleHint()); return; }
+      if (measure.count()) { measure.clear(); hooks.onDrawing?.(0); hooks.onMeasure(''); hooks.onHint(idleHint()); return; }
       if (tool === 'plant' && planter.picked !== null) return planter.pick(null);
       if (!drawing?.pts.length && tool === 'push') { setMany(false); model.select(null); }
       setTool(drawing?.pts.length ? tool : 'push');

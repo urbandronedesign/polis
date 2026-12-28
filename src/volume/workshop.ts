@@ -1,27 +1,22 @@
 /** Volume workshop: 2D plan + 3D view of one building on one parcel. Prototype. */
 
 import { el, clear } from '../ui/dom';
-import { deliberate } from '../ui/deliberate';
 import { createPress, usesFingers } from '../ui/touch';
 import type { ParcelDossier } from '../plu/fetch';
 import { centroid } from '../data/geometry';
 import { filetText } from '../plu/parisRules';
 import { makeFrame, outerRings, polygons, signedArea, type Pt } from './frame';
-import { edge, setWallLength, startOutline, stepWall } from './shape';
-import { MAX_LEVELS, createModel, eavesOf, floorAreaOf, footprintOf, heightOf, oneBlock, testLevels, upgrade, type Project } from './model';
-import { type Block, areaOf, byId, floorsOf, isolate, outsideOf, remove, resize, ringsOf, setRing, tangled, topOf } from './blocks';
+import { startOutline } from './shape';
+import { createModel, oneBlock, upgrade, type Project } from './model';
+import { outsideOf } from './blocks';
 import { createToolbar } from './toolbar';
 import { tool } from '../ui/shell';
-import { OUT_M2 } from './refs';
-import { togglePick } from './commands';
 import { createPad } from './pad';
-import { idsOf } from './ops';
 import { createKeeper, drawingOf, variantsSection, withVariants } from './variants';
 import { createCompare, createSunMemory } from './compare';
 import { createWoods } from './plant';
 import { createPlantLayer } from './plant-geo';
 import { keepTrees, plantSection, planterOf, withTrees } from './plant-tool';
-import { PITCH_NOTE, pitchText } from './pitch';
 import { fetchGround, fetchNeighbours, groundAt, HALF, type Ground, type Site3D } from './site3d';
 import { keep } from '../data/keep';
 import { dxfName, siteDxf } from '../dxf/site';
@@ -41,8 +36,9 @@ import { setTitleBlock, TITLE_EVENT, TITLE_FIELDS, titleBlock } from '../context
 import { DRAWING_SCALES, RELIEFS, CONVENTION, planMasse, sectionBody, siteSection, type DrawingScale } from './drawings';
 import { solidsOf } from './shade';
 import { buildingAt, joined, standingOn } from './groups';
-import { createCutHandles } from './cut-handles';
-import { allowedCut, axes, bearing, CUT_LENGTH, facing, firstCut, setCutBy, type Cut } from './section';
+import { createCutPanel } from './cut-panel';
+import { createVolumePanel, fact, n } from './volume-panel';
+import { facing } from './section';
 import { parcelAtPoint } from '../data/apicarto';
 import { printSvg, saveSvg } from '../context/output';
 import type { Format } from '../context/geo';
@@ -54,7 +50,6 @@ import { cardOver, treePanel } from './tree-panel';
 import { parisTime, sunPosition, sunVector } from './sunpos';
 import { hoursAt, type SunGrid } from './sunhours';
 
-const n = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const STYLE = 'polis.volume-style';
 const today = () => new Date().toLocaleDateString('sv');
 
@@ -141,7 +136,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   };
   countOnButton();
   const toolsPlace = el('div', { class: 'act-tools' });
-  const cutToggle = tool('Coupe', null, () => { cutButton.click(); if (cutOn) go('coupe'); }, { 'aria-pressed': 'false', title: 'Couper le site, sur la maquette et sous les vues' });
+  const cutToggle = tool('Coupe', null, () => { cut.toggle(); if (cut.on()) go('coupe'); }, { 'aria-pressed': 'false', title: 'Couper le site, sur la maquette et sous les vues' });
   const root = el('div', { id: 'workshop', class: 'vw', role: 'region', 'aria-label': 'Atelier volume' },
     el('header', { class: 'act vw-bar', role: 'toolbar', 'aria-label': 'Actions du volume' },
       el('h1', {}, 'Volume'), toolsPlace, undo, redo, tool('Enregistrer', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', () => onSave(), { class: 'tb small', title: 'Enregistrer le projet (Ctrl+S)', 'aria-label': 'Enregistrer' }), el('span', { class: 'vw-gap' }),
@@ -236,19 +231,6 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** The view shows what the simulation counts. */
   let stateShown: 'avec' | 'actuel' | 'sans' = 'avec';
   const standing = () => (stateShown === 'avec' ? showExisting : stateShown === 'actuel');
-  const openLists = { floors: true, walls: false };
-
-  const field = (label: string, value: string, attrs: Record<string, string | number>, apply: (v: number) => boolean, unit = 'm') => {
-    const id = `vw-${label.replace(/\W+/g, '-')}`;
-    const input = el('input', {
-      id, class: 'inp mono', type: 'number', value, ...attrs,
-      onchange: () => { if (!apply(Number(input.value))) draw(); },
-    });
-    return el('div', { class: 'vw-field' }, el('label', { for: id }, label), input, el('span', { class: 'muted' }, unit));
-  };
-
-  const fact = (k: string, v: string) => el('div', { class: 'kv' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, v));
-
   let sunFrame = 0;
   function applySun(): void {
     const s = sunPosition(parisTime(day, minutes), lon, lat);
@@ -295,7 +277,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       askProtected();
       void getDecor().then((got) => { if (!closed) treeBox.set(got, treesNow(got)); });
     },
-    pick: (key) => { species = key; drawWoods(); drawPlanStyle(); drawStrip(); },
+    pick: (key) => { species = key; drawWoods(); drawPlanStyle(); cut.drawStrip(); },
     essences: (shown) => { essencesOn = shown; drawWoods(); },
     roots: (shown) => { rootsOn = shown; drawPlanStyle(); },
   });
@@ -424,151 +406,23 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const shadeBox = pick('Ombres', [['soleil', 'Soleil, date et heure choisies'], ['convention', 'Convention : 45°, nord-ouest']], 'soleil');
   /** Existing buildings taken away: shown dashed on the drawings. */
   const goneNow = () => (showExisting ? [] : solidsOf(seen, true).filter((s) => s.own));
-  reliefBox.onchange = () => drawStrip();
+  reliefBox.onchange = () => cut.drawStrip();
 
   // --- section ---------------------------------------------------------------
-  const CUT = `polis.volume-cut.${dossier.parcel.id}`;
-  const middle: Pt = [0, 1].map((i) => (Math.min(...parcel.map((p) => p[i])) + Math.max(...parcel.map((p) => p[i]))) / 2) as Pt;
-  const front = facing(middle, filets.map((f) => f.line));
-  let line: Cut = firstCut(middle, front ?? streetPoint);
-  /** Still to be turned square to the street, once the streets are known: outside Paris no façade line is published. */
-  let aim = !front;
-  try {
-    const kept = JSON.parse(localStorage.getItem(CUT) ?? 'null') as Cut | null;
-    if (kept && [...kept.a, ...kept.b].every((v) => Number.isFinite(v) && Math.abs(v) < 1000)) { line = { a: kept.a, b: kept.b }; aim = false; }
-  } catch { /* the first section again */ }
-  let cutOn = false;
-  const strip = el('figure', { class: 'vw-strip', hidden: true });
-  views.append(strip);
-  let stripFrame = 0;
-  function drawStrip(): void {
-    if (!cutOn) return;
-    cancelAnimationFrame(stripFrame);
-    stripFrame = requestAnimationFrame(() => {
-      if (closed || !cutOn) return;
-      const [w, h] = [strip.clientWidth, strip.clientHeight];
-      const length = Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]);
-      const ex = Number(reliefBox.value);
-      // Whole length and usual heights in view.
-      const mm = Math.min((w - 24) / length, (h - 62) / (45 * ex));
-      const body = sectionBody({ label: '', parcel: parts, project: model.project, solids: solidsOf(seen, showExisting), decor: shown, trees: shown ? treesNow(shown) : [], ground: site?.ground ?? null, sun: [0, 0, 1], hour: '', models: modelsNow(), gone: goneNow(), pick: species },
-        line, { x: 0, y: 0, w, h }, mm, 5, ex);
-      strip.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Coupe sur le site, de A à A’">${body}</svg>`;
-    });
-  }
-  const sizeStrip = new ResizeObserver(() => drawStrip());
-  sizeStrip.observe(strip);
-  function drawCut(): void {
-    scene.setCut(cutOn ? line : null, solidsOf(seen, showExisting));
-    drawStrip();
-  }
-  /** The lines before, last one first: the section is no part of the drawing, so « Annuler » of the workshop leaves it. */
-  let before: Cut[] = [];
-  let lastMove = 0;
-  const moved = (next: Cut) => {
-    // One gesture is one step back.
-    if (performance.now() - lastMove > 700) before = [line, ...before].slice(0, 30);
-    lastMove = performance.now();
-    line = next;
-    aim = false;
-    keep(CUT, JSON.stringify(line));
-    drawCut();
-    showCutFields();
-  };
-  /** From the 3D view or the panel: the plan draws it too. */
-  const movedHere = (next: Cut) => {
-    moved(next);
-    plan.setCut({ line, moved });
-  };
-  /** Typed: always a step of its own. */
-  const setLine = (next: Cut): boolean => {
-    lastMove = 0;
-    if (!allowedCut(next)) {
-      cutNote.textContent = `Impossible : la coupe doit traverser le site, sur ${CUT_LENGTH[0]} à ${Math.floor(CUT_LENGTH[1])} m.`;
-      return false;
-    }
-    movedHere(next);
-    lastMove = 0;
-    return true;
-  };
-  const cutNote = el('p', { class: 'srcline', role: 'status' });
-  const cutInput = (label: string, unit: string, max: number, apply: (v: number) => Cut) => {
-    const input = el('input', { id: `vw-cut-${label.toLowerCase()}`, class: 'inp mono', type: 'number', min: 0, max, step: 1, onchange: () => {
-      if (input.value === '' || !setLine(apply(Number(input.value)))) showCutFields(false);
-    } });
-    return { input, row: el('div', { class: 'vw-field' }, el('label', { for: input.id }, label), input, el('span', { class: 'muted' }, unit)) };
-  };
-  const lengthIn = cutInput('Longueur', 'm', Math.floor(CUT_LENGTH[1]), (v) => setCutBy(line, { length: v }));
-  const bearingIn = cutInput('Direction', '°', 360, (v) => setCutBy(line, { to: v }));
-  bearingIn.input.title = 'De A vers A’ : 0° au nord, 90° à l’est';
-  const stepBack = el('button', { class: 'btn', onclick: () => {
-    const last = before[0];
-    if (!last) return;
-    const rest = before.slice(1);
-    movedHere(last);
-    before = rest;
-    lastMove = 0;
-    showCutFields();
-  } }, 'Coupe précédente');
-  const startAgain = el('button', { class: 'btn', title: 'En travers de la rue, par le milieu de la parcelle', onclick: () => setLine(firstCut(middle, facing(middle, [...filets.map((f) => f.line), ...(decor?.streets ?? []).map((s) => s.line)]) ?? streetPoint)) }, 'Face à la rue');
-  const cutFields = el('div', { hidden: true }, lengthIn.row, bearingIn.row, el('div', { class: 'actions' }, stepBack, startAgain), cutNote);
-  function showCutFields(clearNote = true): void {
-    lengthIn.input.value = String(Math.round(axes(line).length * 10) / 10);
-    bearingIn.input.value = String(Math.round(bearing(line)) % 360);
-    stepBack.disabled = !before.length;
-    if (clearNote) cutNote.textContent = '';
-  }
-  let gripped = false;
-  const cutHandles = createCutHandles(scene.stage, {
-    line: () => (cutOn && scene.cutShown() ? line : null),
-    rings: land,
+  const cut = createCutPanel({
+    key: `polis.volume-cut.${dossier.parcel.id}`, parcel, land, facades: filets.map((f) => f.line), street: streetPoint, scene, plan, relief: reliefBox,
     floor: () => model.project.baseZ,
-    live: (next) => {
-      if (gripped) lastMove = performance.now(); // held still for a while: the same gesture
-      gripped = true;
-      movedHere(next);
-    },
-    done: () => {
-      gripped = false;
-      lastMove = 0;
-      if (before[0] && JSON.stringify(before[0]) === JSON.stringify(line)) before.shift(); // Escape: nothing to go back to
-      showCutFields();
+    solids: () => solidsOf(seen, showExisting),
+    streets: () => (decor?.streets ?? []).map((s) => s.line),
+    loadStreets: async () => (await getDecor()).streets.map((s) => s.line),
+    picture: (line, box, mm, ex) => sectionBody({ label: '', parcel: parts, project: model.project, solids: solidsOf(seen, showExisting), decor: shown, trees: shown ? treesNow(shown) : [], ground: site?.ground ?? null, sun: [0, 0, 1], hour: '', models: modelsNow(), gone: goneNow(), pick: species }, line, box, mm, 5, ex),
+    closed: () => closed,
+    toggled: (on) => {
+      cutToggle.setAttribute('aria-pressed', String(on));
+      if (on) kindBox.value = 'coupe';
     },
   });
-  const turn = el('button', { class: 'btn', hidden: true, onclick: () => {
-    setLine({ a: line.b, b: line.a });
-    scene.faceCut();
-  } }, 'Regarder de l’autre côté');
-  const face = el('button', { class: 'btn', hidden: true, onclick: () => scene.faceCut() }, 'Vue face à la coupe');
-  const cutButton = el('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
-    cutOn = !cutOn;
-    cutButton.textContent = cutOn ? 'Refermer le site' : 'Couper le site';
-    cutButton.setAttribute('aria-pressed', String(cutOn));
-    cutToggle.setAttribute('aria-pressed', String(cutOn));
-    strip.hidden = turn.hidden = face.hidden = cutFields.hidden = !cutOn;
-    showCutFields();
-    plan.setCut(cutOn ? { line, moved } : null);
-    if (cutOn) plan.widen(Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]) * 1.15);
-    drawCut();
-    if (cutOn) {
-      scene.faceCut();
-      kindBox.value = 'coupe';
-      if (aim) void getDecor().then(({ streets }) => {
-        const at = facing(middle, streets.map((s) => s.line));
-        if (closed || !aim || !cutOn || !at) return;
-        aim = false;
-        line = firstCut(middle, at);
-        plan.setCut({ line, moved });
-        drawCut();
-        showCutFields();
-        scene.faceCut();
-      });
-    }
-  } }, 'Couper le site');
-  const cutBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Coupe et relief'),
-    el('p', { class: 'srcline' }, 'Sur la maquette ou sur le plan : tirez A ou A’, ou faites glisser la ligne. La poignée ronde de la maquette la tourne. Près d’une limite de parcelle, la coupe s’y aligne ; Alt l’en empêche. En 3D, les ombres restent celles du site entier.'),
-    el('div', { class: 'vw-field' }, el('label', { for: reliefBox.id }, 'Hauteurs'), reliefBox),
-    el('div', { class: 'actions' }, cutButton, turn, face), cutFields);
+  views.append(cut.strip);
   const drawNote = el('p', { class: 'srcline', role: 'status' });
   async function drawing(use: (svg: string, name: string, format: Format) => void): Promise<void> {
     if (!site) {
@@ -583,10 +437,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     const input = {
       format, scale: Number(scaleBox.value) as DrawingScale, label: dossier.parcel.id, parcel: parts, project: model.project, solids: solidsOf(seen, showExisting),
       decor: got, trees: treesNow(got), ground: site.ground, sun: shadeBox.value === 'convention' ? CONVENTION : sunVector(sunPosition(parisTime(day, minutes), lon, lat)),
-      place: address, ...titleBlock, models: modelsNow(), gone: goneNow(), cut: cutOn ? line : null, winter: bareSeason(day), mono: monoBox.checked, roots: rootsOn,
+      place: address, ...titleBlock, models: modelsNow(), gone: goneNow(), cut: cut.on() ? cut.line() : null, winter: bareSeason(day), mono: monoBox.checked, roots: rootsOn,
       hour: shadeBox.value === 'convention' ? null : `${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')} à ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}, heure légale`,
     };
-    const svg = kindBox.value === 'plan' ? planMasse(input) : siteSection(input, line, Number(reliefBox.value));
+    const svg = kindBox.value === 'plan' ? planMasse(input) : siteSection(input, cut.line(), Number(reliefBox.value));
     use(svg, `${kindBox.value === 'plan' ? 'plan-masse' : 'coupe'}-${dossier.parcel.id}-${scaleBox.value}-${format}`.replace(/[^\w]+/g, '-').toLowerCase(), format);
   }
   const monoBox = el('input', { type: 'checkbox' }) as HTMLInputElement;
@@ -630,10 +484,16 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     treeBox.set(got, trees);
     askProtected();
     drawPlanStyle();
-    drawStrip();
+    cut.drawStrip();
     cardNote.textContent = `${decorNote(got, trees, !!survey)}${winterNote()}`;
   }
-  const projectBox = el('section', {});
+  const volumes = createVolumePanel({
+    model, parcel, land, many: () => toolbar.many(), go: () => go('projet'), say: (text) => { notice.textContent = text; },
+    drawn: () => {
+      undo.disabled = !model.canUndo();
+      redo.disabled = !model.canRedo();
+    },
+  });
   const siteBox = el('section', {});
   const transit = createTransit({
     frame, stage: scene.stage, views,
@@ -651,7 +511,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       importFrame = requestAnimationFrame(() => {
         if (closed) return;
         drawPlanStyle();
-        if (cutOn) drawCut();
+        cut.refresh();
         simulation.changedProject();
         analyses.refresh();
       });
@@ -755,13 +615,11 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   let simulated: Project | null = null;
   let level = model.project.baseZ;
   // --- list on the left, one subject at a time on the right ------------------
-  const volumeRows = el('div', {});
-  const restBox = el('section', {});
   drawBox.append(el('div', { class: 'actions' }, el('button', { class: 'btn', title: 'Parcelle, voisins, terrain et volume pour Rhino ou AutoCAD, en mètres', onclick: dxf }, 'Exporter en DXF')));
   type Page = [id: string, name: string, said: string, parts: HTMLElement[]];
   const GROUPS: [string, Page[]][] = [
     ['Projet', [
-      ['projet', '', '', [projectBox, el('section', {}, el('p', { class: 'eyebrow' }, 'Modifier'), toolbar.list), restBox]],
+      ['projet', '', '', [volumes.top, el('section', {}, el('p', { class: 'eyebrow' }, 'Modifier'), toolbar.list), volumes.rest]],
       ['variantes', 'Variantes', 'A, B, C, et les comparer', [variants.root]],
       ['plantes', 'Arbres plantés', '', [toolbar.trees, plants.root]]]],
     ['Modèles et scans', [
@@ -777,7 +635,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     ['Étudier', [
       ['soleil', 'Soleil, vent et climat', 'À la date et à l’heure choisies', [simulation.root, paceBox]],
       ['analyses', 'Analyses du site', 'Calculées une à la fois', [analyses.root]],
-      ['coupe', 'Coupe et relief', '', [cutBox]],
+      ['coupe', 'Coupe et relief', '', [cut.root]],
       ['dessins', 'Dessins à l’échelle', 'Plan masse, coupe, DXF', [drawBox]]]],
   ];
   const pages = new Map<string, HTMLElement>();
@@ -788,7 +646,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     page = id;
     for (const [k, box] of pages) box.hidden = k !== id;
     for (const [k, row] of rows) if (k === id) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
-    volumeRows.classList.toggle('off', id !== 'projet');
+    volumes.rows.classList.toggle('off', id !== 'projet');
   }
   for (const [title, group] of GROUPS) {
     list.append(el('h2', { class: 'eyebrow' }, title));
@@ -796,7 +654,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       const box = el('div', { class: 'vw-page', hidden: true }, ...parts);
       pages.set(id, box);
       panel.append(box);
-      if (id === 'projet') { list.append(volumeRows); continue; }
+      if (id === 'projet') { list.append(volumes.rows); continue; }
       const row = el('button', { class: 'it', type: 'button', onclick: () => go(id) }, el('span', {}, name), said ? el('small', {}, said) : null);
       rows.set(id, row);
       list.append(row);
@@ -814,130 +672,6 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     lastPicked = now;
   }
 
-
-  function draw(): void {
-    const p = model.project;
-    const outside = outsideOf(p.blocks, land);
-    const floors = floorsOf(p.blocks);
-    const picked = model.selected ? byId(p.blocks, model.selected.block) : p.blocks.length === 1 ? p.blocks[0] : undefined;
-    clear(projectBox);
-    clear(restBox);
-    projectBox.append(
-      el('h2', {}, picked && p.blocks.length > 1 ? `Volume ${p.blocks.indexOf(picked) + 1}` : 'Bâtiment dessiné'),
-      el('p', { class: 'srcline' }, 'Volume non vérifié au PLU'),
-      ...(picked ? [blockTop(picked)] : []),
-      ...(p.blocks.some((b) => b.roof) ? [fact('Hauteur au point le plus haut', `${n(heightOf(p))} m`), fact('Haut des murs (égout)', `${n(eavesOf(p))} m`)] : [fact('Hauteur', `${n(heightOf(p))} m`)]),
-      fact('Emprise dessinée', `${n(footprintOf(p), 1)} m²`),
-      fact('Somme des planchers', `${n(floorAreaOf(p), 1)} m²`),
-      el('p', { class: 'srcline' }, 'Surfaces brutes du dessin : ce n’est ni la surface de plancher réglementaire, ni une capacité.'),
-    );
-    if (!p.blocks.length) projectBox.append(el('p', { class: 'srcline' }, 'Aucun volume. Choisissez Rectangle ou Polygone en haut et dessinez un premier étage sur le sol.'));
-    if (outside > OUT_M2) projectBox.append(el('p', { class: 'vw-alert' }, `Le bâtiment dépasse la parcelle cadastrale de ${n(outside, 1)} m².`));
-    if (tangled(p.blocks)) projectBox.append(el('p', { class: 'vw-alert' }, 'Deux volumes se traversent avec des planchers à des hauteurs différentes : leur partie commune compte deux fois dans la somme.'));
-
-    const floorList = el('details', { class: 'rule', open: openLists.floors, ontoggle: (e) => { openLists.floors = (e.target as HTMLDetailsElement).open; } },
-      el('summary', {}, el('span', {}, `Étages (${floors.length})`)));
-    for (const f of [...floors].reverse()) floorList.append(fact(f.name, `${n(f.area, 1)} m²`));
-    restBox.append(floorList);
-
-    const chosen = idsOf(model.selected);
-    const held = document.activeElement instanceof HTMLElement && volumeRows.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
-    volumeRows.replaceChildren(...(p.blocks.length ? p.blocks.map((b, i) => el('button', {
-      class: 'it', type: 'button', 'data-id': String(b.id), 'aria-pressed': String(chosen.includes(b.id)), title: '« Plusieurs », ou Maj + clic : en choisir plusieurs', onclick: (e) => {
-        go('projet');
-        if ((e as MouseEvent).shiftKey || toolbar.many()) togglePick(model, b.id);
-        else model.select({ block: b.id });
-      },
-    }, el('span', {}, `Volume ${i + 1}`), el('small', {}, `${b.levels} niveau${b.levels > 1 ? 'x' : ''}, ${n(b.from, 1)} à ${n(topOf(b), 1)} m`), el('span', { class: 'n' }, `${n(areaOf(b), 1)} m²`)))
-      : [el('button', { class: 'it', type: 'button', 'data-id': 'none', 'aria-pressed': 'true', onclick: () => go('projet') }, el('span', {}, 'Aucun volume'), el('small', {}, 'à dessiner'))]));
-    if (held) volumeRows.querySelector<HTMLElement>(`[data-id="${held}"]`)?.focus();
-    if (p.blocks.length > 1 && !picked) projectBox.append(el('p', { class: 'srcline' }, 'Choisissez un volume pour le régler au centimètre.'));
-    if (picked) restBox.append(blockRest(picked));
-    restBox.append(
-      field('Sol fini (NGF)', p.baseZ.toFixed(2), { step: 0.05 }, (v) => {
-        const ok = Number.isFinite(v) && v > -50 && v < 4000;
-        if (ok) model.edit({ baseZ: v });
-        return ok;
-      }),
-      el('div', { class: 'actions' },
-        deliberate(el('button', { class: 'btn', disabled: model.busy() }, 'Repartir d’un rectangle'), 'Remplacer tout le dessin par un rectangle', () => model.edit({ blocks: oneBlock(startOutline(parcel), 4, 3) })),
-        deliberate(el('button', { class: 'btn', disabled: !p.blocks.length || model.busy() }, 'Tout effacer'), 'Effacer tous les volumes', () => model.edit({ blocks: [] }))));
-
-    const tests = testLevels(p, parcel);
-    const test = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, 'Cas d’essai de recul'), el('span', { class: 'rstatus' }, p.testRule ? 'affiché' : 'masqué')));
-    test.open = p.testRule;
-    test.append(
-      el('p', { class: 'srcline' }, 'L ≥ H/2, minimum 3 m. Règle inventée pour tester l’outil : ce n’est pas le PLU de cette parcelle.'),
-      el('button', { class: 'btn', onclick: () => model.edit({ testRule: !p.testRule }) }, p.testRule ? 'Masquer' : 'Afficher'),
-    );
-    if (p.testRule && !p.testSides.length) test.append(el('p', { class: 'srcline' }, 'Cliquez une limite de la parcelle sur le plan pour y appliquer le recul.'));
-    for (const t of tests) test.append(fact(`${t.name} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
-    restBox.append(test);
-
-    undo.disabled = !model.canUndo();
-    redo.disabled = !model.canRedo();
-  }
-
-  const apply = (blocks: Block[] | null) => {
-    if (!blocks) return false;
-    const done = model.edit({ blocks });
-    if (!done) notice.textContent = model.why();
-    return done;
-  };
-  const now = () => model.project.blocks;
-  /** Exact values of one volume. */
-  function blockTop(b: Block): HTMLElement {
-    const box = el('div', {});
-    box.append(
-      field('Niveaux', String(b.levels), { min: 1, max: MAX_LEVELS, step: 1 }, (v) => apply(resize(now(), b.id, { levels: v })), ''),
-      field('Hauteur d’étage', b.floorH.toFixed(2), { min: 2, max: 8, step: 0.05 }, (v) => apply(resize(now(), b.id, { floorH: v }))),
-      fact('Surface d’un étage', `${n(areaOf(b), 1)} m²`));
-    const slope = pitchText(b);
-    if (slope) box.append(fact('Toit', slope), el('p', { class: 'srcline' }, PITCH_NOTE));
-    return box;
-  }
-  /** Its walls, and what is done to it as a whole. */
-  function blockRest(b: Block): HTMLElement {
-    const box = el('div', {});
-    const s = model.selected;
-    const w = s?.wall;
-    const ring = s?.ring ?? 0;
-    const walls = el('details', { class: 'rule', open: openLists.walls, ontoggle: (e) => { openLists.walls = (e.target as HTMLDetailsElement).open; } },
-      el('summary', {}, el('span', {}, `Murs (${b.outline.length})`)));
-    ringsOf(b).forEach((r, k) => {
-      if (k) walls.append(el('p', { class: 'srcline' }, `Cour ${k}`));
-      r.forEach((_, i) => {
-        const f = field(`Mur ${k ? `${k}.` : ''}${i + 1}`, edge(r, i).len.toFixed(2), { min: 0.5, step: 0.05 }, (v) => {
-          const next = setWallLength(r, i, v);
-          return apply(next && setRing(now(), b.id, k, next));
-        });
-        f.dataset.wall = `${k}/${i}`;
-        f.classList.toggle('on', w === i && ring === k);
-        f.querySelector('input')!.addEventListener('focus', () => queueMicrotask(() => markWall(b.id, k, i)));
-        walls.append(f);
-      });
-    });
-    box.append(walls, el('div', { class: 'actions' },
-      el('button', { class: 'btn', disabled: w === undefined, onclick: () => {
-        const next = w === undefined ? null : stepWall(ringsOf(b)[ring], w);
-        if (!apply(next && setRing(now(), b.id, ring, next))) alert('Ce mur est trop court ou le bâtiment trop étroit pour un décroché de 2 m.');
-      } }, w === undefined ? 'Décroché : choisissez un mur' : `Décroché sur le mur ${ring ? `${ring}.` : ''}${w + 1}`),
-      b.levels > 1 ? el('button', { class: 'btn', title: 'Pour lui donner sa propre hauteur ou sa propre forme', onclick: () => {
-        apply(isolate(now(), b.id, b.levels - 1));
-      } }, 'Séparer le dernier étage') : null,
-      el('button', { class: 'btn', title: 'Suppr', disabled: model.busy(), onclick: () => apply(remove(now(), b.id)) }, 'Supprimer ce volume')));
-    return box;
-  }
-
-  /** Highlights without rebuilding the panel, so the focused field keeps its focus. */
-  let quiet = false;
-  function markWall(block: number, ring: number, wall: number): void {
-    quiet = true;
-    model.select({ block, ring, wall });
-    quiet = false;
-    restBox.querySelectorAll<HTMLElement>('[data-wall]').forEach((f) => f.classList.toggle('on', f.dataset.wall === `${ring}/${wall}`));
-  }
-
   // --- buildings taken away --------------------------------------------------
   const scopeBox = pick('Enlever', [['toit', 'Lire son toit'], ['un', 'Enlever ce bâtiment'], ['parcelle', 'Enlever ceux de sa parcelle'], ['ilot', 'Enlever ceux qui se touchent']], 'toit');
   let roofRead: [string, string][] = [];
@@ -950,7 +684,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     showSite();
     drawPlanStyle();
     plan.refresh();
-    if (cutOn) drawCut();
+    cut.refresh();
     drawSite();
     simulation.changedSite();
     analyses.refresh();
@@ -1058,7 +792,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     if (model.project.hidden !== seenFor) changedSite();
     followTrees(); // before scene.update, which draws the shadows
     scene.update();
-    if (cutOn) drawCut();
+    cut.refresh();
     plan.update();
     if (model.project !== simulated) {
       simulated = model.project;
@@ -1066,11 +800,11 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       analyses.refresh();
     }
     followPick();
-    if (quiet || queued) return;
+    if (volumes.quiet() || queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      draw();
+      volumes.draw();
     });
   }
   let saving = false;
@@ -1130,7 +864,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         simulation.changedSite(true);
         analyses.refresh();
         if (cardOn) void drawStyle();
-        if (cutOn) drawCut();
+        cut.refresh();
         roofNote = 'Toits : calcul des pans…';
         drawSite();
         void roofsFor(site!.neighbours, r, ground, ending.signal).then((roofs) => {
@@ -1143,7 +877,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
           analyses.refresh();
           drawPlanStyle();
           plan.refresh();
-          if (cutOn) drawCut();
+          cut.refresh();
           drawSite();
         }).catch(() => {
           if (closed) return;
@@ -1153,7 +887,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       });
     }
     showSite();
-    if (cutOn) drawCut();
+    cut.refresh();
     transit.setSite(site);
     simulation.changedSite();
     analyses.refresh();
@@ -1204,8 +938,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     ending.abort();
     setWorkshopHandle(null);
     cancelAnimationFrame(sunFrame);
-    sizeStrip.disconnect();
-    cutHandles.dispose();
+    cut.dispose();
     document.removeEventListener('keydown', keys);
     plan.dispose();
     data.dispose();
@@ -1228,7 +961,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   scene.setSite(null, false);
   scene.update();
   applySun();
-  draw();
+  volumes.draw();
   drawSite();
   cardOn = localStorage.getItem(STYLE) === 'maquette';
   void drawStyle();

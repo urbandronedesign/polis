@@ -3,7 +3,7 @@
  * is only ever written as text nodes; sources come from the tool results, never from the model's words.
  */
 
-import { getSettings, type ChatProvider } from '../config';
+import { getSettings } from '../config';
 import { lookInRules, ruleAnswer } from '../chat/answers';
 import { createAttach, type Ready } from '../chat/attach';
 import type { FolderAccess } from '../chat/files/folder';
@@ -16,14 +16,16 @@ import { kept, type SavedTurn, type Talk } from '../chat/history';
 import { LlmError } from '../chat/llm';
 import { MAX_ROUNDS, mayRead, newConversation, runTurn, weightOf, type TurnResult } from '../chat/loop';
 import { connectPolis, type ToolHost } from '../chat/mcp';
-import { abilityOf, agree, agreed, available, checked as check, choice, choose, describe, known, learnTools, moveOldSettings, NAMES, providerOf, refresh, TOLD, toolsOf, type Choice } from '../chat/providers';
+import { abilityOf, agreed, checked as check, choice, known, learnTools, moveOldSettings, providerOf, refresh, TOLD, type Choice } from '../chat/providers';
 import { draftsOnlyIf, keepsDrawing } from '../chat/leave';
 import { goOn } from '../chat/reopen';
-import { createTools, type AppContext, type Proposal } from '../chat/tools';
+import { createTools, type AppContext } from '../chat/tools';
 import { SKILLS, type Skill } from '../skills';
+import { createCards } from './chatCards';
+import { createHeight } from './chatHeight';
+import { createMenu, modelSections } from './chatMenu';
 import { asked, oldTurn, renderAnswer, renderSources, ruleBlock } from './chatAnswer';
 import { createHistory } from './chatHistory';
-import { deliberate } from './deliberate';
 import { clear, el } from './dom';
 import { openSettings } from './settings';
 
@@ -39,21 +41,11 @@ const END: Partial<Record<TurnResult['end'], string>> = {
 
 // --- the bar -----------------------------------------------------------------
 
-/** Height of the closed bar, as in chat-dock.css. */
-const CLOSED = 72;
-const HEIGHT = 'polis.chatHeight';
-/** With the touch keyboard open, what is left above it. */
-const clampHeight = (h: number) => {
-  const free = innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--kb')) || 0);
-  return Math.round(Math.max(200, Math.min(h, free * 0.7, free - 240)));
-};
 const icon = (d: string) => {
   const box = el('span', { class: 'chat-icon', 'aria-hidden': 'true' });
   box.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; // fixed drawings below, never outside text
   return box;
 };
-/** Before « Autoriser » works: a click meant for something else must not land on it. */
-const READ_MS = 700;
 const n = (v: number) => v.toLocaleString('fr-FR');
 
 export interface ChatDock { open(): void }
@@ -72,6 +64,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   let used = 0;
   let allowed = getSettings().chatLimit;
 
+  const menu = createMenu();
   const log = el('div', { class: 'chat-log', tabindex: 0, role: 'group', 'aria-label': 'Conversation' });
   const live = el('p', { class: 'sr-only', role: 'status' });
   const input = el('textarea', { id: 'chat-input', class: 'inp', rows: 1, maxlength: 4000, 'aria-label': 'Votre question à l’assistant', 'aria-keyshortcuts': 'Control+J' });
@@ -86,14 +79,14 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   const openHere = () => ({ project: app.project?.() ?? null, parcel: app.dossier()?.parcel.id ?? '' });
   const history = createHistory({
     place: openHere,
-    menu: (...content) => openMenu(past, 'Historique des conversations', ...content),
+    menu: (...content) => menu.open(past, 'Historique des conversations', ...content),
     open: (t) => reopen(t), left: () => reset(),
     say: (t) => { live.textContent = t; log.append(el('p', { class: 'chat-note' }, t)); follow(); },
   });
   const attach = createAttach({
     root, choice: () => shown, conversation: () => conversation, weight: async () => weightOf(conversation, await tools()), open: () => { if (!expanded) expand(true); },
     say: (t) => { live.textContent = t; }, card: (node) => { log.querySelector('.chat-consent')?.remove(); log.append(node); follow(true); node.querySelector('button')!.focus({ preventScroll: true }); node.scrollIntoView({ block: 'nearest' }); }, pickModel: () => void pickModel(),
-    menu: (from, label, ...content) => openMenu(from, label, ...content), shut: () => { if (menu.matches(':popover-open')) menu.hidePopover(); }, place: openHere, lab: () => !!known()?.lab,
+    menu: (from, label, ...content) => menu.open(from, label, ...content), shut: () => { menu.close(); }, place: openHere, lab: () => !!known()?.lab,
   });
   const form = el('form', { class: 'chat-form', onsubmit: (e) => { e.preventDefault(); void ask(input.value); } }, model, attach.button, input, send, stop, toggle);
   const handle = el('div', { class: 'chat-handle', role: 'separator', tabindex: 0, 'aria-orientation': 'horizontal', 'aria-label': 'Hauteur de l’assistant', 'aria-controls': 'chat-panel', 'aria-valuemin': 200 });
@@ -106,23 +99,14 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       el('button', { class: 'btn', type: 'button', onclick: () => { reset(); input.focus(); } }, 'Nouvelle conversation'),
       el('button', { class: 'btn', type: 'button', onclick: () => openSettings('chat') }, 'Réglages')),
     log, attach.tray);
-  const menu = el('div', { class: 'chat-menu', popover: 'auto', role: 'dialog' });
-  root.append(panel, form, el('p', { class: 'chat-foot' }, 'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel : vous seul la retenez, dans l’étape Règles.'), menu, live);
+  root.append(panel, form, el('p', { class: 'chat-foot' }, 'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel : vous seul la retenez, dans l’étape Règles.'), menu.node, live);
 
   // --- size and place ---------------------------------------------------------
 
-  let height = clampHeight(Number(localStorage.getItem(HEIGHT)) || innerHeight * 0.42);
-  /** The other screens end where the bar starts: they read this height (chat-dock.css). */
-  function place(): void {
-    height = clampHeight(height);
-    document.documentElement.style.setProperty('--chat-h', `calc(${expanded ? height : CLOSED}px + var(--kb, 0px))`); // --kb: the touch keyboard (touch.ts)
-    handle.setAttribute('aria-valuemax', String(clampHeight(Infinity)));
-    handle.setAttribute('aria-valuenow', String(height));
-    handle.setAttribute('aria-valuetext', `${height} pixels`);
-  }
+  const height = createHeight(handle, { expanded: () => expanded });
   function expand(on: boolean): void {
-    if (!on && (panel.contains(document.activeElement) || menu.contains(document.activeElement))) input.focus();
-    if (!on && menu.matches(':popover-open')) menu.hidePopover();
+    if (!on && (panel.contains(document.activeElement) || menu.node.contains(document.activeElement))) input.focus();
+    if (!on) menu.close();
     expanded = on;
     panel.hidden = !on;
     root.classList.toggle('open', on);
@@ -130,26 +114,10 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     const label = on ? 'Réduire l’assistant (Échap)' : 'Ouvrir l’assistant (Ctrl+J)';
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
-    place();
+    height.place();
     if (on) void attach.sameFolder();
     if (on) follow(true);
   }
-  const keep = () => { try { localStorage.setItem(HEIGHT, String(height)); } catch { /* this time only */ } };
-  handle.addEventListener('pointerdown', (e) => {
-    if (e.button) return;
-    e.preventDefault();
-    handle.focus();
-    handle.setPointerCapture(e.pointerId);
-    let frame = 0;
-    const from = e.clientY + height;
-    const move = (m: PointerEvent) => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { height = from - m.clientY; place(); });
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('lostpointercapture', () => { handle.removeEventListener('pointermove', move); keep(); }, { once: true });
-  });
-  window.addEventListener('resize', place);
 
   /** On the window and first: the workshop and the Google view listen to every key of the page. */
   window.addEventListener('keydown', (e) => {
@@ -168,28 +136,14 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     if (!(e.target instanceof Node) || !root.contains(e.target)) return;
     if (ctrl && /^[kso]$/i.test(e.key)) return; // search, save, open: the same everywhere
     e.stopPropagation(); // Ctrl+Z here is for the text field, not for the drawing
-    if (menu.contains(e.target)) {
-      const all = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-      const at = all.indexOf(e.target as HTMLButtonElement);
-      const typing = e.target instanceof HTMLInputElement && e.target.type !== 'checkbox';
-      const to = typing && (e.key === 'Home' || e.key === 'End') ? null : e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null;
-      if (to !== null) {
-        e.preventDefault();
-        all[(to + all.length) % all.length]?.focus();
-      }
-    } else if (e.target === handle) {
-      const step = { ArrowUp: 24, ArrowDown: -24, PageUp: 120, PageDown: -120, Home: -Infinity, End: Infinity }[e.key];
-      if (step !== undefined) {
-        e.preventDefault();
-        height = clampHeight(height + step);
-        place();
-        keep();
-      }
+    if (menu.node.contains(e.target)) menu.arrows(e);
+    else if (e.target === handle) {
+      if (height.key(e.key)) e.preventDefault();
     } else if (e.target === input && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       form.requestSubmit();
     }
-    if (e.key === 'Escape' && !menu.matches(':popover-open')) {
+    if (e.key === 'Escape' && !menu.isOpen()) {
       e.preventDefault();
       if (expanded) expand(false);
       else input.blur();
@@ -223,58 +177,25 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     for (const b of log.querySelectorAll<HTMLButtonElement>('.chat-example')) b.disabled = !!running;
   }
 
-  /** A menu above one of the bar's buttons. */
-  function openMenu(from: HTMLElement, label: string, ...content: (Node | null)[]): void {
-    menu.replaceChildren(...content.filter((x): x is Node => !!x));
-    menu.setAttribute('aria-label', label);
-    if (!menu.matches(':popover-open')) menu.showPopover();
-    const r = from.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
-    const above = r.top > 260;
-    menu.style.bottom = above ? `${innerHeight - r.top + 6}px` : 'auto';
-    menu.style.top = above ? 'auto' : `${r.bottom + 6}px`;
-    menu.style.maxHeight = `${(above ? r.top : innerHeight - r.bottom) - 16}px`;
-    (menu.querySelector<HTMLElement>('[aria-current]') ?? menu.querySelector('button'))?.focus();
-  }
-
   async function pickModel(): Promise<void> {
     if (preparing) return;
     await refresh().catch(() => {});
     showState();
     if (preparing) return;
-    const now = choice();
-    const group = (p: ChatProvider) => {
-      const list = el('div', {}, el('p', { class: 'srcline' }, 'Recherche des modèles…'));
-      const about = describe(p, '', '', false);
-      void providerOf(p).models(AbortSignal.timeout(15_000)).then((models) => {
-        list.replaceChildren(...(models.length ? models : []).map((m) => {
-          const d = describe(p, m.id, m.name, m.remote);
-          const can = toolsOf(p, m);
-          const on = now?.provider === p && now.model === m.id;
-          return el('button', { class: 'chat-pick', type: 'button', 'aria-current': on && 'true', onclick: () => { choose(p, m); menu.hidePopover(); input.focus(); } },
-            el('span', { class: 'chat-pick-name' }, `${on ? '✓ ' : ''}${m.name}`),
-            el('span', { class: 'chat-pick-note' }, [d.where !== about.where && d.goes, can === false ? 'sans outils : ne voit pas le projet' : can ? 'lit le projet' : 'outils non vérifiés'].filter(Boolean).join(' · ')));
-        }));
-        if (!models.length) list.append(el('p', { class: 'srcline' }, p === 'ollama' ? 'Ollama marche, sans aucun modèle installé.' : 'Aucun modèle sur ce serveur.'));
-      }).catch((e: Error) => {
-        list.replaceChildren(el('p', { class: 'srcline' }, p === 'ollama' ? 'Ollama ne répond pas : il n’est pas installé, ou pas démarré.' : e instanceof LlmError ? e.message : 'Pas de réponse en 15 secondes.'));
-      });
-      return el('section', {}, el('h3', {}, NAMES[p], el('span', {}, ` · ${about.goes}${about.cloud ? ', payant à l’usage' : ''}`)), list);
-    };
-    openMenu(model, 'Choisir le modèle',
-      ...available().map(group),
-      el('button', { class: 'btn', type: 'button', onclick: () => { menu.hidePopover(); openSettings('chat'); } }, known()?.lab ? 'Réglages de l’assistant' : 'Ajouter Claude, un serveur, un service…'));
+    menu.open(model, 'Choisir le modèle',
+      ...modelSections(choice(), () => { menu.close(); input.focus(); }),
+      el('button', { class: 'btn', type: 'button', onclick: () => { menu.close(); openSettings('chat'); } }, known()?.lab ? 'Réglages de l’assistant' : 'Ajouter Claude, un serveur, un service…'));
   }
 
   // --- the conversation -------------------------------------------------------
 
   const skillButton = (k: Skill, cls: string) => el('button', { class: cls, type: 'button', title: k.description, onclick: () => {
-    if (menu.matches(':popover-open')) menu.hidePopover();
+    menu.close();
     void ask(input.value.trim() || k.title, k);
   } }, k.title);
 
   function pickMethod(): void {
-    openMenu(methods, 'Méthodes', el('p', { class: 'srcline' }, 'Un déroulé préparé pour l’assistant. Ce que vous avez écrit dans la barre le précise.'), ...SKILLS.map((k) => skillButton(k, 'chat-pick')));
+    menu.open(methods, 'Méthodes', el('p', { class: 'srcline' }, 'Un déroulé préparé pour l’assistant. Ce que vous avez écrit dans la barre le précise.'), ...SKILLS.map((k) => skillButton(k, 'chat-pick')));
   }
 
   function reset(): void {
@@ -323,129 +244,19 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     ].filter(Boolean).join(' ');
   }
 
-  /** One card at a time: a second one appearing under the pointer could be accepted by mistake. */
-  let cards: Promise<unknown> = Promise.resolve();
-  /**
-   * The click every action waits for. Refused when the answer is stopped. `accept` has the last word on a click:
-   * for Claude, the local server may have said meanwhile that nobody answered.
-   */
-  function approve(who: string | null, p: Proposal & { asks?: string }, signal: AbortSignal, accept: () => Promise<boolean> = async () => true): Promise<boolean> {
-    const mine = cards.then(() => new Promise<boolean>((resolve) => {
-      let over = false;
-      const settle = (ok: boolean, why: string) => {
-        if (over) return;
-        over = true;
-        signal.removeEventListener('abort', cancel);
-        const hadFocus = card.contains(document.activeElement);
-        card.replaceChildren(el('p', { class: 'chat-step' }, `${why} : ${p.title}. ${p.details.join(' ; ')}`));
-        if (hadFocus) input.focus();
-        live.textContent = why;
-        resolve(ok);
-      };
-      const cancel = () => settle(false, p.asks ? '– Demande annulée. Rien n’a été envoyé' : '– Demande annulée, ou restée sans réponse. Rien n’a été changé');
-      const yes = deliberate(el('button', { class: 'btn primary', type: 'button', disabled: true }, 'Autoriser'), p.title, () => {
-        const busy = p.blocked?.() ?? null;
-        wait.textContent = busy ?? '';
-        if (busy) return;
-        yes.disabled = no.disabled = true;
-        void accept().then((ok) => settle(ok, ok ? '✓ Autorisé' : '– Trop tard, rien n’a été changé'), cancel);
-      });
-      const wait = el('p', { class: 'srcline', role: 'status' });
-      const no = el('button', { class: 'btn', type: 'button', onclick: () => settle(false, '– Refusé') }, 'Refuser');
-      const card = el('div', { class: 'chat-ask', role: 'group', 'aria-label': `Autorisation : ${p.title}` },
-        el('p', { class: 'eyebrow' }, who ? 'Demandé par un programme extérieur' : 'À autoriser'),
-        el('strong', {}, p.title),
-        el('ul', {}, ...p.details.map((d) => el('li', {}, d))),
-        !who && (conversation.joined || attach.inUse()) ? el('p', { class: 'cf-doubt' }, p.asks ?? 'Un document est joint. Avez-vous demandé ce changement ?') : null,
-        who ? el('p', { class: 'srcline' }, `Ce programme se présente sous le nom « ${who} ». Polis ne peut pas le vérifier : autorisez seulement si vous venez de le demander.`) : null,
-        el('div', { class: 'actions' }, yes, no), wait);
-      if (signal.aborted) return resolve(false);
-      signal.addEventListener('abort', cancel);
-      log.append(card);
-      if (!expanded) expand(true);
-      follow(true);
-      live.textContent = `${who ? `${who} demande une autorisation` : 'Autorisation demandée'} : ${p.title}. ${p.details.join('. ')}`;
-      window.setTimeout(() => { if (!over) yes.disabled = false; }, READ_MS);
-    }));
-    cards = mine.catch(() => {});
-    return mine;
-  }
-
-  /** After a change made by a model: one click takes it back. */
-  function changed(what: string[], undo: () => boolean): void {
-    const back = el('button', { class: 'btn', type: 'button', onclick: () => {
-      const ok = undo();
-      card.replaceChildren(el('p', { class: 'chat-step' }, ok ? `↶ Modification annulée : ${what.join(' ; ')}` : 'Le dessin a changé depuis : utilisez « Annuler » dans l’atelier.'));
-      live.textContent = ok ? 'Modification annulée.' : 'Annulation impossible ici.';
-      input.focus();
-    } }, 'Annuler cette modification');
-    const card = el('div', { class: 'chat-done' }, el('p', {}, `✓ Modifié : ${what.join(' ; ')}`), back);
-    log.append(card);
-    follow();
-  }
-
-  /** Before the first question that leaves for the internet, once per service. */
-  function askAgreement(c: Choice, files: boolean, moved: boolean, go: () => void): void {
-    log.querySelector('.chat-consent')?.remove();
-    const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'Accord avant l’envoi sur internet' },
-      el('p', { class: 'eyebrow' }, moved ? 'La destination a changé. Rien n’est encore parti là' : 'Avant le premier envoi'),
-      el('strong', {}, `${c.name} répond sur internet, chez ${c.who}.`),
-      el('ul', {},
-        el('li', {}, 'Vos questions et ce que l’assistant lit partent chez ce service : parcelle, adresse, données du site, brief, dessin, extraits du règlement.'),
-        el('li', {}, 'Vos notes de terrain et votre synthèse ne partent que si vous l’acceptez, à la première lecture.'),
-        files ? el('li', {}, 'Les fichiers joints partent aussi : leur texte, leurs images, et les pages que l’assistant demandera ensuite. Ne joignez pas un document confidentiel.') : null,
-        el('li', {}, 'N’y mettez pas de nom ni de donnée personnelle, par exemple dans le brief.'),
-        el('li', {}, `Chaque question est payante, sur votre compte ${c.who}. Polis compte les jetons et s’arrête à ${n(allowed)} par conversation.`),
-        c.provider === 'anthropic' ? el('li', {}, 'Anthropic garde les échanges un certain temps (30 jours pour certains modèles) : voir ses conditions.') : null),
-      el('div', { class: 'actions' },
-        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'J’accepte, envoyer'), `Envoyer les questions sur internet, à ${c.name}`, () => { agree(c, files); card.remove(); go(); }),
-        el('button', { class: 'btn', type: 'button', onclick: () => { card.remove(); void pickModel(); } }, 'Choisir un autre modèle')));
-    log.append(card);
-    follow(true);
-    card.querySelector('button')!.focus();
-  }
-
-  /** The address was changed in another window, or the model while the files were read. */
-  function askMoved(c: Choice, files: boolean, go: () => void): void {
-    log.querySelector('.chat-consent')?.remove();
-    const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'La destination a changé' },
-      el('p', { class: 'eyebrow' }, 'La destination a changé. Rien n’est encore parti là'),
-      el('strong', {}, `Envoyer maintenant à ${c.name} (${c.goes}) ?`),
-      c.address ? el('p', {}, `Nouvelle adresse : ${c.address}`) : null,
-      files ? el('p', {}, 'Les fichiers joints partiraient aussi là.') : null,
-      el('div', { class: 'actions' },
-        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'Envoyer là'), `Envoyer à ${c.name}, ${c.goes}`, () => { card.remove(); go(); }),
-        el('button', { class: 'btn', type: 'button', onclick: () => { card.remove(); void pickModel(); } }, 'Choisir un autre modèle')));
-    log.append(card);
-    follow(true);
-    live.textContent = `La destination a changé : ${c.name}, ${c.goes}. Rien n’est encore parti là.`;
-    card.querySelector('button')!.focus();
-  }
-
-  /** The names of a linked folder, then the pages the model opens, would leave for the internet: asked once per folder. */
-  function askFolder(c: Choice, go: () => void): void {
-    const { id, name } = attach.folderNow();
-    log.querySelector('.chat-consent')?.remove();
-    const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'Accord pour le dossier lié' },
-      el('p', { class: 'eyebrow' }, 'Dossier lié. Rien n’est encore parti'),
-      el('strong', {}, `Laisser ${c.name} lire le dossier « ${name} » ?`),
-      el('ul', {},
-        el('li', {}, `Partent chez ${c.who}, sur internet : les noms des fichiers et des sous-dossiers, puis les pages des fichiers que l’assistant ouvre.`),
-        el('li', {}, 'Ne partent pas : l’emplacement du dossier sur cet ordinateur, et les fichiers qu’il n’ouvre pas.'),
-        el('li', {}, 'Vérifiez qu’il ne contient rien de confidentiel : « Voir la liste », sous la conversation.')),
-      el('div', { class: 'actions' },
-        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'J’accepte, envoyer'), `Laisser ${c.name} lire le dossier lié`, () => { attach.agreeFolder(c, id); card.remove(); go(); }),
-        el('button', { class: 'btn', type: 'button', onclick: () => { card.remove(); void pickModel(); } }, 'Choisir un autre modèle')));
-    log.append(card);
-    follow(true);
-    card.querySelector('button')!.focus();
-  }
+  const { approve, changed, ...cards } = createCards({
+    log, live, input, follow, open: () => { if (!expanded) expand(true); }, pickModel: () => void pickModel(),
+    joined: () => conversation.joined || attach.inUse(),
+  });
 
   /** Asks the person what must be decided before `c` receives anything; true when nothing is left to decide. */
   function mayGo(c: Choice, files: boolean, moved: boolean, question: string, skill?: Skill): boolean {
-    if (!agreed(c, files)) askAgreement(c, files, moved, () => void ask(question, skill));
-    else if (!mayRead(conversation, c.to)) askHistory(c, question, skill);
-    else if (moved) askMoved(c, files, () => void ask(question, skill));
+    if (!agreed(c, files)) cards.askAgreement(c, files, moved, allowed, () => void ask(question, skill));
+    else if (!mayRead(conversation, c.to)) {
+      cards.askHistory(c, conversation.files.map((f) => f.name), () => { reset(); void ask(question, skill); },
+        () => { conversation.readers.push(c.to); void ask(question, skill); });
+    }
+    else if (moved) cards.askMoved(c, files, () => void ask(question, skill));
     else return true;
     return false;
   }
@@ -457,35 +268,6 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     if (!c) return void pickModel();
     mayGo(c, attach.leaving().length > 0, true, question, skill);
   }
-
-  /** Another model, elsewhere: what was said before does not follow by itself. */
-  function askHistory(c: Choice, question: string, skill?: Skill): void {
-    log.querySelector('.chat-consent')?.remove();
-    const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'Changement de modèle' },
-      el('p', { class: 'eyebrow' }, 'Vous avez changé de modèle'),
-      el('strong', {}, `Envoyer aussi ce qui précède à ${c.name} (${c.goes}) ?`),
-      el('p', {}, `Vos questions et les réponses de cette conversation n’ont pas encore été envoyées là.${conversation.files.length ? ` Il pourra aussi lire les fichiers joints : ${conversation.files.map((f) => f.name).join(', ')}.` : ''}`),
-      el('div', { class: 'actions' },
-        el('button', { class: 'btn primary', type: 'button', onclick: () => { reset(); void ask(question, skill); } }, 'Nouvelle conversation'),
-        deliberate(el('button', { class: 'btn', type: 'button' }, 'Envoyer aussi l’historique'), `Envoyer aussi la conversation à ${c.name}`, () => { card.remove(); conversation.readers.push(c.to); void ask(question, skill); })));
-    log.append(card);
-    follow(true);
-    card.querySelector('button')!.focus();
-  }
-
-  const failure = (e: unknown, c: Choice, question: string, skill?: Skill): HTMLElement => {
-    const known = e instanceof LlmError ? e : new LlmError('server', (e as Error).message);
-    live.textContent = `Erreur : ${known.message}`;
-    return el('div', { class: 'vw-alert' },
-      el('p', {}, known.message),
-      known.kind === 'no-tools' ? el('p', {}, c.provider === 'ollama'
-        ? 'Sans outils, le modèle ne voit aucune donnée de Polis et ne peut que deviner. Choisissez un modèle marqué « lit le projet ».'
-        : 'Sans outils, le modèle ne voit aucune donnée de Polis et ne peut que deviner. Choisissez un autre modèle, ou activez les outils sur le serveur (avec vLLM : --enable-auto-tool-choice et --tool-call-parser ; avec llama.cpp : --jinja).') : null,
-      el('div', { class: 'actions' },
-        el('button', { class: 'btn', type: 'button', onclick: () => void ask(question, skill) }, 'Réessayer'),
-        ['model', 'no-tools', 'no-images', 'credit', 'busy'].includes(known.kind) ? el('button', { class: 'btn', type: 'button', onclick: () => void pickModel() }, 'Changer de modèle') : null,
-        ['config', 'unreachable', 'auth'].includes(known.kind) ? el('button', { class: 'btn', type: 'button', onclick: () => openSettings('chat') }, 'Réglages') : null));
-  };
 
   const tools = () => (host ??= connectPolis(createTools({ ...app, document: draftsOnlyIf(() => !conversation.joined, app.document), approve: (p, signal) => approve(null, p, signal), changed }), keepsDrawing(app.workshop, (p, signal) => approve(null, p, signal))));
 
@@ -505,7 +287,8 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     const folder = attach.folder();
     if (!mayGo(c, withFiles || !!folder, c.to !== seen.to, question, skill)) return null;
     if (!attach.folderAgreed(c)) {
-      askFolder(c, () => void ask(question, skill, blindOk));
+      const { id, name } = attach.folderNow();
+      cards.askFolder(c, name, () => { attach.agreeFolder(c, id); void ask(question, skill, blindOk); });
       return null;
     }
     // Past the limit nothing leaves: the files wait in the tray.
@@ -549,7 +332,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     const saving = history.now();
     preparing = true;
     attach.lock(true);
-    if (menu.matches(':popover-open')) menu.hidePopover();
+    menu.close();
     stop.hidden = false;
     send.hidden = true;
     live.textContent = attach.count() ? 'Préparation des fichiers.' : '';
@@ -558,7 +341,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       if (control.signal.aborted) {
         if (mine === conversation) live.textContent = 'Envoi annulé. Rien n’est parti.';
       } else if (e instanceof LlmError && e.kind === 'moved') void moved(question, skill);
-      else { log.append(failure(e, seen, question, skill)); follow(true); }
+      else { log.append(cards.failure(e, seen, () => void ask(question, skill))); follow(true); }
       return null;
     });
     preparing = false;
@@ -695,7 +478,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       if (ready && mine === conversation) attach.giveBack(ready.joined);
       text.replaceChildren();
       const elsewhere = e instanceof LlmError && e.kind === 'moved' && mine === conversation;
-      end(elsewhere ? el('p', { class: 'chat-note' }, (e as LlmError).message) : failure(e, c, question, skill));
+      end(elsewhere ? el('p', { class: 'chat-note' }, (e as LlmError).message) : cards.failure(e, c, () => void ask(question, skill)));
       if (elsewhere) await moved(question, skill);
     }
   }
