@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="../../src/styles/shell.css">
 <link rel="stylesheet" href="../../src/styles/brief.css">
 <link rel="stylesheet" href="../../src/styles/map-layers.css">
+<link rel="stylesheet" href="../../src/ui/update.css">
 <link rel="stylesheet" href="../../src/styles/touch.css">
 <link rel="stylesheet" href="../../src/styles/table.css">
 <link rel="stylesheet" href="catalogue.css">
@@ -230,6 +231,11 @@
     <div class="kv"><span class="v">Ctrl + K</span><span>chercher une adresse</span></div>
     <div class="actions"><button type="button" class="btn">Fermer</button></div>
   </div></div>
+
+  <h3>Carte de mise à jour <code>.up-card</code></h3>
+  <p class="cat-use">Quand l’utiliser : une nouvelle version de Polis installé, en bas à droite, au-dessus de l’assistant ; elle n’arrête pas le travail. Quand l’éviter : tout autre message.</p>
+  <div class="cat-stage"><section class="up-card" style="position:static" aria-label="EXEMPLE : version proposée"><h2>Polis 0.0.0 est disponible</h2><p>EXEMPLE de texte. Vos dessins et vos réglages sont gardés.</p><div class="up-rest"><a href="#">Voir les nouveautés</a><div class="actions"><button type="button" class="btn primary">Télécharger</button><button type="button" class="btn">Plus tard</button></div></div></section>
+  <section class="up-card" style="position:static" aria-label="EXEMPLE : téléchargement"><h2>Téléchargement de Polis 0.0.0</h2><p>Vous pouvez continuer à travailler.</p><div class="up-rest"><div class="up-load"><progress max="100" value="45" aria-label="Téléchargement"></progress><span>45 %</span></div><div class="actions"><button type="button" class="btn">Masquer</button></div></div></section></div>
 
   <h3>En-tête de page <code>header.act.page-act</code></h3>
   <p class="cat-use">Quand l’utiliser : toute page qui prend la place de la carte, via <code>openPage()</code> et <code>pageHead()</code>. Quand l’éviter : un panneau.</p>

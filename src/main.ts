@@ -25,6 +25,7 @@ import { gateway } from './data/gateway';
 import { renderRulesPanel, renderSitePanel, renderSynthesis, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
 import { renderBrief, showBrief, type BriefHandlers } from './ui/brief';
 import { appVersion, askApp } from './ui/desktop';
+import { mountUpdateCard } from './ui/update';
 import { openSettings } from './ui/settings';
 import { mountShell, tool, type Command } from './ui/shell';
 import { mountTable } from './ui/table';
@@ -151,6 +152,7 @@ const climateTab = el('button', { type: 'button', 'aria-expanded': 'false', 'ari
 document.getElementById('strip')!.append(el('div', { class: 'tabs' }, climateTab));
 const none = () => !state.dossier;
 const version = appVersion();
+if (version) mountUpdateCard();
 const inApp = (...more: (Command | null)[]) => (version ? more : []);
 const shell = mountShell([
   ['Fichier', () => [

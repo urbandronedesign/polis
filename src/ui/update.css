@@ -1,0 +1,21 @@
+/* The update card (update.ts). As wide as the details panel allows, so that it covers no more than its foot. */
+.up-card {
+  position: fixed; z-index: 80; right: var(--sp-16); bottom: min(calc(var(--chat-h) + var(--sp-16)), calc(100vh - 280px));
+  box-sizing: border-box; width: min(316px, calc(100vw - 32px)); padding: var(--sp-14); font-size: var(--text-m); line-height: 1.5;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--hairline-2); border-radius: var(--r-card); box-shadow: var(--shadow);
+}
+body:has(.rv) .up-card { bottom: min(calc(var(--chat-h) + 58px), calc(100vh - 280px)); } /* above Google's credit, which must stay in sight */
+.up-card[hidden] { display: none; }
+.up-card.warn { border-left: 3px solid var(--nogo); }
+.up-card h2 { margin: 0 0 var(--sp-4); font: 600 var(--text-l)/1.4 var(--font-ui); }
+.up-card p { margin: 0; color: var(--muted); }
+.up-rest { display: grid; gap: var(--sp-12); margin-top: var(--sp-12); }
+.up-rest:empty { display: none; }
+.up-rest a { justify-self: start; color: var(--accent-ink); }
+.up-rest .actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: 0; }
+.up-load { display: flex; align-items: center; gap: var(--sp-10); font: var(--text-s) var(--font-mono); }
+.up-load span { min-width: 5ch; text-align: right; }
+.up-load progress { flex: 1; min-width: 0; height: 6px; appearance: none; border: 0; border-radius: var(--r-chip); overflow: hidden; background: var(--sunken); }
+.up-load progress::-webkit-progress-bar { background: var(--sunken); }
+.up-load progress::-webkit-progress-value { background: var(--accent); }
+:root[data-input='touch'] .up-rest a { display: flex; align-items: center; min-height: 44px; }

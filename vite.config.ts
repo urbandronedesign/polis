@@ -58,7 +58,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['src/**/*.test.ts', 'server/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/**/*.test.ts', 'desktop/**/*.test.ts'],
     // Some tests compute sun and wind for real: 5 s is too short when every core is busy.
     testTimeout: 30_000,
   },

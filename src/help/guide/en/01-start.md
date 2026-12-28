@@ -104,6 +104,6 @@ In table mode, actions that must not happen by accident (keeping a rule, erasing
 
 ## Updates {#start-updates}
 
-The installed application has « Rechercher une mise à jour… » (check for an update) in the « Aide » menu. On Windows and Linux it also offers new versions by itself. On a Mac it opens the download page. Polis opened in a browser does not have this command.
+The installed application has « Rechercher une mise à jour… » (check for an update) in the « Aide » menu. On Windows and Linux it also offers new versions by itself, in a card at the bottom right: « Télécharger » (download), then « Redémarrer maintenant » (restart now). You can keep working during the download, and « Plus tard » (later) puts the card away. On a Mac the card opens the download page. Polis opened in a browser does not have this command.
 
 The installer is not signed: Windows may warn about an unknown program.

@@ -104,6 +104,6 @@ En mode table, les actions à ne pas faire par accident (retenir une règle, eff
 
 ## Mises à jour {#start-updates}
 
-L’application installée propose « Rechercher une mise à jour… » dans le menu « Aide ». Sous Windows et Linux, elle propose aussi d’elle-même les nouvelles versions. Sur Mac, elle ouvre la page de téléchargement. Polis ouvert dans un navigateur n’a pas cette commande.
+L’application installée propose « Rechercher une mise à jour… » dans le menu « Aide ». Sous Windows et Linux, elle propose aussi d’elle-même les nouvelles versions, dans une carte en bas à droite : « Télécharger », puis « Redémarrer maintenant ». Vous pouvez travailler pendant le téléchargement, et « Plus tard » range la carte. Sur Mac, la carte ouvre la page de téléchargement. Polis ouvert dans un navigateur n’a pas cette commande.
 
 L’installateur n’est pas signé : Windows peut afficher un avertissement de programme inconnu.

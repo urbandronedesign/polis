@@ -140,7 +140,7 @@ Weights 400, 500, 600. Line height 1.5 for text, 1.2 to 1.45 in controls; measur
 | 60, 61 | realistic view, then assistant |
 | 62, 65 | number pad, search results |
 | 70 | settings window |
-| 80, 90 | toast, then touch note and palm message |
+| 80, 90 | toast and update card, then touch note and palm message |
 
 ## 4. Frame and order
 **The site first, the project second.** Rail: **Analyse** (Site, Règles, Planches), **Projet** (Brief, Volume; Bilan is hidden),
@@ -198,6 +198,7 @@ juridique. Vérifiez chaque règle dans le document officiel. »* On screen it i
 | Source | `.srcline` | where grouped data comes from | a warning |
 | Alert | `.vw-alert` | wrong, and the person can act | a silent service (`.missing`) |
 | Window | `.modal`, with a visible « Fermer » | a setting or blocking question | showing data |
+| Update card | `.up-card` (`src/ui/update.ts`), bottom right above the assistant | a new version of the installed app: offer, progress, restart, failure | anything else; a question that must stop the work (`.modal`) |
 | Page head | `pageHead()` | every page over the map | panels |
 | Search | `.bar .search` | the one address search | filtering a list |
 | Map legend | `details.ml-item` + `ul.ml-rows` | a layer, its classes and source | a choice with no colour |

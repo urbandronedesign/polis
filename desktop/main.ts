@@ -65,6 +65,10 @@ const actions: Record<string, (win: BrowserWindow) => void> = {
   data: aboutData,
   share: () => void share(),
   update: () => void newVersions.ask(),
+  'update-download': () => void newVersions.download(),
+  'update-restart': () => newVersions.restart(),
+  'update-page': () => newVersions.page(),
+  'update-later': () => newVersions.later(),
   quit: () => app.quit(),
   fullscreen: (win) => win.setFullScreen(!win.isFullScreen()),
   'zoom-in': ({ webContents: w }) => { w.zoomLevel = Math.min(5, w.zoomLevel + 0.5); },
@@ -217,6 +221,7 @@ async function open(): Promise<void> {
     if (choice === 0) win.reload();
     else app.quit();
   });
+  win.webContents.on('did-finish-load', () => newVersions.again());
   await win.loadURL(access.link(new URL(server.url).host)); // gives the window its secrets, then opens Polis
   // Otherwise Chromium may erase the knowledge base by itself when the disk is nearly full.
   await win.webContents.executeJavaScript('navigator.storage.persist()').catch(() => {});
