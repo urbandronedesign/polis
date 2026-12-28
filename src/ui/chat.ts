@@ -41,7 +41,7 @@ export function renderAnswer(checked: Checked, refs: Refs = (t) => [document.cre
     const bullet = /^\s*(?:[-–—*•]|(\d+)[.)])\s+/.exec(first);
     const head = /^\s*#{1,6}\s+/.exec(first);
     const mark = (bullet ?? head)?.[0].length ?? 0;
-    const nodes = line.flatMap((p, i): Node[] => (p.refused ? [] : inline(i === 0 ? p.text.slice(mark) : p.text, refs)));
+    const nodes = line.flatMap((p, i): Node[] => (p.refused ? [] : p.official ? [document.createTextNode(i === 0 ? p.text.slice(mark) : p.text)] : inline(i === 0 ? p.text.slice(mark) : p.text, refs)));
     if (!nodes.some((x) => x.textContent!.trim())) {
       continue; // a blank or withheld line does not end a list
     }

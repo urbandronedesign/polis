@@ -277,7 +277,7 @@ export function checkSentence(raw: string, facts: Fact[], section: SectionId): S
   // Rules, capacity, statuses, quotations: the same guard as the chat, with the cited facts for only source.
   const legal = LEGAL.test(s);
   const sources = own.flatMap((f) => (f.rule || f.id === 'zone' || f.id === 'protections' ? [guardSource(f)] : []));
-  const guarded = checkAnswer(s, { question: '', userText: [], toolText: own.map((f) => f.text), extracts: sources.map((source) => ({ source, turn: true })) }, true);
+  const guarded = checkAnswer(s, { question: '', userText: [], toolText: own.map((f) => f.text), extracts: sources.map((source) => ({ source, turn: true })), asWritten: true }, true);
   const objections = refusals(guarded);
   const objection = (['capacite', 'statut', 'citation'] as const).find((k) => objections.includes(k));
   if (objection) return no(objection);

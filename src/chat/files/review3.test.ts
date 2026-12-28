@@ -55,7 +55,9 @@ const ev=(q:string,x:any[],f:boolean,seen=false):any=>({question:q,userText:[q],
 describe('third review', () => {
   it.each([['nothing read', [], false], ['12 m and 60 % read', [H, E], false], ['a file that says it', [], true], ['both', [H, E], true]] as [string, any[], boolean][])('withholds them, or says they come from the document: %s', (_, sources, file) => {
     for (const [name, s] of F) {
-      const rows = plainText(checkAnswer(s, ev('Que puis-je construire ici ?', sources, file), true)).split('\n');
+      const c = checkAnswer(s, ev('Que puis-je construire ici ?', sources, file), true);
+      // The exact text of an extract, written by Polis in place of the sentence, is always right.
+      const rows = plainText({ ...c, lines: c.lines.map((l) => l.filter((p) => !('official' in p))) }).split('\n');
       const left = rows.filter((l) => l.trim() && !/^\|?[\s|:-]*$/.test(l) && !/^(?:\*\*Règles principales\*\*|\| Règle \| Valeur \|.*|## Hauteur autorisée|Hauteur maximale autorisée :|La zone est dense\.|Le terrain est en zone UA\.)\s*$/.test(l)).join(' / ');
       if (left) expect(left, name).toMatch(/à vérifier dans le PLU|D’après votre document/);
     }

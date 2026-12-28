@@ -34,7 +34,7 @@ describe('règlement rules', () => {
 
   it('follows a heading into its list, and a short sentence', () => {
     const answer = 'Hauteur maximale :\n- 9 m côté rue\n- 12 m ailleurs';
-    expect(plainText(checkAnswer(answer, read(height), true))).toBe('Hauteur maximale :\n- 12 m ailleurs');
+    expect(plainText(checkAnswer(answer, read(height), true))).toMatch(/^Hauteur maximale :\n- .+ : « .+ »/);
     expect(kept('Hauteur maximale autorisée ? 9 m.', { ...read(height), toolText: ['9 m'] })).toBe(false);
   });
 
@@ -191,7 +191,7 @@ describe('exceptions, bounds and sectors', () => {
     kind: 'extrait', parcelId: 'P', label: 'Hauteur', quote: 'La hauteur maximale des constructions est fixée à 12 m à l’égout, sauf en secteur UBa où elle est limitée à 9 m.', value: '12 m', article: 'UB 10', status: 'extrait lu, non retenu',
   };
   const CLAUSE = 'sauf en secteur UBa où elle est limitée à 9 m';
-  const run = (t: string, ...s: ChatSource[]) => checkAnswer(t, { ...read(...(s.length ? s : [h])), question: 'Quelle hauteur ?', userText: ['Quelle hauteur ?'], toolText: [JSON.stringify(s.length ? s : h)] }, true);
+  const run = (t: string, ...s: ChatSource[]) => checkAnswer(t, { ...read(...(s.length ? s : [h])), question: 'Quelle hauteur ?', userText: ['Quelle hauteur ?'], toolText: [JSON.stringify(s.length ? s : h)], asWritten: true }, true);
   const why = (t: string, ...s: ChatSource[]) => run(t, ...s).lines.flat().find((p) => p.refused)?.refused;
 
   it('finds the clause, word for word', () => {

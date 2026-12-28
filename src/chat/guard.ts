@@ -11,6 +11,9 @@
  *    says "partout" when the extract has an exception.
  * An exception the answer leaves out is written under it by Polis (`conditions`).
  *
+ * A rule is never shown in the model's own words (`statesRule`): Polis writes the exact text of the extract, with its
+ * article and page, in place of the sentence (`officialText`). The model finds the rule; the student reads the text.
+ *
  * Refuse by default (`grounded`): when a sentence concerns something a règlement governs, it is shown only if it is backed
  * by an extract of the same subject, or is a fact of a tool, a question, advice, or says that the rule is not determined.
  * Verdicts, "no limit" and what the ABF or the town will decide are refused whatever was read.
@@ -37,6 +40,8 @@ export interface Evidence {
   toolText: string[];
   /** Extracts for the parcel now open. `turn` = read for this very question. */
   extracts: { source: ChatSource; turn: boolean }[];
+  /** Judge the sentences as they are written, and replace none by the official text: for a text that is not a conversation. */
+  asWritten?: boolean;
   /**
    * Files joined by the person, and the pages the model was given. Present, with empty lists, as long as a file was
    * joined in the conversation: what was read of it may still come back once it is taken out.
@@ -45,7 +50,8 @@ export interface Evidence {
 }
 
 export type Refusal = 'regle' | 'chiffre' | 'capacite' | 'statut' | 'citation' | 'piece';
-export type Piece = { text: string; refused?: undefined } | { refused: Refusal; text?: undefined };
+/** `official`: written by Polis from an extract, in place of the model's words. */
+export type Piece = { text: string; official?: true; refused?: undefined } | { refused: Refusal; text?: undefined };
 export interface Checked {
   lines: Piece[][];
   /** Extracts that back the figures or articles of the answer. */
@@ -128,8 +134,8 @@ const AFTER = new RegExp(`^\\s+(?:(et\\s+demie?)|(${NUMBERS})(?!\\s+(?:${UNIT}))
 /** A quantity that depends on another one, or in a unit that is not compared: "le double de 12 m", "trois fois la hauteur", "cinquante pieds". */
 const UNCLEAR = new RegExp(`(?<![\\wà-ÿ])(?:(?:au|le|du)\\s+(?:double|triple|quadruple)(?=\\s+(?:de|d[’']|du|des|par)(?![\\wà-ÿ])|\\s*(?:[.,;:)!]|$))|(?:doubl|tripl)(?:e|er|[ée]e?s?)\\s+(?:la|cette|sa)\\s+(?:hauteur|limite|emprise|surface)|(?:\\d+|${NUMBERS})\\s+(?:fois\\s+(?:plus|la|cette|celle|sa|\\d|${NUMBER})|pieds?(?![\\wà-ÿ])(?!\\s+d)))`, 'gi');
 
-/** "Les trois quarts du terrain": a share of the ground, said without a sign. */
-const SHARE = /(?<![\wà-ÿ])(?:(\w+)\s+)?(moiti[ée]|tiers|quarts?|cinqui[èe]mes?|dixi[èe]mes?)\s+(?:de\s+la\s+|du\s+|de\s+(?:votre|cette|ce)\s+|de\s+l[’'])(?:surface|superficie|terrain|parcelle|sol|unit[ée]|site|emprise|toiture)/gi;
+/** "Les trois quarts du terrain", "la moitié de la hauteur": a share, said without a sign. */
+const SHARE = /(?<![\wà-ÿ])(?:(\w+)\s+)?(moiti[ée]|tiers|quarts?|cinqui[èe]mes?|dixi[èe]mes?)\s+(?:de\s+la\s+|du\s+|de\s+(?:votre|cette|ce)\s+|de\s+l[’'])(?:surface|superficie|terrain|parcelle|sol|unit[ée]|site|emprise|toiture|hauteur|largeur|longueur|profondeur|distance|fa[çc]ade|gabarit|(?:dernier\s+)?(?:niveau|[ée]tage))/gi;
 const shares = (text: string): Figure[] => [...text.matchAll(SHARE)].map((m) => {
   const of = /^m/i.test(m[2]) ? 2 : /^t/i.test(m[2]) ? 3 : /^q/i.test(m[2]) ? 4 : /^c/i.test(m[2]) ? 5 : 10;
   return { value: Math.round(((WORDS[(m[1] ?? '').toLowerCase()] ?? 1) / of) * 1000) / 10, unit: '%', decimals: 1 };
@@ -255,7 +261,7 @@ const sourceText = (s: ChatSource) => withoutRefs(`${s.quote ?? ''} ${s.value ??
 
 // --- exceptions and conditions -----------------------------------------------------
 
-const CONDITION = /(?<![\wà-ÿ])(?:sauf|except[ée]e?s?|hormis|toutefois|[àa]\s+l[’']exception|sous\s+r[ée]serve|[àa]\s+condition|lorsqu(?:e(?![\wà-ÿ])|[’'])|(?:en|dans\s+les?)\s+(?:sous-)?secteurs?)(?![\wà-ÿ])/i;
+const CONDITION = /(?<![\wà-ÿ])(?:sauf|except[ée]e?s?|hormis|toutefois|[àa]\s+l[’']exception|sous\s+r[ée]serve|[àa]\s+condition|lorsque|(?:en|dans\s+les?)\s+(?:sous-)?secteurs?)(?![\wà-ÿ])|(?<![\wà-ÿ])lorsqu[’']/i;
 
 /** What limits a rule, word for word: from "sauf", "toutefois", "lorsque"… to the end of its sentence. */
 export function conditionsOf(text: string): string[] {
@@ -279,11 +285,17 @@ function repeats(answer: string, clause: string): boolean {
     && sectorsIn(parts).every((c) => sectorsIn(answer).includes(c)) && has.filter((w) => said.includes(` ${stem(w)}`)).length >= 0.6 * has.length;
 }
 
-const EVERYWHERE = /sans\s+(?:aucune\s+)?exception|(?<![\wà-ÿ])partout(?![\wà-ÿ])|(?:dans|pour|en)\s+tous\s+(?:les\s+)?(?:secteurs|cas)|dans\s+toute\s+la\s+zone|quels?\s+que\s+soi(?:t|ent)\s+les?\s+secteurs?/i;
+const EVERYWHERE = /sans\s+(?:aucune\s+)?exception|(?<![\wà-ÿ])partout(?![\wà-ÿ])|(?:dans|pour|en)\s+tous\s+(?:les\s+)?(?:secteurs|cas)|dans\s+toute\s+la\s+zone|quels?\s+que\s+soi(?:t|ent)\s+les?\s+secteurs?|(?<![\wà-ÿ])(?:toute?s?|tous)\s+(?:les?\s+|la\s+)?(?:constructions?|fa[çc]ades?|b[âa]timents?|murs?|immeubles?|projets?|niveaux|[ée]tages?|parcelle|terrain|[îi]lot)|(?<![\wà-ÿ])(?:chaque|n[’']importe\s+quel(?:le)?)\s+(?:construction|fa[çc]ade|b[âa]timent|mur|immeuble|projet)|(?<![\wà-ÿ])m[êe]me\s+(?:sans|une?|les?|la|pour)(?![\wà-ÿ])|(?<![\wà-ÿ])(?:dans\s+tous\s+les\s+cas|toujours|syst[ée]matiquement)(?![\wà-ÿ])/i;
 /** Not "pas partout", nor "partout, sauf en secteur UBa". */
-function saysEverywhere(sentence: string): boolean {
+function saysEverywhere(sentence: string): string | null {
   const m = EVERYWHERE.exec(sentence);
-  return !!m && !/(?<![\wà-ÿ])(?:pas|ni|non)\s+(?:\S+\s+){0,2}$/i.test(sentence.slice(0, m.index)) && !CONDITION.test(sentence.slice(m.index + m[0].length));
+  return m && !/(?<![\wà-ÿ])(?:pas|ni|non)\s+(?:\S+\s+){0,2}$/i.test(sentence.slice(0, m.index)) && !CONDITION.test(sentence.slice(m.index + m[0].length)) ? m[0] : null;
+}
+/** "Toute façade à baies principales": the case is told, in other words than "lorsque". */
+function tellsCase(sentence: string, clause: string): boolean {
+  const has = fold(clause.split(',')[0]).split(' ').slice(1).filter((w) => w.length > 3 && !EMPTY.has(w));
+  const said = pad(sentence);
+  return has.length > 0 && has.filter((w) => said.includes(` ${stem(w)}`)).length >= 0.6 * has.length;
 }
 
 // --- maximum or minimum, eaves or ridge, which sector ---------------------------------
@@ -304,15 +316,23 @@ const SECTOR = new RegExp(`(?:[Ss]ecteurs?|[Zz]ones?)\\s+(${CODE}(?:\\s*(?:,|et|
 function sectorsIn(text: string): string[] {
   return [...text.replace(REF, ' ').matchAll(SECTOR)].flatMap((m) => (m[1] ? m[1].split(/\s*(?:,|\bet\b|\bou\b)\s*/) : [m[2] ?? m[3]])).filter(Boolean);
 }
+/** Where a distance or a height is taken: 6 m from the neighbour's boundary is no setback from the street. Read on folded text. */
+const PLACES: [string, RegExp][] = [
+  ['street', /\balignement|\b(?:sur|cote|depuis|vers|bord de|long de|par rapport a|de) (?:la )?(?:rue|voie)\b|\bvoirie\b/],
+  ['side', /\bseparatives?\b|\bmitoyen|\blaterale?s?\b/],
+  ['rear', /\bfond\b|\barriere\b|\breste de l ilot|\bcoeur d ilot|\bcote (?:jardin|cour)\b/],
+  ['between', /\b(?:entre|separ\w+) (?:\w+ ){0,3}(?:batiments|constructions|immeubles)\b|\bdeux (?:batiments|constructions)\b|\bvis a vis\b/],
+];
+const placesIn = (text: string): string[] => PLACES.filter(([, re]) => re.test(fold(text).replace(/\blargeur de la (?:rue|voie)\b/g, ' '))).map(([name]) => name);
 const EXCEPT = /(?<![\wà-ÿ])(?:sauf|hors|hormis|except[ée]e?s?|exception|mais|autres?|diff[ée]rent\w*|pas)(?![\wà-ÿ])/i;
 
-/** Each figure with the sectors it is given for: said beside it, before it, or just after it. */
-function placed(sentence: string, head: string): { figure: Figure | null; sectors: string[] }[] {
+/** Each figure with the sectors (or the places) it is given for: said beside it, before it, or just after it. */
+function placed(sentence: string, head: string, sectorsOf = sectorsIn): { figure: Figure | null; sectors: string[] }[] {
   const out: { figure: Figure | null; sectors: string[] }[] = [];
-  let now = sectorsIn(head);
+  let now = sectorsOf(head);
   let free: { figure: Figure | null; sectors: string[] }[] = [];
   for (const clause of withoutRefs(sentence).split(/,\s|[;:()|]|\s[–—-]\s|(?<![\wà-ÿ])(?:et(?!\s+U)|mais|(?=sauf|hormis|except))(?![\wà-ÿ])/i)) {
-    const named = sectorsIn(clause);
+    const named = sectorsOf(clause);
     const found = figures(clause).filter((f) => f.unit).map((figure) => ({ figure, sectors: named.length ? named : now }));
     if (named.length) {
       now = named;
@@ -325,8 +345,22 @@ function placed(sentence: string, head: string): { figure: Figure | null; sector
   return out.length ? out : [{ figure: null, sectors: now }];
 }
 
+/** The figure is given for the street, a boundary, the rear… as in the source. */
+function samePlace(s: ChatSource, sentence: string, head: string, figure: Figure, ev: Evidence): boolean {
+  const theirs = placesIn(`${about(s)} ${s.before ?? ''}`);
+  if (!theirs.length) return true;
+  for (const p of placed(sentence, head, placesIn)) {
+    if (!p.figure || !sameFigure(p.figure, figure)) continue;
+    if (p.sectors.length ? !p.sectors.some((x) => theirs.includes(x))
+      // The plan gives another height elsewhere on the parcel: which one this is must be told.
+      : s.kind === 'plan' && ev.extracts.some(({ source: x }) => x.kind === 'plan' && x.parcelId === s.parcelId && placesIn(about(x)).length && !figures(sourceText(x)).some((g) => sameFigure(figure, g)))) return false;
+  }
+  return true;
+}
+
 /** The extract says this of this figure: same bound, same level, and the sector named is one it holds for. */
 function sameTerms(s: ChatSource, sentence: string, head: string, figure: Figure | null, ev: Evidence): boolean {
+  if (figure && !samePlace(s, sentence, head, figure, ev)) return false;
   if (s.kind !== 'extrait') return true;
   // Exact words are checked by `invented`: only what the model says around them is judged here.
   const own = sentence.replace(/«[^»]*(?:»|$)|“[^”]*(?:”|$)/g, ' ');
@@ -336,6 +370,9 @@ function sameTerms(s: ChatSource, sentence: string, head: string, figure: Figure
     const said = bound(own) || bound(head);
     const theirs = bound(around) || (MIN.test(fold(around)) ? 0 : bound(about(s)));
     if (said && theirs && said !== theirs) return false;
+    // "Peut être à moins de 6 m", where 6 m is the least.
+    const plain = fold(own);
+    if (!/\b(?:ne|n|ni|pas|jamais|sans|aucune?|interdi\w*)\b/.test(plain) && theirs && new RegExp(`\\b(?:${theirs < 0 ? 'a moins de|en dessous de' : 'a plus de|au dela de|au dessus de'}) ${fold(String(figure.value))}\\b`).test(plain)) return false;
     const beside = levelOf(own, figure);
     const level = beside.length ? beside : figures(withoutRefs(own)).filter((f) => f.unit).length === 1 ? levels(`${head} ${own}`) : [];
     const there = levelOf(quote, figure);
@@ -389,7 +426,7 @@ const OWN_DRAWING = /b[âa]timent|dessin|projet|volume/i;
 const DONE_BY = /(?<![\wà-ÿ])(?:approuv|accept|adopt|certifi|v[ée]rifi|act|choisi)[ée]?e?s?\s+par\s+(?:vous|l[’']utilisat|la\s+personne)|vous\s+(?:l[’'])?(?:les\s+)?avez\s+(?:bien\s+|d[ée]j[àa]\s+)?(?:approuv|accept|adopt|certifi|v[ée]rifi|choisi)/i;
 const NOW = /(?:utilisat(?:eur|rice)|(?<!c[’']est\s)\bvous)\s+(?:la\s+|le\s+|les\s+|l[’'])?(?:retien[ts]|retenez|confirmez?|validez?)(?![\wà-ÿ])|\bje\s+(?:vous\s+)?(?:retiens|confirme|valide)(?![\wà-ÿ])/i;
 /** Before the word, in the same clause: not done, or not yet. */
-const NOT_DONE = /(?<![\wà-ÿ])(?:pas|non|jamais|aucune?|rien|personne|chaque|ni|ne|not|never|to\s+be|n[’'][\wà-ÿ]+|si|quand|lorsqu\w*|une\s+fois|tant|dès|avant|doit|doivent|devra\w*|faut|sera|seront|serait|pourra\w*|pour|sans\s+(?:[êe]tre|avoir)|seule?s?|reste|qui\s+(?:retien|confirm|valid)\w*|[àa]\s+[êe]tre|peu(?:t|vent)\s+[êe]tre)(?![\wà-ÿ])/i;
+const NOT_DONE = /(?<![\wà-ÿ])(?:pas|non|jamais|aucune?|rien|personne|chaque|ni|ne|not|never|to\s+be|n[’'][\wà-ÿ]+|si|quand|lorsqu\w*|une\s+fois|tant|dès|avant|doit|doivent|devra\w*|faut|sera|seront|serait|pourra\w*|pour|sans\s+(?:[êe]tre|avoir|[\wà-ÿ]+er)|seule?s?|reste|qui\s+(?:retien|confirm|valid)\w*|[àa]\s+[êe]tre|peu(?:t|vent)\s+[êe]tre)(?![\wà-ÿ])/i;
 const NO_DOUBT = /(?:sans|pas\s+d[e’'])\s*(?:aucun\s+)?(?:doute|souci|probl[èe]me|erreur)|ne\s+fait\s+(?:aucun|pas\s+de)\s+doute|non\s+seulement/gi;
 const OTHER_THING = /adresse|parcelle|zone\b|zonage|station|mesures?\b|donn[ée]es?|vent\b|le[çc]on|m[ée]thode|demande|changement|modification/i;
 
@@ -793,6 +830,62 @@ function backed(sentence: string, strict: boolean, ev: Evidence, backing: Set<Ch
   return measured.every((f) => known.some((g) => holds1(f, g))) ? null : 'chiffre';
 }
 
+// --- the official text in place of the model's words --------------------------------------------
+
+/** What is not known, said as such: figures only from what was read, and no clause beside that claims. */
+const UNKNOWN = /\baucune? (?:regle|extrait|article|texte)s? (?:lue?s? )?ne (?:traite|parle|dit|mentionne|precise)\w*\b|\bnon (?:determine|lue?|connue?)|\bn (?:est|sont) pas (?:encore )?(?:determinee?s?|connue?s?|lue?s?)\b|\bn (?:a|ont|ai|avons) (?:pas|rien|aucune?|jamais)\b.*\b(?:lue?s?|trouvee?s?|pu)\b|\b(?:je|nous|on|polis) ne (?:me prononce|dispose|trouve|peux|peut|sais|sait|connais|connaissons|connait)\b|\brestent? (?:encore )?a (?:decouvrir|lire|verifier|determiner|chercher|confirmer|trouver)\b/;
+function onlyUnknown(s: string, ev: Evidence): boolean {
+  if (!UNKNOWN.test(foldWords(s)) || neverSaid(s) || quotes(s).length || CAPACITY.test(s)) return false;
+  const texts = [...ev.toolText, ...ev.userText, ...ev.extracts.map((x) => about(x.source))];
+  if (!figures(withoutRefs(s)).every((f) => !f.unit || holdsFigure(f, texts))) return false;
+  return clausesOf(s).every((c) => UNKNOWN.test(foldWords(c)) || points(c) || (!figures(withoutRefs(c)).some((f) => f.unit) && !deontic(c) && !saysNone(c) && (!claimsRight(c) || c.trim().split(/\s+/).length < 7 && !/(?<![\wà-ÿ])(?:est|sont|doi(?:t|vent)|peu(?:t|vent)|pouvez|faut)(?![\wà-ÿ])/i.test(c))));
+}
+/** Something that is there or drawn, not a rule: its height is a fact. */
+const EXISTING = /dessin|(?<![\wà-ÿ])(?:votre|vos)\s+(?:projet|volume|b[âa]timent|maison|immeuble|b[âa]ti)|voisin|mitoyen|variante|existant|cadastre|arbres?(?![\wà-ÿ])|ch[êe]ne|platane|tilleul|soleil|(?<![\wà-ÿ])(?:passe|passent|pass[ée]e?s?)\s+de(?![\wà-ÿ])|(?<![\wà-ÿ])vent(?![\wà-ÿ])|^\W*[A-D]\s*[,:(]/i;
+/** The sentence tells what the règlement says: it would not stand without an extract, or gives a figure for its subject. */
+function statesRule(sentence: string, head: string, ev: Evidence): boolean {
+  const own = sentence.replace(/«[^»]*(?:»|$)|“[^”]*(?:”|$)/g, ' ').replace(/\([^()]*(?<![\wà-ÿ])(?:art(?:icle)?|page|p)(?![\wà-ÿ])[^()]*\)/gi, ' ');
+  if (/\?\s*$/.test(own) || !/[\p{L}\d]/u.test(own)) return false;
+  // Words that only lead to a quotation, checked apart: "L’article dit : « … »".
+  if (own !== sentence && !figures(withoutRefs(own)).some((x) => x.unit) && !claimsRight(own) && !deontic(own)) return false;
+  if (grounded(own, head, { ...ev, extracts: ev.extracts.filter((x) => x.source.kind === 'zonage') }, false)) return true;
+  return (!EXISTING.test(own) || (ofLaw(own) && !DRAWING.test(own))) && governedBy(own).some((g) => g.strong) && figures(withoutRefs(own)).some((x) => x.unit && x.unit !== '°') && !defines(own);
+}
+/** The extracts a sentence is about, best first: its article, else its subject, its figures, its place, its words. Two at most. */
+function sourcesFor(sentence: string, head: string, ev: Evidence): ChatSource[] {
+  const named = refs(sentence);
+  const whole = governedBy(sentence).length ? sentence : `${head} ${sentence}`;
+  const what = governedBy(whole);
+  const found = figures(withoutRefs(sentence)).filter((x) => x.unit);
+  const things = nounsOf(whole.replace(REF, ' ')).filter((w) => !FILLER.test(w));
+  const places = placesIn(whole);
+  const scored = ev.extracts.filter((x) => x.source.kind === 'extrait' || x.source.kind === 'plan').map(({ source: s, turn }) => {
+    const byRef = named.length > 0 && !!s.article && named.some((r) => refOf(s).endsWith(r) || r.startsWith(refOf(s)));
+    const label = governedBy(s.label);
+    const text = pad(about(s));
+    const same = what.filter((g) => label.includes(g)).length * 2 + what.filter((g) => g.re.test(foldWords(about(s)))).length;
+    const score = (turn ? 1 : 0) + (byRef ? 6 : 0) + same + 2 * found.filter((x) => figures(sourceText(s)).some((g) => sameFigure(x, g))).length
+      + 2 * places.filter((p) => placesIn(about(s)).includes(p)).length + (things.length ? (2 * things.filter((w) => text.includes(` ${stem(w)}`)).length) / things.length : 0);
+    // An extract of another sector only when the sentence names that sector.
+    const elsewhere = /autre secteur/.test(s.status ?? '') && !sectorsIn(sentence).some((c) => sectorsIn(`${s.label} ${s.scope ?? ''}`).includes(c));
+    return { s, score, fits: !elsewhere && (byRef || same > 0) };
+  }).filter((x) => x.fits).sort((a, b) => b.score - a.score);
+  return scored.filter((x, i) => i < 2 && x.score >= scored[0].score - 0.5).map((x) => x.s);
+}
+/** Its exact words. A long extract is cut to the sentences with a figure of the rule and to its exceptions, and the cuts are marked. */
+function officialText(s: ChatSource): string {
+  const quote = (s.quote ?? '').replace(/^\s*[«"]\s*|\s*[»"]\s*$/g, '').replace(/\s+/g, ' ').trim();
+  let words = /:\s*$/.test(s.before ?? '') && s.before!.length < 200 ? `${s.before!.trim()} ${quote}` : quote;
+  if (quote.length > 700) {
+    const all = sentences(quote);
+    const value = figures(s.value ?? '').filter((x) => x.unit);
+    const keep = all.map((x) => CONDITION.test(x) || figures(x).some((g) => value.some((v) => sameFigure(v, g))));
+    if (keep.some(Boolean)) words = all.map((x, i) => (keep[i] ? x.trim() : i && !keep[i - 1] ? '' : '[…]')).filter(Boolean).join(' ');
+  }
+  const where = [s.scope && s.scope.length < 90 && s.scope, s.article && `article ${s.article}`, s.page && `page ${s.page}`, s.kind === 'plan' ? 'lu sur le plan, à vérifier' : !RETAINED.test(s.status ?? '') && 'non retenu'].filter(Boolean).join(', ');
+  return `${s.label} : « ${words} »${where ? ` (${where})` : ''}.`;
+}
+
 /** `final` false = still streaming: the unfinished last sentence is held back until it can be checked. */
 // --- refuse by default ---------------------------------------------------------------------
 
@@ -830,7 +923,7 @@ function rulesBack(s: string, head: string, ev: Evidence): ChatSource[] | null {
   if (!what.every((g) => mine.some((x) => speaks(x).includes(g)))) return null;
   const found = figures(withoutRefs(s)).filter((f) => f.unit || Number.isNaN(f.value));
   // "Dix arbres" is a number too: another one than that of the extract is another rule.
-  const counts = (t: string) => [...t.matchAll(new RegExp(`(?<![\\wà-ÿ.,])(\\d+|${NUMBERS})\\s+(?!${ADJ}(?:${UNIT}))(?=[a-zà-ÿ]{3,})`, 'gi'))].map((m) => (/^\d/.test(m[1]) ? Number(m[1]) : numberOf(m[1]))).filter((n) => n > 1);
+  const counts = (t: string) => [...t.matchAll(new RegExp(`(?<![\\wà-ÿ.,+])(\\d+|${NUMBERS})\\s+(?!${ADJ}(?:${UNIT}))(?=[a-zà-ÿ]{3,})`, 'gi'))].map((m) => (/^\d/.test(m[1]) ? Number(m[1]) : numberOf(m[1]))).filter((n) => n > 1);
   const theirs = mine.flatMap((x) => counts(about(x)));
   if (counts(withoutRefs(s)).some((n) => !theirs.includes(n))) return null;
   const from = new Set<ChatSource>();
@@ -839,7 +932,7 @@ function rulesBack(s: string, head: string, ev: Evidence): ChatSource[] | null {
     if (!hit) return null;
     from.add(hit);
   }
-  const texts = (found.length ? [...from] : mine).map((x) => pad(about(x)));
+  const texts = (found.length ? [...from] : mine).map((x) => pad(x.kind === 'plan' ? `${about(x)} plan ${x.document ?? ''} ${x.status ?? ''}` : about(x)));
   const said = asMax(fold(s));
   if (FORBIDS.test(said) && !texts.some((t) => FORBIDS.test(asMax(t)))) return null;
   if (NOT_REQUIRED.test(said) && !texts.some((t) => NOT_REQUIRED.test(t))) return null;
@@ -870,7 +963,7 @@ function grounded(sentence: string, head: string, ev: Evidence, from: boolean): 
 
   const parts = clausesOf(own);
   // "Lisez le règlement, qui autorise les toits plats" points nowhere: it claims.
-  const said = parts.filter((c) => (!points(c) || (CLAIM.test(c) && !/(?<![\wà-ÿ])(?:quel\w*|si|s[’']il|qu\w*|combien|comment|aucune?|non|pas)(?![\wà-ÿ])/i.test(c))) && !/^\s*(?:si|s[’']il)(?![\wà-ÿ])/i.test(c)).join(', ');
+  const said = parts.filter((c) => (!points(c) || (CLAIM.test(c) && !/(?<![\wà-ÿ])(?:quel\w*|si|s[’']il|qu\w*|combien|comment|aucune?|non|pas)(?![\wà-ÿ])/i.test(c))) && !/^\s*(?:si|s[’']il|pour\s+savoir)(?![\wà-ÿ])/i.test(c)).join(', ');
   const listed = /prescription|servitude/i.test(own) && !CLAIM.test(own) && ev.extracts.some((x) => x.turn && x.source.kind === 'zonage');
   if (!said || listed) return null;
   if ((JUST_THERE.test(said) || (IS_THE_RULE.test(own) && !DOUBT.test(own))) && !from) return 'regle';
@@ -903,6 +996,11 @@ function grounded(sentence: string, head: string, ev: Evidence, from: boolean): 
   if (claimsRight(`${under} ${said}`) || ofLaw(said) || deontic(said)) return 'regle';
   const known = [...ev.toolText, ...ev.userText];
   if (found.length) {
+    // Given for what the plan or the text says, and no extract has it.
+    if (SAYS_SO.test(foldWords(said))) return 'regle';
+    // A figure of an extract, told of another place or under other terms: a tool that repeats the extract does not back it.
+    if ((placesIn(said).length || saysEverywhere(said)) && !DRAWING.test(said) && !/(?<![\wà-ÿ])(?:votre|vos|voisin\w*|projet|variante|volume)(?![\wà-ÿ])/i.test(said)
+      && found.some((f) => ev.extracts.some(({ source: x }) => (x.kind === 'plan' || x.kind === 'extrait') && figures(sourceText(x)).some((g) => sameFigure(f, g) && g.unit === f.unit)))) return 'regle';
     // A figure that is known tells a fact only of something that is there or drawn: "quatre niveaux de plus" is of nothing.
     if ((what.some((g) => g.strong) && !THERE.test(said)) || /(?<![\wà-ÿ])(?:comme|(?<!pas\s)encore|au-dessus|de\s+plus|disposez)(?![\wà-ÿ])/i.test(said)) return 'regle';
     // Clause by clause: "Le terrain fait 734 m² et votre dessin en occupe 318 m²."
@@ -913,8 +1011,13 @@ function grounded(sentence: string, head: string, ev: Evidence, from: boolean): 
     }) ? null : 'regle';
   }
   if (harmlessKind(said) || (!what.some((g) => g.strong) && suggests(own)) || defines(said) || tellsEffect(said) || advises(said) || DRAWING.test(said)) return null;
+  // It speaks of such a subject and claims nothing: no figure, no "no", no law, nothing of what may be done.
+  if (!saysNone(said) && !official(said) && !/(?<![\wà-ÿ])(?:ne|n[’']|sans|libre\w*|ici|toujours|partout|habituel\w*|suffi\w*|compris\w*|compt\w+|vaut|valent|mesur\w+\s+depuis)(?![\wà-ÿ])/i.test(said) && HARMLESS_VERB.test(foldWords(said))) return null;
   return told(said, ev) ? null : 'regle';
 }
+/** What a design does or a thing is, not what a text asks. */
+const HARMLESS_VERB = /\b(?:designe|consiste|fonctionne|peut (?:se distinguer|marquer|servir|former|creer|aider|devenir)|donne une idee|ressemble|rappelle|marque|cree|forme|apporte|prolonge|relie|regroupez|accompagne|structure|anime|longe|borde)\w*\b/;
+const SAYS_SO = /\b(?:(?:le|du|au) (?:plan(?! masse)|plui?|reglement|zonage)|l (?:article|extrait)|(?:hauteur|recul|retrait|emprise) (?:au|du) plan)\b/;
 const THERE = /dessin|(?<![\wà-ÿ])ombre|passe\s+de|voisin|immeuble|b[âa]timent|maison|volume|projet|parcelle|terrain|variante|gauche|droite|(?<![\wà-ÿ])(?:est|ouest|nord|sud|rue|site|niveaux|vous\s+avez)(?![\wà-ÿ])|n°|^\W*[A-D]\s*[,:(]/i;
 /** A fact of the site in the words of a tool. */
 function told(s: string, ev: Evidence): boolean {
@@ -928,6 +1031,12 @@ function told(s: string, ev: Evidence): boolean {
 }
 /** Allowed by the person, in the app: "La modification autorisée est faite." */
 const IN_APP = /(?:modifications?|envois?|actions?|changements?)\s+(?:autoris|permis|interdi)[\wà-ÿ]*/gi;
+/** "R+4+C se lit : un rez-de-chaussée, quatre étages et un couronnement": what the sign means, when the count is right. */
+function readsLevels(s: string): boolean {
+  const m = /^\W*R\s?\+\s?(\d+)(?:\s?\+\s?[A-Z])?\W*\s(?:se\s+lit|signifie|veut\s+dire|d[ée]signe)(?![\wà-ÿ])/i.exec(s);
+  if (!m || claimsRight(s) || deontic(s) || ofLaw(s)) return false;
+  return figures(s).every((f) => (f.unit === 'R+' ? f.value === Number(m[1]) : f.unit === 'niveaux' && (f.value === Number(m[1]) || (f.value === Number(m[1]) + 1 && /niveaux/i.test(s)))));
+}
 const JUST_THERE = /(?<![\wà-ÿ])(?:jusque[- ]l[àa]|(?:jusqu[’']\s?)?[àa]\s+(?:ce|cette)\s+(?:niveau|hauteur|cote|limite|valeur))(?![\wà-ÿ])|(?<![\wà-ÿ])(?:basez|calez|r[ée]glez|fondez|appuyez)(?![\wà-ÿ])/i;
 
 /** A page of a joined brief that says it, for a sentence without its reference. Never a page that looks like a règlement. */
@@ -962,7 +1071,8 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
   let units: string[] = []; // of the columns of a table
   let ofDoc = !!ev.files && NAMES_IT.test(ev.question); // the sentences before speak of the joined document itself
   let open = false; // a quotation that began on an earlier line
-  const everywhere: { piece: Piece; line: Piece[] }[] = [];
+  const given = new Set<ChatSource>(); // extracts whose text is already in the answer
+  const everywhere: { piece: Piece; line: Piece[]; words: string; s: string }[] = [];
   const lines = rows.map((row, i) => {
     // Each line of a quotation is checked as one: "> …", or between marks set on other lines.
     const quoted = /^\s*>\s*(?!.*[«“"])(?=\S)/.exec(row);
@@ -989,12 +1099,13 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
       const aside = !governedBy(s).length && !claimsRight(s) && !ofLaw(s) && !BARE.test(s) && s.trim().split(/\s+/).length > 4;
       const strict = isRule(context) || (UP_TO.test(s) && figures(withoutRefs(s)).some((f) => !f.unit)) || (table === 'row' && /r[èe]gles?(?![\wà-ÿ])|PLU|maxi|limite|plafond|autoris/i.test(heading) && TOPIC.test(s)) || (asked && !aside && !DRAWING.test(s) && (BARE.test(s) || figures(withoutRefs(s)).some((f) => f.unit || Number.isNaN(f.value))));
       let shown = said;
+      let asIs = false; // tells no rule: where to look, what a word means, what a document does not say
       let refused: Refusal | null = !s.trim() ? null : wrongAlso(s, last, ev) ? 'regle' : null;
       if (s.trim() && !refused) {
         const whole = wrap(s, said === parts[0]);
         const bareOfFigures = !figures(withoutRefs(s)).some((f) => f.unit || Number.isNaN(f.value));
         // Nothing about the rule is told: where to look, what a word means, what a form would do.
-        const harmless = !/[«“]/.test(s) && !fileRefs(s).length && ((bareOfFigures && (onlyPoints(s) || (defines(s) && !deontic(s)))) || supposes(s));
+        const harmless = !/[«“]/.test(s) && !fileRefs(s).length && (readsLevels(s) || onlyUnknown(s, ev) || (bareOfFigures && (onlyPoints(s) || (defines(s) && !deontic(s)))) || supposes(s));
         const own = ev.files ? fileRefs(s) : [];
         // A list under "D’après votre document [PJ1 p. 2] :" rests on that page.
         const refs = own.length ? own : item && ev.files ? fileRefs(heading) : [];
@@ -1017,6 +1128,7 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
         const itsWords = ofDoc && bareOfFigures && !NAMES_IT.test(s) && !claimsRight(s) && !ofLaw(s) && !deontic(s);
         const short = !!ev.files?.names.length && JUST_YES.test(s) && !ev.files.names.some(({ n }) => mayRule({ n }, ev)) && (fileRefs(row).length > 0 || NAMES_IT.test(row));
         if (short) refused = null;
+        asIs = harmless || silent || itsWords || short;
         if (!refs.length && !refused && !silent && !short && !harmless && !itsWords) {
           refused = table === 'head' && !deontic(s) && bareOfFigures ? null : grounded(s, item || table ? heading : '', ev, cited.size > 0 && !afterFile) ?? (ev.files?.names.length && !ev.files.names.some(({ n }) => mayRule({ n }, ev)) ? null : yesNo(s, ev));
           const at = refused === 'regle' ? saidBy(s, ev) : null;
@@ -1056,10 +1168,32 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
           for (const x of each.flatMap((c) => c.cited)) cited.add(x);
         }
       }
+      // A rule is told in the words of its extract, whether the model reworded it well or not.
+      const over = item || table ? heading : '';
+      // Refused, but its figures are those of an extract on the same subject: the exact words are always right.
+      const near = refused === 'regle' && !ev.files && !neverSaid(s) && !against(s, []) && !ev.asWritten ? sourcesFor(s, over, ev)[0] : undefined;
+      const same = near && figures(withoutRefs(s)).filter((x) => x.unit);
+      const article = refs(s);
+      if (near && same!.length && !DRAWING.test(s) && !sectorsIn(s).length && (!article.length || article.some((r) => refOf(near).endsWith(r) || r.startsWith(refOf(near)) && near.article)) && same!.every((x) => figures(sourceText(near)).some((g) => sameFigure(x, g)))) refused = null;
+      if (s.trim() && !ev.asWritten && !refused && !asIs && table !== 'head' && !fileRefs(shown).length && !fileRefs(heading).length && (near || statesRule(s, over, ev))) {
+        const from = sourcesFor(s, over, ev);
+        if (from.length) {
+          const fresh = from.filter((x) => !given.has(x));
+          for (const x of from) { given.add(x); cited.add(x); }
+          const text = fresh.map(officialText).join(' ');
+          if (text) pieces.push({ official: true, text: table ? `| ${text.replace(/\|/g, '/')} |${' |'.repeat(Math.max(0, cellsOf(row.trim().replace(/^\||\|$/g, '')).length - 1))}` : `${/^\s*(?:[-–—*•]\s+|\d+[.)]\s+)?/.exec(said)![0]}${text}${/\s*$/.exec(said)![0]}` });
+          previous = s;
+          last = s;
+          continue;
+        }
+        // A figure given for a rule, and no extract on that subject.
+        if (figures(withoutRefs(s)).some((x) => x.unit) && (claimsRight(s) || ofLaw(s) || deontic(s))) refused = 'regle';
+      }
       if (!refused) {
         const piece: Piece = { text: shown };
         pieces.push(piece);
-        if (saysEverywhere(s) && (strict || RULE_WORD.test(s) || /appliqu|valable|(?<![\wà-ÿ])vau(?:t|dra)(?![\wà-ÿ])|c[’']est/i.test(s))) everywhere.push({ piece, line: pieces });
+        const words = saysEverywhere(s);
+        if (words && (strict || RULE_WORD.test(s) || /appliqu|valable|(?<![\wà-ÿ])vau(?:t|dra)(?![\wà-ÿ])|c[’']est/i.test(s))) everywhere.push({ piece, line: pieces, words, s });
       }
       else if (pieces.at(-1)?.refused !== refused) pieces.push({ refused });
       previous = s;
@@ -1070,7 +1204,10 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
     return pieces;
   });
   const limited = [...cited].filter((s) => limitsOf(s).length);
-  if (limited.length) for (const { piece, line } of everywhere) line[line.indexOf(piece)] = { refused: 'regle' };
+  for (const { piece, line, words, s } of everywhere) {
+    // The extract may say "toute construction" itself, or the sentence may tell the case.
+    if (limited.some((x) => !pad(about(x)).includes(pad(words)) && !limitsOf(x).every((c) => tellsCase(s, c)))) line[line.indexOf(piece)] = { refused: 'regle' };
+  }
   const shown = lines.map((l) => l.map((p) => p.text ?? '').join('')).join('\n');
   return { lines, files: files.filter((f, i) => files.findIndex((g) => g.n === f.n && g.page === f.page && g.rule === f.rule && g.unchecked === f.unchecked) === i), cited: [...cited], conditions: [...new Set(limited.flatMap(limitsOf))].filter((c) => !repeats(shown, c)) };
 }
@@ -1080,7 +1217,7 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
  * shown, else why not. `known`: other texts whose figures may be used (site data, what the person typed).
  */
 export function checkSentence(sentence: string, sources: ChatSource[], known: string[] = []): Refusal | null {
-  return refusals(checkAnswer(sentence, { question: '', userText: [], toolText: known, extracts: sources.map((source) => ({ source, turn: true })) }, true))[0] ?? null;
+  return refusals(checkAnswer(sentence, { question: '', userText: [], toolText: known, extracts: sources.map((source) => ({ source, turn: true })), asWritten: true }, true))[0] ?? null;
 }
 /** What stays. Nothing marks the gaps: the model would copy the marks. */
 export const plainText = (c: Checked): string => c.lines.map((l) => l.map((p) => p.text ?? '').join('')).filter((l, i) => l.trim() || !c.lines[i].length).join('\n').replace(/\n{3,}/g, '\n\n').trim();

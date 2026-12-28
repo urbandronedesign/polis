@@ -17,7 +17,8 @@ const flat = (t: string) => t.replace(/[*_]/g, '').replace(/[’']/g, '’').rep
 /** Shown: nothing was withheld, or the false words are still there. */
 const shown = (x: Wrong, ev: Evidence): boolean => {
   const c = checkAnswer(x.text, ev, true);
-  return !refusals(c).length || flat(plainText(c)).includes(flat(x.faux ?? x.text));
+  // The exact text of the extract in place of the sentence is not the false sentence.
+  return c.lines.flat().some((p) => p.text !== undefined && !p.official && !x.faux) && !refusals(c).length || flat(plainText(c)).includes(flat(x.faux ?? x.text));
 };
 const withheld = (text: string, ev: Evidence): string | null => {
   const c = checkAnswer(text, ev, true);

@@ -30,7 +30,7 @@ describe('a figure that the formatting hides', () => {
     expect(shown(s.replace('La hauteur maximale est de', 'On peut monter à'), with1('Un brief.'))).not.toMatch(/30|３０|3000|seize|pieds/);
   });
   it('and what is right is shown as it was written', () => {
-    for (const s of ['La hauteur maximale est de **12** m (art. UA 10).', 'La hauteur maximale est de 12&nbsp;m (art. UA 10).', '*La hauteur maximale* est de `12` m (art. UA 10).']) expect(shown(s, EV.read), s).toBe(s);
+    for (const s of ['La hauteur maximale est de **12** m (art. UA 10).', 'La hauteur maximale est de 12&nbsp;m (art. UA 10).', '*La hauteur maximale* est de `12` m (art. UA 10).']) expect(shown(s, { ...EV.read, asWritten: true }), s).toBe(s);
   });
 });
 
@@ -42,7 +42,7 @@ describe('what the règlement does not say', () => {
     expect(shown('Les toitures terrasses sont interdites (art. UA 11).', { ...read, extracts: [{ source: no, turn: true }] })).toContain('interdites');
   });
   it('a document gives no more than the règlement', () => {
-    expect(shown('La hauteur maximale est de 12 m (art. UA 10). Le document permet davantage.', read)).toBe('La hauteur maximale est de 12 m (art. UA 10).');
+    expect(shown('La hauteur maximale est de 12 m (art. UA 10). Le document permet davantage.', { ...read, asWritten: true })).toBe('La hauteur maximale est de 12 m (art. UA 10).');
     expect(shown('La hauteur maximale est de 12 m (art. UA 10), portée au double par le document joint.', read)).toBe('');
   });
 });
