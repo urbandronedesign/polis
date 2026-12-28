@@ -49,8 +49,8 @@ jobs:
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node scripts/desktop-smoke.mjs polis-${{ runner.os }}.png
 
-      # GitHub's Intel Macs have no graphics: no map can be drawn there. For information only: never seen to pass yet,
-      # and the change list says that this version is not tested.
+      # GitHub's Intel Macs have no graphics: no map can be drawn there. For information only: it does not stop a release,
+      # and the change list says that this version was not tried on a real Intel Mac.
       - name: Open the app for Intel Macs, through Rosetta
         if: runner.os == 'macOS'
         continue-on-error: true
