@@ -7,7 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gzipSync, zstdCompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { blenderArguments, blenderRoute, findBlender, sweep, type BlenderOptions } from './blender';
+import { blenderArguments, blenderRoute, discard, findBlender, sweep, type BlenderOptions } from './blender';
 import { scanBlend } from './blendScan';
 import { onlyPolisPage } from './guard';
 import { createSession } from './session';
@@ -135,6 +135,23 @@ describe('converting a .blend', () => {
     expect(r.text).toMatch(/espace isolé.*glTF 2\.0 \(\.glb\)/);
     expect(leftovers()).toEqual([]);
   }, 120_000);
+  it.runIf(canBox)('answers soon when Windows refuses to delete the working folder', async () => {
+    const kept = path.join(dir, 'kept', 'a');
+    mkdirSync(kept, { recursive: true });
+    const system = (exe: string, ...args: string[]) => run(path.join(process.env.SystemRoot!, 'System32', exe), args);
+    const me = `*${/S-1-[\d-]+/.exec((await system('whoami.exe', '/user', '/fo', 'csv', '/nh')).stdout)![0]}`;
+    writeFileSync(path.join(kept, 'f'), 'x');
+    await system('icacls.exe', path.join(kept, 'f'), '/deny', `${me}:(D)`);
+    await system('icacls.exe', kept, '/deny', `${me}:(DC)`);
+    try {
+      const t = Date.now();
+      expect(await discard(path.dirname(kept))).toBe(false);
+      expect(Date.now() - t).toBeLessThan(10_000);
+    } finally {
+      await system('icacls.exe', path.dirname(kept), '/reset', '/t');
+    }
+    expect(await discard(path.dirname(kept))).toBe(true);
+  });
   it('refuses linked files and network paths, plain or compressed, cut anywhere', async () => {
     const file = path.join(dir, 'scan.blend');
     const scan = (b: Buffer) => { writeFileSync(file, b); return scanBlend(file); };

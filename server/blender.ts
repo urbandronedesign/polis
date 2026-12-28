@@ -135,6 +135,18 @@ export async function sweep(root = tmpdir(), now = Date.now()): Promise<number> 
   return gone;
 }
 
+/**
+ * Deletes the working folder, trying for about two seconds. Not `maxRetries` of `rm`: it starts over at each level of
+ * the folder, and a refusal by Windows then holds the answer back for minutes. What is left goes with `sweep`.
+ */
+export async function discard(dir: string, tries = 10): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => { setTimeout(r, 200); });
+    if (await rm(dir, { recursive: true, force: true }).then(() => true, () => false)) return true;
+  }
+  return false;
+}
+
 /** Exported for the tests: a fixed list, no shell. */
 export const blenderArguments = (script: string, input: string, output: string): string[] =>
   ['--background', '--factory-startup', '--disable-autoexec', '-noaudio', '--python-exit-code', '3', '--python', script, '--', input, output];
@@ -207,7 +219,7 @@ export function blenderRoute({ shared = false, find = findBlender, maxBytes = MA
       throw stop.signal.aborted ? stop.signal.reason : e;
     } finally {
       clearTimeout(timer);
-      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+      if (!(await discard(dir))) console.error('blender: working folder not deleted, left for the daily clean-up');
     }
   }
 
