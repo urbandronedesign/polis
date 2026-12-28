@@ -4,12 +4,8 @@ A **teaching tool for a design school** (not for commercial work): it starts wit
 (climate, sun, relief, risks, transport, maps, then the PLU rules, each with its source). The **project comes second**: a brief that
 starts from what the site says, then volumes in 2D and 3D. Local, single-user, private.
 
-> **Status:** 🚧 MVP feature-complete (A–D). The **feasibility engine**
-> ([`polis_feasibility/`](./polis_feasibility)) and **Milestones A–D** — parcel + PLU legal-trust core,
-> site data, cited Markdown→PDF dossier, and **client brief intake + local agent review** with a rough
-> capacity check + feasibility-config export — are implemented and tested (**30 Python + 64 TypeScript
-> tests**). Next is real-parcel ROI validation (see plan.md “Verification”). See [`plan.md`](./plan.md)
-> for the roadmap and [`design/MASTER.md`](./design/MASTER.md) for the design system.
+> **Status:** in use, versions published for Windows, Mac and Linux. What changed: [`CHANGELOG.md`](./CHANGELOG.md); what remains:
+> [`plan.md`](./plan.md). The feasibility engine ([`polis_feasibility/`](./polis_feasibility)) is tested but hidden in the app.
 
 > **History:** an earlier Desktop 3D Studio (Electron + CesiumJS + distributed platform) was
 > deliberately dropped after a 2026 market review — see `plan.md` context. That plan is preserved in
