@@ -15,8 +15,9 @@ const exe = {
 if (!exe) throw new Error('Build the app first: npm run app:build');
 const dir = mkdtempSync(path.join(tmpdir(), 'polis-smoke-'));
 const port = 41741;
-// A build machine has no graphics card, and its Linux lets no program make its own sandbox.
-const flags = ['--remote-debugging-port=0', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])];
+// A build machine has no graphics card, and its Linux lets no program make its own sandbox. There, the graphics process
+// gives up once before it draws in software, and takes the map down with it: software from the start.
+const flags = ['--remote-debugging-port=0', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'] : [])];
 const project = path.join(dir, 'essai é.polis'); // not a real one: Polis must say so
 writeFileSync(project, '{}');
 const app = spawn(exe, [...flags, project], { stdio: 'inherit', env: { ...process.env, POLIS_USER_DATA: path.join(dir, 'user'), POLIS_DATA_DIR: path.join(dir, 'key'), POLIS_PORT: String(port) } });

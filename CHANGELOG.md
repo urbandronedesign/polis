@@ -30,6 +30,10 @@ Polis n’est pas signé : votre ordinateur affiche un avertissement la premièr
 - **Dossier des projets** : choisissez où Polis range vos projets, et retrouvez ceux d’avant.
 - **Projets** : plusieurs projets sur une même parcelle, avec le prénom de chacun, enregistrés tout seuls. Bouton « Projets » : versions, corbeille, retour à un jour précédent.
 - **Fichiers `.polis`** : un double-clic sur un projet l’ouvre dans Polis. Il contient maintenant les modèles importés. **Mettez Polis à jour sur tous les ordinateurs avant d’échanger ces fichiers** : une version plus ancienne répond « Ce fichier n’est pas un projet Polis ».
+- **Analyse du site** : eau, arbres, sols, façades, formes, vues, marche à l’ombre, vent et accès, sur la carte ou en 3D, puis une synthèse du site qui sert de départ au brief.
+- **Vue Google 3D** : réglage de la qualité. Il faut votre propre clé Cesium.
+- **Coupe** : la ligne de coupe se déplace, se tourne et s’étire directement dans la maquette 3D.
+- **Assistant** : vos conversations sont gardées sur cet ordinateur et peuvent être reprises. Ajoutez un PDF, un texte, une image, ou le chemin d’un fichier ou d’un dossier, lu sans être modifié. Une règle du PLU est montrée avec le texte exact du règlement.
 - **PLU** : les chiffres viennent seulement du règlement officiel, à Paris et dans 24 communes de Nantes Métropole. Ailleurs, une règle se saisit à la main, avec sa preuve.
 - **Hauteurs** de Paris et de Nantes sur la carte, et planches PLU, arbres et relief.
 - **Toits** : le même bâtiment a le même toit depuis toutes les parcelles. Leur forme reste approchée.
