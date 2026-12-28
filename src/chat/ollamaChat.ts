@@ -61,8 +61,8 @@ export function ollama(base: string): Provider {
         vision: Array.isArray(json?.capabilities) ? json.capabilities.includes('vision') : undefined,
       };
     },
-    chat: (model) => async (messages, tools, signal, onProgress) => {
-      const res = await request(`${base}/api/chat`, { method: 'POST', signal, body: JSON.stringify({ model, messages: toOllama(messages), ...(tools.length ? { tools } : {}), stream: true, truncate: false, shift: false, options: { num_ctx: CONTEXT } }) });
+    chat: (model, quick) => async (messages, tools, signal, onProgress) => {
+      const res = await request(`${base}/api/chat`, { method: 'POST', signal, body: JSON.stringify({ model, messages: toOllama(messages), ...(tools.length ? { tools } : {}), stream: true, ...(quick ? { think: false } : {}), truncate: false, shift: false, options: { num_ctx: CONTEXT } }) });
       let content = '';
       let thinking = false;
       let last: Line | null = null;

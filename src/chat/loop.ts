@@ -10,6 +10,7 @@
 import type { Ability, ChatFile, PageRead, Part } from './files/model';
 import { callFileTool, FILE_TOOLS, isFileTool, RULES, typedByThem } from './files/tools';
 import { checkAnswer, plainText, type Checked, type Evidence } from './guard';
+import { secondCheck } from './secondCheck';
 import { LlmError, PRUDENT, type Message, type StreamChat, type Usage } from './llm';
 import { markJoined } from './lessons';
 import { cleanArgs, sentOut, withSources, type ToolHost } from './mcp';
@@ -69,6 +70,8 @@ export const mayRead = (c: Conversation, to: string): boolean => !c.messages.len
 
 export interface TurnEvents {
   progress(p: { checked: Checked; thinking: boolean }): void;
+  /** The answer is complete; its last sentences are being read again. */
+  rereading?(): void;
   toolStart(title: string, action: boolean, sentOut: string): void;
   toolEnd(failed: boolean): void;
   /** Tokens of one request to the model; estimated when its server does not count them. */
@@ -83,6 +86,8 @@ export interface TurnResult {
   end: 'done' | 'stopped' | 'limit' | 'cut' | 'raw-tools' | 'budget';
   /** A change was asked for, or claimed, and none was made. */
   nothingDone: boolean;
+  /** The second check did not answer: only the guard read what is shown. */
+  unread: boolean;
   /** Stopped, but a change was already made. */
   doneBeforeStop: boolean;
 }
@@ -99,6 +104,8 @@ export async function runTurn(o: {
   /** What the model can take. Needed as soon as a file is joined. */
   ability?: Ability;
   llm: StreamChat;
+  /** Reads the answer again, sentence by sentence (secondCheck.ts). The same model: nobody else receives the conversation. */
+  rereader?: StreamChat;
   /** Who receives it (`Choice.to`). */
   to: string;
   host: ToolHost;
@@ -144,8 +151,30 @@ export async function runTurn(o: {
     extracts: [...c.sources.map((source) => ({ source, turn: false })), ...mine.map((source) => ({ source, turn: true }))]
       .filter((x) => x.source.kind !== 'donnee' && here(x.source)),
   });
-  const finish = (text: string, end: TurnResult['end']): TurnResult => {
-    const checked = checkAnswer(text, evidence(), end !== 'stopped');
+  let written = '';
+  let thinks = false;
+  const progress = () => {
+    if (!written) return;
+    const checked = checkAnswer(written, evidence(), false);
+    events.progress({ checked: second?.during(checked) ?? checked, thinking: thinks });
+  };
+  const second = o.rereader && secondCheck({ llm: o.rereader, question: o.question, signal, used: events.used, ready: progress });
+  const finish = async (text: string, end: TurnResult['end']): Promise<TurnResult> => {
+    const first = checkAnswer(text, evidence(), end !== 'stopped');
+    let { checked, failed: unread } = { checked: first, failed: false };
+    if (second) {
+      try {
+        if (end === 'stopped') checked = second.soFar(first);
+        else {
+          if (plainText(first)) events.rereading?.();
+          ({ checked, failed: unread } = await second.done(first));
+        }
+      } catch (e) {
+        if (!signal.aborted) throw e;
+        end = 'stopped';
+        checked = second.soFar(first);
+      }
+    }
     // The model re-reads what was shown, so it cannot build on a sentence that was withheld.
     const note = `[Parcelle ouverte alors : ${started ?? 'aucune'}.${readNow.length ? ` Outils lus : ${[...new Set(readNow)].join(', ')} ; leurs résultats ne sont plus ici, rappelez-les.` : ''}${o.joined?.files.length ? ` Pièces jointes à cette question : ${o.joined.files.map((f) => `PJ${f.n} « ${f.name} »`).join(', ')} ; leur contenu n’est plus ici, relisez-le avec lire_piece_jointe.` : ''}]`;
     c.messages.push({ role: 'user', content: `${o.question}\n\n${note}` }, { role: 'assistant', content: plainText(checked) || (end === 'stopped' ? 'Réponse arrêtée.' : 'Non déterminé.') });
@@ -156,7 +185,7 @@ export async function runTurn(o: {
     // One may have been taken away meanwhile.
     c.files.push(...(o.joined?.files ?? []).filter((f) => !f.gone));
     c.reads.push(...reads.filter((r) => c.files.some((f) => f.n === r.n)));
-    return { checked, sources: mine.filter(here), end, doneBeforeStop: acted && end === 'stopped', nothingDone: !acted && (WANTS_CHANGE.test(o.question) || CLAIMS_CHANGE.test(text)) };
+    return { checked, sources: mine.filter(here), end, unread, doneBeforeStop: acted && end === 'stopped', nothingDone: !acted && (WANTS_CHANGE.test(o.question) || CLAIMS_CHANGE.test(text)) };
   };
 
   const tools = files.length ? [...host.tools, ...FILE_TOOLS] : host.tools;
@@ -175,7 +204,7 @@ export async function runTurn(o: {
   let asked = new Map<string, number>();
   try {
     for (let round = 1; ; round++) {
-      if (o.mayAsk && !o.mayAsk()) return finish('', 'budget');
+      if (o.mayAsk && !o.mayAsk()) return await finish('', 'budget');
       const messages: Message[] = [{ role: 'system', content: system }, ...c.messages, ...work];
       const spent = round === MAX_ROUNDS || calls >= MAX_CALLS;
       shown = '';
@@ -187,15 +216,18 @@ export async function runTurn(o: {
         // Each check reads the whole answer again: less often when it is long.
         if (shown.length > 2000 && performance.now() - last < 200) return;
         last = performance.now();
-        events.progress({ checked: checkAnswer(p.content, evidence(), false), thinking: p.thinking });
+        written = p.content;
+        thinks = p.thinking;
+        progress();
       }, all);
       sent = null;
+      if (answer.toolCalls.length) written = ''; // said before a tool: the answer comes later
       events.used?.(answer.usage ?? guess(messages, answer.content));
       if (!answer.toolCalls.length) {
-        if (/<tool_call>|<function=|<\|tool/.test(answer.content)) return finish('', 'raw-tools');
-        return finish(answer.content, answer.finish === 'length' ? 'cut' : spent ? 'limit' : 'done');
+        if (/<tool_call>|<function=|<\|tool/.test(answer.content)) return await finish('', 'raw-tools');
+        return await finish(answer.content, answer.finish === 'length' ? 'cut' : spent ? 'limit' : 'done');
       }
-      if (spent) return finish(answer.content, 'limit');
+      if (spent) return await finish(answer.content, 'limit');
 
       work.push({ role: 'assistant', content: answer.content || null, tool_calls: answer.toolCalls, ...(answer.raw ? { raw: answer.raw } : {}) });
       const before = new Map(asked);
@@ -266,8 +298,8 @@ export async function runTurn(o: {
     }
   } catch (e) {
     if (sent && (shown || signal.aborted)) events.used?.(guess(sent, shown));
-    if (signal.aborted) return finish(shown, 'stopped');
-    if (tooLong.signal.aborted) return finish(shown.slice(0, MAX_ANSWER), 'cut');
+    if (signal.aborted) return await finish(shown, 'stopped');
+    if (tooLong.signal.aborted) return await finish(shown.slice(0, MAX_ANSWER), 'cut');
     throw e instanceof LlmError ? e : new LlmError('server', `Erreur inattendue : ${(e as Error).message}`);
   }
 }

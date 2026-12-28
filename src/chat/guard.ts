@@ -1071,7 +1071,7 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
   let units: string[] = []; // of the columns of a table
   let ofDoc = !!ev.files && NAMES_IT.test(ev.question); // the sentences before speak of the joined document itself
   let open = false; // a quotation that began on an earlier line
-  const given = new Set<ChatSource>(); // extracts whose text is already in the answer
+  const given = new Set<string>(); // official texts already in the answer: two tools may return the same one
   const everywhere: { piece: Piece; line: Piece[]; words: string; s: string }[] = [];
   const lines = rows.map((row, i) => {
     // Each line of a quotation is checked as one: "> …", or between marks set on other lines.
@@ -1178,9 +1178,9 @@ export function checkAnswer(text: string, ev: Evidence, final: boolean): Checked
       if (s.trim() && !ev.asWritten && !refused && !asIs && table !== 'head' && !fileRefs(shown).length && !fileRefs(heading).length && (near || statesRule(s, over, ev))) {
         const from = sourcesFor(s, over, ev);
         if (from.length) {
-          const fresh = from.filter((x) => !given.has(x));
-          for (const x of from) { given.add(x); cited.add(x); }
-          const text = fresh.map(officialText).join(' ');
+          const fresh = [...new Set(from.map(officialText))].filter((x) => !given.has(x));
+          for (const x of from) { given.add(officialText(x)); cited.add(x); }
+          const text = fresh.join(' ');
           if (text) pieces.push({ official: true, text: table ? `| ${text.replace(/\|/g, '/')} |${' |'.repeat(Math.max(0, cellsOf(row.trim().replace(/^\||\|$/g, '')).length - 1))}` : `${/^\s*(?:[-–—*•]\s+|\d+[.)]\s+)?/.exec(said)![0]}${text}${/\s*$/.exec(said)![0]}` });
           previous = s;
           last = s;

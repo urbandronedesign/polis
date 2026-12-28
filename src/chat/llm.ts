@@ -185,7 +185,8 @@ export type StreamChat = (messages: Message[], tools: LlmTool[], signal: AbortSi
 /** The one interface behind which every kind of server hides. A local command-line program could be another. */
 export interface Provider {
   models(signal?: AbortSignal): Promise<Model[]>;
-  chat(model: string): StreamChat;
+  /** `quick`: for a short, sure answer: no thinking aloud where the server lets us say so. */
+  chat(model: string, quick?: boolean): StreamChat;
   /** What files it can take. Never fails: what is not said is taken with care. */
   about(model: string, signal: AbortSignal): Promise<Ability>;
 }
@@ -274,14 +275,16 @@ export function openAi(base: string, counts = false, to?: string): Provider {
       const m = await this.models(signal).then((all) => all.find((x) => x.id === model), () => undefined);
       return { context: m?.context ?? PRUDENT, sure: !!m?.context, vision: m?.vision, pdf: false, bytes: MAX_FILES };
     },
-    chat: (model) => async (messages, tools, signal, onProgress) => {
+    chat: (model, quick) => async (messages, tools, signal, onProgress) => {
       // `raw` belongs to another kind of server, `failed` to none of these.
       const plain = apart(messages).map((m) => (m.role === 'assistant' ? { role: m.role, content: m.content, ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}) }
         : m.role === 'tool' ? { role: m.role, tool_call_id: m.tool_call_id, content: m.content } : { role: m.role, content: m.role === 'user' ? openAiContent(m.content, m.files) : m.content }));
-      const res = await request(`${base}/chat/completions`, {
+      const ask = (more: object) => request(`${base}/chat/completions`, {
         method: 'POST', signal,
-        body: JSON.stringify({ model, messages: plain, ...(tools.length ? { tools } : {}), stream: true, ...(counts ? { stream_options: { include_usage: true } } : {}) }),
+        body: JSON.stringify({ model, messages: plain, ...(tools.length ? { tools } : {}), stream: true, ...(counts ? { stream_options: { include_usage: true } } : {}), ...more }),
       }, to);
+      // Not a word of the OpenAI format: a server that refuses it is asked again without.
+      const res = quick && !counts ? await ask({ temperature: 0, chat_template_kwargs: { enable_thinking: false } }).catch((e) => { if (signal.aborted) throw e; return ask({}); }) : await ask({});
       const all = collector();
       if ((res.headers.get('Content-Type') ?? '').includes('application/json')) {
         all.add((await res.json()) as Chunk); // a server that ignores `stream`

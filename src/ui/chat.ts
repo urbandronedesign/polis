@@ -633,7 +633,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
 
     try {
       const r = await runTurn({
-        conversation: mine, question, method: skill?.body, llm: providerOf(c.provider, c.address).chat(c.model), to: c.to, host: await tools(), joined: ready?.joined, ability: ready?.ability, signal: control.signal,
+        conversation: mine, question, method: skill?.body, llm: providerOf(c.provider, c.address).chat(c.model), rereader: providerOf(c.provider, c.address).chat(c.model, true), to: c.to, host: await tools(), joined: ready?.joined, ability: ready?.ability, signal: control.signal,
         parcelId: () => app.dossier()?.parcel.id ?? null,
         situation,
         mayAsk: () => !c.cloud || used < allowed,
@@ -644,6 +644,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => { text.replaceChildren(renderAnswer(checked, attach.withRefs)); follow(); });
           },
+          rereading() { now('Relecture des phrases sur les règles'); },
           toolStart(title, action, sentOut) {
             learnTools(c.provider, c.model, true);
             step = el('p', { class: 'chat-step' }, `Outil : ${title}${sentOut ? ` (${sentOut})` : ''}`);
@@ -673,7 +674,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       const where = lookInRules(refusals(r.checked), rule) && app.show
         ? el('div', { class: 'actions' }, el('button', { class: 'btn chat-where', type: 'button', onclick: () => app.show?.('rules') }, 'Ouvrir l’étape Règles')) : null;
       aside.append(...renderSources(r, rule?.extracts ?? []));
-      end(...(rule ? [ruleBlock(rule)] : []), ...(body.childElementCount ? [body] : []), ...(note ? [el('p', { class: 'chat-note' }, note)] : []), ...(more ? [more] : []), ...(where ? [where] : []),
+      end(...(rule ? [ruleBlock(rule)] : []), ...(body.childElementCount ? [body] : []), ...(note ? [el('p', { class: 'chat-note' }, note)] : []), ...(r.unread && body.childElementCount ? [el('p', { class: 'chat-note' }, 'La seconde relecture n’a pas abouti : une règle inventée a pu rester. Ne retenez aucune règle sans son extrait.')] : []), ...(more ? [more] : []), ...(where ? [where] : []),
         ...(body.childElementCount ? [el('p', { class: 'chat-by' }, `Texte écrit par ${c.name}, à vérifier. Les extraits viennent de Polis. Le filtre des phrases sur le PLU n’est pas encore validé.`)] : []));
       if (mine === conversation) live.textContent = `${note} Réponse : ${body.textContent}`;
     } catch (e) {

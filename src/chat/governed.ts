@@ -5,8 +5,9 @@
  *
  * The guard then refuses by default: about such a subject, only what is positively backed is shown.
  *
- * NOT VALIDATED: on 200 new sentences (files/exam-c.data.ts), 10 % of the false ones were shown and 20 % of the right ones
- * withheld, for targets of 2 % and 5 %. When a case is unclear, refuse.
+ * NOT VALIDATED ALONE: on new sentences (files/exam-c.data.ts, exam-d.data.ts), 10 and 16 % of the false ones were shown and
+ * 20 % of the right ones withheld, for targets of 2 % and 5 %. In the chat, secondCheck.ts reads what is left.
+ * When a case is unclear, refuse.
  */
 
 export const foldWords = (s: string): string => s.normalize('NFKD').replace(/[\u0300-\u036f\u00ad]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/[^a-z0-9%+]+/g, ' ').trim();
