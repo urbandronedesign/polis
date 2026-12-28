@@ -6,6 +6,7 @@
 
 import { getSettings, saveSettings, type ChatProvider } from '../config';
 import { baseUrl, isAssumedLocal, whereOf } from '../chat/address';
+import { mayShare, OUTSIDE, share } from '../chat/share';
 import { draftOf, lessons, removeLesson, setLesson } from '../chat/lessons';
 import { PROBLEMS } from '../chat/tooldefs';
 import { mcpState, setMcp, withTicket } from '../chat/bridge';
@@ -175,7 +176,9 @@ function subscription(open: boolean): HTMLElement {
     el('p', {}, 'Votre abonnement Claude ne peut pas répondre dans la barre de Polis : Anthropic réserve cette connexion à ses propres applications. L’inverse marche : dans Claude Desktop ou Claude Code, avec votre compte, Claude lit le projet ouvert ici. Sans clé, et sans autre coût que l’abonnement et ses limites.'),
     el('p', {}, 'Ce que Claude lit part chez Anthropic : parcelle, données du site, brief, dessin, extraits du règlement. Polis ne voit jamais votre compte. Le site claude.ai et l’application mobile ne peuvent pas se connecter : Polis n’est joignable que depuis cet ordinateur.'),
     el('p', {}, 'Polis ne peut pas relire les réponses écrites dans Claude, comme il le fait dans sa barre : vérifiez chaque règle avec sa citation. Si Claude cherche une adresse, le texte cherché part aussi à l’IGN.'),
+    el('p', {}, 'Les fichiers joints dans Polis ne sont pas visibles dans Claude. Joignez-les directement dans Claude : Polis ne vérifie pas ce que Claude en dit.'),
     el('label', { class: 'ai-check' }, on, el('span', {}, 'Laisser Claude lire le projet ouvert dans Polis')),
+    el('label', { class: 'ai-check' }, el('input', { type: 'checkbox', checked: mayShare(OUTSIDE), onchange: (e: Event) => share(OUTSIDE, (e.target as HTMLInputElement).checked) }), el('span', {}, 'Laisser aussi Claude lire mes notes de terrain et ma synthèse : elles partent chez Anthropic, sans le nom des auteurs')),
     live, how));
   void mcpState().then(show, () => { live.textContent = 'État inconnu : Polis ne répond pas.'; });
   const heard = (e: Event) => {

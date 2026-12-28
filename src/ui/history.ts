@@ -9,7 +9,7 @@ export function mountHistory(stage: HTMLElement, bar: HTMLElement, map: ParcelMa
   let open = false;
   let check = 0;
 
-  const toggle = el('button', { class: 'chip', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'history' }, 'Passé');
+  const toggle = el('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'history' }, 'Ancien');
   const select = el('select', { class: 'inp', 'aria-label': 'Période' }, ...PERIODS.map((p) => el('option', { value: p.id }, p.label)));
   select.value = period.id;
   const slider = el('input', { type: 'range', min: 0, max: 100, step: 5, value: 100, 'aria-label': 'Fondu entre aujourd’hui et le passé' });

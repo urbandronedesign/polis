@@ -2,6 +2,10 @@
    a page used with a mouse looks exactly as before. Loaded after app.css and chat-dock.css; the selectors here
    are heavier than those of the styles loaded later. */
 
+/* Only maps, plan and 3D zoom with two fingers: anywhere else a pinch enlarged the whole page, which then slid away. It concerns
+   fingers only, and must hold from the very first one. */
+html { touch-action: pan-x pan-y; }
+
 /* Every target at least 44 px: 32 mm on the 85-inch table at 150 %. */
 :root[data-input='touch'] :is(button, select, summary, textarea, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file'])) { min-height: 44px; }
 :root[data-input='touch'] :is(button, select) { min-width: 44px; }
@@ -22,9 +26,63 @@
 :root[data-input='touch'] .ml-facts { bottom: 90px; }
 :root[data-input='touch'] .ml-card { padding-right: 48px; }
 :root[data-input='touch'] .rv-cut button { top: -22px; left: -22px; width: 44px; height: 44px; }
-:root[data-input='touch'] .vw-tools > div { gap: 6px; }
-:root[data-input='touch'] .chat-handle { inset: -22px 0 auto; height: 44px; }
-:root[data-input='touch'] .chat-handle::before { top: 24px; }
+/* Only the middle: over the whole width it lay on the buttons under it. */
+:root[data-input='touch'] .chat-handle { inset: -16px auto auto calc(50% - 90px); width: 180px; height: 44px; }
+:root[data-input='touch'] .chat-handle::before { top: 18px; }
+
+/* Pressed: seen at once, where a mouse has its hover. */
+:root [data-pressed]:not(:disabled, .gz *, .rv-cut *, .sc-handle, .sc-grip) { background-image: linear-gradient(rgb(128 120 100 / .22), rgb(128 120 100 / .22)); }
+
+/* At least 8 px between two targets: the glass shows the finger several millimetres beside where it is. */
+:root[data-input='touch'] :is(.rail, .rail-group, .baselayer, .dock-jump, .ml-head, .ml-veil, .ml-back, .cm-tabs, .cm-out, .vw-group, .vw-blocks, .vw-species, .sm-what, .sm-bar, .history-fade, .wr-chips, .gz-end, .gz-pad, .vw-tools > div, .vw-more-row, .chat-row, .chat-menu section > div, .dv-chips, .an-chips, .an-row, .fx-step, .fx-actions, .fx-chips, .pt-chips, .pt-tools, .doc-order li, .doc-why, .doc-styles, .doc-part-head, .dv, .dv-tools, .fd-chips, .fd-checks, .fd-list, .fx-small, .fx-key, .sv-side fieldset, .ss-links, .ss-tabs, .ss-out, .cf-sent, .cf-sent li, .vt-row, .vt-pair, .vt-key.one, .ex-actions) { gap: 8px; }
+:root[data-input='touch'] details > summary { margin-block: 4px; }
+:root[data-input='touch'] .stage .maplibregl-ctrl-top-right { top: 56px; }
+:root[data-input='touch'] .maplibregl-ctrl-group { display: grid; gap: 8px; }
+:root[data-input='touch'] .search-results { display: grid; gap: 8px; }
+:root[data-input='touch'] .search-results[hidden] { display: none; }
+:root[data-input='touch'] .search-results li { display: flex; align-items: center; min-height: 44px; }
+:root[data-input='touch'] .dock-jump { flex-wrap: wrap; }
+:root[data-input='touch'] .dock-jump .chip { padding-inline: 6px; }
+:root[data-input='touch'] .ml-head .chip { padding-inline: 6px; }
+:root[data-input='touch'] .ml-themes label, :root[data-input='touch'] .ml-asked li + li, :root[data-input='touch'] .ml-link { margin-top: 8px; }
+:root[data-input='touch'] .ml-rows .ml-choice { gap: 8px; padding-block: 4px; }
+:root[data-input='touch'] :is(.ml-facts, .ml-facts ul) { gap: 8px; }
+:root[data-input='touch'] .ml-all > .ml-themes { margin-top: 8px; }
+:root[data-input='touch'] .ml-item .ml-link { margin-block: 8px 4px; }
+:root[data-input='touch'] .cm-field { min-height: 44px; }
+:root[data-input='touch'] .chat-pick { margin-block: 8px; min-height: 44px; }
+:root[data-input='touch'] .vw-panel :is(.vw-field, .vt-entry) { margin-block: 8px; }
+:root[data-input='touch'] .vw-panel .actions + details { margin-top: 8px; }
+:root[data-input='touch'] .vw-panel :is(.btn, .inp) + :is(.btn, .inp, label), :root[data-input='touch'] .vw-panel label:has(> [type='checkbox']) { margin-block: 8px; }
+
+/* Rows of the panel that show their place on the map, and links in a line of text. */
+:root[data-input='touch'] .dock [data-map] { min-height: 44px; margin-block: 8px; }
+:root[data-input='touch'] .dock span[data-map] { display: inline-flex; align-items: center; }
+:root[data-input='touch'] .dock .kv[data-map]:not(.long) { align-items: center; }
+:root[data-input='touch'] :is(.srcline, .kv, .chat-data, .ml-pop, .ml-more) a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin-right: 8px; }
+:root[data-input='touch'] .map-credit a { position: relative; }
+:root[data-input='touch'] .map-credit a::after { content: ''; position: absolute; inset: -24px 0 -4px; }
+
+/* « Enregistrer », « Annuler », « Fermer » of a long window stay in reach. */
+:root[data-input='touch'] :is(.modal, .modal.pj > div) > .actions:last-child { position: sticky; bottom: -20px; z-index: 1; margin-inline: -22px; padding: 12px 22px 20px; background: var(--surface); border-top: 1px solid var(--hairline); }
+:root[data-input='touch'] .modal { scroll-padding-block: 12px 96px; }
+/* A message lets the finger through to what it covers. */
+:root[data-input='touch'] .pj-toast { pointer-events: none; }
+
+/* Workshop: the hour on a line of its own, so that its slider is long enough for a finger and its marks do not touch. */
+:root[data-input='touch'] .sm-bar .sm-slide { flex: 1 1 480px; }
+/* « Modifier » open: the building stays in sight below it. */
+:root[data-input='touch'] .vw-tools { max-height: calc(100% - 20px); }
+:root[data-input='touch'] .vw-tools > .vw-more { max-height: 32vh; overflow-y: auto; }
+:root[data-input='touch'] .vw-tools:has(> .vw-more:not([hidden])) > .vw-hint:not(.bad) { display: none; }
+
+/* The touch keyboard of Windows covers the bottom: `--kb` is its height (touch.ts), and --chat-h contains it. */
+:root[data-kb] .chat { padding-bottom: var(--kb); }
+:root[data-kb] .ml-facts { display: none; }
+:root[data-kb] .rail { overflow-y: auto; }
+:root[data-kb] .modal-backdrop { bottom: var(--kb); padding-block: 8px; }
+:root[data-kb] .modal-backdrop .modal { max-height: 100%; }
+:root[data-kb] dialog:not(.page)[open] { max-height: calc(100vh - var(--kb) - 24px); margin-top: 12px; margin-bottom: auto; }
 
 /* What Entrée and Échap do while a shape is drawn. */
 .vw-tools > .vw-ends { display: none; }
@@ -50,3 +108,20 @@
 .dl-say { font-size: 14px; min-height: 3em; }
 .dl-row { display: flex; gap: 12px; justify-content: space-between; }
 .dl-row .btn { min-height: 44px; }
+/* Tables whose rows are chosen, and lists of chosen facts. */
+:root[data-input='touch'] .fx-table td:has(.fx-pick), :root[data-input='touch'] .fx-table th:has(.fx-pick) { padding-block: 4px; }
+:root[data-input='touch'] .ss-links li { align-items: center; }
+:root[data-input='touch'] .ss-fact { padding: 12px; font-size: 14px; }
+:root[data-input='touch'] .ss-out .inp { min-height: 44px; }
+:root[data-input='touch'] .an-field .inp { min-height: 44px; }
+:root[data-input='touch'] .vt-hours input { height: 44px; }
+:root[data-input='touch'] .vt-entry { min-height: 44px; }
+/* Long windows and lists slide by themselves and do not pull the page behind them. */
+:root[data-input='touch'] :is(.dock, .modal, .modal.pj, .fd-body, .fd-card, .fd-dialog, .sv-side, .sv-pages, .ss-page, .ss-list, .vw-panel, .vw-more, .chat-menu, .ml-body, .an-legend, .dv-legend) { overscroll-behavior: contain; }
+/* The windows that fill the screen end above the keyboard of Windows. */
+:root[data-kb] .sv .sv-head { padding-block: 6px; }
+/* The hint is only words: a handle under it can be taken. */
+:root[data-input='touch'] .vw-tools > .vw-hint { pointer-events: none; }
+/* Read at arm's length: nothing under 12 px, and choices in plain letters of 13 px. */
+:root[data-input='touch'] :is(.eyebrow, .field label, .ss-kind, .an-sides, .fd-pin > b, .fx-table td small) { font-size: 12px; }
+:root[data-input='touch'] :is(.fd, .fd-3d, .fd-dialog, .an, .an-strip, .pt, .pt-key) .chip { font-family: var(--font-ui); font-size: 13px; letter-spacing: 0; text-transform: none; }

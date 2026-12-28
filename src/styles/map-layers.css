@@ -61,7 +61,7 @@
 .ml-facts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-chip); box-shadow: var(--shadow); }
 .ml-facts li { display: grid; flex: 1 0 auto; }
 .ml-fact { display: grid; justify-items: start; align-content: center; padding: 4px 9px; border: 0; border-left: 1px solid var(--hairline); background: none; font-size: 11.5px; line-height: 1.35; white-space: nowrap; }
-.ml-fact b { font-family: var(--font-mono); font-weight: 600; font-size: 12px; }
+.ml-fact b { font-family: var(--font-mono); font-weight: 500; font-size: 12px; }
 .ml-fact :is(span, small) { color: var(--muted); }
 .ml-fact small { font-size: 11px; }
 .ml-fact:hover { background: var(--surface-2); }
@@ -139,3 +139,18 @@
 .ml-all > .ml-themes { padding-left: 8px; }
 .ml-kept { margin: 0; padding: 2px 4px 4px; font-size: 12px; }
 .ml-facts-fold { min-height: 28px; background: var(--surface); }
+
+/* Legend over the dark map: the colours of render.ts (`DUSK`), and no white behind them. */
+:root[data-night] .ml svg [fill='#316010'] { fill: #9cc94f; } :root[data-night] .ml svg [stroke='#316010'] { stroke: #9cc94f; }
+:root[data-night] .ml svg [fill='#ac7d1b'] { fill: #e0ae45; } :root[data-night] .ml svg [stroke='#ac7d1b'] { stroke: #e0ae45; }
+:root[data-night] .ml svg [fill='#8d78f5'] { fill: #b79cff; } :root[data-night] .ml svg [stroke='#8d78f5'] { stroke: #b79cff; }
+:root[data-night] .ml svg [fill='#8a4a71'] { fill: #d98bb0; } :root[data-night] .ml svg [stroke='#8a4a71'] { stroke: #d98bb0; }
+:root[data-night] .ml svg [fill='#f85581'] { fill: #ff7d9f; } :root[data-night] .ml svg [stroke='#f85581'] { stroke: #ff7d9f; }
+:root[data-night] .ml svg [fill='#224aa9'] { fill: #5fa8f0; } :root[data-night] .ml svg [stroke='#224aa9'] { stroke: #5fa8f0; }
+:root[data-night] .ml svg [fill='#692af5'] { fill: #8f7bff; } :root[data-night] .ml svg [stroke='#692af5'] { stroke: #8f7bff; }
+:root[data-night] .ml svg [fill='#129fb2'] { fill: #3cc4d4; } :root[data-night] .ml svg [stroke='#129fb2'] { stroke: #3cc4d4; }
+:root[data-night] .ml svg [fill='#77705f'] { fill: #c2baa4; } :root[data-night] .ml svg [stroke='#77705f'] { stroke: #c2baa4; }
+:root[data-night] .ml svg [fill='#1c1b16'] { fill: #ebe9e2; } :root[data-night] .ml svg [stroke='#1c1b16'] { stroke: #ebe9e2; }
+:root[data-night] .ml svg [fill='#ffffff'] { fill: #1b1b19; } :root[data-night] .ml svg [stroke='#ffffff'] { stroke: #1b1b19; }
+:root[data-night] .ml-swatch { background: #1b1b19; }
+:root[data-night] .ml-swatch.unknown { border-color: #ebe9e2; }

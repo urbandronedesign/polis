@@ -362,7 +362,7 @@ export function seasonsSection(site: SiteData, large = false): HTMLElement {
         rows: Array.from({ length: 24 }, (_, t) => [`${t} h`, ...hourly.mean.map((r) => (r[t] === null ? 'incomplet' : fr(r[t]!)))]),
       })));
     }
-    if (!large) box.append(el('button', { class: 'btn', type: 'button', style: 'margin:12px 0', onclick: () => openLarge(site) }, 'Agrandir les graphiques'));
+    if (!large) box.append(el('button', { class: 'btn', type: 'button', style: 'margin:12px 0', onclick: () => document.dispatchEvent(new CustomEvent('polis:drawer', { detail: 'climat' })) }, 'Voir les graphiques en grand'));
     box.append(...climateNotes(climate, hourly).map((t, i) => el('p', { class: 'srcline' }, t,
       i === 0 && ' ', i === 0 && el('a', { href: climate.main.url, target: '_blank' }, climate.main.url === MONTHLY_PAGE ? 'Données' : 'Fiche de la station'),
       i === 0 && climate.main.url !== MONTHLY_PAGE && ', ', i === 0 && climate.main.url !== MONTHLY_PAGE && el('a', { href: MONTHLY_PAGE, target: '_blank' }, 'données mensuelles'), i === 0 && '.')));
@@ -378,17 +378,6 @@ export function seasonsSection(site: SiteData, large = false): HTMLElement {
   }
   pick(chosen);
   return box;
-}
-
-function openLarge(site: SiteData): void {
-  const close = el('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, 'Fermer');
-  const dialog = el('dialog', { class: 'cl-dialog', 'aria-labelledby': 'cl-title' },
-    el('div', { class: 'cl-dialog-head' }, el('h2', { id: 'cl-title' }, 'Climat par saison (mesuré en station)'), close),
-    seasonsSection(site, true));
-  dialog.addEventListener('close', () => dialog.remove());
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-  document.body.append(dialog);
-  dialog.showModal();
 }
 
 // --- The exported dossier -------------------------------------------------------------------

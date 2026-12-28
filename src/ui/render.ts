@@ -7,10 +7,11 @@
 import { el, clear } from './dom';
 import { deliberate } from './deliberate';
 import type { ParcelDossier } from '../plu/fetch';
-import { AT_TABLE, type PluRule } from '../plu/rules';
+import { AT_TABLE, caseSaid, caseText, onlyWhere, type PluRule } from '../plu/rules';
 import { READER_VERSION, type Reading } from '../plu/readings';
 import { isUnreadPsmv, PSMV_MESSAGE, PSMV_WHY } from '../plu/psmv';
 import { undeterminedRules } from '../plu/trust';
+import { notReadYet } from '../plu/unread';
 import { WAITS_WHY } from '../plu/reread';
 import { rulesOf, type Passage } from '../plu/typed';
 import { folded, renderTyped, typeFrom, type TypedHandlers } from './typed';
@@ -35,6 +36,8 @@ export interface DossierHandlers extends TypedHandlers {
   onStreetWidth(m: number | null): void;
   onStep(step: 'site' | 'rules' | 'brief' | 'volume'): void;
   onMaps(): void;
+  /** The conclusion and the document of the analysis. */
+  onDocument(): void;
   onPrint(): void;
   onDownloadMd(): void;
   onSaveProject(): void;
@@ -181,7 +184,7 @@ function renderConfirmGate(dossier: ParcelDossier, handlers: DossierHandlers): H
               ...docLink(current.citation.url ?? dossier.tierA.citation.url)))
         : null),
     el('div', { class: 'actions' },
-      deliberate(el('button', { class: 'btn primary' }, 'Confirmer'), `${current.label} : ${fmtRuleValue(current)}`, (finger) => handlers.onConfirm(current.key, finger)),
+      deliberate(el('button', { class: 'btn primary' }, 'Confirmer'), `${current.label} : ${fmtRuleValue(current)}${onlyWhere({ ...current, confirmed: true })}`, (finger) => handlers.onConfirm(current.key, finger)),
       el('button', { class: 'btn', onclick: () => handlers.onUndetermined(current.key) }, 'Non déterminé')),
   );
   return box;
@@ -202,6 +205,9 @@ const KIND_FR: Record<Reading['kind'], string> = {
 function renderReading(rule: PluRule, r: Reading, index: number, url: string | undefined, handlers: DossierHandlers): HTMLElement {
   const shown = r.kind === 'value' ? fmtRuleValue({ ...rule, value: r.value ?? null }) : KIND_FR[r.kind];
   const kept = rule.confirmed && rule.value === r.value && rule.citation?.quote === r.quote;
+  const where = r.kind === 'value' ? caseText(caseSaid(r.quote, r.value ?? null, r.scope)) : '';
+  // Another value of the same subject was kept: taking this one leaves the other, and the button says so.
+  const instead = rule.confirmed && !kept && rule.value !== null ? ` à la place de ${fmtRuleValue(rule)}` : '';
   // A sector or special case: the button waits until the reader has said the parcel is in it.
   const box = r.kind === 'value' && r.otherSector && !kept ? el('input', { type: 'checkbox', onchange: () => { button!.disabled = !box!.checked; } }) as HTMLInputElement : null;
   const button = r.kind === 'value'
@@ -209,11 +215,11 @@ function renderReading(rule: PluRule, r: Reading, index: number, url: string | u
         class: 'btn',
         disabled: box ? true : undefined,
         'data-id': `${rule.key} ${index}`,
-        'aria-label': `${kept ? 'Valeur retenue : ' : 'Retenir '}${shown} pour ${rule.label}`,
-      }, kept ? `✓ ${shown} retenu` : `Retenir ${shown}`), `${rule.label} : ${shown}`, (finger) => { if (!box || box.checked) handlers.onRetain(rule.key, index, box?.checked, finger); })
+        'aria-label': `${kept ? 'Valeur retenue : ' : 'Retenir '}${shown}${instead} pour ${rule.label}${where}`,
+      }, kept ? `✓ ${shown} retenu${where ? ', dans ce cas seulement' : ''}` : `Retenir ${shown}${instead}${where ? ', dans ce cas seulement' : ''}`), `${rule.label} : ${shown}${instead}${where}`, (finger) => { if (!box || box.checked) handlers.onRetain(rule.key, index, box?.checked, finger); })
     : null;
   return el('div', { class: 'reading' },
-    el('div', { class: 'rval' }, shown),
+    el('div', { class: 'rval' }, shown + where),
     r.scope ? el('div', { class: 'rscope' }, r.scope) : null,
     el('blockquote', { class: 'quote' }, ...(r.kind === 'value' ? [r.quote] : folded(r.quote, `${rule.key} ${index}`)),
       el('span', { class: 'cite' }, `art. ${r.article}${r.page ? ` · p. ${r.page} du PDF` : ''}`, ...docLink(url))),
@@ -247,7 +253,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
     const values = own.filter((x) => x.r.kind === 'value').length;
     const typed = rulesOf(dossier).find((r) => r.key === rule.key && r.typed);
     const status = typed ? `✎ ${fmtRuleValue(typed)} · saisie par une personne` : rule.confirmed
-      ? `✓ ${fmtRuleValue(rule)}${rule.special ? ' (cas particulier)' : ''}${rule.atTable ? ' · à la table' : ''}`
+      ? `✓ ${fmtRuleValue(rule)}${onlyWhere(rule) ? ', sous condition' : ''}${rule.special ? ' (cas particulier)' : ''}${rule.atTable ? ' · à la table' : ''}`
       : [
           kinds.includes('non_reglemente') && 'non réglementé',
           kinds.includes('plan') && 'plan',
@@ -256,13 +262,14 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
           values && `${values} valeur${values > 1 ? 's' : ''}`,
           kinds.includes('a_lire') && 'à lire',
         ].filter(Boolean).join(' · ') || (detail.length ? 'à lire' : 'autres secteurs');
-    const d = el('details', { class: 'rule' },
+    const d = el('details', { class: 'rule', 'data-key': rule.key },
       el('summary', {}, el('span', {}, rule.label), el('span', { class: 'rstatus' }, rule.review && !typed ? 'à revoir' : status)));
     if (rule.review) {
       d.open = true;
       d.append(el('div', { class: 'banner-kb', role: 'status' }, el('strong', {}, 'À revoir — '), reviewText(rule)));
     }
     if (rule.confirmed) {
+      if (onlyWhere(rule)) d.append(el('p', { class: 'planref' }, `${fmtRuleValue(rule)}${onlyWhere(rule)}. Vérifiez que votre projet est dans ce cas.`));
       if (rule.atTable) d.append(el('p', { class: 'srcline' }, `Valeur ${AT_TABLE}. À relire avec l’enseignant.`));
       d.append(el('div', { class: 'actions' },
         deliberate(el('button', { class: 'btn' }, 'Annuler ce choix'), `Ne plus retenir ${rule.label} : ${fmtRuleValue(rule)}`, () => handlers.onUndetermined(rule.key))));
@@ -289,7 +296,7 @@ function renderReadings(dossier: ParcelDossier, handlers: DossierHandlers): HTML
 
 /** Paris UG formulas, with every input visible. Never a confirmed rule. */
 function renderParis(dossier: ParcelDossier, handlers: DossierHandlers): HTMLElement | null {
-  if (!dossier.paris) return null;
+  if (!dossier.paris || notReadYet(dossier)) return null; // the articles first, then their formulas
   const calcs = parisCalculations(dossier.tierA.zoneCode, dossier.terrainAreaM2, dossier.paris, dossier.streetWidthM ?? null);
   if (!calcs.length) return null;
   const input = el('input', {
@@ -397,32 +404,36 @@ function renderReglementControls(dossier: ParcelDossier, handlers: DossierHandle
 function renderUndetermined(dossier: ParcelDossier): HTMLElement | false {
   const und = undeterminedRules(rulesOf(dossier)).filter((r) => r.tier === 'B' && !r.readings?.length);
   if (!und.length) return false;
-  const box = el('section', { style: 'margin-top:18px' });
-  box.append(el('h3', { class: 'eyebrow' }, `Non déterminé (${und.length}) — non deviné`));
+  const box = el('section', { style: 'margin-top:18px', 'data-undetermined': '' });
+  const unread = notReadYet(dossier);
+  box.append(el('h3', { class: 'eyebrow' }, unread ? `Pas encore lu (${und.length})` : `Non déterminé (${und.length}) — non deviné`));
   box.append(el('ul', { class: 'undet' }, ...und.map((r) => {
     const plan = planText(dossier.tierA.planRules, r.key);
-    return el('li', {}, el('span', {}, r.label), el('span', { class: 'mono' }, '— non déterminé'), r.review ? el('p', { class: 'planref' }, reviewText(r)) : null, plan ? el('p', { class: 'planref' }, plan) : null);
+    return el('li', {}, el('span', {}, r.label), el('span', { class: 'mono' }, plan ? 'au plan, à vérifier' : unread ? 'pas encore lu' : '— non déterminé'), r.review ? el('p', { class: 'planref' }, reviewText(r)) : null, plan ? el('p', { class: 'planref' }, plan) : null);
   })));
   return box;
 }
 
 /** The first step: what the place is, before any rule, brief or drawing. */
-export function renderSitePanel(dock: HTMLElement, dossier: ParcelDossier, handlers: DossierHandlers, site: SiteData | null): void {
+export function renderSitePanel(dock: HTMLElement, dossier: ParcelDossier, handlers: DossierHandlers, site: SiteData | null, /** What the student sees and writes. */ fieldwork?: HTMLElement, /** « Prévoir d’abord », before any figure. */ first?: HTMLElement, address = ''): void {
   const back = remember(dock, `site ${dossier.parcel.id}`);
   clear(dock);
   const top = el('section', {},
     el('p', { class: 'eyebrow' }, 'Analyse du site'),
-    el('h2', {}, dossier.parcel.id),
-    el('p', { class: 'srcline' }, `${dossier.parcel.commune ?? 'Commune'} · INSEE ${dossier.parcel.codeInsee}`),
+    el('h2', {}, address || dossier.parcel.id),
+    el('p', { class: 'srcline' }, `${dossier.parcel.commune ?? 'Commune'} · parcelle ${dossier.parcel.id} · INSEE ${dossier.parcel.codeInsee}`),
     ...warnings(dossier),
-    el('h3', { class: 'eyebrow', style: 'margin-top:16px' }, 'À retenir'),
-    renderSynthesis(dossier, site));
+    first ?? null,
+    el('div', { 'data-figures': '' },
+      el('h3', { class: 'eyebrow', style: 'margin-top:16px' }, 'À retenir'),
+      renderSynthesis(dossier, site)));
   const place = site ? renderSite(site) : el('section', {}, el('p', { class: 'srcline', style: 'margin-top:16px' }, 'Chargement des données du site…'));
+  place.setAttribute('data-figures', '');
   const next = el('section', { class: 'dock-next' },
     el('button', { class: 'btn primary', onclick: () => handlers.onStep('rules') }, 'Étape suivante : les règles'));
   const out = renderExport(handlers);
   const part = (name: string) => place.querySelector<HTMLElement>(`[data-part="${name}"]`);
-  dock.append(jumpBar([['À retenir', top], ['Climat', part('climat')], ['Risques', part('risques')], ['Export', out]]), top, place, next, out, el('p', { class: 'dock-legal' }, LEGAL));
+  dock.append(jumpBar([['À retenir', top], ['Climat', part('climat')], ['Risques', part('risques')], ['Terrain', fieldwork ?? null], ['Export', out]]), top, place, ...(fieldwork ? [fieldwork] : []), next, out, el('p', { class: 'dock-legal' }, LEGAL));
   back();
 }
 
@@ -471,13 +482,14 @@ function renderExport(handlers: DossierHandlers): HTMLElement {
   return el('section', { style: 'margin-top:26px;border-top:1px solid var(--hairline);padding-top:16px' },
     el('h2', {}, 'Export'),
     el('div', { class: 'actions' },
+      el('button', { class: 'btn primary', onclick: () => handlers.onDocument() }, 'Dossier d’analyse : conclusion et mise en page…'),
       el('button', { class: 'btn', onclick: () => handlers.onPrint() }, 'Exporter l’analyse en PDF'),
       el('button', { class: 'btn', onclick: () => handlers.onDownloadMd() }, 'Markdown'),
       el('button', { class: 'btn', title: 'Pleins et vides, usages, hauteurs, densité, époques, rues : à l’échelle, en SVG ou PDF', onclick: () => handlers.onMaps() }, 'Cartes pour planches')),
     el('div', { class: 'actions' },
-      el('button', { class: 'btn', title: 'Ctrl+S', onclick: () => handlers.onSaveProject() }, 'Enregistrer le projet'),
+      el('button', { class: 'btn', onclick: () => handlers.onSaveProject() }, 'Enregistrer un fichier .polis'),
       el('button', { class: 'btn', title: 'Ctrl+O', onclick: () => handlers.onOpenProject() }, 'Ouvrir un projet…')),
-    el('p', { class: 'srcline' }, 'Le fichier .polis contient la parcelle, le dessin, le brief et la largeur de voie. Il contient aussi les règles saisies par une personne : à l’ouverture, elles sont contrôlées de nouveau, et à confirmer. Si vous avez placé un scan 3D, il contient aussi le nom de ce fichier, son placement et ses découpes, mais pas le scan. Ni clés, ni conversations, ni règles lues par Polis.'),
+    el('p', { class: 'srcline' }, 'Le fichier .polis contient la parcelle, le dessin, le brief, la largeur de voie, votre relevé, votre synthèse et les modèles importés. Il contient aussi les règles saisies par une personne : à l’ouverture, elles sont contrôlées de nouveau, et à confirmer. Si vous avez placé un scan 3D, il contient aussi le nom de ce fichier, son placement et ses découpes, mais pas le scan. Ni clés, ni conversations, ni règles lues par Polis.'),
   );
 }
 

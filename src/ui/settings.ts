@@ -5,13 +5,15 @@
  */
 
 import { el } from './dom';
-import { setTableScreen, tableScreen } from './touch';
+import { canTouch, largeTargets, setLargeTargets, setTableScreen, tableScreen } from './touch';
+import { library } from '../library/client';
 import { assistantSection } from './assistantSettings';
 import { getSettings, saveSettings, resetSettings, DEFAULT_SETTINGS, type Settings } from '../config';
 import { clearKey, moveOldKey, readKey, saveKey } from '../realistic/key';
 import { limit, setLimit, usageText } from '../realistic/quota';
 import { kb } from '../kb/store';
 import { downloadJson } from '../report/export';
+import { setTheme, theme, type Theme } from './theme';
 import { listModels } from '../llm/ollama';
 import type { KbExport } from '../kb/types';
 
@@ -141,6 +143,14 @@ export function cesiumSection(onSaved?: () => void): { box: HTMLElement; save: (
 }
 
 /** Knowledge-base stats + export/import (backup, portability, studio sharing). */
+/** Where the projects are kept. It is changed in the projects window, which knows what is open. */
+function projectsSection(close: () => void): HTMLElement {
+  const where = el('p', { class: 'srcline', style: 'overflow-wrap:anywhere' });
+  const box = el('div', { hidden: true }, el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Dossier des projets'), where,
+    el('button', { class: 'btn', type: 'button', onclick: () => { close(); document.querySelector<HTMLElement>('.rail-projects')?.click(); } }, 'Changer de dossier, ou retrouver d’anciens projets…'));
+  void library.place().then((p) => { where.textContent = p.dir ?? 'Le choix du dossier est illisible.'; box.hidden = false; }, () => { /* this Polis has no library */ });
+  return box;
+}
 function kbSection(): HTMLElement {
   const stat = el('div', { class: 'srcline' }, 'Base de connaissance : chargement…');
   void kb.stats().then((s) => {
@@ -174,6 +184,19 @@ function kbSection(): HTMLElement {
     el('p', { class: 'srcline' }, 'Un import ajoute seulement ce qui manque ici, sans texte de règlement et sans règle confirmée.'));
 }
 
+function themeField(): HTMLElement {
+  const names: Record<Theme, string> = { dark: 'Sombre', light: 'Clair' };
+  const buttons = (Object.keys(names) as Theme[]).map((t) => {
+    const b = el('button', { class: 'btn', type: 'button', onclick: () => { setTheme(t); show(); } }, names[t]);
+    return { t, b };
+  });
+  const show = () => buttons.forEach(({ t, b }) => { b.classList.toggle('primary', t === theme()); b.setAttribute('aria-pressed', String(t === theme())); });
+  show();
+  return el('div', { class: 'field' },
+    el('div', { role: 'group', 'aria-label': 'Apparence', style: 'display:flex;gap:8px' }, ...buttons.map((x) => x.b)),
+    el('p', { class: 'srcline' }, 'S’applique tout de suite, sur cet ordinateur. Le plan, la maquette et les documents restent sur fond clair.'));
+}
+
 export function openSettings(at?: 'chat'): void {
   const current = getSettings();
   const draft: Partial<Settings> = {};
@@ -197,11 +220,17 @@ export function openSettings(at?: 'chat'): void {
     el('h2', { id: 'set-title' }, 'Réglages'),
     el('p', { class: 'hint' }, 'Points d’accès et modèle local. Enregistré sur cette machine.'),
 
-    el('p', { class: 'eyebrow' }, 'Table tactile'),
+    el('p', { class: 'eyebrow' }, 'Apparence'),
+    themeField(),
+
+    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Table tactile'),
     el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
       el('input', { id: 'set-table', type: 'checkbox', checked: tableScreen(), onchange: (e) => setTableScreen((e.target as HTMLInputElement).checked) }),
       'Cet écran est une table tactile'),
     el('p', { class: 'srcline' }, 'S’applique tout de suite. Confirmer une règle demande alors toujours le geste lent, même si l’écran se présente à Windows comme une souris. Le clavier agit directement.'),
+    canTouch() ? el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
+      el('input', { id: 'set-large', type: 'checkbox', checked: largeTargets(), onchange: (e) => setLargeTargets((e.target as HTMLInputElement).checked) }),
+      'Écran tactile : garder les grands boutons, même après la souris') : null,
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D (Google, par Cesium)'),
     cesium.box,
@@ -222,6 +251,8 @@ export function openSettings(at?: 'chat'): void {
     field('OSM', current.basemapOsm, 'Défaut : tuiles OpenStreetMap.', 'basemapOsm', draft),
 
 
+    projectsSection(close),
+
     kbSection(),
 
     el('div', { class: 'actions', style: 'margin-top:16px' },
@@ -236,8 +267,7 @@ export function openSettings(at?: 'chat'): void {
   );
   void DEFAULT_SETTINGS;
   backdrop.append(modal);
-  // The maps window is above the page: the settings open inside it.
-  (document.querySelector('dialog.cm[open]') ?? document.body).append(backdrop);
+  document.body.append(backdrop);
   if (at === 'chat') {
     modal.querySelector('#set-chat')?.scrollIntoView();
     const title = modal.querySelector<HTMLElement>('#set-title')!;

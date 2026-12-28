@@ -4,12 +4,17 @@
  */
 
 import { getSettings, type ChatProvider } from '../config';
+import { lookInRules, ruleAnswer, type RuleAnswer } from '../chat/answers';
+import { createAttach, type Ready } from '../chat/attach';
+import { changedSince } from '../chat/files/last';
+import { onClearChat } from '../chat/clear';
 import { acceptCall, askedBy, startBridge } from '../chat/bridge';
 import { REFUSED, refusals, type Checked } from '../chat/guard';
 import { LlmError } from '../chat/llm';
-import { MAX_ROUNDS, mayRead, newConversation, runTurn, type TurnResult } from '../chat/loop';
+import { MAX_ROUNDS, mayRead, newConversation, runTurn, weightOf, type TurnResult } from '../chat/loop';
 import { connectPolis, type ToolHost } from '../chat/mcp';
-import { agree, agreed, available, checked as check, choice, choose, describe, known, learnTools, moveOldSettings, NAMES, providerOf, refresh, toolsOf, type Choice } from '../chat/providers';
+import { agree, agreed, available, checked as check, choice, choose, describe, known, learnTools, moveOldSettings, NAMES, providerOf, refresh, TOLD, toolsOf, type Choice } from '../chat/providers';
+import { draftsOnlyIf, keepsDrawing } from '../chat/leave';
 import { createTools, type AppContext, type ChatSource, type Proposal } from '../chat/tools';
 import { SKILLS, type Skill } from '../skills';
 import { deliberate } from './deliberate';
@@ -20,12 +25,13 @@ const EXAMPLES = ['Présente la parcelle et son zonage.', 'Que dit le règlement
 
 // --- model text → DOM --------------------------------------------------------
 
-/** Bold only; everything else of the model's markdown stays plain text. */
-function inline(text: string): Node[] {
-  return text.split(/(\*\*[^*\n]+\*\*)/).filter(Boolean).map((t) => (/^\*\*.+\*\*$/.test(t) ? el('strong', {}, t.slice(2, -2)) : document.createTextNode(t)));
+/** Bold only; everything else of the model's markdown stays plain text. `refs`: the references to joined files. */
+function inline(text: string, refs: Refs): Node[] {
+  return text.split(/(\*\*[^*\n]+\*\*)/).filter(Boolean).flatMap((t) => (/^\*\*.+\*\*$/.test(t) ? [el('strong', {}, ...refs(t.slice(2, -2)))] : refs(t)));
 }
+type Refs = (text: string) => Node[];
 
-export function renderAnswer(checked: Checked): HTMLElement {
+export function renderAnswer(checked: Checked, refs: Refs = (t) => [document.createTextNode(t)], notices: HTMLElement[] = []): HTMLElement {
   const box = el('div', { class: 'chat-text' });
   const why = refusals(checked);
   let list: HTMLElement | null = null;
@@ -35,7 +41,7 @@ export function renderAnswer(checked: Checked): HTMLElement {
     const bullet = /^\s*(?:[-–—*•]|(\d+)[.)])\s+/.exec(first);
     const head = /^\s*#{1,6}\s+/.exec(first);
     const mark = (bullet ?? head)?.[0].length ?? 0;
-    const nodes = line.flatMap((p, i): Node[] => (p.refused ? [] : inline(i === 0 ? p.text.slice(mark) : p.text)));
+    const nodes = line.flatMap((p, i): Node[] => (p.refused ? [] : inline(i === 0 ? p.text.slice(mark) : p.text, refs)));
     if (!nodes.some((x) => x.textContent!.trim())) {
       continue; // a blank or withheld line does not end a list
     }
@@ -54,6 +60,7 @@ export function renderAnswer(checked: Checked): HTMLElement {
   }
   // Written by Polis, word for word from the extract.
   for (const c of checked.conditions) box.append(el('p', { class: 'chat-condition' }, `L’extrait comporte une exception ou une condition : « ${c} »`));
+  box.append(...notices);
   if (why.length) box.append(el('p', { class: 'chat-refused' }, `– Texte du modèle retiré : ${why.map((w) => REFUSED[w]).join(' ; ')}.`));
   return box;
 }
@@ -76,16 +83,25 @@ function sourceCard(s: ChatSource): HTMLElement {
 const same = (a: ChatSource, b: ChatSource) => a.quote === b.quote && a.label === b.label && a.url === b.url && a.article === b.article;
 const unique = (list: ChatSource[]) => list.filter((s, i) => list.findIndex((x) => same(x, s)) === i);
 
-function renderSources(r: TurnResult): HTMLElement[] {
-  const cited = unique(r.checked.cited);
-  const rest = unique(r.sources).filter((s) => !cited.some((c) => same(c, s)));
+/** Written by Polis: what the règlement says on what was asked, or that nothing read says it. */
+function ruleBlock(a: RuleAnswer): HTMLElement {
+  const others = (s: ChatSource) => (s.conditions ?? []).filter((c) => !s.quote?.includes(c));
+  return el('section', { class: 'chat-rule', 'aria-label': 'Règle lue par Polis' },
+    ...(a.extracts.length ? [el('p', { class: 'eyebrow' }, 'Lu par Polis dans les documents officiels, mot pour mot')] : []),
+    ...a.extracts.flatMap((s) => [sourceCard(s), ...others(s).map((c) => el('p', { class: 'chat-condition' }, `Exception ou condition : « ${c} »`))]),
+    ...(a.missing.length ? [el('p', { class: 'chat-missing' }, el('strong', {}, 'Non déterminé'), ` : aucun extrait lu pour cette question ne parle de ces sujets : ${a.missing.join(', ')}.`)] : []));
+}
+
+function renderSources(r: TurnResult, shown: ChatSource[]): HTMLElement[] {
+  const cited = unique(r.checked.cited).filter((s) => !shown.some((c) => same(c, s)));
+  const rest = unique(r.sources).filter((s) => !shown.some((c) => same(c, s)) && !cited.some((c) => same(c, s)));
   const extracts = rest.filter((s) => s.kind !== 'donnee');
   const data = rest.filter((s) => s.kind === 'donnee');
   const fold = (title: string, list: ChatSource[], open: boolean) =>
     el('details', { class: 'rule chat-sources', open }, el('summary', {}, el('span', {}, `${title} (${list.length})`)), ...list.map(sourceCard));
   return [
     ...(cited.length ? [fold('Extraits qui portent ces chiffres ou articles', cited, true)] : []),
-    ...(extracts.length ? [fold(cited.length ? 'Autres extraits lus' : 'Extraits lus', extracts, !cited.length && extracts.length < 4)] : []),
+    ...(extracts.length ? [fold(cited.length || shown.length ? 'Autres extraits lus' : 'Extraits lus', extracts, !cited.length && !shown.length && extracts.length < 4)] : []),
     ...(data.length ? [el('div', { class: 'chat-origin' }, el('p', { class: 'eyebrow' }, 'Données utilisées'), ...data.map(sourceCard))] : []),
   ];
 }
@@ -101,9 +117,13 @@ const END: Partial<Record<TurnResult['end'], string>> = {
 // --- the bar -----------------------------------------------------------------
 
 /** Height of the closed bar, as in chat-dock.css. */
-const CLOSED = 52;
+const CLOSED = 72;
 const HEIGHT = 'polis.chatHeight';
-const clampHeight = (h: number) => Math.round(Math.max(200, Math.min(h, innerHeight * 0.7, innerHeight - 240)));
+/** With the touch keyboard open, what is left above it. */
+const clampHeight = (h: number) => {
+  const free = innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--kb')) || 0);
+  return Math.round(Math.max(200, Math.min(h, free * 0.7, free - 240)));
+};
 const icon = (d: string) => {
   const box = el('span', { class: 'chat-icon', 'aria-hidden': 'true' });
   box.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; // fixed drawings below, never outside text
@@ -118,6 +138,10 @@ export interface ChatDock { open(): void }
 export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 'changed'>): ChatDock {
   let conversation = newConversation();
   let running: AbortController | null = null;
+  /** From « Envoyer » until the question leaves: model and files cannot change. */
+  let preparing = false;
+  /** What the bar says now: the question goes there, or the person is asked again. */
+  let shown: Choice | null = null;
   let host: Promise<ToolHost> | null = null;
   let expanded = false;
   /** Tokens of this conversation sent to, and received from, a paid service. */
@@ -134,7 +158,11 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   const tokens = el('span', { class: 'chat-tokens mono' });
   const outside = el('span', { class: 'chat-outside', hidden: true });
   const methods = el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', onclick: () => pickMethod() }, 'Méthodes');
-  const form = el('form', { class: 'chat-form', onsubmit: (e) => { e.preventDefault(); void ask(input.value); } }, model, input, send, stop, toggle);
+  const attach = createAttach({
+    root, choice: () => shown, conversation: () => conversation, weight: async () => weightOf(conversation, await tools()), open: () => { if (!expanded) expand(true); },
+    say: (t) => { live.textContent = t; }, card: (node) => { log.querySelector('.chat-consent')?.remove(); log.append(node); follow(true); node.querySelector('button')!.focus({ preventScroll: true }); node.scrollIntoView({ block: 'nearest' }); }, pickModel: () => void pickModel(),
+  });
+  const form = el('form', { class: 'chat-form', onsubmit: (e) => { e.preventDefault(); void ask(input.value); } }, model, attach.button, input, send, stop, toggle);
   const handle = el('div', { class: 'chat-handle', role: 'separator', tabindex: 0, 'aria-orientation': 'horizontal', 'aria-label': 'Hauteur de l’assistant', 'aria-controls': 'chat-panel', 'aria-valuemin': 200 });
   const panel = el('div', { id: 'chat-panel', class: 'chat-panel', hidden: true },
     handle,
@@ -144,9 +172,9 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       outside, tokens, methods,
       el('button', { class: 'btn', type: 'button', onclick: () => { reset(); input.focus(); } }, 'Nouvelle conversation'),
       el('button', { class: 'btn', type: 'button', onclick: () => openSettings('chat') }, 'Réglages')),
-    log);
+    log, attach.tray);
   const menu = el('div', { class: 'chat-menu', popover: 'auto', role: 'dialog' });
-  root.append(panel, form, menu, live);
+  root.append(panel, form, el('p', { class: 'chat-foot' }, 'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel : vous seul la retenez, dans l’étape Règles.'), menu, live);
 
   // --- size and place ---------------------------------------------------------
 
@@ -154,7 +182,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   /** The other screens end where the bar starts: they read this height (chat-dock.css). */
   function place(): void {
     height = clampHeight(height);
-    document.documentElement.style.setProperty('--chat-h', `${expanded ? height : CLOSED}px`);
+    document.documentElement.style.setProperty('--chat-h', `calc(${expanded ? height : CLOSED}px + var(--kb, 0px))`); // --kb: the touch keyboard (touch.ts)
     handle.setAttribute('aria-valuemax', String(clampHeight(Infinity)));
     handle.setAttribute('aria-valuenow', String(height));
     handle.setAttribute('aria-valuetext', `${height} pixels`);
@@ -227,23 +255,11 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       form.requestSubmit();
     }
     if (e.key === 'Escape' && !menu.matches(':popover-open')) {
-      e.preventDefault(); // else the maps window would close
+      e.preventDefault();
       if (expanded) expand(false);
       else input.blur();
     }
   }, { capture: true });
-
-  // The maps window is above everything else and blocks what is under it: the bar moves into it, then back.
-  const follows = new MutationObserver(() => {
-    const at = document.querySelector<HTMLElement>('dialog.cm[open]') ?? document.body;
-    if (root.parentElement === at) return;
-    const top = log.scrollTop;
-    const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
-    at.append(root);
-    log.scrollTop = top;
-    focused?.focus();
-  });
-  follows.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
 
   /** Stay at the bottom, unless the reader has scrolled up. */
   function follow(force = false): void {
@@ -254,6 +270,11 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
 
   function showState(): void {
     const c = choice();
+    const moved = c?.to !== shown?.to || c?.model !== shown?.model;
+    shown = c;
+    if (moved) attach.refresh();
+    model.disabled = preparing;
+    stop.textContent = preparing ? 'Annuler' : 'Arrêter';
     clear(model);
     model.append(...(c ? [el('strong', {}, c.name), el('span', {}, c.goes)] : [el('strong', {}, 'Choisir un modèle'), el('span', {}, 'local, école ou internet')]), icon('M6 15l6-6 6 6'));
     model.classList.toggle('net', !!c?.cloud);
@@ -281,7 +302,10 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   }
 
   async function pickModel(): Promise<void> {
+    if (preparing) return;
     await refresh().catch(() => {});
+    showState();
+    if (preparing) return;
     const now = choice();
     const group = (p: ChatProvider) => {
       const list = el('div', {}, el('p', { class: 'srcline' }, 'Recherche des modèles…'));
@@ -319,6 +343,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
 
   function reset(): void {
     running?.abort();
+    attach.forget(conversation);
     conversation = newConversation();
     used = 0;
     allowed = getSettings().chatLimit;
@@ -347,7 +372,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
    * The click every action waits for. Refused when the answer is stopped. `accept` has the last word on a click:
    * for Claude, the local server may have said meanwhile that nobody answered.
    */
-  function approve(who: string | null, p: Proposal, signal: AbortSignal, accept: () => Promise<boolean> = async () => true): Promise<boolean> {
+  function approve(who: string | null, p: Proposal & { asks?: string }, signal: AbortSignal, accept: () => Promise<boolean> = async () => true): Promise<boolean> {
     const mine = cards.then(() => new Promise<boolean>((resolve) => {
       let over = false;
       const settle = (ok: boolean, why: string) => {
@@ -360,7 +385,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
         live.textContent = why;
         resolve(ok);
       };
-      const cancel = () => settle(false, '– Demande annulée, ou restée sans réponse. Rien n’a été changé');
+      const cancel = () => settle(false, p.asks ? '– Demande annulée. Rien n’a été envoyé' : '– Demande annulée, ou restée sans réponse. Rien n’a été changé');
       const yes = deliberate(el('button', { class: 'btn primary', type: 'button', disabled: true }, 'Autoriser'), p.title, () => {
         const busy = p.blocked?.() ?? null;
         wait.textContent = busy ?? '';
@@ -374,6 +399,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
         el('p', { class: 'eyebrow' }, who ? 'Demandé par un programme extérieur' : 'À autoriser'),
         el('strong', {}, p.title),
         el('ul', {}, ...p.details.map((d) => el('li', {}, d))),
+        !who && (conversation.joined || attach.inUse()) ? el('p', { class: 'cf-doubt' }, p.asks ?? 'Un document est joint. Avez-vous demandé ce changement ?') : null,
         who ? el('p', { class: 'srcline' }, `Ce programme se présente sous le nom « ${who} ». Polis ne peut pas le vérifier : autorisez seulement si vous venez de le demander.`) : null,
         el('div', { class: 'actions' }, yes, no), wait);
       if (signal.aborted) return resolve(false);
@@ -402,22 +428,58 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   }
 
   /** Before the first question that leaves for the internet, once per service. */
-  function askAgreement(c: Choice, go: () => void): void {
+  function askAgreement(c: Choice, files: boolean, moved: boolean, go: () => void): void {
     log.querySelector('.chat-consent')?.remove();
     const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'Accord avant l’envoi sur internet' },
-      el('p', { class: 'eyebrow' }, 'Avant le premier envoi'),
+      el('p', { class: 'eyebrow' }, moved ? 'La destination a changé. Rien n’est encore parti là' : 'Avant le premier envoi'),
       el('strong', {}, `${c.name} répond sur internet, chez ${c.who}.`),
       el('ul', {},
         el('li', {}, 'Vos questions et ce que l’assistant lit partent chez ce service : parcelle, adresse, données du site, brief, dessin, extraits du règlement.'),
+        el('li', {}, 'Vos notes de terrain et votre synthèse ne partent que si vous l’acceptez, à la première lecture.'),
+        files ? el('li', {}, 'Les fichiers joints partent aussi : leur texte, leurs images, et les pages que l’assistant demandera ensuite. Ne joignez pas un document confidentiel.') : null,
         el('li', {}, 'N’y mettez pas de nom ni de donnée personnelle, par exemple dans le brief.'),
         el('li', {}, `Chaque question est payante, sur votre compte ${c.who}. Polis compte les jetons et s’arrête à ${n(allowed)} par conversation.`),
         c.provider === 'anthropic' ? el('li', {}, 'Anthropic garde les échanges un certain temps (30 jours pour certains modèles) : voir ses conditions.') : null),
       el('div', { class: 'actions' },
-        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'J’accepte, envoyer'), `Envoyer les questions sur internet, à ${c.name}`, () => { agree(c); card.remove(); go(); }),
+        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'J’accepte, envoyer'), `Envoyer les questions sur internet, à ${c.name}`, () => { agree(c, files); card.remove(); go(); }),
         el('button', { class: 'btn', type: 'button', onclick: () => { card.remove(); void pickModel(); } }, 'Choisir un autre modèle')));
     log.append(card);
     follow(true);
     card.querySelector('button')!.focus();
+  }
+
+  /** The address was changed in another window, or the model while the files were read. */
+  function askMoved(c: Choice, files: boolean, go: () => void): void {
+    log.querySelector('.chat-consent')?.remove();
+    const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'La destination a changé' },
+      el('p', { class: 'eyebrow' }, 'La destination a changé. Rien n’est encore parti là'),
+      el('strong', {}, `Envoyer maintenant à ${c.name} (${c.goes}) ?`),
+      c.address ? el('p', {}, `Nouvelle adresse : ${c.address}`) : null,
+      files ? el('p', {}, 'Les fichiers joints partiraient aussi là.') : null,
+      el('div', { class: 'actions' },
+        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'Envoyer là'), `Envoyer à ${c.name}, ${c.goes}`, () => { card.remove(); go(); }),
+        el('button', { class: 'btn', type: 'button', onclick: () => { card.remove(); void pickModel(); } }, 'Choisir un autre modèle')));
+    log.append(card);
+    follow(true);
+    live.textContent = `La destination a changé : ${c.name}, ${c.goes}. Rien n’est encore parti là.`;
+    card.querySelector('button')!.focus();
+  }
+
+  /** Asks the person what must be decided before `c` receives anything; true when nothing is left to decide. */
+  function mayGo(c: Choice, files: boolean, moved: boolean, question: string, skill?: Skill): boolean {
+    if (!agreed(c, files)) askAgreement(c, files, moved, () => void ask(question, skill));
+    else if (!mayRead(conversation, c.to)) askHistory(c, question, skill);
+    else if (moved) askMoved(c, files, () => void ask(question, skill));
+    else return true;
+    return false;
+  }
+  /** The server answered that its address is another one than the bar said. */
+  async function moved(question: string, skill?: Skill): Promise<void> {
+    await refresh().catch(() => {});
+    showState();
+    const c = choice();
+    if (!c) return void pickModel();
+    mayGo(c, attach.leaving().length > 0, true, question, skill);
   }
 
   /** Another model, elsewhere: what was said before does not follow by itself. */
@@ -426,7 +488,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'Changement de modèle' },
       el('p', { class: 'eyebrow' }, 'Vous avez changé de modèle'),
       el('strong', {}, `Envoyer aussi ce qui précède à ${c.name} (${c.goes}) ?`),
-      el('p', {}, 'Vos questions et les réponses de cette conversation n’ont pas encore été envoyées là.'),
+      el('p', {}, `Vos questions et les réponses de cette conversation n’ont pas encore été envoyées là.${conversation.files.length ? ` Il pourra aussi lire les fichiers joints : ${conversation.files.map((f) => f.name).join(', ')}.` : ''}`),
       el('div', { class: 'actions' },
         el('button', { class: 'btn primary', type: 'button', onclick: () => { reset(); void ask(question, skill); } }, 'Nouvelle conversation'),
         deliberate(el('button', { class: 'btn', type: 'button' }, 'Envoyer aussi l’historique'), `Envoyer aussi la conversation à ${c.name}`, () => { card.remove(); conversation.readers.push(c.to); void ask(question, skill); })));
@@ -445,29 +507,86 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
         : 'Sans outils, le modèle ne voit aucune donnée de Polis et ne peut que deviner. Choisissez un autre modèle, ou activez les outils sur le serveur (avec vLLM : --enable-auto-tool-choice et --tool-call-parser ; avec llama.cpp : --jinja).') : null,
       el('div', { class: 'actions' },
         el('button', { class: 'btn', type: 'button', onclick: () => void ask(question, skill) }, 'Réessayer'),
-        ['model', 'no-tools', 'credit', 'busy'].includes(known.kind) ? el('button', { class: 'btn', type: 'button', onclick: () => void pickModel() }, 'Changer de modèle') : null,
+        ['model', 'no-tools', 'no-images', 'credit', 'busy'].includes(known.kind) ? el('button', { class: 'btn', type: 'button', onclick: () => void pickModel() }, 'Changer de modèle') : null,
         ['config', 'unreachable', 'auth'].includes(known.kind) ? el('button', { class: 'btn', type: 'button', onclick: () => openSettings('chat') }, 'Réglages') : null));
   };
 
-  let checking = false;
-  async function ask(raw: string, skill?: Skill): Promise<void> {
-    const question = raw.trim();
-    if (!question || running || checking) return;
-    if (!expanded) expand(true);
-    const chosen = choice();
-    if (!chosen) return void pickModel();
-    checking = true;
-    const c = await check(chosen).catch((e: unknown) => {
-      log.append(failure(e, chosen, question, skill));
+  const tools = () => (host ??= connectPolis(createTools({ ...app, document: draftsOnlyIf(() => !conversation.joined, app.document), approve: (p, signal) => approve(null, p, signal), changed }), keepsDrawing(app.workshop, (p, signal) => approve(null, p, signal))));
+
+  /**
+   * Everything that comes before a question leaves. Null when it does not: stopped, or the person has something
+   * to decide, and a card says what.
+   */
+  async function before(seen: Choice, question: string, skill: Skill | undefined, blindOk: boolean, signal: AbortSignal): Promise<{ c: Choice; ready: Ready | null } | null> {
+    const talk = conversation;
+    const leaving = attach.leaving();
+    const stopped = new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }));
+    stopped.catch(() => {});
+    const c = await Promise.race([check(seen), stopped]);
+    if (talk !== conversation) return null;
+    showState();
+    const withFiles = leaving.length > 0;
+    if (!mayGo(c, withFiles, c.to !== seen.to, question, skill)) return null;
+    // Past the limit nothing leaves: the files wait in the tray.
+    if (!withFiles || (c.cloud && used >= allowed)) return { c, ready: null };
+    // Reading takes time: another window may have changed the model, a button of the conversation the files.
+    const different = () => {
+      const now = choice();
+      return changedSince({ to: c.to, model: c.model, files: leaving, talk }, { to: now?.to ?? '', model: now?.model ?? '', files: attach.leaving(), talk: conversation });
+    };
+    const ready = await Promise.race([attach.prepare(c, signal, blindOk, () => !different(), (blind) => void ask(question, skill, blind)), stopped]);
+    const other = different();
+    if (!other) return ready && { c, ready };
+    if (other === 'where') {
+      showState();
+      const now = choice();
+      if (now) mayGo(now, withFiles, true, question, skill);
+    } else if (other === 'files') {
+      const say = 'Les fichiers ont changé pendant la préparation. Rien n’est parti. Relisez la liste, puis envoyez de nouveau.';
+      log.append(el('p', { class: 'chat-note' }, say));
+      live.textContent = say;
       follow(true);
-      return null;
-    });
-    checking = false;
-    if (!c) return;
-    if (!agreed(c)) return askAgreement(c, () => void ask(question, skill));
-    if (!mayRead(conversation, c.to)) return askHistory(c, question, skill);
+    }
+    return null;
+  }
+
+  /** `blindOk`: the person agreed to send without what the model cannot see. */
+  async function ask(raw: string, skill?: Skill, blindOk = false): Promise<void> {
+    const question = raw.trim() || (attach.count() ? 'Résume les documents joints.' : '');
+    if (!question || running) return;
+    if (!expanded) expand(true);
+    const seen = shown;
+    if (!seen) return void pickModel();
+    const wait = attach.waits();
+    if (wait) return void (live.textContent = attach.tray.querySelector('.cf-where')!.textContent = wait);
     const control = running = new AbortController();
     const mine = conversation;
+    preparing = true;
+    attach.lock(true);
+    if (menu.matches(':popover-open')) menu.hidePopover();
+    stop.hidden = false;
+    send.hidden = true;
+    live.textContent = attach.count() ? 'Préparation des fichiers.' : '';
+    showState();
+    const go = await before(seen, question, skill, blindOk, control.signal).catch((e: unknown) => {
+      if (control.signal.aborted) {
+        if (mine === conversation) live.textContent = 'Envoi annulé. Rien n’est parti.';
+      } else if (e instanceof LlmError && e.kind === 'moved') void moved(question, skill);
+      else { log.append(failure(e, seen, question, skill)); follow(true); }
+      return null;
+    });
+    preparing = false;
+    attach.lock(false);
+    if (!go || control.signal.aborted) {
+      if (running === control) running = null;
+      const hadFocus = document.activeElement === stop;
+      stop.hidden = true;
+      send.hidden = false;
+      if (hadFocus) input.focus();
+      return showState();
+    }
+    const { c, ready } = go;
+    if (ready) attach.take(ready.joined);
     log.querySelector('.chat-empty')?.remove();
     input.value = '';
     stop.hidden = false;
@@ -476,6 +595,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     live.textContent = 'Question envoyée.';
 
     log.append(el('p', { class: 'chat-q' }, el('span', { class: 'sr-only' }, 'Vous : '), skill ? `${skill.title}${question === skill.title ? '' : ` : ${question}`}` : question));
+    if (ready) log.append(attach.sentList(ready) ?? '');
     const steps = el('div', {});
     const text = el('div', {});
     const busy = el('p', { class: 'chat-step' }, 'Le modèle se prépare…');
@@ -512,17 +632,17 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     };
 
     try {
-      host ??= connectPolis(createTools({ ...app, approve: (p, signal) => approve(null, p, signal), changed }));
       const r = await runTurn({
-        conversation: mine, question, method: skill?.body, llm: providerOf(c.provider).chat(c.model), to: c.to, host: await host, signal: control.signal,
+        conversation: mine, question, method: skill?.body, llm: providerOf(c.provider, c.address).chat(c.model), to: c.to, host: await tools(), joined: ready?.joined, ability: ready?.ability, signal: control.signal,
         parcelId: () => app.dossier()?.parcel.id ?? null,
         situation,
         mayAsk: () => !c.cloud || used < allowed,
+        maySend: (title, what, signal) => approve(null, { title, details: [what[0].toUpperCase() + what.slice(1)], asks: 'Un document est joint. Avez-vous demandé cette recherche ?' }, signal),
         events: {
           progress({ checked, thinking }) {
             now(thinking ? 'Le modèle réfléchit' : 'Le modèle écrit');
             cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => { text.replaceChildren(renderAnswer(checked)); follow(); });
+            frame = requestAnimationFrame(() => { text.replaceChildren(renderAnswer(checked, attach.withRefs)); follow(); });
           },
           toolStart(title, action, sentOut) {
             learnTools(c.provider, c.model, true);
@@ -542,21 +662,27 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
         },
       });
       cancelAnimationFrame(frame);
-      const body = renderAnswer(r.checked);
+      const body = renderAnswer(r.checked, attach.withRefs, attach.notices(r.checked));
       const note = r.end === 'budget' ? END.budget! : r.doneBeforeStop ? 'Réponse arrêtée, mais le changement demandé était déjà fait.' : r.nothingDone ? 'Rien n’a été changé dans Polis.' : END[r.end] ?? (body.childElementCount ? '' : 'Le modèle n’a rien répondu. Reformulez la question.');
       text.replaceChildren();
       // An approval card may have been added below: keep the answer after it.
       if (answer !== log.lastElementChild && mine === conversation) log.append(answer);
       const more = r.end === 'budget' ? el('div', { class: 'actions' },
         el('button', { class: 'btn', type: 'button', onclick: () => { allowed += getSettings().chatLimit; more!.remove(); void ask(question, skill); } }, `Continuer : ${n(getSettings().chatLimit)} jetons de plus`)) : null;
-      aside.append(...renderSources(r));
-      end(...(body.childElementCount ? [body] : []), ...(note ? [el('p', { class: 'chat-note' }, note)] : []), ...(more ? [more] : []),
-        ...(body.childElementCount ? [el('p', { class: 'chat-by' }, `Texte écrit par ${c.name}, à vérifier. Les extraits viennent de Polis.`)] : []));
+      const rule = ruleAnswer(question, [...r.checked.cited, ...r.sources]);
+      const where = lookInRules(refusals(r.checked), rule) && app.show
+        ? el('div', { class: 'actions' }, el('button', { class: 'btn chat-where', type: 'button', onclick: () => app.show?.('rules') }, 'Ouvrir l’étape Règles')) : null;
+      aside.append(...renderSources(r, rule?.extracts ?? []));
+      end(...(rule ? [ruleBlock(rule)] : []), ...(body.childElementCount ? [body] : []), ...(note ? [el('p', { class: 'chat-note' }, note)] : []), ...(more ? [more] : []), ...(where ? [where] : []),
+        ...(body.childElementCount ? [el('p', { class: 'chat-by' }, `Texte écrit par ${c.name}, à vérifier. Les extraits viennent de Polis. Le filtre des phrases sur le PLU n’est pas encore validé.`)] : []));
       if (mine === conversation) live.textContent = `${note} Réponse : ${body.textContent}`;
     } catch (e) {
       if (e instanceof LlmError && e.kind === 'no-tools') learnTools(c.provider, c.model, false);
+      if (ready && mine === conversation) attach.giveBack(ready.joined);
       text.replaceChildren();
-      end(failure(e, c, question, skill));
+      const elsewhere = e instanceof LlmError && e.kind === 'moved' && mine === conversation;
+      end(elsewhere ? el('p', { class: 'chat-note' }, (e as LlmError).message) : failure(e, c, question, skill));
+      if (elsewhere) await moved(question, skill);
     }
   }
 
@@ -564,7 +690,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
 
   /** Reads are one quiet line, in place; only a change opens the bar and asks. */
   let line: { key: string; count: number; node: HTMLElement } | null = null;
-  void connectPolis(createTools({ ...app, approve: (p, signal) => approve(askedBy(signal) || 'sans nom', p, signal, () => acceptCall(signal)), changed })).then((tools) => startBridge(tools, {
+  void connectPolis(createTools({ ...app, document: draftsOnlyIf(() => false, app.document), approve: (p, signal) => approve(askedBy(signal) || 'sans nom', p, signal, () => acceptCall(signal)), changed }), keepsDrawing(app.workshop, (p, signal) => approve(askedBy(signal) || 'sans nom', p, signal, () => acceptCall(signal)))).then((tools) => startBridge(tools, {
     state(s) {
       const on = !!s?.clients.length;
       outside.hidden = !s?.on;
@@ -586,7 +712,10 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     },
   }));
 
+  onClearChat(() => { attach.empty(); input.value = ''; reset(); });
   window.addEventListener('polis:settings', () => { allowed = Math.max(allowed, getSettings().chatLimit); showState(); });
+  // Another tab changed the address or the model: the bar says it before the next question.
+  window.addEventListener('storage', (e) => { if (e.key === null || e.key === TOLD || e.key === 'polis.settings') void refresh().catch(() => {}).then(showState); });
   void refresh().then(moveOldSettings).catch(() => {}).then(showState);
   reset();
   expand(false);

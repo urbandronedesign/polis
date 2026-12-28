@@ -9,6 +9,7 @@ import type { Reading } from '../plu/readings';
 import type { RuleKey } from '../plu/rules';
 import { AT_TABLE } from '../plu/rules';
 import { cannotType, hasException, SCANNED, TYPED, typedLabel, UNITS, type Checked, type Field, type Tick, type TypedFields, type TypedState } from '../plu/typed';
+import { workKey } from '../project/pointer';
 import { deliberate } from './deliberate';
 import { el } from './dom';
 import { fmtRuleValue } from './render';
@@ -26,6 +27,8 @@ const BLANK: TypedFields = { key: '', value: '', unit: '', article: '', page: ''
 let form: { parcel: string; f: TypedFields; checked?: Checked } | null = null;
 /** Boxes ticked and not confirmed yet, kept while the panel is redrawn. */
 const ticked = new Set<string>();
+/** The project the form and the ticks belong to: never shown to the next student on the same parcel. */
+let owner = '';
 let redraw: (focus?: string) => void = () => {};
 
 const cite = (article: string, page: string | number, url?: string): HTMLElement => el('span', { class: 'cite' }, `art. ${article} · p. ${page} du PDF`,
@@ -34,6 +37,12 @@ const cite = (article: string, page: string | number, url?: string): HTMLElement
 const said = (f: TypedFields): string => (f.unit === 'texte' ? f.value : f.unit === 'R+' ? `R+${f.value}` : f.unit === 'coefficient' ? `${f.value} (coefficient)` : `${f.value} ${f.unit}`);
 
 export function renderTyped(d: ParcelDossier, handlers: TypedHandlers): HTMLElement | null {
+  const key = workKey(d.parcel.id);
+  if (key !== owner) {
+    owner = key;
+    form = null;
+    ticked.clear();
+  }
   const closed = cannotType(d);
   if (closed && !d.typed?.length) return null;
   if (form && form.parcel !== d.parcel.id) form = null;

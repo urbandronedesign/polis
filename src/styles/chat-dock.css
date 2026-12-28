@@ -5,7 +5,6 @@
 
 #app { height: calc(100vh - var(--chat-h)); grid-template-rows: calc(100vh - var(--chat-h)); }
 .vw, .rv { bottom: var(--chat-h); }
-dialog.cm { height: calc(100vh - var(--chat-h)); } /* its own style is loaded later */
 @media (max-width: 820px) { .dock { bottom: var(--chat-h); } }
 /* The settings can be opened from the bar over any screen. */
 .modal-backdrop { z-index: 70; }

@@ -4,6 +4,7 @@
  * plainly ("non récupéré"), never faked.
  */
 
+import { callsPanel } from '../data/callsPanel';
 import { el } from './dom';
 import type { SiteData } from '../site/site';
 import { seasonsSection } from './climate';
@@ -135,6 +136,7 @@ export function renderSite(site: SiteData): HTMLElement {
     topoSection(site),
     part('risques', risksSection(site)),
     transportSection(site),
+    callsPanel(),
   );
   return wrap;
 }
