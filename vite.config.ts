@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 import { createApi } from './server/api';
 import { cesiumAssets } from './server/cesiumAssets';
 import { oddPath } from './server/oddPath';
