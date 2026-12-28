@@ -14,9 +14,13 @@ release/
 
 # ── Environment & secrets (never commit) ──
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 *.pem
+*.key
+*.p12
+*.pfx
+.claude/settings.local.json
 
 # ── Generated tooling artifacts ──
 graphify-out/
@@ -31,12 +35,39 @@ __pycache__/
 # ── Local design docs (kept off the repo) ──
 *.docx
 
-# ── Cesium / app runtime data ──
+# ── People's work: projects, databases, copies (never commit) ──
+# Never "library/" alone: src/library and server/library are code.
+*.polis
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+polis-library.json
+library-dev/
+library-copies/
+library-dev-copies/
+Bibliothèque Polis*/
+Polis-sauvegardes/
+*.tgz
+*.bak
+
+# ── Models, scans and photos opened in Polis ──
+*.3dm
+*.blend
+*.blend1
+*.ply
+*.sog
+*.splat
+*.spz
+*.las
+*.laz
+*.heic
+
+# ── App runtime data ──
 userData/
 cache/
-*.sqlite
-*.sqlite3
-*.db
 
 # ── Render pipeline temp output ──
 frames/
