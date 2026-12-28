@@ -65,6 +65,13 @@ for the map and the boards too), in the map's `#a8003c`, 5px wide, name always w
 as a thin 2px line: half a pattern reads as another kind, and a full solid line is « continu ». Unknown code: a hollow line and « ? ».
 (The map draws them all solid, see [`data-representation.md`](data-representation.md) §5.)
 
+## The section line in the 3D view (`.vc-*`, `src/volume/cut-handles.ts`)
+One line, held from three places: the plan, the 3D view, the two fields of the panel. The geometry and its limits are in `section.ts`, for all three.
+- **Four buttons of 44px** on the ground, in `--nogo`: slide (arrow turned the way the line moves), turn, A and A'. Slide and turn stand off the middle of the line, where the volume has its gizmo.
+- **Caught** within 2.5° of a side of the parcel, or square to one; Alt frees it. The value is said at the top of the view while held.
+- **Keys** on each button; Escape puts the line back where the gesture began. « Coupe précédente » goes back one gesture: the line is no part of the drawing, so Ctrl+Z leaves it.
+- Refused: under 5 m, or off the loaded site. Hidden while two variants are compared.
+
 ## Streets in the section
 A distance and what it is measured between (« entre façade et limite », « entre façades »); a garden may be part of it, so it is never called the width of
 the street. None when another street, named or not, lies between. At more than 5° from square: « le long de la coupe ». Never from the project. « Retrait » (or « Débord ») is the

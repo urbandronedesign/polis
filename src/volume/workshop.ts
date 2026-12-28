@@ -41,7 +41,8 @@ import { setTitleBlock, TITLE_EVENT, TITLE_FIELDS, titleBlock } from '../context
 import { DRAWING_SCALES, RELIEFS, CONVENTION, planMasse, sectionBody, siteSection, type DrawingScale } from './drawings';
 import { solidsOf } from './shade';
 import { buildingAt, joined, standingOn } from './groups';
-import { facing, firstCut, type Cut } from './section';
+import { createCutHandles } from './cut-handles';
+import { allowedCut, axes, bearing, CUT_LENGTH, facing, firstCut, setCutBy, type Cut } from './section';
 import { parcelAtPoint } from '../data/apicarto';
 import { printSvg, saveSvg } from '../context/output';
 import type { Format } from '../context/geo';
@@ -461,15 +462,81 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     scene.setCut(cutOn ? line : null, solidsOf(seen, showExisting));
     drawStrip();
   }
+  /** The lines before, last one first: the section is no part of the drawing, so « Annuler » of the workshop leaves it. */
+  let before: Cut[] = [];
+  let lastMove = 0;
   const moved = (next: Cut) => {
+    // One gesture is one step back.
+    if (performance.now() - lastMove > 700) before = [line, ...before].slice(0, 30);
+    lastMove = performance.now();
     line = next;
     aim = false;
     keep(CUT, JSON.stringify(line));
     drawCut();
+    showCutFields();
   };
-  const turn = el('button', { class: 'btn', hidden: true, onclick: () => {
-    moved({ a: line.b, b: line.a });
+  /** From the 3D view or the panel: the plan draws it too. */
+  const movedHere = (next: Cut) => {
+    moved(next);
     plan.setCut({ line, moved });
+  };
+  /** Typed: always a step of its own. */
+  const setLine = (next: Cut): boolean => {
+    lastMove = 0;
+    if (!allowedCut(next)) {
+      cutNote.textContent = `Impossible : la coupe doit traverser le site, sur ${CUT_LENGTH[0]} à ${Math.floor(CUT_LENGTH[1])} m.`;
+      return false;
+    }
+    movedHere(next);
+    lastMove = 0;
+    return true;
+  };
+  const cutNote = el('p', { class: 'srcline', role: 'status' });
+  const cutInput = (label: string, unit: string, max: number, apply: (v: number) => Cut) => {
+    const input = el('input', { id: `vw-cut-${label.toLowerCase()}`, class: 'inp mono', type: 'number', min: 0, max, step: 1, onchange: () => {
+      if (input.value === '' || !setLine(apply(Number(input.value)))) showCutFields(false);
+    } });
+    return { input, row: el('div', { class: 'vw-field' }, el('label', { for: input.id }, label), input, el('span', { class: 'muted' }, unit)) };
+  };
+  const lengthIn = cutInput('Longueur', 'm', Math.floor(CUT_LENGTH[1]), (v) => setCutBy(line, { length: v }));
+  const bearingIn = cutInput('Direction', '°', 360, (v) => setCutBy(line, { to: v }));
+  bearingIn.input.title = 'De A vers A’ : 0° au nord, 90° à l’est';
+  const stepBack = el('button', { class: 'btn', onclick: () => {
+    const last = before[0];
+    if (!last) return;
+    const rest = before.slice(1);
+    movedHere(last);
+    before = rest;
+    lastMove = 0;
+    showCutFields();
+  } }, 'Coupe précédente');
+  const startAgain = el('button', { class: 'btn', title: 'En travers de la rue, par le milieu de la parcelle', onclick: () => setLine(firstCut(middle, facing(middle, [...filets.map((f) => f.line), ...(decor?.streets ?? []).map((s) => s.line)]) ?? streetPoint)) }, 'Face à la rue');
+  const cutFields = el('div', { hidden: true }, lengthIn.row, bearingIn.row, el('div', { class: 'actions' }, stepBack, startAgain), cutNote);
+  function showCutFields(clearNote = true): void {
+    lengthIn.input.value = String(Math.round(axes(line).length * 10) / 10);
+    bearingIn.input.value = String(Math.round(bearing(line)) % 360);
+    stepBack.disabled = !before.length;
+    if (clearNote) cutNote.textContent = '';
+  }
+  let gripped = false;
+  const cutHandles = createCutHandles(scene.stage, {
+    line: () => (cutOn && scene.cutShown() ? line : null),
+    rings: land,
+    floor: () => model.project.baseZ,
+    live: (next) => {
+      if (gripped) lastMove = performance.now(); // held still for a while: the same gesture
+      gripped = true;
+      movedHere(next);
+    },
+    done: () => {
+      gripped = false;
+      lastMove = 0;
+      if (before[0] && JSON.stringify(before[0]) === JSON.stringify(line)) before.shift(); // Escape: nothing to go back to
+      showCutFields();
+    },
+  });
+  const turn = el('button', { class: 'btn', hidden: true, onclick: () => {
+    setLine({ a: line.b, b: line.a });
     scene.faceCut();
   } }, 'Regarder de l’autre côté');
   const face = el('button', { class: 'btn', hidden: true, onclick: () => scene.faceCut() }, 'Vue face à la coupe');
@@ -478,7 +545,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     cutButton.textContent = cutOn ? 'Refermer le site' : 'Couper le site';
     cutButton.setAttribute('aria-pressed', String(cutOn));
     cutToggle.setAttribute('aria-pressed', String(cutOn));
-    strip.hidden = turn.hidden = face.hidden = !cutOn;
+    strip.hidden = turn.hidden = face.hidden = cutFields.hidden = !cutOn;
+    showCutFields();
     plan.setCut(cutOn ? { line, moved } : null);
     if (cutOn) plan.widen(Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]) * 1.15);
     drawCut();
@@ -492,14 +560,15 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
         line = firstCut(middle, at);
         plan.setCut({ line, moved });
         drawCut();
+        showCutFields();
         scene.faceCut();
       });
     }
   } }, 'Couper le site');
   const cutBox = el('section', {}, el('p', { class: 'eyebrow' }, 'Coupe et relief'),
-    el('p', { class: 'srcline' }, 'Sur le plan : tirez A ou A’, ou faites glisser la ligne. Les flèches montrent ce que l’on regarde. En 3D, les ombres restent celles du site entier.'),
+    el('p', { class: 'srcline' }, 'Sur la maquette ou sur le plan : tirez A ou A’, ou faites glisser la ligne. La poignée ronde de la maquette la tourne. Près d’une limite de parcelle, la coupe s’y aligne ; Alt l’en empêche. En 3D, les ombres restent celles du site entier.'),
     el('div', { class: 'vw-field' }, el('label', { for: reliefBox.id }, 'Hauteurs'), reliefBox),
-    el('div', { class: 'actions' }, cutButton, turn, face));
+    el('div', { class: 'actions' }, cutButton, turn, face), cutFields);
   const drawNote = el('p', { class: 'srcline', role: 'status' });
   async function drawing(use: (svg: string, name: string, format: Format) => void): Promise<void> {
     if (!site) {
@@ -1136,6 +1205,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     setWorkshopHandle(null);
     cancelAnimationFrame(sunFrame);
     sizeStrip.disconnect();
+    cutHandles.dispose();
     document.removeEventListener('keydown', keys);
     plan.dispose();
     data.dispose();

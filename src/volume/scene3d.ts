@@ -600,6 +600,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     treeAt,
     setCut,
     faceCut,
+    /** The view is cut open now: not while two variants are compared. */
+    cutShown: () => !!cut && !rival,
     /** Ground position of what is under a pixel of the page, taken just inside the face that is hit. */
     pointAt(x: number, y: number): Pt | null {
       if (rival) return null;

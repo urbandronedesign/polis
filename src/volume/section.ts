@@ -117,3 +117,59 @@ export function firstCut(middle: Pt, street: Pt | undefined, half = 60): Cut {
   const u: Pt = len > 1 ? [(way * s[0]) / len, (way * s[1]) / len] : [0, 1];
   return { a: [middle[0] - u[0] * half, middle[1] - u[1] * half], b: [middle[0] + u[0] * half, middle[1] + u[1] * half] };
 }
+
+// --- moving the line --------------------------------------------------------------
+// Used by the plan, by the handles of the 3D view and by the fields of the panel: one line, the same limits.
+
+/** Shorter, the two ends cannot be told apart; longer, the line leaves the loaded square on both sides. */
+export const CUT_LENGTH: [number, number] = [5, 2 * HALF * Math.SQRT2];
+/** Null when the line would be too short, too long, or no longer on the site. */
+export function allowedCut(cut: Cut): Cut | null {
+  const l = Math.hypot(cut.b[0] - cut.a[0], cut.b[1] - cut.a[1]);
+  if (!(l >= CUT_LENGTH[0] - 1e-6 && l <= CUT_LENGTH[1] + 1e-6)) return null;
+  const on = onBoard(cut);
+  return on && Math.min(on[1], l) - Math.max(on[0], 0) > 1 ? cut : null;
+}
+/** Forward (`d` > 0) is the way one looks. */
+export function slideCut(cut: Cut, d: number): Cut {
+  const { look } = axes(cut);
+  const by = (p: Pt): Pt => [p[0] + look[0] * d, p[1] + look[1] * d];
+  return { a: by(cut.a), b: by(cut.b) };
+}
+/** From A to A', clockwise from north, 0 to 360. */
+export function bearing(cut: Cut): number {
+  const { u } = axes(cut);
+  return ((Math.atan2(u[0], u[1]) * 180) / Math.PI + 360) % 360;
+}
+/** The same middle, another length or bearing. */
+export function setCutBy(cut: Cut, { length = axes(cut).length, to = bearing(cut) }: { length?: number; to?: number }): Cut {
+  const m: Pt = [(cut.a[0] + cut.b[0]) / 2, (cut.a[1] + cut.b[1]) / 2];
+  const [dx, dy] = [Math.sin((to * Math.PI) / 180) * (length / 2), Math.cos((to * Math.PI) / 180) * (length / 2)];
+  return { a: [m[0] - dx, m[1] - dy], b: [m[0] + dx, m[1] + dy] };
+}
+/** The bearing of a side of the parcel, or square to one, when `to` is within `within` degrees of it. */
+export function nearBearing(to: number, rings: Pt[][], within = 2.5): { to: number; how: 'parallèle' | 'perpendiculaire' } | null {
+  let best: { off: number; how: 'parallèle' | 'perpendiculaire' } | null = null;
+  for (const r of rings) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length];
+    // A stub at a corner is not a direction anyone reads.
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 2) return;
+    const side = bearing({ a, b });
+    for (const [turn, how] of [[0, 'parallèle'], [90, 'perpendiculaire']] as const) {
+      const off = ((((side + turn - to) % 180) + 270) % 180) - 90;
+      if (Math.abs(off) <= within && Math.abs(off) < Math.abs(best?.off ?? Infinity) - 1e-6) best = { off, how };
+    }
+  });
+  const found = best as { off: number; how: 'parallèle' | 'perpendiculaire' } | null;
+  return found && { to: (to + found.off + 360) % 360, how: found.how };
+}
+/** One end pulled to `p`, the other stays. Along a side of the parcel or square to it when near, unless `free`. */
+export function pullEnd(cut: Cut, end: 'a' | 'b', p: Pt, rings: Pt[][], free = false): { cut: Cut; how: string } {
+  const fixed = end === 'a' ? cut.b : cut.a;
+  const next: Cut = end === 'a' ? { a: p, b: fixed } : { a: fixed, b: p };
+  const near = free ? null : nearBearing(bearing(next), rings);
+  if (!near) return { cut: next, how: '' };
+  const { length } = axes(next);
+  const [dx, dy] = [Math.sin((near.to * Math.PI) / 180) * length, Math.cos((near.to * Math.PI) / 180) * length];
+  return { cut: end === 'a' ? { a: [fixed[0] - dx, fixed[1] - dy], b: fixed } : { a: fixed, b: [fixed[0] + dx, fixed[1] + dy] }, how: near.how };
+}

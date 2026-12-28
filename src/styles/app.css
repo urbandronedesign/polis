@@ -461,6 +461,10 @@ select.inp {
 .p-cut-arrow { fill: #b3261e; pointer-events: none; }
 .p-cut-end { fill: #fff; stroke: #b3261e; stroke-width: 2; cursor: grab; }
 .p-cut-name { font: 600 var(--text-xs) var(--font-ui); fill: #1c1b16; text-anchor: middle; pointer-events: none; }
+/* The same line held in the 3D view (cut-handles.ts); the buttons are those of the scan (splat.css). */
+.vc-line { stroke: var(--nogo); stroke-width: 2; }
+.vc-handles .vc-handle { border-color: var(--nogo); color: var(--nogo); font: 600 var(--text-l) var(--font-ui); }
+.vc-said { position: absolute; top: var(--sp-10); left: 50%; translate: -50% 0; margin: 0; padding: var(--sp-6) var(--sp-12); border: 1px solid var(--hairline-2); border-radius: var(--r-input); background: var(--surface); color: var(--ink); font-size: var(--text-m); font-variant-numeric: tabular-nums; box-shadow: var(--shadow); white-space: nowrap; }
 .vw-strip { grid-column: 1 / -1; height: clamp(150px, 26vh, 260px); margin: 0; background: #fff; border-top: 1px solid var(--hairline-2); }
 .vw-strip[hidden] { display: none; }
 .vw-strip svg { display: block; width: 100%; height: 100%; font-family: var(--font-ui); }
