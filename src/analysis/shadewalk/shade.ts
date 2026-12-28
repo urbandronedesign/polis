@@ -12,7 +12,6 @@ import { passing, World, type Around, type Drawn } from '../facades/world';
 
 /** In the order they are stacked and listed. */
 export const CODES = ['immeuble', 'arbre', 'branches', 'soleil', 'inconnu'] as const;
-export type Code = (typeof CODES)[number];
 const [WALL, TREE, THIN, SUN, UNKNOWN] = [0, 1, 2, 3, 4];
 
 /** Chest of a standing person (m), as in the comfort calculation. */

@@ -157,4 +157,3 @@ const clay = theme<ClayData>({
 });
 
 export const maps = [ground, clay];
-export const ofGround = { ground, clay };

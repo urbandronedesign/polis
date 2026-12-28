@@ -617,4 +617,3 @@ export function createAttach(o: AttachOptions) {
     },
   };
 }
-export type Attach = ReturnType<typeof createAttach>;

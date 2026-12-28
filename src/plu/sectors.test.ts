@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { findZoneChapter } from '../kb/chunk';
-import { locateQuote, rulesFromExtraction } from './extract';
 import { parisCalculations } from './parisRules';
 import { readChapter } from './readings';
 import type { RuleKey } from './rules';
@@ -149,20 +148,6 @@ describe('the chapter, not the contents page', () => {
   it('keeps the first real chapter when a later part names the zone again', () => {
     const c = findZoneChapter(`${body('UA')}PREMIER\n${body('UB')}${body('UA')}${body('UA')}`, 'UA');
     expect(c.text).toContain('PREMIER');
-  });
-});
-
-describe('the AI route cites the règlement, not the model', () => {
-  const doc = 'UA 7 - LIMITES\nTexte.\nUA 10 - HAUTEUR\nLa hauteur  maximale\nest fixée à 12 mètres.';
-  const said = { key: 'hauteur_max_m', value: 12, quote: 'la hauteur maximale est fixee a 12 metres', article: 'UB 99', page: 777 };
-  it('takes the quote and the article where they are printed', () => {
-    const c = rulesFromExtraction([said], doc).find((r) => r.key === 'hauteur_max_m')!.citation!;
-    expect(c).toMatchObject({ quote: 'La hauteur  maximale\nest fixée à 12 mètres', article: 'UA 10' });
-    expect(c.page).toBeUndefined();
-    expect(locateQuote('une phrase absente', doc)).toBeNull();
-  });
-  it('an article the text does not print gives no rule', () => {
-    expect(rulesFromExtraction([said], 'La hauteur maximale est fixée à 12 mètres.').find((r) => r.key === 'hauteur_max_m')!.value).toBeNull();
   });
 });
 

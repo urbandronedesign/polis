@@ -54,22 +54,3 @@ export async function geocode(query: string, limit = 6): Promise<GeocodeHit[]> {
     }));
   });
 }
-
-/** Reverse geocode a clicked point to the nearest address (for labelling). */
-export async function reverseGeocode(lon: number, lat: number): Promise<GeocodeHit | null> {
-  const url = `/api/geocode/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`;
-  const res = await fetch(url);
-  if (!res.ok) return null;
-  const json = (await res.json()) as { features?: BanFeature[] };
-  const f = json.features?.[0];
-  if (!f) return null;
-  return {
-    label: f.properties.label,
-    lon: f.geometry.coordinates[0],
-    lat: f.geometry.coordinates[1],
-    score: f.properties.score,
-    citycode: f.properties.citycode,
-    postcode: f.properties.postcode,
-    city: f.properties.city,
-  };
-}

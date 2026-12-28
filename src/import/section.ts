@@ -373,4 +373,3 @@ export function importSection({ stage, frame, parcel, parcelId, ground, baseZ = 
     },
   };
 }
-export type ImportSection = ReturnType<typeof importSection>;

@@ -79,12 +79,6 @@ export function storeAside(parcelId: string, list: SavedScan[]): boolean {
   localStorage.removeItem(asideKey(parcelId));
   return true;
 }
-/** False when it could not be kept: then it stays where it was. */
-export function putAside(parcelId: string): boolean {
-  const scan = storedScan(parcelId);
-  if (scan && !storeAside(parcelId, [scan, ...storedAside(parcelId).filter((s) => JSON.stringify(s) !== JSON.stringify(scan))])) return false;
-  return storeScan(parcelId, null);
-}
 export function storeScan(parcelId: string, scan: SavedScan | null): boolean {
   if (scan) return keep(scanKey(parcelId), JSON.stringify(scan));
   localStorage.removeItem(scanKey(parcelId));

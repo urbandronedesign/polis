@@ -10,26 +10,6 @@ export interface Snap {
   dir?: Pt;
 }
 
-/** Nearest corner within `tol` metres, else nearest edge, else the point itself. */
-export function snapTo(p: Pt, rings: Pt[][], tol: number): Snap {
-  let best: Snap = { p, kind: 'free' };
-  let d = tol;
-  for (const r of rings) for (const q of r) {
-    const k = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (k < d) [best, d] = [{ p: q, kind: 'corner' }, k];
-  }
-  if (best.kind === 'corner') return best;
-  for (const r of rings) r.forEach((_, i) => {
-    const e = edge(r, i);
-    if (!(e.len > 0)) return;
-    const t = Math.min(e.len, Math.max(0, (p[0] - e.a[0]) * e.dir[0] + (p[1] - e.a[1]) * e.dir[1]));
-    const q: Pt = [e.a[0] + e.dir[0] * t, e.a[1] + e.dir[1] * t];
-    const k = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (k < d) [best, d] = [{ p: q, kind: 'edge', dir: e.dir }, k];
-  });
-  return best;
-}
-
 export function longestDir(r: Pt[]): Pt {
   return r.map((_, i) => edge(r, i)).reduce((a, b) => (b.len > a.len + 1e-6 ? b : a)).dir;
 }

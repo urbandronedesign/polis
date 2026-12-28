@@ -752,4 +752,3 @@ export function scanSection({ stage, plan, parcel, parcelId, ground, showPlan, o
     },
   };
 }
-export type ScanSection = ReturnType<typeof scanSection>;

@@ -17,12 +17,6 @@ import { around, placesIn, sayClock } from './words';
 
 export interface ItemOptions { survey: Survey; map: FieldMap; url(i: Item, which: 'file' | 'ink'): Promise<string | null>; back(): void; open(id: string): void; touch(): string }
 
-/**
- * Place for a transcription service of the school, later. None is called today: a voice never leaves this computer.
- * It would receive the sound after the person's click and the consent, and give back lines with their seconds.
- */
-export type Transcriber = (voice: Uint8Array) => Promise<{ t: number; text: string }[]>;
-
 export function createItemView(o: ItemOptions) {
   const { survey, map } = o;
   /** Points being laid, for one item at a time. */

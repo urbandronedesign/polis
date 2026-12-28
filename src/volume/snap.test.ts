@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Pt } from './frame';
 import { faceOf, prism } from './mesh3d';
-import { extent, rectangle, snapTo, squared } from './snap';
+import { extent, rectangle, squared } from './snap';
 
 const sq: Pt[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
 const yard: Pt[] = [[3, 3], [3, 6], [6, 6], [6, 3]];
 
 describe('drawing aids', () => {
-  it('prefers a corner, then an edge', () => {
-    expect(snapTo([0.2, 0.1], [sq], 0.5)).toMatchObject({ kind: 'corner', p: [0, 0] });
-    expect(snapTo([5, 0.3], [sq], 0.5)).toMatchObject({ kind: 'edge', p: [5, 0], dir: [1, 0] });
-    expect(snapTo([5, 2], [sq], 0.5)).toMatchObject({ kind: 'free', p: [5, 2] });
-  });
   it('draws a rectangle along any direction, either way round', () => {
     const dir: Pt = [0.6, 0.8];
     const r = rectangle([1, 1], dir, -4, 3);

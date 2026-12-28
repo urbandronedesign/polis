@@ -233,16 +233,3 @@ export function findZoneChapter(text: string, zone: string, maxChars = 400_000):
     firstPage: pageAt(text, start.index + 1),
   };
 }
-
-/** Split the whole règlement into { code → chapter text } by heading. */
-export function splitReglementByZone(text: string): Record<string, string> {
-  const headings = scanHeadings(text).filter((h) => !h.isToc);
-  const out: Record<string, string> = {};
-  for (let i = 0; i < headings.length; i++) {
-    const start = headings[i].index;
-    const end = i + 1 < headings.length ? headings[i + 1].index : text.length;
-    // First heading for a code wins (chapter start); later repeats are body refs.
-    if (!(headings[i].code in out)) out[headings[i].code] = text.slice(start, end).trim();
-  }
-  return out;
-}

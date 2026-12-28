@@ -63,23 +63,6 @@ export function blankBrief(parcelId: string): Brief {
   };
 }
 
-export interface BriefIssue {
-  field: keyof Brief;
-  message: string;
-}
-
-/** Non-blocking validation — the form uses this to prompt for the essentials. */
-export function validateBrief(brief: Brief): BriefIssue[] {
-  const issues: BriefIssue[] = [];
-  if (brief.targetGfaM2 === null || brief.targetGfaM2 <= 0)
-    issues.push({ field: 'targetGfaM2', message: 'Programme non chiffré — indiquez la SdP cible.' });
-  if (brief.targetHeightM === null && brief.targetStoreys === null)
-    issues.push({ field: 'targetStoreys', message: 'Ni hauteur ni nombre de niveaux cibles.' });
-  if (brief.use === 'residential_sale' && (brief.avgUnitShabM2 ?? 0) <= 0)
-    issues.push({ field: 'avgUnitShabM2', message: 'Logement moyen non précisé (estimation du nombre de logements).' });
-  return issues;
-}
-
 // --- persistence (localStorage, single-user) -------------------------------
 
 const KEY = (parcelId: string) => `polis.brief.${parcelId}`;

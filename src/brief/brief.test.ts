@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { roughCapacity } from './capacity';
 import { buildFeasibilityConfig, engineMode } from './feasibilityConfig';
-import { blankBrief, validateBrief, type Brief } from './brief';
+import { blankBrief, type Brief } from './brief';
 
 describe('roughCapacity mirrors capacity.py', () => {
   it('golden envelope: ces 0.5, h 12/ftf 3 → footprint 500, 4 levels, sdp 2000', () => {
@@ -74,13 +74,5 @@ describe('feasibility config export', () => {
   it('only confirmed rules reach plu (whatever the caller passed through)', () => {
     const cfg = buildFeasibilityConfig({ ces: 0.5 }, brief, 1000);
     expect(cfg.plu).toEqual({ ces: 0.5 }); // no fabricated height/etc.
-  });
-});
-
-describe('brief validation', () => {
-  it('flags missing GFA and height/storeys', () => {
-    const issues = validateBrief(blankBrief('p1'));
-    expect(issues.some((i) => i.field === 'targetGfaM2')).toBe(true);
-    expect(issues.some((i) => i.field === 'targetStoreys')).toBe(true);
   });
 });

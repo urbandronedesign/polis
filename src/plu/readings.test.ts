@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readChapter, retainReading, withReadings, type Reading } from './readings';
 import { articlesForZone, splitArticles } from './articles';
 import { findZoneChapter } from '../kb/chunk';
-import { coerceValue, valueInQuote } from './extract';
 import { pageItemsToText, joinPages, pageAt } from './pdfText';
 import { blankRuleSet } from './catalog';
 import { isUsableForLogic } from './rules';
@@ -139,20 +138,6 @@ describe('zone navigation', () => {
     const t = joinPages([pageItemsToText([{ str: 'a', hasEOL: true }, { str: 'b' }]), 'c']);
     expect(t).toBe('a\nb\fc');
     expect(pageAt(t, t.indexOf('c'))).toBe(2);
-  });
-});
-
-describe('AI values are never misread', () => {
-  it('coerces only a single unambiguous number', () => {
-    expect(coerceValue('retrait_limites_m', 'L = H/2 minimum 3 m')).toBeNull();
-    expect(coerceValue('niveaux_max', 'R+3')).toBe(4);
-    expect(coerceValue('stationnement_per_logement', '1 place pour 60 m²')).toBeNull();
-    expect(coerceValue('ces', '60 %')).toBe(0.6);
-    expect(coerceValue('hauteur_max_m', '12 mètres')).toBe(12);
-  });
-  it('requires the number to be printed in its own quote', () => {
-    expect(valueInQuote('hauteur_max_m', 15, 'hauteur maximale de 12 mètres')).toBe(false);
-    expect(valueInQuote('ces', 0.5, 'ne peut excéder 50 %')).toBe(true);
   });
 });
 

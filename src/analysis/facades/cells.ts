@@ -156,7 +156,6 @@ export function cut(solids: Solid[], o: CutOptions): Cells {
   };
 }
 
-export const sizeOf = (c: Cells): number => c.area.length;
 export function pick(c: Cells, keep: (i: number) => boolean): Cells {
   const n = c.area.length;
   const to = new Int32Array(n).fill(-1);

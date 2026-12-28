@@ -72,15 +72,6 @@ export function seasonChips(onPick: (season: number | null) => void): { node: HT
   };
 }
 
-/** On its own (workshop), with its season buttons. */
-export function windSection(d: WindData): HTMLElement {
-  const view = windView(d);
-  const chips = seasonChips((s) => { chips.mark(s); view.show(s); });
-  view.node.querySelector('h3')!.after(chips.node);
-  chips.mark(null);
-  return view.node;
-}
-
 /** The rose without buttons: whoever holds the season calls `show`. */
 export function windView(d: WindData): { node: HTMLElement; show: (season: number | null) => void } {
   const box = el('section', { class: 'wind' });

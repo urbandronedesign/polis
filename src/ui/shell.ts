@@ -124,4 +124,3 @@ export function mountShell(menus: Menu[]) {
     },
   };
 }
-export type Shell = ReturnType<typeof mountShell>;

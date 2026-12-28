@@ -109,4 +109,3 @@ export function createOverlay(stage: Stage3D) {
     dispose(): void { clear(); stage.scene.remove(root); },
   };
 }
-export type Overlay = ReturnType<typeof createOverlay>;

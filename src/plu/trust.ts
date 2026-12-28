@@ -105,13 +105,6 @@ export function toFeasibilityPluRules(rules: PluRule[]): FeasibilityPluRules {
   return out;
 }
 
-/** Count how many extractable rules still await confirmation (for the gate UI). */
-export function pendingConfirmations(rules: PluRule[]): number {
-  return rules.filter(
-    (r) => r.tier === 'B' && r.provenance === 'confirmed' && !r.confirmed,
-  ).length;
-}
-
 /** Rules the tool could not source — surfaced honestly, not hidden. */
 export function undeterminedRules(rules: PluRule[]): PluRule[] {
   return rules.filter((r) => r.provenance === 'undetermined');

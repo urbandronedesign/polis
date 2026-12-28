@@ -7,7 +7,7 @@ export { parisTime };
 
 /** Step of a day's rays (min). */
 export const STEP = 10;
-/** Same rule as the workshop's sun map (sunhours.ts): lower, the shade comes from beyond the loaded buildings. */
+/** Lower, the shade comes from beyond the loaded buildings. */
 export const LOWEST = 5;
 export const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 /** Trees in leaf from 1 April to 14 November, as the workshop draws them (tree-draw.ts, bareSeason). An assumption: SOLWEIG takes 7 April to 27 October. */

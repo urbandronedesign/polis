@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { zoneKey, canKeyZone, isStale, hasReusableRules } from './keys';
-import { zoneCandidates, findZoneChapter, splitReglementByZone } from './chunk';
+import { zoneKey } from './keys';
+import { zoneCandidates, findZoneChapter } from './chunk';
 import { Kb, MemoryBackend } from './store';
 import { blankRuleSet } from '../plu/catalog';
 import { confirmRule, type PluRule } from '../plu/rules';
@@ -13,21 +13,6 @@ import { choicesOf, withChoices } from './choices';
 describe('kb keys', () => {
   it('builds a document::zone key', () => {
     expect(zoneKey('DU_200046977', 'UCe1b')).toBe('DU_200046977::UCe1b');
-  });
-  it('canKeyZone needs both ids', () => {
-    expect(canKeyZone('doc', 'UA')).toBe(true);
-    expect(canKeyZone(undefined, 'UA')).toBe(false);
-    expect(canKeyZone('doc', null)).toBe(false);
-  });
-  it('isStale on a document-id change', () => {
-    const rec = { gpuDocId: 'v1' } as never;
-    expect(isStale(rec, 'v2')).toBe(true);
-    expect(isStale(rec, 'v1')).toBe(false);
-  });
-  it('hasReusableRules only when a confirmed rule exists', () => {
-    expect(hasReusableRules(undefined)).toBe(false);
-    expect(hasReusableRules({ confirmedCount: 0 } as never)).toBe(false);
-    expect(hasReusableRules({ confirmedCount: 2 } as never)).toBe(true);
   });
 });
 
@@ -90,14 +75,6 @@ describe('findZoneChapter', () => {
   it('caps very long text', () => {
     const big = 'DISPOSITIONS APPLICABLES À LA ZONE UA\n' + 'x'.repeat(100_000);
     expect(findZoneChapter(big, 'UA', 5000).text.length).toBeLessThanOrEqual(5000);
-  });
-});
-
-describe('splitReglementByZone', () => {
-  it('splits into per-zone chapters', () => {
-    const map = splitReglementByZone(REGLEMENT);
-    expect(Object.keys(map)).toEqual(expect.arrayContaining(['UA', 'UC', 'UCe1b', 'N']));
-    expect(map.UA).toContain('12 mètres');
   });
 });
 

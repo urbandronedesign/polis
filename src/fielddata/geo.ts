@@ -48,10 +48,6 @@ export function vague(at: LonLat, by: number): LonLat {
 export const inFrance = ([lon, lat]: LonLat): boolean => lon > -5.6 && lon < 9.9 && lat > 41 && lat < 51.5;
 
 const RAD = Math.PI / 180;
-export function bearing(a: LonLat, b: LonLat): number {
-  const [x, y] = makeFrame(a[0], a[1]).toLocal(b);
-  return ((Math.atan2(x, y) / RAD) + 360) % 360;
-}
 /** What a view takes in, as a slice of circle on the ground. */
 export function cone(at: LonLat, dir: number, open: number, reach: number): LonLat[] {
   const f = makeFrame(at[0], at[1]);
@@ -62,5 +58,3 @@ export function circle(at: LonLat, r: number, n = 40): LonLat[] {
   const f = makeFrame(at[0], at[1]);
   return Array.from({ length: n + 1 }, (_, i): LonLat => f.toLonLat([Math.sin((i / n) * 2 * Math.PI) * r, Math.cos((i / n) * 2 * Math.PI) * r]));
 }
-const WINDS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
-export const wind = (dir: number): string => WINDS[Math.round((((dir % 360) + 360) % 360) / 45) % 8];

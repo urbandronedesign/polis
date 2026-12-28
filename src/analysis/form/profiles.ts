@@ -28,8 +28,6 @@ export const BEND = 12;
  * with the cadastre, eaves included; rue Boileau 2.1 against 2.0; rue Rubens 1.4 against 0.9; rue Sedaine (Paris) 0.3 against 0.2.
  */
 const SAME = 4;
-/** A wall this far behind the edge of its parcel is set back: a garden or a forecourt lies between. */
-export const RECESS = 1.5;
 
 export interface Side {
   /** Middle line to the first building (m). */

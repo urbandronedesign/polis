@@ -100,4 +100,3 @@ export function mountField(host: FieldHost) {
     take: (f: File[]) => open?.take(f),
   };
 }
-export type Field = ReturnType<typeof mountField>;

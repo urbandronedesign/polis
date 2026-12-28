@@ -210,11 +210,6 @@ export function validateRule<T extends RuleValue>(rule: PluRule<T>): PluRule<T> 
   };
 }
 
-/** Validate a whole set, preserving order. */
-export function validateRules(rules: PluRule[]): PluRule[] {
-  return rules.map((r) => validateRule(r));
-}
-
 /**
  * Only these rules may feed capacity/feasibility: a determined value, a valid
  * citation, provenance `confirmed`, AND user-confirmed. Everything else is

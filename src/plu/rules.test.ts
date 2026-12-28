@@ -9,7 +9,7 @@ import {
   placeSaid,
   type PluRule,
 } from './rules';
-import { toFeasibilityPluRules, pendingConfirmations } from './trust';
+import { toFeasibilityPluRules } from './trust';
 
 function ruleB(partial: Partial<PluRule> = {}): PluRule {
   return {
@@ -115,11 +115,6 @@ describe('feasibility payload emits only confirmed, determined rules', () => {
     expect(payload.hauteur_max_m).toBe(12);
     expect(payload.pleine_terre_pct).toBeUndefined(); // unconfirmed → excluded
     expect(payload.emprise_max_m2).toBeUndefined(); // undetermined → excluded
-  });
-
-  it('counts pending confirmations', () => {
-    const rules = [ruleB(), confirmRule(ruleB({ key: 'ces', value: 0.5, unit: '', citation: { quote: 'CES 0,5', article: 'UA 9' } }))];
-    expect(pendingConfirmations(rules)).toBe(1);
   });
 });
 

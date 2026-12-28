@@ -161,4 +161,3 @@ const plants = theme<PlantData>({
 });
 
 export const maps = [soils, plants];
-export const ofSites = { soils, plants };
