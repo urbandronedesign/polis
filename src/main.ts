@@ -907,6 +907,7 @@ void lab.then(() => import('./ui/chat')).then((m) => m.createChat(document.getEl
   show: (step) => document.querySelector<HTMLElement>(`.rail-step[data-step="${step}"]`)?.click(),
   document: openAnalysisDocument,
   mine: (id) => desk.mine(id),
+  project: () => { const id = state.dossier?.parcel.id; return id !== undefined && desk.mine(id) ? openOn(id)?.id ?? null : null; },
 }));
 
 /** The site first (Site, Règles), the project second (Brief, Volume). Nothing is locked: the order is a guide. */

@@ -1,5 +1,6 @@
 /** The library of this computer (server/library/route.ts), asked from the page. */
 
+import type { ListedTalk } from '../chat/history';
 import type { AssetInfo } from './asset';
 import { MAX_BODY } from './container';
 
@@ -87,6 +88,11 @@ export const library = {
     const f = await json<Partial<OldFound>>(ask('POST', '/old', { ask: inFolder ? 1 : undefined }));
     return f.projects ? (f as OldFound) : null;
   },
+  chats: (o: { project?: string; parcel?: string; all?: 1; q?: string }) => json<ListedTalk[]>(ask('GET', '/chats', o)),
+  chat: (key: string) => json<{ text: string; rev: number; title: string }>(ask('GET', `/chats/${id(key)}`)),
+  saveChat: (key: string, text: string, rev: number) => json<{ rev: number }>(ask('PUT', `/chats/${id(key)}`, { rev }, new Blob([text]))),
+  renameChat: async (key: string, name: string) => void (await ask('POST', `/chats/${id(key)}/rename`, { name })),
+  removeChats: async (keys: string[]) => (await json<{ removed: number }>(ask('POST', '/chats', {}, JSON.stringify(keys)))).removed,
   takeOld: (key: string) => json<{ id: string; name: string; missing: number; /** Versions left out. */ unreadable: number; /** The latest was one of them. */ older: boolean }>(ask('POST', '/old/take', { key })),
   async takeBackup(): Promise<{ missing: number } | null> {
     const t = await json<{ taken?: true; missing?: number }>(ask('POST', '/takeback'));

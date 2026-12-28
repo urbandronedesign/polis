@@ -23,6 +23,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { isHash, line, type Asset, type AssetInfo } from '../../src/library/asset';
+import { CHAT_TABLE, chatsOf } from './chats';
 import { copiesDir, onNetwork, realPlace } from './folder';
 import { neededBy, readProject, undated, writeProject, type ReadProject } from '../../src/library/container';
 
@@ -63,7 +64,7 @@ export function droppedIn(dir: string): Set<string> {
   try { return new Set(statSync(path.join(dir, DROPPED)).size > 50_000_000 ? [] : readFileSync(path.join(dir, DROPPED), 'utf8').split('\n').filter(Boolean)); } catch { return new Set(); }
 }
 
-const VERSION = 2;
+const VERSION = 3;
 const SCHEMA = `
 CREATE TABLE asset (sha256 TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, source TEXT NOT NULL, licence TEXT NOT NULL,
   author TEXT NOT NULL, date TEXT NOT NULL, frame TEXT, added_at TEXT NOT NULL, trashed_at TEXT) STRICT;
@@ -133,15 +134,12 @@ export class Library {
     this.db = new (sqlite().DatabaseSync)(list, { timeout: 5000 });
     try {
       this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL');
-      this.tx(() => {
-        const at = Number(this.row('PRAGMA user_version')!.user_version);
-        if (at > VERSION) throw new LibraryError('Cette bibliothèque vient d’une version plus récente de Polis : mettez Polis à jour.');
-        if (at === 0) {
-          this.db.exec(SCHEMA);
-          this.run('INSERT INTO library (id) VALUES (?)', randomUUID());
-        }
-        if (at < 2) this.db.exec(`${TO_2} PRAGMA user_version = ${VERSION};`);
-      });
+      const copy = this.before();
+      try { this.upgrade(); } catch (e) {
+        // Nothing changed: the next try makes its own.
+        if (copy) rmSync(copy, { force: true });
+        throw e;
+      }
       if (!has(MARK)) writeFileSync(path.join(dir, MARK), JSON.stringify({ id: this.id() }));
     } catch (e) {
       this.db.close();
@@ -154,6 +152,37 @@ export class Library {
     }
   }
   close(): void { this.db.close(); }
+  private upgrade(): void {
+    this.tx(() => {
+      const at = Number(this.row('PRAGMA user_version')!.user_version);
+      if (at > VERSION) throw new LibraryError('Cette bibliothèque vient d’une version plus récente de Polis : mettez Polis à jour.');
+      if (at === 0) {
+        this.db.exec(SCHEMA);
+        this.run('INSERT INTO library (id) VALUES (?)', randomUUID());
+      }
+      if (at < 2) this.db.exec(TO_2);
+      if (at < 3) this.db.exec(`${CHAT_TABLE} PRAGMA user_version = ${VERSION};`);
+    });
+  }
+  /** A list of an older Polis is copied as it is before anything changes in it. It can be put back like the copy of a day (keep.ts). */
+  private before(): string | null {
+    const at = Number(this.row('PRAGMA user_version')!.user_version);
+    if (at < 1 || at >= VERSION) return null;
+    const to = copiesDir(this.dir);
+    mkdirSync(to, { recursive: true });
+    const file = path.join(to, `avant-${this.now().slice(0, 10)}-liste${at}-${randomUUID().slice(0, 8)}.sqlite`);
+    // Under its real name once it is whole: a half copy would take the place of a good one (keep.ts).
+    const fresh = `${file}.new`;
+    try {
+      this.db.prepare('VACUUM INTO ?').run(fresh);
+      if (!reads(fresh)) throw new LibraryError(UNREADABLE, 500);
+      renameSync(fresh, file);
+    } catch (e) {
+      rmSync(fresh, { force: true });
+      throw e;
+    }
+    return file;
+  }
 
   /** Another library from now on: it has the number of the one it was copied to, and would write over its backups. */
   renew(): void {
@@ -182,6 +211,9 @@ export class Library {
       throw e;
     }
   }
+
+  /** Conversations with the assistant. */
+  readonly chats = chatsOf({ row: (s, ...v) => this.row(s, ...v), rows: (s, ...v) => this.rows(s, ...v), run: (s, ...v) => this.run(s, ...v), tx: (work) => this.tx(work), now: () => this.now() }, (m, status) => new LibraryError(m, status));
 
   // --- files ----------------------------------------------------------------------
 
@@ -405,6 +437,7 @@ export class Library {
       if (!r.trashed_at) throw new LibraryError('Mettez d’abord ce projet à la corbeille.', 409);
       const files = this.rows('SELECT DISTINCT sha256 FROM used WHERE project = ?', id);
       this.run('DELETE FROM project WHERE id = ?', id);
+      this.run('DELETE FROM chat WHERE project = ?', id);
       for (const { sha256 } of files) this.run('UPDATE asset SET trashed_at = ? WHERE sha256 = ? AND trashed_at IS NULL AND sha256 NOT IN (SELECT sha256 FROM used)', this.now(), sha256);
     });
   }
@@ -415,7 +448,9 @@ export class Library {
   /** Really deletes what went into the trash before this date and has not been saved since either; never a file that a version still names. */
   purge(before: string): { projects: number; assets: number; bytes: number } {
     const { projects, gone } = this.tx(() => {
-      const projects = this.run('DELETE FROM project WHERE trashed_at < ?1 AND NOT EXISTS (SELECT 1 FROM version v WHERE v.project = project.id AND v.saved_at >= ?1)', before);
+      const old = this.rows('DELETE FROM project WHERE trashed_at < ?1 AND NOT EXISTS (SELECT 1 FROM version v WHERE v.project = project.id AND v.saved_at >= ?1) RETURNING id', before);
+      for (const { id } of old) this.run('DELETE FROM chat WHERE project = ?', id);
+      const projects = old.length;
       const gone = this.rows('DELETE FROM asset WHERE trashed_at < ? AND sha256 NOT IN (SELECT sha256 FROM used) RETURNING sha256, size', before);
       return { projects, gone };
     });

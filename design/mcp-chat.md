@@ -100,7 +100,7 @@ rule without a source. If one is ever needed: a click for each call, its results
 
 ## Limits
 
-Six model answers and twelve tool calls per question; the same call is not run a third time. The conversation is not saved. Paris
+Six model answers and twelve tool calls per question; the same call is not run a third time. The conversation is kept in the library of this computer (`src/chat/history.ts`, `server/library/chats.ts`): what was shown after both checks, never a withheld sentence, a joined file or a tool result. Opened again, its extracts are shown with their date and back no new sentence (`src/chat/reopen.ts`). Nothing is kept on a Polis shared in the lab. Paris
 height formulas (gabarit) are not offered as a tool, because they have no verbatim quote to show.
 
 ## After the security review (27 December 2026)

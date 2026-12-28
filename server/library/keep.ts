@@ -103,6 +103,7 @@ export function restore(dir: string, name: string, mark = String(Date.now())): v
     if (['EBUSY', 'EPERM', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw new LibraryError('Un autre Polis utilise la bibliothèque : fermez-le, puis réessayez. Rien n’a été changé.', 409);
     throw e;
   }
-  const old = readdirSync(at).filter((f) => ASIDE_NAME.test(f)).map((f) => ({ f, t: statSync(path.join(at, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(ASIDE);
+  // Never the one just set aside, whose own date may be old.
+  const old = readdirSync(at).filter((f) => ASIDE_NAME.test(f) && f !== path.basename(aside)).map((f) => ({ f, t: statSync(path.join(at, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(ASIDE - 1);
   for (const { f } of old) for (const end of ['', '-wal', '-shm']) rmSync(path.join(at, f + end), { force: true });
 }

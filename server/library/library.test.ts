@@ -245,9 +245,11 @@ expect(at.slice(20)).toEqual(['10:20', '09:58', '08:58']);
     const { id } = lib.saveProject({ text: text(1) });
     lib.close();
     const db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(path.join(root, 'a', 'library.sqlite'));
-    db.exec('ALTER TABLE version DROP COLUMN mark; PRAGMA user_version = 1');
+    db.exec('DROP TABLE chat; ALTER TABLE version DROP COLUMN mark; PRAGMA user_version = 1');
     db.close();
     lib = open();
+    // As it was, set aside beside the copies of each day: it can be put back.
+    expect(copies(path.join(root, 'a'))).toMatchObject([{ day: '2027-01-01', projects: 1, aside: true }]);
     const [v] = lib.versions(id);
     expect(v.mark).toMatch(/^[0-9a-f]{16}$/);
     expect(lib.saveProject({ text: text(2), id, base: 1, mark: v.mark })).toMatchObject({ n: 2, conflict: false });

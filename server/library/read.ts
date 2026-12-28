@@ -36,6 +36,7 @@ const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
 const COLUMNS = {
   asset: 'sha256 name kind size source licence author date frame added_at trashed_at', project: 'id name parcel lon lat head created_at trashed_at',
   version: 'project n saved_at author kind side content mark', used: 'project n sha256', library: 'id read_at damaged',
+  chat: 'id project parcel title model created_at updated_at turns rev words content',
 };
 let next;
 port.on('message', () => next());
@@ -53,10 +54,10 @@ async function read(db) {
   // What SQLite itself made of it: the words above may lie.
   for (const t of db.prepare('PRAGMA table_list').iterate()) if (t.schema === 'main' && (t.type !== 'table' || !own(t.name))) refuse('foreign');
   const at = Number(db.prepare('PRAGMA user_version').get().user_version);
-  if (at > 2) refuse('newer');
+  if (at > 3) refuse('newer');
   if (at < 1) refuse('foreign');
   for (const [name, all] of Object.entries(COLUMNS)) {
-    const wanted = all.split(' ').filter((c) => at > 1 || c !== 'mark');
+    const wanted = name === 'chat' && at < 3 ? [] : all.split(' ').filter((c) => at > 1 || c !== 'mark');
     const has = db.prepare('PRAGMA table_xinfo(' + name + ')').all();
     if (has.length !== wanted.length || has.some((c) => c.hidden || !wanted.includes(c.name))) refuse('foreign');
   }

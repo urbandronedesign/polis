@@ -48,7 +48,7 @@ export function libraryRoute(open: () => Library, dir: () => string, base: () =>
     // The copy of a first day waits for a first project.
     // Left behind by another Polis: the next request opens the new one.
     try { if (l.dir !== dir()) return; } catch { return; }
-    try { if (!l.usage().projects) return; } catch { /* damaged: said below */ }
+    try { if (!l.usage().projects && !l.chats.list({ all: true }).length) return; } catch { /* damaged: said below */ }
     upkeep = upkeep.then(() => daily(l)).then(({ copy }) => { trouble = copy === 'damaged' ? 'La liste de la bibliothèque est abîmée. Restaurez la copie d’un jour précédent.' : ''; }, (e) => { trouble = `La copie du jour n’a pas pu être faite. ${inFrench(e).message}`; });
   };
   /** The library is being moved: what is saved now would stay in the old folder. */
@@ -173,6 +173,21 @@ export function libraryRoute(open: () => Library, dir: () => string, base: () =>
         case 'POST projects/…/settle': return json(shelf.settle(key, whole(number('n')) ?? 0) ?? {});
         case 'POST projects/…/rename': return json(shelf.rename(key, q.get('name') ?? '') ?? {});
         case 'POST projects/…/remove': return json(shelf.remove(key) ?? {});
+        // The conversations are not read when a list is taken from elsewhere (find.ts): they stay with the computer where they were held.
+        case 'GET chats': return json(shelf.chats.list({ project: q.get('project') ?? undefined, parcel: q.get('parcel') ?? undefined, all: q.has('all'), q: q.get('q') ?? undefined }));
+        case 'GET chats/…': return json(shelf.chats.read(key));
+        case 'PUT chats/…': {
+          const saved = shelf.chats.save(key, await body(req), whole(number('rev')) ?? 0);
+          if (saved.rev === 1) care();
+          return json(saved);
+        }
+        case 'POST chats/…/rename': return json(shelf.chats.rename(key, q.get('name') ?? '') ?? {});
+        case 'POST chats': {
+          let ids: unknown;
+          try { ids = JSON.parse(await body(req)); } catch { /* refused below */ }
+          if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new LibraryError('Demande illisible.');
+          return json({ removed: shelf.chats.remove(ids) });
+        }
         case 'POST forget': return json({ versions: shelf.forget(q.get('name') ?? '') });
         case 'PUT assets': return json(await shelf.addAsset(req, info(q)));
         case 'PUT assets/…': return json(shelf.describe(key, info(q)) ?? {});

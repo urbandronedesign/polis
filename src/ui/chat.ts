@@ -4,107 +4,28 @@
  */
 
 import { getSettings, type ChatProvider } from '../config';
-import { lookInRules, ruleAnswer, type RuleAnswer } from '../chat/answers';
+import { lookInRules, ruleAnswer } from '../chat/answers';
 import { createAttach, type Ready } from '../chat/attach';
 import { changedSince } from '../chat/files/last';
 import { onClearChat } from '../chat/clear';
 import { acceptCall, askedBy, startBridge } from '../chat/bridge';
-import { REFUSED, refusals, type Checked } from '../chat/guard';
+import { refusals } from '../chat/guard';
+import { kept, type SavedTurn, type Talk } from '../chat/history';
 import { LlmError } from '../chat/llm';
 import { MAX_ROUNDS, mayRead, newConversation, runTurn, weightOf, type TurnResult } from '../chat/loop';
 import { connectPolis, type ToolHost } from '../chat/mcp';
 import { agree, agreed, available, checked as check, choice, choose, describe, known, learnTools, moveOldSettings, NAMES, providerOf, refresh, TOLD, toolsOf, type Choice } from '../chat/providers';
 import { draftsOnlyIf, keepsDrawing } from '../chat/leave';
-import { createTools, type AppContext, type ChatSource, type Proposal } from '../chat/tools';
+import { goOn } from '../chat/reopen';
+import { createTools, type AppContext, type Proposal } from '../chat/tools';
 import { SKILLS, type Skill } from '../skills';
+import { asked, oldTurn, renderAnswer, renderSources, ruleBlock } from './chatAnswer';
+import { createHistory } from './chatHistory';
 import { deliberate } from './deliberate';
 import { clear, el } from './dom';
 import { openSettings } from './settings';
 
 const EXAMPLES = ['Présente la parcelle et son zonage.', 'Que dit le règlement sur la hauteur ?', 'D’où vient le vent en hiver ?'];
-
-// --- model text → DOM --------------------------------------------------------
-
-/** Bold only; everything else of the model's markdown stays plain text. `refs`: the references to joined files. */
-function inline(text: string, refs: Refs): Node[] {
-  return text.split(/(\*\*[^*\n]+\*\*)/).filter(Boolean).flatMap((t) => (/^\*\*.+\*\*$/.test(t) ? [el('strong', {}, ...refs(t.slice(2, -2)))] : refs(t)));
-}
-type Refs = (text: string) => Node[];
-
-export function renderAnswer(checked: Checked, refs: Refs = (t) => [document.createTextNode(t)], notices: HTMLElement[] = []): HTMLElement {
-  const box = el('div', { class: 'chat-text' });
-  const why = refusals(checked);
-  let list: HTMLElement | null = null;
-  let listTag = '';
-  for (const line of checked.lines) {
-    const first = line[0]?.text ?? '';
-    const bullet = /^\s*(?:[-–—*•]|(\d+)[.)])\s+/.exec(first);
-    const head = /^\s*#{1,6}\s+/.exec(first);
-    const mark = (bullet ?? head)?.[0].length ?? 0;
-    const nodes = line.flatMap((p, i): Node[] => (p.refused ? [] : p.official ? [document.createTextNode(i === 0 ? p.text.slice(mark) : p.text)] : inline(i === 0 ? p.text.slice(mark) : p.text, refs)));
-    if (!nodes.some((x) => x.textContent!.trim())) {
-      continue; // a blank or withheld line does not end a list
-    }
-    if (bullet) {
-      const tag = bullet[1] ? 'ol' : 'ul';
-      if (listTag !== tag) {
-        list = el(tag, bullet[1] ? { start: bullet[1] } : {});
-        listTag = tag;
-        box.append(list);
-      }
-      list!.append(el('li', {}, ...nodes));
-    } else {
-      listTag = '';
-      box.append(el('p', {}, ...(head ? [el('strong', {}, ...nodes)] : nodes)));
-    }
-  }
-  // Written by Polis, word for word from the extract.
-  for (const c of checked.conditions) box.append(el('p', { class: 'chat-condition' }, `L’extrait comporte une exception ou une condition : « ${c} »`));
-  box.append(...notices);
-  if (why.length) box.append(el('p', { class: 'chat-refused' }, `– Texte du modèle retiré : ${why.map((w) => REFUSED[w]).join(' ; ')}.`));
-  return box;
-}
-
-function sourceCard(s: ChatSource): HTMLElement {
-  const safe = s.url && /^https?:\/\//i.test(s.url) ? s.url : null;
-  const cite = el('span', { class: 'cite' },
-    [s.article && s.kind === 'extrait' && `art. ${s.article}`, s.page && `p. ${s.page} du PDF`, s.document].filter(Boolean).join(' · '),
-    safe ? ' · ' : '', safe && el('a', { href: safe, target: '_blank', rel: 'noopener noreferrer' }, 'document'),
-    !safe && s.kind === 'extrait' ? ' · lien non fourni par le GPU' : '');
-  if (s.kind === 'donnee') {
-    return el('p', { class: 'chat-data' }, safe ? el('a', { href: safe, target: '_blank', rel: 'noopener noreferrer' }, s.label) : s.label, s.status ? ` · ${s.status}` : '');
-  }
-  return el('div', { class: 'reading' },
-    el('div', { class: 'chat-source-head' }, el('strong', {}, s.label, s.value ? ` : ${s.value}` : ''), el('span', { class: 'rstatus' }, s.status ?? '')),
-    s.scope ? el('div', { class: 'rscope' }, s.scope) : null,
-    el('blockquote', { class: 'quote' }, s.quote ?? '', cite));
-}
-
-const same = (a: ChatSource, b: ChatSource) => a.quote === b.quote && a.label === b.label && a.url === b.url && a.article === b.article;
-const unique = (list: ChatSource[]) => list.filter((s, i) => list.findIndex((x) => same(x, s)) === i);
-
-/** Written by Polis: what the règlement says on what was asked, or that nothing read says it. */
-function ruleBlock(a: RuleAnswer): HTMLElement {
-  const others = (s: ChatSource) => (s.conditions ?? []).filter((c) => !s.quote?.includes(c));
-  return el('section', { class: 'chat-rule', 'aria-label': 'Règle lue par Polis' },
-    ...(a.extracts.length ? [el('p', { class: 'eyebrow' }, 'Lu par Polis dans les documents officiels, mot pour mot')] : []),
-    ...a.extracts.flatMap((s) => [sourceCard(s), ...others(s).map((c) => el('p', { class: 'chat-condition' }, `Exception ou condition : « ${c} »`))]),
-    ...(a.missing.length ? [el('p', { class: 'chat-missing' }, el('strong', {}, 'Non déterminé'), ` : aucun extrait lu pour cette question ne parle de ces sujets : ${a.missing.join(', ')}.`)] : []));
-}
-
-function renderSources(r: TurnResult, shown: ChatSource[]): HTMLElement[] {
-  const cited = unique(r.checked.cited).filter((s) => !shown.some((c) => same(c, s)));
-  const rest = unique(r.sources).filter((s) => !shown.some((c) => same(c, s)) && !cited.some((c) => same(c, s)));
-  const extracts = rest.filter((s) => s.kind !== 'donnee');
-  const data = rest.filter((s) => s.kind === 'donnee');
-  const fold = (title: string, list: ChatSource[], open: boolean) =>
-    el('details', { class: 'rule chat-sources', open }, el('summary', {}, el('span', {}, `${title} (${list.length})`)), ...list.map(sourceCard));
-  return [
-    ...(cited.length ? [fold('Extraits qui portent ces chiffres ou articles', cited, true)] : []),
-    ...(extracts.length ? [fold(cited.length || shown.length ? 'Autres extraits lus' : 'Extraits lus', extracts, !cited.length && !shown.length && extracts.length < 4)] : []),
-    ...(data.length ? [el('div', { class: 'chat-origin' }, el('p', { class: 'eyebrow' }, 'Données utilisées'), ...data.map(sourceCard))] : []),
-  ];
-}
 
 const END: Partial<Record<TurnResult['end'], string>> = {
   stopped: 'Réponse arrêtée.',
@@ -135,7 +56,8 @@ const n = (v: number) => v.toLocaleString('fr-FR');
 
 export interface ChatDock { open(): void }
 
-export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 'changed'>): ChatDock {
+/** `project`: number of the project open here, once it was chosen in this window. */
+export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 'changed'> & { project?(): string | null }): ChatDock {
   let conversation = newConversation();
   let running: AbortController | null = null;
   /** From « Envoyer » until the question leaves: model and files cannot change. */
@@ -158,6 +80,14 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   const tokens = el('span', { class: 'chat-tokens mono' });
   const outside = el('span', { class: 'chat-outside', hidden: true });
   const methods = el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', onclick: () => pickMethod() }, 'Méthodes');
+  const past = el('button', { class: 'btn', type: 'button', 'aria-haspopup': 'dialog', onclick: () => void history.show() }, 'Historique');
+  const openHere = () => ({ project: app.project?.() ?? null, parcel: app.dossier()?.parcel.id ?? '' });
+  const history = createHistory({
+    place: openHere,
+    menu: (...content) => openMenu(past, 'Historique des conversations', ...content),
+    open: (t) => reopen(t), left: () => reset(),
+    say: (t) => { live.textContent = t; log.append(el('p', { class: 'chat-note' }, t)); follow(); },
+  });
   const attach = createAttach({
     root, choice: () => shown, conversation: () => conversation, weight: async () => weightOf(conversation, await tools()), open: () => { if (!expanded) expand(true); },
     say: (t) => { live.textContent = t; }, card: (node) => { log.querySelector('.chat-consent')?.remove(); log.append(node); follow(true); node.querySelector('button')!.focus({ preventScroll: true }); node.scrollIntoView({ block: 'nearest' }); }, pickModel: () => void pickModel(),
@@ -169,7 +99,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     el('header', { class: 'chat-head' },
       el('h2', {}, 'Assistant'),
       el('p', { class: 'chat-legal' }, 'Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel : vous seul la retenez, dans l’étape Règles.'),
-      outside, tokens, methods,
+      outside, tokens, methods, past,
       el('button', { class: 'btn', type: 'button', onclick: () => { reset(); input.focus(); } }, 'Nouvelle conversation'),
       el('button', { class: 'btn', type: 'button', onclick: () => openSettings('chat') }, 'Réglages')),
     log, attach.tray);
@@ -237,7 +167,8 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     if (menu.contains(e.target)) {
       const all = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
       const at = all.indexOf(e.target as HTMLButtonElement);
-      const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null;
+      const typing = e.target instanceof HTMLInputElement && e.target.type !== 'checkbox';
+      const to = typing && (e.key === 'Home' || e.key === 'End') ? null : e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null;
       if (to !== null) {
         e.preventDefault();
         all[(to + all.length) % all.length]?.focus();
@@ -272,6 +203,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     const c = choice();
     const moved = c?.to !== shown?.to || c?.model !== shown?.model;
     shown = c;
+    past.hidden = !!known()?.lab; // shared in the lab: nothing is kept
     if (moved) attach.refresh();
     model.disabled = preparing;
     stop.textContent = preparing ? 'Annuler' : 'Arrêter';
@@ -345,6 +277,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     running?.abort();
     attach.forget(conversation);
     conversation = newConversation();
+    history.begin();
     used = 0;
     allowed = getSettings().chatLimit;
     clear(log);
@@ -354,6 +287,26 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       el('p', { class: 'muted' }, 'Ou suivez une méthode :'),
       el('div', { class: 'chat-row' }, ...SKILLS.map((k) => skillButton(k, 'btn chat-example')))));
     showState();
+  }
+
+  /** A conversation of another day: shown as it was, and it can go on. */
+  function reopen(t: Talk): void {
+    reset();
+    clear(log);
+    conversation = goOn(t);
+    used = t.paid;
+    const here = app.dossier()?.parcel.id ?? '';
+    const day = new Date(t.turns.at(-1)!.at).toLocaleDateString('fr-FR', { dateStyle: 'long' });
+    const head = el('div', { class: 'chat-old', tabindex: -1 },
+      el('strong', {}, `Conversation du ${day}${t.parcel ? `, parcelle ${t.parcel}` : ''}`),
+      el('p', {}, 'Les extraits et les chiffres ci-dessous ont été lus ce jour-là : ils ont pu changer. Si vous continuez, l’assistant relit les règles et les données.'),
+      t.parcel && here !== t.parcel ? el('p', { class: 'cf-doubt' }, here ? `La parcelle ouverte maintenant est ${here} : vos prochaines questions porteront sur elle.` : 'Aucune parcelle n’est ouverte maintenant.') : null);
+    log.append(head, ...t.turns.flatMap(oldTurn), el('p', { class: 'chat-old-end' }, 'Fin de ce qui a été gardé'));
+    showState();
+    if (!expanded) expand(true);
+    log.scrollTop = 0;
+    head.focus({ preventScroll: true });
+    live.textContent = `Conversation du ${day} ouverte, ${t.turns.length} ${t.turns.length > 1 ? 'questions' : 'question'}.`;
   }
 
   function situation(): string {
@@ -561,6 +514,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     if (wait) return void (live.textContent = attach.tray.querySelector('.cf-where')!.textContent = wait);
     const control = running = new AbortController();
     const mine = conversation;
+    const saving = history.now();
     preparing = true;
     attach.lock(true);
     if (menu.matches(':popover-open')) menu.hidePopover();
@@ -594,7 +548,14 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     showState();
     live.textContent = 'Question envoyée.';
 
-    log.append(el('p', { class: 'chat-q' }, el('span', { class: 'sr-only' }, 'Vous : '), skill ? `${skill.title}${question === skill.title ? '' : ` : ${question}`}` : question));
+    log.append(asked(question, skill?.title ?? ''));
+    const at = new Date().toISOString();
+    /** Where it was asked: another project may be open when the answer ends. */
+    const home = openHere();
+    const did: string[] = [];
+    let paid = 0;
+    /** No answer to keep; its tokens still count when the conversation is opened again. */
+    const cost = () => { if (paid && !known()?.lab) void history.add(saving, home, null, { readers: mine.readers, joined: mine.joined, own: mine.ownText.length > 0, paid }); };
     if (ready) log.append(attach.sentList(ready) ?? '');
     const steps = el('div', {});
     const text = el('div', {});
@@ -647,6 +608,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
           rereading() { now('Relecture des phrases sur les règles'); },
           toolStart(title, action, sentOut) {
             learnTools(c.provider, c.model, true);
+            did.push(title);
             step = el('p', { class: 'chat-step' }, `Outil : ${title}${sentOut ? ` (${sentOut})` : ''}`);
             steps.append(step);
             now(action ? 'En attente de votre autorisation' : 'Lecture des données de Polis');
@@ -656,6 +618,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
             now('Le modèle lit le résultat');
           },
           used(u) {
+            if (c.cloud) paid += u.input + u.output;
             if (!c.cloud || mine !== conversation) return;
             used += u.input + u.output;
             showState();
@@ -663,7 +626,8 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
         },
       });
       cancelAnimationFrame(frame);
-      const body = renderAnswer(r.checked, attach.withRefs, attach.notices(r.checked));
+      const notices = attach.notices(r.checked);
+      const body = renderAnswer(r.checked, attach.withRefs, notices);
       const note = r.end === 'budget' ? END.budget! : r.doneBeforeStop ? 'Réponse arrêtée, mais le changement demandé était déjà fait.' : r.nothingDone ? 'Rien n’a été changé dans Polis.' : END[r.end] ?? (body.childElementCount ? '' : 'Le modèle n’a rien répondu. Reformulez la question.');
       text.replaceChildren();
       // An approval card may have been added below: keep the answer after it.
@@ -674,10 +638,21 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       const where = lookInRules(refusals(r.checked), rule) && app.show
         ? el('div', { class: 'actions' }, el('button', { class: 'btn chat-where', type: 'button', onclick: () => app.show?.('rules') }, 'Ouvrir l’étape Règles')) : null;
       aside.append(...renderSources(r, rule?.extracts ?? []));
-      end(...(rule ? [ruleBlock(rule)] : []), ...(body.childElementCount ? [body] : []), ...(note ? [el('p', { class: 'chat-note' }, note)] : []), ...(r.unread && body.childElementCount ? [el('p', { class: 'chat-note' }, 'La seconde relecture n’a pas abouti : une règle inventée a pu rester. Ne retenez aucune règle sans son extrait.')] : []), ...(more ? [more] : []), ...(where ? [where] : []),
+      const unread = r.unread && body.childElementCount ? 'La seconde relecture n’a pas abouti : une règle inventée a pu rester. Ne retenez aucune règle sans son extrait.' : '';
+      end(...(rule ? [ruleBlock(rule)] : []), ...(body.childElementCount ? [body] : []), ...(note ? [el('p', { class: 'chat-note' }, note)] : []), ...(unread ? [el('p', { class: 'chat-note' }, unread)] : []), ...(more ? [more] : []), ...(where ? [where] : []),
         ...(body.childElementCount ? [el('p', { class: 'chat-by' }, `Texte écrit par ${c.name}, à vérifier. Les extraits viennent de Polis. Le filtre des phrases sur le PLU n’est pas encore validé.`)] : []));
       if (mine === conversation) live.textContent = `${note} Réponse : ${body.textContent}`;
+      // As shown, after both checks.
+      if (r.end === 'budget') cost();
+      else if (!known()?.lab) {
+        const turn: SavedTurn = {
+          at, parcel: home.parcel, question: skill && question === skill.title ? '' : question, method: skill?.title ?? '', files: ready?.joined.files.map((f) => f.name) ?? [], by: c.name, steps: did,
+          checked: { ...r.checked, cited: kept(r.checked.cited), files: [] }, sources: kept(r.sources), rule: rule && { extracts: kept(rule.extracts), missing: rule.missing }, notes: [...notices.map((x) => x.textContent ?? ''), note, unread].filter(Boolean),
+        };
+        void history.add(saving, home, turn, { readers: mine.readers, joined: mine.joined, own: mine.ownText.length > 0, paid });
+      }
     } catch (e) {
+      cost();
       if (e instanceof LlmError && e.kind === 'no-tools') learnTools(c.provider, c.model, false);
       if (ready && mine === conversation) attach.giveBack(ready.joined);
       text.replaceChildren();
