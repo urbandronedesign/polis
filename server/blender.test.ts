@@ -63,7 +63,7 @@ beforeAll(() => {
 afterAll(() => {
   open.forEach((s) => s.close());
   vi.unstubAllEnvs();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 describe('converting a .blend', () => {

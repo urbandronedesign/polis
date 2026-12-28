@@ -152,9 +152,12 @@ public static class PolisBox {
 }
 `;
 
-/** Everything variable comes through the environment, never in the text of the command. */
+/**
+ * Everything variable comes through the environment, never in the text of the command. `Add-Type` by its full name:
+ * by the short one, PowerShell first reads every module installed on the computer, up to minutes where there are many.
+ */
 const LAUNCHER = `$ErrorActionPreference='Stop'
-Add-Type -TypeDefinition @'
+Microsoft.PowerShell.Utility\\Add-Type -TypeDefinition @'
 ${CSHARP}
 '@
 try { exit [PolisBox]::Run($env:BOX_EXE,$env:BOX_LINE,$env:BOX_DIR,$env:BOX_ENV.Replace([char]10,[char]0)+[char]0,[long]$env:BOX_MEMORY,[int]$env:BOX_SECONDS) } catch { [Console]::WriteLine(); [Console]::WriteLine('BOX:FAILED '+$_.Exception.Message); exit 8 }`;

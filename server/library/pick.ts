@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { forPowerShell } from '../secrets';
 
 const SCRIPT = `
-Add-Type -AssemblyName System.Windows.Forms
+Microsoft.PowerShell.Utility\\Add-Type -AssemblyName System.Windows.Forms
 $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; Opacity = 0; StartPosition = 'CenterScreen' }
 $owner.Show(); $owner.Activate()
 $d = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description = $env:POLIS_ASK; ShowNewFolderButton = $true }

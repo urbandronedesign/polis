@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 const PROTECT = (verb: 'Protect' | 'Unprotect') =>
-  `$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${verb}($b,$null,'CurrentUser'))`;
+  `$ErrorActionPreference='Stop';Microsoft.PowerShell.Utility\\Add-Type -AssemblyName System.Security;$b=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${verb}($b,$null,'CurrentUser'))`;
 
 /**
  * What Windows PowerShell inherits. Without `PSModulePath`: started from PowerShell 7, Polis would hand it the modules

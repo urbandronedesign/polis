@@ -11,7 +11,7 @@ const root = process.env.SystemRoot ?? 'C:\\Windows';
 const boxes = () => readdirSync(path.join(process.env.LOCALAPPDATA!, 'Packages')).filter((f) => f.startsWith('polis.lecteur'));
 let dir = '';
 beforeAll(() => { dir = mkdtempSync(path.join(tmpdir(), 'polis-test-box-')); });
-afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
 const run = (exe: string, args: string[], seconds = 60, signal?: AbortSignal) => {
   const work = mkdtempSync(path.join(dir, 'w-'));
