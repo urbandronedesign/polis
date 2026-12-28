@@ -1,15 +1,114 @@
-Copyright (c) 2026 urbandronedesign. All rights reserved.
+LICENCE POLIS — USAGE ÉDUCATIF ET NON COMMERCIAL, version 1.0
+POLIS LICENSE — EDUCATIONAL AND NON-COMMERCIAL USE ONLY, version 1.0
 
-This software and its associated documentation (the "Software") are the
-proprietary and confidential property of urbandronedesign.
+Copyright (c) 2026 urbandronedesign. Tous droits réservés / All rights reserved.
 
-No part of the Software may be copied, modified, merged, published,
-distributed, sublicensed, or used in any form or by any means without the
-prior written permission of the copyright holder.
+La version française fait foi. The French version prevails; an English translation follows.
 
-Unauthorized use, reproduction, or distribution of the Software, in whole or
-in part, is strictly prohibited.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+======================== FRANÇAIS ========================
+
+« Le Logiciel » désigne Polis : son code, ses applications et sa documentation.
+« Le Titulaire » désigne urbandronedesign.
+
+1. Ce qui est permis
+   Le Titulaire vous accorde gratuitement le droit, non exclusif et valable dans le monde entier,
+   pour la durée de protection du Logiciel, d'utiliser, de copier, d'étudier, de modifier et de
+   partager le Logiciel, uniquement dans un but éducatif et non commercial.
+
+2. But éducatif
+   Est éducatif :
+   a) l'enseignement, les cours, les ateliers, les travaux et les examens dans un établissement
+      d'enseignement, public ou privé, par ses étudiants et son personnel ;
+   b) la recherche universitaire non commerciale ;
+   c) l'apprentissage personnel, sans but professionnel.
+   Les frais de scolarité et le salaire des enseignants ne rendent pas un usage commercial.
+
+3. Ce qui est interdit sans accord écrit préalable du Titulaire
+   a) tout usage commercial ou professionnel : mission pour un client, étude ou conseil payés,
+      opération immobilière, travail d'agence ou de bureau d'études, usage interne d'une entreprise ;
+   b) vendre ou louer le Logiciel, ou l'inclure dans un produit ou un service payant ;
+   c) tout autre usage qui n'est pas éducatif au sens de l'article 2.
+
+4. Partage
+   Si vous partagez le Logiciel, modifié ou non, vous le faites gratuitement, avec cette licence et
+   la mention de copyright ci-dessus, sous cette même licence, et vous signalez vos modifications.
+
+5. Vos travaux
+   Les dossiers, plans, images et maquettes que vous créez avec le Logiciel sont à vous. Vous pouvez
+   les montrer, les publier et les mettre dans votre portfolio. Les données et images d'autrui qu'ils
+   contiennent gardent leurs propres conditions.
+
+6. Éléments d'autrui
+   Les bibliothèques, données, cartes et services de tiers gardent leurs propres licences et
+   conditions, que cette licence ne modifie pas.
+
+7. Pas un avis juridique
+   Les informations d'urbanisme données par le Logiciel sont une aide à l'étude. Elles ne remplacent
+   ni les documents officiels ni l'avis de l'administration compétente.
+
+8. Fin de la licence
+   Vos droits prennent fin si vous ne respectez pas cette licence. Ils sont rétablis si vous corrigez
+   la situation dans les 30 jours après en avoir été informé.
+
+9. Garantie et responsabilité
+   Le Logiciel est fourni « en l'état », sans aucune garantie. Dans la mesure permise par la loi, le
+   Titulaire n'est pas responsable des dommages liés au Logiciel ou à son usage.
+
+10. Autres usages
+    Tous les droits non accordés ici sont réservés. Pour un autre usage, demandez un accord écrit au
+    Titulaire : https://github.com/urbandronedesign
+
+
+======================== ENGLISH (translation) ========================
+
+"The Software" means Polis: its code, its applications and its documentation.
+"The Owner" means urbandronedesign.
+
+1. What is allowed
+   The Owner grants you, free of charge, a non-exclusive, worldwide right, for as long as the
+   Software is protected, to use, copy, study, modify and share the Software, for educational and
+   non-commercial purposes only.
+
+2. Educational purpose
+   The following are educational:
+   a) teaching, classes, workshops, coursework and examinations in a public or private educational
+      institution, by its students and staff;
+   b) non-commercial academic research;
+   c) personal learning without a professional purpose.
+   Tuition fees and teachers' salaries do not make a use commercial.
+
+3. What is forbidden without the Owner's prior written agreement
+   a) any commercial or professional use: work for a client, paid studies or advice, property
+      development, work of an architecture or engineering practice, internal use by a company;
+   b) selling or renting the Software, or including it in a paid product or service;
+   c) any other use that is not educational within the meaning of section 2.
+
+4. Sharing
+   If you share the Software, modified or not, you do so free of charge, with this license and the
+   copyright notice above, under this same license, and you state your changes.
+
+5. Your work
+   The dossiers, plans, images and models you create with the Software are yours. You may show them,
+   publish them and put them in your portfolio. Other people's data and images in them keep their
+   own terms.
+
+6. Third-party material
+   Third-party libraries, data, maps and services keep their own licenses and terms, which this
+   license does not change.
+
+7. Not legal advice
+   The planning information given by the Software is a study aid. It replaces neither the official
+   documents nor the opinion of the competent authority.
+
+8. End of the license
+   Your rights end if you do not comply with this license. They are restored if you correct the
+   situation within 30 days of being told of it.
+
+9. Warranty and liability
+   The Software is provided "as is", without any warranty. To the extent permitted by law, the Owner
+   is not liable for damages related to the Software or its use.
+
+10. Other uses
+    All rights not granted here are reserved. For any other use, ask the Owner for a written
+    agreement: https://github.com/urbandronedesign

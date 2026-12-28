@@ -4,6 +4,8 @@
 
 Première version publiée.
 
+Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
+
 ### Installer
 
 | Votre ordinateur | Fichier |

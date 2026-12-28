@@ -81,4 +81,4 @@ For règlement extraction, run a local **Ollama** (`ollama serve`, model `gemma3
 - [`CLAUDE.md`](./CLAUDE.md) — project instructions & the PLU trust rule.
 
 ## License
-Proprietary — © 2026 urbandronedesign. All rights reserved. See [`LICENSE`](./LICENSE).
+**Education only, non-commercial.** © 2026 urbandronedesign. Free for teaching, coursework, academic research and personal learning; any commercial or professional use needs a written agreement. This is not an open-source license. See [`LICENSE`](./LICENSE). Third-party libraries and data keep their own licenses.

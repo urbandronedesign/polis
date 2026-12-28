@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "author": "urbandronedesign",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Polis — site + PLU dossier, volume workshop and brief review for a design school (local, non-commercial).",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -52,6 +53,7 @@
       "dist/**",
       "dist-electron/**",
       "package.json",
+      "LICENSE",
       "!node_modules/**"
     ],
     "electronLanguages": [
