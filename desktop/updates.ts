@@ -73,7 +73,7 @@ export function updates(window: () => BrowserWindow | null, sharing: () => boole
       if (now === 0) autoUpdater.quitAndInstall(true, true);
     } catch (e) {
       console.warn('Update', e);
-      if (asked) await box({ type: 'warning', buttons: ['Fermer'], message: step, detail: 'Vérifiez la connexion à internet, puis réessayez avec « Fichier », « Rechercher une mise à jour… ».' });
+      if (asked) await box({ type: 'warning', buttons: ['Fermer'], message: step, detail: 'Vérifiez la connexion à internet, puis réessayez avec « Aide », « Rechercher une mise à jour… ».' });
     } finally {
       window()?.setProgressBar(-1);
       autoUpdater.off('error', quiet);

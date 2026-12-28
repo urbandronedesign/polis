@@ -60,6 +60,18 @@ const openOutside = (url: string) => {
   if (URL.canParse(url) && /^https?:$/.test(new URL(url).protocol) && !isPolis(url)) void shell.openExternal(url);
 };
 
+/** What the page's own menus may ask for (src/ui/desktop.ts). Anything else is refused. */
+const actions: Record<string, (win: BrowserWindow) => void> = {
+  data: aboutData,
+  share: () => void share(),
+  update: () => void newVersions.ask(),
+  quit: () => app.quit(),
+  fullscreen: (win) => win.setFullScreen(!win.isFullScreen()),
+  'zoom-in': ({ webContents: w }) => { w.zoomLevel = Math.min(5, w.zoomLevel + 0.5); },
+  'zoom-out': ({ webContents: w }) => { w.zoomLevel = Math.max(-3, w.zoomLevel - 0.5); },
+  'zoom-reset': ({ webContents: w }) => { w.zoomLevel = 0; },
+};
+
 /** Holds for every page, the print window included. */
 function confine(contents: WebContents): void {
   contents.on('will-navigate', (e) => {
@@ -70,6 +82,12 @@ function confine(contents: WebContents): void {
   contents.on('will-redirect', (e) => { if (!isPolis(e.url)) e.preventDefault(); });
   contents.on('will-attach-webview', (e) => e.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('polis-app:')) {
+      const name = url.slice('polis-app:'.length);
+      // Later: a message box opened here would freeze the page that is asking.
+      if (contents === main?.webContents && isPolis(contents.getURL()) && Object.hasOwn(actions, name)) setImmediate(() => { if (main) actions[name](main); });
+      return { action: 'deny' };
+    }
     // The dossier to print is written by Polis into an empty window (src/report/export.ts).
     if ((url === '' || url === 'about:blank') && contents === main?.webContents) {
       return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 900, height: 1000 } };
@@ -156,10 +174,11 @@ async function share(): Promise<void> {
   }
 }
 
+/** Seen on a Mac only, at the top of the screen. Elsewhere it is hidden, for its keys: the page has its own menus. */
 function menu(): Menu {
   return Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
-    { label: 'Fichier', submenu: [{ label: 'Mes données…', click: aboutData }, { label: 'Partager sur le réseau du labo…', click: () => void share() }, { label: `Rechercher une mise à jour… (version ${app.getVersion()})`, click: () => void newVersions.ask() }, { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
+    { label: 'Fichier', submenu: [{ label: 'Mes données…', click: aboutData }, { label: 'Partager sur le réseau du labo…', click: () => void share() }, { type: 'separator' }, { role: 'quit', label: 'Quitter' }] },
     // On a Mac, copy and paste only work through this menu.
     ...(process.platform === 'darwin' ? [{ role: 'editMenu' as const }] : []),
     {
@@ -170,6 +189,7 @@ function menu(): Menu {
         { type: 'separator' }, { role: 'togglefullscreen', label: 'Plein écran' }, { role: 'toggleDevTools', label: 'Outils de développement' },
       ],
     },
+    { label: 'Aide', submenu: [{ label: `Rechercher une mise à jour… (version ${app.getVersion()})`, click: () => void newVersions.ask() }] },
   ]);
 }
 
@@ -184,6 +204,7 @@ async function open(): Promise<void> {
     width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, title: 'Polis', backgroundColor: '#16150F',
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false }, // spelling would download dictionaries
   }));
+  if (process.platform !== 'darwin') win.setMenuBarVisibility(false);
   win.once('ready-to-show', () => { win.maximize(); });
   win.on('close', () => session.defaultSession.flushStorageData());
   win.on('closed', () => { main = null; app.quit(); }); // a print window left open must not keep Polis running

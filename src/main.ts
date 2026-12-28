@@ -24,8 +24,9 @@ import { toFeasibilityPluRules } from './plu/trust';
 import { gateway } from './data/gateway';
 import { renderRulesPanel, renderSitePanel, renderSynthesis, renderEmpty, renderLoading, type DossierHandlers } from './ui/render';
 import { renderBrief, showBrief, type BriefHandlers } from './ui/brief';
+import { appVersion, askApp } from './ui/desktop';
 import { openSettings } from './ui/settings';
-import { mountShell, tool } from './ui/shell';
+import { mountShell, tool, type Command } from './ui/shell';
 import { mountTable } from './ui/table';
 import { seasonsSection } from './ui/climate';
 import { openWorkshopHandle } from './volume/handle';
@@ -148,6 +149,8 @@ const drawer = document.getElementById('drawer')!;
 const climateTab = el('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'drawer', onclick: () => showClimate(drawer.hidden) }, 'Climat');
 document.getElementById('strip')!.append(el('div', { class: 'tabs' }, climateTab));
 const none = () => !state.dossier;
+const version = appVersion();
+const inApp = (...more: (Command | null)[]) => (version ? more : []);
 const shell = mountShell([
   ['Fichier', () => [
     { label: 'Projets…', run: () => void screens.show() },
@@ -162,6 +165,12 @@ const shell = mountShell([
     { label: 'Exporter le volume en DXF', off: () => !openWorkshopHandle(), run: () => openWorkshopHandle()?.dxf?.() },
     null,
     { label: 'Réglages…', run: () => openSettings() },
+    ...inApp(
+      { label: 'Mes données…', run: () => askApp('data') },
+      { label: 'Partager sur le réseau du labo…', run: () => askApp('share') },
+      null,
+      { label: 'Quitter', run: () => askApp('quit') },
+    ),
   ]],
   ['Affichage', () => [
     { label: 'Liste à gauche', on: () => shell.isOpen('list'), run: () => shell.fold('list', !shell.isOpen('list')) },
@@ -171,10 +180,18 @@ const shell = mountShell([
     null,
     { label: 'Interface claire', on: () => theme() === 'light', run: () => setTheme(theme() === 'dark' ? 'light' : 'dark') },
     { label: 'Table', on: () => table.on(), run: () => table.toggle() },
+    ...inApp(
+      null,
+      { label: 'Plein écran', key: 'F11', run: () => askApp('fullscreen') },
+      { label: 'Agrandir', key: 'Ctrl +', run: () => askApp('zoom-in') },
+      { label: 'Réduire', key: 'Ctrl -', run: () => askApp('zoom-out') },
+      { label: 'Taille normale', key: 'Ctrl 0', run: () => askApp('zoom-reset') },
+    ),
   ]],
   ['Aide', () => [
     { label: 'Raccourcis du clavier', run: () => showKeys() },
     { label: 'Réglages de l’assistant…', run: () => openSettings('chat') },
+    ...inApp(null, { label: `Rechercher une mise à jour… (version ${version})`, run: () => askApp('update') }),
   ]],
 ]);
 const table = mountTable({ turnMap: () => { parcelMap.map.rotateTo(parcelMap.map.getBearing() + 180); } });
