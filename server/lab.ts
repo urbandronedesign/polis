@@ -14,7 +14,7 @@ import { BlockList, isIPv4 } from 'node:net';
 import { hostname, networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { PRIVATE } from './proxy';
-import { KeyStore } from './secrets';
+import { dataDir, KeyStore } from './secrets';
 
 export interface LabConfig {
   /** Private IPv4 address of this computer that the others will open. */
@@ -43,7 +43,7 @@ const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const newCode = (): string => Array.from({ length: 9 }, (_, i) => (i === 4 ? '-' : LETTERS[randomInt(LETTERS.length)])).join('');
 const digest = (code: string) => createHash('sha256').update(code.toUpperCase().replace(/[^A-Z0-9]/g, '')).digest();
 
-export const labFile = (dir = process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis')) => path.join(dir, 'lab.json');
+export const labFile = (dir = dataDir()) => path.join(dir, 'lab.json');
 
 export async function readLab(file = labFile()): Promise<Partial<LabConfig>> {
   let text: string;

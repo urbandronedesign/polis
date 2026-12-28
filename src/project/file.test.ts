@@ -21,6 +21,13 @@ describe('project file', () => {
     expect(damaged).toEqual(good());
     expect('cut' in damaged).toBe(false);
   });
+  it('keeps the newer fields of a brief, and opens a brief written without them', () => {
+    const more = { seen: 'Un banc au soleil', users: 'Les voisins, le soir', rooms: [{ name: 'Atelier', areaM2: 40, note: '' }, { name: 'Cour', areaM2: null, note: 'ouverte' }] };
+    expect(read((f) => { Object.assign(f.brief, more); })().brief).toEqual({ ...good().brief, ...more });
+    const old = read(() => {})().brief!;
+    expect('seen' in old || 'users' in old || 'rooms' in old).toBe(false);
+    expect(read((f) => { f.brief.seen = 'x'.repeat(30_000); })().brief!.seen).toHaveLength(20_000);
+  });
   it('keeps nothing it does not know', () => {
     const f = read((x) => { x.apiKey = 'k'; x.brief.extra = 1; x.drawing.project.rules = []; x.drawing.project.blocks[0].script = 'x'; })();
     expect(f).toEqual(good());
@@ -35,6 +42,9 @@ describe('project file', () => {
     ['too many floors', (f) => { f.drawing.project.blocks[0].levels = 1e6; }],
     ['two volumes with one id', (f) => { f.drawing.project.blocks.push(f.drawing.project.blocks[0]); }],
     ['text for a budget', (f) => { f.brief.budgetEur = '1'; }],
+    ['rooms that are no list', (f) => { f.brief.rooms = 'salon'; }],
+    ['too many rooms', (f) => { f.brief.rooms = Array(201).fill({ name: '', areaM2: 1, note: '' }); }],
+    ['a room with a text for its area', (f) => { f.brief.rooms = [{ name: 'a', areaM2: '12', note: '' }]; }],
   ])('refuses: %s', (_name, change) => expect(read(change)).toThrow(/Polis/));
   it('refuses what is not JSON', () => expect(() => readProjectFile('bonjour')).toThrow('pas un projet Polis'));
 });

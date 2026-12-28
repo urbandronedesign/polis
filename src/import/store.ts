@@ -1,32 +1,41 @@
 /** The files, in the browser's database; where they stand, in localStorage, like the drawing itself. */
 
 import { keep } from '../data/keep';
+import { asideModels, asides } from '../project/aside';
+import { neededFiles, partKeys } from '../project/parts';
 import { readPlacement, type Placement } from './placement';
 import type { Kind } from './read';
 
 const DB = 'polis-models';
 const STORE = 'files';
 
-export interface Saved { id: string; name: string; kind: Kind; placement: Placement }
+export interface Saved {
+  id: string; name: string; kind: Kind; placement: Placement;
+  /** Of the file, once it has been read for the library or a project file: it is never read twice for that. */
+  sha256?: string; size?: number;
+}
 
-const key = (parcelId: string) => `polis.models.${parcelId}`;
+export const modelsKey = (parcelId: string) => `polis.models.${parcelId}`;
 const fileKey = (parcelId: string, id: string) => `${parcelId}/${id}`;
 
 export function savedList(parcelId: string, store: Storage = localStorage): Saved[] {
   try {
-    const list = JSON.parse(store.getItem(key(parcelId)) ?? '[]') as unknown;
+    const list = JSON.parse(store.getItem(modelsKey(parcelId)) ?? '[]') as unknown;
     return !Array.isArray(list) ? [] : list.flatMap((v: Partial<Saved> | null) => {
       const placement = readPlacement(v?.placement);
       return v && placement && typeof v.id === 'string' && typeof v.name === 'string' && (v.kind === '3dm' || v.kind === 'gltf' || v.kind === 'obj')
-        ? [{ id: v.id, name: v.name.slice(0, 200), kind: v.kind, placement }] : [];
+        ? [{ id: v.id, name: v.name.slice(0, 200), kind: v.kind, placement,
+          ...(typeof v.sha256 === 'string' && /^[0-9a-f]{64}$/.test(v.sha256) && Number.isSafeInteger(v.size) && v.size! > 0 ? { sha256: v.sha256, size: v.size } : {}) }] : [];
     });
   } catch {
     return [];
   }
 }
 export function saveList(parcelId: string, list: Saved[]): boolean {
-  if (list.length) return keep(key(parcelId), JSON.stringify(list));
-  localStorage.removeItem(key(parcelId));
+  // The workshop writes the list again without knowing of the SHA-256: it stays, a file never changes under its number.
+  const was = new Map(savedList(parcelId).map((s) => [s.id, s]));
+  if (list.length) return keep(modelsKey(parcelId), JSON.stringify(list.map((s) => { const { sha256, size } = was.get(s.id) ?? {}; return sha256 ? { sha256, size, ...s } : s; })));
+  localStorage.removeItem(modelsKey(parcelId));
   return true;
 }
 
@@ -51,8 +60,11 @@ export const getFile = (parcelId: string, id: string): Promise<Uint8Array | unde
 export async function dropOrphans(parcelId: string, known: () => string[]): Promise<number> {
   const keys = (await run<IDBValidKey[]>('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(`${parcelId}/`, `${parcelId}/\uffff`)))).map(String);
   // Read after the files: one imported meanwhile is in the list before it is stored.
-  const list = known();
-  const lost = keys.map((k) => k.slice(parcelId.length + 1)).filter((id) => !list.includes(id));
+  const list = [...known(), ...(await asideModels(parcelId))];
+  // The files of the parts of a project (photos of a survey) are named by their SHA-256.
+  const here = Object.fromEntries(partKeys(parcelId).map((k) => [k, localStorage.getItem(k)]));
+  const files = neededFiles([here, ...(await asides(parcelId)).map((a) => a.raw)], parcelId);
+  const lost = keys.map((k) => k.slice(parcelId.length + 1)).filter((id) => (/^[0-9a-f]{64}$/.test(id) ? files !== null && !files.has(id) : !list.includes(id)));
   for (const id of lost) await dropFile(parcelId, id);
   return lost.length;
 }

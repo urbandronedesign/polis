@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 const PROTECT = (verb: 'Protect' | 'Unprotect') =>
@@ -27,8 +28,14 @@ function dpapi(verb: 'Protect' | 'Unprotect', data: Buffer): Promise<Buffer> {
 /** A Cesium ion key is a signed token in three parts. */
 export const looksLikeKey = (s: unknown): s is string => typeof s === 'string' && s.length < 4000 && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(s);
 
+/** Where each system keeps the files of a program, for the current account. */
+export function appFolder(env: NodeJS.ProcessEnv = process.env, system: NodeJS.Platform = process.platform, home = homedir()): string {
+  if (system === 'win32') return env.APPDATA ?? path.join(home, 'AppData', 'Roaming');
+  if (system === 'darwin') return path.join(home, 'Library', 'Application Support');
+  return env.XDG_CONFIG_HOME ?? path.join(home, '.config');
+}
 /** Polis's own files on this computer, outside the project. */
-export const dataDir = (): string => process.env.POLIS_DATA_DIR ?? path.join(process.env.APPDATA ?? '', 'Polis');
+export const dataDir = (): string => process.env.POLIS_DATA_DIR ?? path.join(appFolder(), 'Polis');
 
 export class KeyStore {
   private memory: string | null = null;

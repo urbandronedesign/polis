@@ -2,6 +2,8 @@
 
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { folders } from './library/backup';
+import { pickOnWindows } from './library/pick';
 import { PORT, serve } from './serve';
 import { createSession } from './session';
 
@@ -10,6 +12,7 @@ if (!existsSync(dist)) {
   console.error('Polis n’est pas construit. Lancez d’abord : npm run build');
   process.exit(1);
 }
+if (process.platform === 'win32') folders.pick = pickOnWindows;
 const port = Number(process.env.POLIS_PORT) || PORT;
 try {
   const session = createSession();

@@ -4,11 +4,13 @@
  * A rule typed by a person is in it with its proof; it is checked and confirmed again where the file is opened.
  */
 
-import { blankBrief, type Brief, type BriefUse } from '../brief/brief';
+import { blankBrief, BRIEF_MAX, type Brief, type BriefUse } from '../brief/brief';
 import type { Geometry, Position } from '../data/apicarto';
 import { readTyped, type TypedRule } from '../plu/typed';
 import { readCut, type SavedCut } from '../realistic/cut';
+import { readParts, type Written } from './parts';
 import { MAX_LEVELS, type Block } from '../volume/blocks';
+import { readPitch } from '../volume/pitch';
 import { readScan, type SavedScan } from '../splat/saved';
 import type { Pt } from '../volume/frame';
 import type { Project } from '../volume/model';
@@ -36,6 +38,11 @@ export interface ProjectFile {
   scan?: SavedScan;
   /** Said when reading, never written: what of the scan could not be read. */
   scanLost?: 'all' | 'crops';
+  /** Optional parts (parts.ts): the section line, notes, a synthesis… Those this Polis does not understand stay in it as they came. */
+  parts?: Written[];
+  /** Said when reading, never written: the parts it cannot use, and whether some could not even be kept. */
+  partsAside?: Written[];
+  partsDropped?: true;
 }
 
 const MAX_BYTES = 2_000_000;
@@ -53,9 +60,11 @@ function ring(v: unknown): Pt[] {
 
 function block(v: unknown): Block {
   if (!obj(v)) throw new BadFile('Fichier Polis abîmé (volume).');
-  const { id, outline, holes, from, levels, floorH } = v;
+  const { id, outline, holes, from, levels, floorH, group, roof } = v;
+  // A roof that cannot be read is dropped, and its volume stays.
+  const pitch = readPitch(roof);
   need(num(id, 0, 1e9) && Number.isInteger(id) && num(from, 0, 500) && num(levels, 1, MAX_LEVELS) && Number.isInteger(levels) && num(floorH, 2, 8) && Array.isArray(holes) && holes.length <= 100, 'volume');
-  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number };
+  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
 }
 
 export function readDrawing(v: unknown): Drawing {
@@ -77,7 +86,15 @@ function readBrief(v: unknown, parcelId: string): Brief {
     out[k] = (v[k] as number | null | undefined) ?? null;
   }
   if (USES.includes(v.use as BriefUse)) out.use = v.use as BriefUse;
-  for (const k of ['sustainabilityGoals', 'goal'] as const) if (typeof v[k] === 'string') out[k] = v[k].slice(0, 20_000);
+  for (const k of ['sustainabilityGoals', 'goal'] as const) if (typeof v[k] === 'string') out[k] = v[k].slice(0, BRIEF_MAX.text);
+  for (const k of ['seen', 'users'] as const) if (typeof v[k] === 'string') out[k] = v[k].slice(0, BRIEF_MAX.text);
+  if (v.rooms !== undefined) {
+    need(Array.isArray(v.rooms) && v.rooms.length <= BRIEF_MAX.rooms, 'brief');
+    out.rooms = (v.rooms as unknown[]).map((r) => {
+      if (!obj(r) || typeof r.name !== 'string' || typeof r.note !== 'string' || !(r.areaM2 === null || num(r.areaM2, 0, BRIEF_MAX.areaM2))) throw new BadFile('Fichier Polis abîmé (brief).');
+      return { name: r.name.slice(0, BRIEF_MAX.name), areaM2: r.areaM2 as number | null, note: r.note.slice(0, BRIEF_MAX.note) };
+    });
+  }
   return out;
 }
 
@@ -99,6 +116,7 @@ export function readProjectFile(text: string): ProjectFile {
   const scan = readScan(v.scan);
   const crops = (v.scan as { crops?: unknown } | null | undefined)?.crops;
   const scanLost = v.scan == null ? null : !scan ? 'all' as const : crops !== undefined && (!Array.isArray(crops) || crops.length !== scan.crops.length) ? 'crops' as const : null;
+  const { parts, aside, dropped } = readParts(v.parts);
   let typed: TypedRule[] = [];
   try {
     if (v.typedRules != null) typed = readTyped(v.typedRules);
@@ -115,6 +133,9 @@ export function readProjectFile(text: string): ProjectFile {
     ...(scan ? { scan } : {}),
     ...(scanLost ? { scanLost } : {}),
     ...(typed.length ? { typedRules: typed } : {}),
+    ...(parts.length || aside.length ? { parts: [...parts, ...aside] } : {}),
+    ...(aside.length ? { partsAside: aside } : {}),
+    ...(dropped ? { partsDropped: true as const } : {}),
   };
 }
 

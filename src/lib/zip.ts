@@ -46,6 +46,8 @@ export interface CdEntry {
   name: string;
   /** Compression method: 0 = stored, 8 = deflate. */
   method: number;
+  /** CRC-32 of the uncompressed data, as the archive says it. */
+  crc: number;
   compSize: number;
   uncompSize: number;
   localHeaderOffset: number;
@@ -58,6 +60,7 @@ export function parseCentralDirectory(cd: Uint8Array): CdEntry[] {
   const dec = new TextDecoder('utf-8');
   while (p + 46 <= cd.length && u32(cd, p) === CDH_SIG) {
     const method = u16(cd, p + 10);
+    const crc = u32(cd, p + 16);
     const compSize = u32(cd, p + 20);
     const uncompSize = u32(cd, p + 24);
     const nlen = u16(cd, p + 28);
@@ -65,7 +68,7 @@ export function parseCentralDirectory(cd: Uint8Array): CdEntry[] {
     const clen = u16(cd, p + 32);
     const localHeaderOffset = u32(cd, p + 42);
     const name = dec.decode(cd.subarray(p + 46, p + 46 + nlen));
-    out.push({ name, method, compSize, uncompSize, localHeaderOffset });
+    out.push({ name, method, crc, compSize, uncompSize, localHeaderOffset });
     p += 46 + nlen + elen + clen;
   }
   return out;
