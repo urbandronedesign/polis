@@ -7,6 +7,7 @@
  * then stays small, and an old tool result cannot be taken for the present state.
  */
 
+import { callFolderTool, FOLDER_TOOLS, folderRules, isFolderTool, type FolderAccess } from './files/folder';
 import type { Ability, ChatFile, PageRead, Part } from './files/model';
 import { callFileTool, FILE_TOOLS, isFileTool, RULES, typedByThem } from './files/tools';
 import { checkAnswer, plainText, type Checked, type Evidence } from './guard';
@@ -65,7 +66,7 @@ export const newConversation = (): Conversation => ({ messages: [], userText: []
 /** Files that go with one question: prepared beforehand (files/plan.ts), so that the person saw what leaves. */
 export interface Joined { files: ChatFile[]; parts: Part[]; reads: PageRead[]; note: string }
 /** The rules, the tools and what was said, in characters: what is left is for the files. */
-export const weightOf = (c: Conversation, host: ToolHost): number => SYSTEM.length + RULES.length + JSON.stringify([c.messages, host.tools, FILE_TOOLS]).length;
+export const weightOf = (c: Conversation, host: ToolHost): number => SYSTEM.length + RULES.length + JSON.stringify([c.messages, host.tools, FILE_TOOLS, FOLDER_TOOLS]).length;
 export const mayRead = (c: Conversation, to: string): boolean => !c.messages.length || c.readers.includes(to);
 
 export interface TurnEvents {
@@ -74,6 +75,8 @@ export interface TurnEvents {
   rereading?(): void;
   toolStart(title: string, action: boolean, sentOut: string): void;
   toolEnd(failed: boolean): void;
+  /** The model opened this file of the linked folder: the person sees which. */
+  fileOpened?(f: ChatFile): void;
   /** Tokens of one request to the model; estimated when its server does not count them. */
   used?(u: Usage): void;
 }
@@ -101,6 +104,8 @@ export async function runTurn(o: {
   /** A method to follow for this question (src/skills): read by the model, not kept in the history. */
   method?: string;
   joined?: Joined;
+  /** The folder the person linked: its list and its files, never a path. */
+  folder?: FolderAccess;
   /** What the model can take. Needed as soon as a file is joined. */
   ability?: Ability;
   llm: StreamChat;
@@ -129,6 +134,8 @@ export async function runTurn(o: {
   const started = o.parcelId();
   const readNow: string[] = [];
   const files = [...c.files, ...(o.joined?.files ?? [])];
+  /** Those the model took from the folder during this question. */
+  const opened: ChatFile[] = [];
   c.joined ||= files.length > 0;
   const reads: PageRead[] = [...(o.joined?.reads ?? [])];
   const work: Message[] = [{
@@ -176,21 +183,21 @@ export async function runTurn(o: {
       }
     }
     // The model re-reads what was shown, so it cannot build on a sentence that was withheld.
-    const note = `[Parcelle ouverte alors : ${started ?? 'aucune'}.${readNow.length ? ` Outils lus : ${[...new Set(readNow)].join(', ')} ; leurs résultats ne sont plus ici, rappelez-les.` : ''}${o.joined?.files.length ? ` Pièces jointes à cette question : ${o.joined.files.map((f) => `PJ${f.n} « ${f.name} »`).join(', ')} ; leur contenu n’est plus ici, relisez-le avec lire_piece_jointe.` : ''}]`;
+    const note = `[Parcelle ouverte alors : ${started ?? 'aucune'}.${readNow.length ? ` Outils lus : ${[...new Set(readNow)].join(', ')} ; leurs résultats ne sont plus ici, rappelez-les.` : ''}${o.joined?.files.length || opened.length ? ` Pièces lues pour cette question : ${[...(o.joined?.files ?? []), ...opened].map((f) => `PJ${f.n} « ${f.name} »`).join(', ')} ; leur contenu n’est plus ici, relisez-le avec lire_piece_jointe.` : ''}]`;
     c.messages.push({ role: 'user', content: `${o.question}\n\n${note}` }, { role: 'assistant', content: plainText(checked) || (end === 'stopped' ? 'Réponse arrêtée.' : 'Non déterminé.') });
     c.userText.push(o.question);
     c.toolText.push(...toolText);
     c.ownText.push(...ownText);
     c.sources.push(...mine);
     // One may have been taken away meanwhile.
-    c.files.push(...(o.joined?.files ?? []).filter((f) => !f.gone));
+    c.files.push(...[...(o.joined?.files ?? []), ...opened].filter((f) => !f.gone && !c.files.includes(f)));
     c.reads.push(...reads.filter((r) => c.files.some((f) => f.n === r.n)));
     return { checked, sources: mine.filter(here), end, unread, doneBeforeStop: acted && end === 'stopped', nothingDone: !acted && (WANTS_CHANGE.test(o.question) || CLAIMS_CHANGE.test(text)) };
   };
 
-  const tools = files.length ? [...host.tools, ...FILE_TOOLS] : host.tools;
+  const tools = [...host.tools, ...(files.length || o.folder ? FILE_TOOLS : []), ...(o.folder ? FOLDER_TOOLS : [])];
   const all = tools.map((t) => t.spec);
-  const system = files.length ? `${SYSTEM}\n\n${RULES}` : SYSTEM;
+  const system = [SYSTEM, files.length || o.folder ? RULES : '', o.folder ? folderRules(o.folder) : ''].filter(Boolean).join('\n\n');
   let calls = 0;
   let acted = false;
   let noted = false;
@@ -242,6 +249,23 @@ export async function runTurn(o: {
         else if (tool.notes && noted) reply('Une seule leçon par question : une est déjà proposée.');
         else if ((before.get(same) ?? 0) >= MAX_SAME) reply('Déjà demandé deux fois avec les mêmes arguments : le résultat est plus haut. Répondez avec ce que vous avez.');
         else if (++calls > MAX_CALLS) reply('Limite d’appels atteinte. Répondez avec ce que vous avez.');
+        else if (o.folder && isFolderTool(t.function.name)) {
+          events.toolStart(tool.title, false, '');
+          // From here on, names or words of the person's files may have dictated what the model does.
+          c.joined = true;
+          const r = await callFolderTool(t.function.name, args as Record<string, unknown>, o.folder, o.ability ?? { context: PRUDENT, sure: false, vision: false, pdf: false, bytes: 0 }, c.key, signal).catch(() => null);
+          signal.throwIfAborted();
+          if (r?.opened && !files.includes(r.opened)) {
+            files.push(r.opened);
+            opened.push(r.opened);
+          }
+          events.toolEnd(!r || r.failed);
+          if (r?.opened) events.fileOpened?.(r.opened);
+          asked.set(same, (asked.get(same) ?? 0) + 1);
+          if (!r) { reply('Ce fichier n’a pas pu être lu.'); continue; }
+          reads.push(...r.reads);
+          work.push({ role: 'tool', tool_call_id: t.id, content: r.text, ...(r.failed ? { failed: true } : {}), ...(r.parts.length ? { files: r.parts } : {}) });
+        }
         else if (isFileTool(t.function.name)) {
           events.toolStart(tool.title, false, '');
           // A file taken away meanwhile, or that no longer opens, must not end the answer.

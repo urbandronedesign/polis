@@ -6,7 +6,9 @@
 import { getSettings, type ChatProvider } from '../config';
 import { lookInRules, ruleAnswer } from '../chat/answers';
 import { createAttach, type Ready } from '../chat/attach';
+import type { FolderAccess } from '../chat/files/folder';
 import { changedSince } from '../chat/files/last';
+import type { Ability } from '../chat/files/model';
 import { onClearChat } from '../chat/clear';
 import { acceptCall, askedBy, startBridge } from '../chat/bridge';
 import { refusals } from '../chat/guard';
@@ -14,7 +16,7 @@ import { kept, type SavedTurn, type Talk } from '../chat/history';
 import { LlmError } from '../chat/llm';
 import { MAX_ROUNDS, mayRead, newConversation, runTurn, weightOf, type TurnResult } from '../chat/loop';
 import { connectPolis, type ToolHost } from '../chat/mcp';
-import { agree, agreed, available, checked as check, choice, choose, describe, known, learnTools, moveOldSettings, NAMES, providerOf, refresh, TOLD, toolsOf, type Choice } from '../chat/providers';
+import { abilityOf, agree, agreed, available, checked as check, choice, choose, describe, known, learnTools, moveOldSettings, NAMES, providerOf, refresh, TOLD, toolsOf, type Choice } from '../chat/providers';
 import { draftsOnlyIf, keepsDrawing } from '../chat/leave';
 import { goOn } from '../chat/reopen';
 import { createTools, type AppContext, type Proposal } from '../chat/tools';
@@ -91,6 +93,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   const attach = createAttach({
     root, choice: () => shown, conversation: () => conversation, weight: async () => weightOf(conversation, await tools()), open: () => { if (!expanded) expand(true); },
     say: (t) => { live.textContent = t; }, card: (node) => { log.querySelector('.chat-consent')?.remove(); log.append(node); follow(true); node.querySelector('button')!.focus({ preventScroll: true }); node.scrollIntoView({ block: 'nearest' }); }, pickModel: () => void pickModel(),
+    menu: (from, label, ...content) => openMenu(from, label, ...content), shut: () => { if (menu.matches(':popover-open')) menu.hidePopover(); }, place: openHere, lab: () => !!known()?.lab,
   });
   const form = el('form', { class: 'chat-form', onsubmit: (e) => { e.preventDefault(); void ask(input.value); } }, model, attach.button, input, send, stop, toggle);
   const handle = el('div', { class: 'chat-handle', role: 'separator', tabindex: 0, 'aria-orientation': 'horizontal', 'aria-label': 'Hauteur de l’assistant', 'aria-controls': 'chat-panel', 'aria-valuemin': 200 });
@@ -128,6 +131,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
     place();
+    if (on) void attach.sameFolder();
     if (on) follow(true);
   }
   const keep = () => { try { localStorage.setItem(HEIGHT, String(height)); } catch { /* this time only */ } };
@@ -418,6 +422,25 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     card.querySelector('button')!.focus();
   }
 
+  /** The names of a linked folder, then the pages the model opens, would leave for the internet: asked once per folder. */
+  function askFolder(c: Choice, go: () => void): void {
+    const { id, name } = attach.folderNow();
+    log.querySelector('.chat-consent')?.remove();
+    const card = el('div', { class: 'chat-ask chat-consent', role: 'group', 'aria-label': 'Accord pour le dossier lié' },
+      el('p', { class: 'eyebrow' }, 'Dossier lié. Rien n’est encore parti'),
+      el('strong', {}, `Laisser ${c.name} lire le dossier « ${name} » ?`),
+      el('ul', {},
+        el('li', {}, `Partent chez ${c.who}, sur internet : les noms des fichiers et des sous-dossiers, puis les pages des fichiers que l’assistant ouvre.`),
+        el('li', {}, 'Ne partent pas : l’emplacement du dossier sur cet ordinateur, et les fichiers qu’il n’ouvre pas.'),
+        el('li', {}, 'Vérifiez qu’il ne contient rien de confidentiel : « Voir la liste », sous la conversation.')),
+      el('div', { class: 'actions' },
+        deliberate(el('button', { class: 'btn primary', type: 'button' }, 'J’accepte, envoyer'), `Laisser ${c.name} lire le dossier lié`, () => { attach.agreeFolder(c, id); card.remove(); go(); }),
+        el('button', { class: 'btn', type: 'button', onclick: () => { card.remove(); void pickModel(); } }, 'Choisir un autre modèle')));
+    log.append(card);
+    follow(true);
+    card.querySelector('button')!.focus();
+  }
+
   /** Asks the person what must be decided before `c` receives anything; true when nothing is left to decide. */
   function mayGo(c: Choice, files: boolean, moved: boolean, question: string, skill?: Skill): boolean {
     if (!agreed(c, files)) askAgreement(c, files, moved, () => void ask(question, skill));
@@ -470,18 +493,26 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
    * Everything that comes before a question leaves. Null when it does not: stopped, or the person has something
    * to decide, and a card says what.
    */
-  async function before(seen: Choice, question: string, skill: Skill | undefined, blindOk: boolean, signal: AbortSignal): Promise<{ c: Choice; ready: Ready | null } | null> {
+  async function before(seen: Choice, question: string, skill: Skill | undefined, blindOk: boolean, signal: AbortSignal): Promise<{ c: Choice; ready: Ready | null; folder?: FolderAccess; ability?: Ability } | null> {
     const talk = conversation;
     const leaving = attach.leaving();
     const stopped = new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }));
     stopped.catch(() => {});
-    const c = await Promise.race([check(seen), stopped]);
+    const [c] = await Promise.race([Promise.all([check(seen), attach.sameFolder()]), stopped]);
     if (talk !== conversation) return null;
     showState();
     const withFiles = leaving.length > 0;
-    if (!mayGo(c, withFiles, c.to !== seen.to, question, skill)) return null;
+    const folder = attach.folder();
+    if (!mayGo(c, withFiles || !!folder, c.to !== seen.to, question, skill)) return null;
+    if (!attach.folderAgreed(c)) {
+      askFolder(c, () => void ask(question, skill, blindOk));
+      return null;
+    }
     // Past the limit nothing leaves: the files wait in the tray.
-    if (!withFiles || (c.cloud && used >= allowed)) return { c, ready: null };
+    if (!withFiles || (c.cloud && used >= allowed)) {
+      const ability = folder && await Promise.race([abilityOf(c, signal), stopped]).catch((e: unknown) => { if (signal.aborted) throw e; return undefined; });
+      return talk === conversation ? { c, ready: null, folder, ability } : null;
+    }
     // Reading takes time: another window may have changed the model, a button of the conversation the files.
     const different = () => {
       const now = choice();
@@ -489,7 +520,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     };
     const ready = await Promise.race([attach.prepare(c, signal, blindOk, () => !different(), (blind) => void ask(question, skill, blind)), stopped]);
     const other = different();
-    if (!other) return ready && { c, ready };
+    if (!other) return ready && { c, ready, folder, ability: ready.ability };
     if (other === 'where') {
       showState();
       const now = choice();
@@ -505,6 +536,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
 
   /** `blindOk`: the person agreed to send without what the model cannot see. */
   async function ask(raw: string, skill?: Skill, blindOk = false): Promise<void> {
+    if (!running && attach.takePath(raw)) return void (input.value = '');
     const question = raw.trim() || (attach.count() ? 'Résume les documents joints.' : '');
     if (!question || running) return;
     if (!expanded) expand(true);
@@ -539,7 +571,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       if (hadFocus) input.focus();
       return showState();
     }
-    const { c, ready } = go;
+    const { c, ready, folder, ability } = go;
     if (ready) attach.take(ready.joined);
     log.querySelector('.chat-empty')?.remove();
     input.value = '';
@@ -553,6 +585,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
     /** Where it was asked: another project may be open when the answer ends. */
     const home = openHere();
     const did: string[] = [];
+    const read: string[] = [];
     let paid = 0;
     /** No answer to keep; its tokens still count when the conversation is opened again. */
     const cost = () => { if (paid && !known()?.lab) void history.add(saving, home, null, { readers: mine.readers, joined: mine.joined, own: mine.ownText.length > 0, paid }); };
@@ -594,7 +627,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
 
     try {
       const r = await runTurn({
-        conversation: mine, question, method: skill?.body, llm: providerOf(c.provider, c.address).chat(c.model), rereader: providerOf(c.provider, c.address).chat(c.model, true), to: c.to, host: await tools(), joined: ready?.joined, ability: ready?.ability, signal: control.signal,
+        conversation: mine, question, method: skill?.body, llm: providerOf(c.provider, c.address).chat(c.model), rereader: providerOf(c.provider, c.address).chat(c.model, true), to: c.to, host: await tools(), joined: ready?.joined, folder, ability, signal: control.signal,
         parcelId: () => app.dossier()?.parcel.id ?? null,
         situation,
         mayAsk: () => !c.cloud || used < allowed,
@@ -616,6 +649,11 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
           toolEnd(failed) {
             step?.append(failed ? ' – sans résultat' : ' ✓');
             now('Le modèle lit le résultat');
+          },
+          fileOpened(f) {
+            if (read.includes(f.name)) return;
+            read.push(f.name);
+            steps.append(attach.openedLine(f));
           },
           used(u) {
             if (c.cloud) paid += u.input + u.output;
@@ -646,7 +684,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
       if (r.end === 'budget') cost();
       else if (!known()?.lab) {
         const turn: SavedTurn = {
-          at, parcel: home.parcel, question: skill && question === skill.title ? '' : question, method: skill?.title ?? '', files: ready?.joined.files.map((f) => f.name) ?? [], by: c.name, steps: did,
+          at, parcel: home.parcel, question: skill && question === skill.title ? '' : question, method: skill?.title ?? '', files: [...(ready?.joined.files.map((f) => f.name) ?? []), ...read], by: c.name, steps: did,
           checked: { ...r.checked, cited: kept(r.checked.cited), files: [] }, sources: kept(r.sources), rule: rule && { extracts: kept(rule.extracts), missing: rule.missing }, notes: [...notices.map((x) => x.textContent ?? ''), note, unread].filter(Boolean),
         };
         void history.add(saving, home, turn, { readers: mine.readers, joined: mine.joined, own: mine.ownText.length > 0, paid });
@@ -692,6 +730,7 @@ export function createChat(root: HTMLElement, app: Omit<AppContext, 'approve' | 
   window.addEventListener('polis:settings', () => { allowed = Math.max(allowed, getSettings().chatLimit); showState(); });
   // Another tab changed the address or the model: the bar says it before the next question.
   window.addEventListener('storage', (e) => { if (e.key === null || e.key === TOLD || e.key === 'polis.settings') void refresh().catch(() => {}).then(showState); });
+  window.addEventListener('polis:place', () => attach.moved());
   void refresh().then(moveOldSettings).catch(() => {}).then(showState);
   reset();
   expand(false);

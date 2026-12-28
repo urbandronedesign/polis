@@ -6,8 +6,8 @@
 .chat .chat-panel { grid-template-rows: auto minmax(0, 1fr) auto; }
 .chat-panel:has(.chat-consent) .cf-list { display: none; } /* the card names the files, and needs the room */
 .chat-panel:has(.chat-consent) .cf-again { display: none; } /* the card offers it */
-.cf-tray { display: flex; flex-direction: column; min-height: 0; max-height: calc(var(--chat-h) * .55); padding: var(--sp-8) var(--sp-12); border-top: 1px solid var(--hairline); background: var(--surface); }
-.cf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; min-height: 0; overflow-y: auto; }
+.cf-tray { display: flex; flex-direction: column; min-height: 0; max-height: calc(var(--chat-h) * .55); overflow-y: auto; padding: var(--sp-8) var(--sp-12); border-top: 1px solid var(--hairline); background: var(--surface); }
+.cf-list { flex: 0 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; min-height: 0; overflow-y: auto; }
 /* Always in sight, whatever the number of files. */
 .cf-where, .cf-kept { flex: none; }
 .cf-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--sp-10); align-items: start; padding: var(--sp-8); border: 1px solid var(--hairline-2); border-radius: var(--r-input); }
@@ -25,6 +25,18 @@ img.cf-thumb { border: 1px solid var(--hairline-2); }
 .cf-where.net { border-left-color: var(--marginal); }
 .cf-where .btn { min-height: 32px; margin-left: var(--sp-4); font-size: var(--text-s); }
 .cf-kept { margin: var(--sp-4) 0 0; font-size: var(--text-s); color: var(--muted); }
+
+/* A folder linked by its path (server/linked.ts): one line, its list on request. */
+.cf-folder { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-8); flex: none; margin-bottom: var(--sp-8); font-size: var(--text-s); }
+.cf-folder > .chat-icon { color: var(--muted); }
+.cf-folder .cf-words { flex: 1 1 260px; }
+.cf-folder .btn { min-height: 32px; font-size: var(--text-s); }
+.cf-all { flex: 1 1 100%; max-height: calc(var(--chat-h) * .3); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--hairline-2); border-radius: var(--r-input); }
+.cf-all li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-10); padding: 0 var(--sp-8); border-bottom: 1px solid var(--hairline); }
+.cf-all li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-path { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-6); min-width: 0; padding: var(--sp-10); border-top: 1px solid var(--hairline); }
+.cf-path label, .cf-path .srcline { grid-column: 1 / -1; margin: 0; font-size: var(--text-s); }
+.cf-path .srcline:empty { display: none; }
 
 .cf-veil { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; background: var(--accent-tint); outline: 2px dashed var(--accent); outline-offset: -6px; }
 .cf-veil p { margin: 0; font-size: var(--text-field); font-weight: 600; color: var(--ink); }
@@ -57,6 +69,7 @@ img.cf-thumb { border: 1px solid var(--hairline-2); }
 .cf-page pre { margin: 0 auto; max-width: 80ch; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--text-l)/1.55 var(--font-ui); }
 
 /* Fingers: 44 px, as in touch.css. */
+:root[data-input='touch'] :is(.cf-folder .btn, .cf-all .cf-open, .cf-path .btn) { min-height: 44px; }
 :root[data-input='touch'] .cf-remove { width: 44px; height: 44px; }
 :root[data-input='touch'] :is(.cf-open, .cf-forget, .cf-where .btn, .cf-view .btn) { min-width: 44px; min-height: 44px; }
 :root[data-input='touch'] #chat .cf-ref { min-width: 44px; min-height: 0; }

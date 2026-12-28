@@ -10,14 +10,16 @@ import { FILE_REF, type Checked } from './guard';
 import { canSee } from './llm';
 import type { Conversation, Joined } from './loop';
 import { notSent } from './files/last';
+import { MOST_OPENED, overLimit, type FolderAccess } from './files/folder';
 import { ACCEPT, FORMATS, LIMITS, plainName, Refused } from './files/kinds';
+import { linked, pathsIn, type Folder, type Place, type Shown } from './linked';
 import { ofUnit, type Ability, type ChatFile } from './files/model';
 import { partsOf, planFiles, type Plan } from './files/plan';
 import { abilityOf, filesGo, learnSees, providerOf, testAgain, wasTested, type Choice } from './providers';
 
 const PATHS = {
   clip: 'M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.9a1.8 1.8 0 0 1-2.6-2.6l8-8',
-  close: 'M6 6l12 12M18 6L6 18', doc: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6',
+  close: 'M6 6l12 12M18 6L6 18', doc: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6', folder: 'M3 6h6l2 2h10v11H3z', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6',
 };
 const icon = (name: keyof typeof PATHS) => {
   const box = el('span', { class: 'chat-icon', 'aria-hidden': 'true' });
@@ -45,6 +47,13 @@ export interface AttachOptions {
   /** A question to the person, in the conversation. */
   card(node: HTMLElement): void;
   pickModel(): void;
+  /** Opens a menu above `from`; `shut` closes it. */
+  menu(from: HTMLElement, label: string, ...content: (Node | null)[]): void;
+  shut(): void;
+  /** Which project a folder is linked to. */
+  place(): Place;
+  /** A Polis shared in the lab: its files are those of another computer. */
+  lab(): boolean;
 }
 export interface Ready { joined: Joined; ability: Ability; plan: Plan }
 
@@ -58,12 +67,15 @@ export function createAttach(o: AttachOptions) {
   /** A question is being prepared: what leaves is what is shown now. */
   let locked = false;
 
+  const linkedBox = el('div', { class: 'cf-folder', hidden: true });
+  /** Why a path did not open: beside the folder, which stays linked. */
+  const trouble = el('div', { class: 'cf-folder', hidden: true });
   const list = el('ul', { class: 'cf-list' });
   const where = el('p', { class: 'cf-where' });
-  const tray = el('section', { class: 'cf-tray', 'aria-label': 'Fichiers à envoyer avec la question', hidden: true }, list, where,
-    el('p', { class: 'cf-kept' }, 'Les fichiers restent dans cette conversation, le temps qu’elle est ouverte. Ils ne sont pas dans le fichier .polis. Un document joint n’est jamais lu comme le PLU officiel.'));
+  const kept = el('p', { class: 'cf-kept' }, 'Les fichiers restent dans cette conversation, le temps qu’elle est ouverte. Ils ne sont pas dans le fichier .polis. Un document joint n’est jamais lu comme le PLU officiel.');
+  const tray = el('section', { class: 'cf-tray', 'aria-label': 'Fichiers à envoyer avec la question', hidden: true }, linkedBox, trouble, list, where, kept);
   const picker = el('input', { type: 'file', multiple: true, accept: ACCEPT, hidden: true, tabindex: -1, 'aria-hidden': 'true', onchange: () => { add([...(picker.files ?? [])]); picker.value = ''; } });
-  const button = el('button', { class: 'btn cf-add', type: 'button', 'aria-label': 'Joindre des fichiers', title: `Joindre des fichiers : ${FORMATS}. Vous pouvez aussi les déposer ici, ou coller une image.`, onclick: () => picker.click() }, icon('clip'));
+  const button = el('button', { class: 'btn cf-add', type: 'button', 'aria-label': 'Joindre des fichiers', title: `Joindre des fichiers : ${FORMATS}. Vous pouvez aussi les déposer ici, coller une image ou un chemin.`, onclick: () => (o.lab() ? picker.click() : openAdd()) }, icon('clip'));
   const veil = el('div', { class: 'cf-veil', hidden: true }, el('p', {}, 'Déposez les fichiers ici pour l’assistant'));
   o.root.append(picker, veil);
 
@@ -79,7 +91,7 @@ export function createAttach(o: AttachOptions) {
     if (locked) return o.say(where.textContent = 'La question se prépare. Attendez son envoi, ou annulez, puis joignez ce fichier.');
     for (const f of given) {
       const row: Row = { key: next++, name: plainName(f.name), size: f.size, state: 'reading', doing: 'en attente', stop: new AbortController() };
-      const all = [...rows.filter((r) => r.state !== 'refused'), ...o.conversation().files];
+      const all = [...rows.filter((r) => r.state !== 'refused'), ...o.conversation().files.filter((x) => !taken.has(x))];
       const refuse = (why: string) => { row.state = 'refused'; row.doing = why; };
       if (all.length >= LIMITS.files) refuse(`${LIMITS.files} fichiers au plus par conversation. Retirez-en un, ou commencez une nouvelle conversation.`);
       else if (all.reduce((n, r) => n + r.size, f.size) > LIMITS.totalBytes) refuse(`Plus de ${LIMITS.totalBytes / 1e6} Mo de fichiers au total dans la conversation.`);
@@ -127,6 +139,202 @@ export function createAttach(o: AttachOptions) {
     ([...list.querySelectorAll<HTMLElement>('.cf-remove')][Math.min(at, rows.length - 1)] ?? button).focus();
   }
 
+  // --- by its path: a file, a folder ---------------------------------------------
+
+  let folder: Folder | null = null;
+  let lost: Shown['lost'] | null = null;
+  let offer: Shown['offer'] | null = null;
+  /** The system can ask for a folder itself: in the Polis app, or on Windows. */
+  let can = false;
+  /** Where `folder` was linked: another project has its own. */
+  let home: Place | null = null;
+  let listed = false;
+  /** Read by the model, by number in the list: kept for the conversation. */
+  let opened = new Map<string, Promise<ChatFile>>();
+  /** « folder → destination », agreed by the person since Polis was opened. */
+  const mayLeave = new Set<string>();
+  /** From the folder: they have their own limit. */
+  const taken = new WeakSet<ChatFile>();
+  const keyOf = (p: Place) => JSON.stringify([p.project, p.parcel]);
+
+  const isHere = () => !!home && keyOf(home) === keyOf(o.place());
+  /** `at` null: not known, to be asked again before the next question. */
+  function setFolder(next: Folder | null, at: Place | null): void {
+    folder = next;
+    lost = offer = null;
+    trouble.hidden = true;
+    home = at;
+    listed = false;
+  }
+  /** What is linked to the project open now. */
+  let looking = 0;
+  async function look(): Promise<void> {
+    if (o.lab()) return;
+    const at = o.place();
+    const mine = ++looking;
+    const s = await linked.show(at).catch(() => null); // no such route: an older Polis
+    if (mine !== looking) return;
+    if (!s) {
+      // Not the folder of another project, whatever the reason.
+      if (!isHere()) setFolder(null, null);
+      return draw();
+    }
+    // The same work, saved since: its folder follows. Any other project on this parcel is asked.
+    if (s.offer && folder?.id === s.offer.id && home && !home.project && home.parcel === at.parcel) {
+      home = null;
+      await linked.keep(at).catch(() => {});
+      return look();
+    }
+    setFolder(s.folder, at);
+    can = s.can;
+    lost = s.lost ?? null;
+    offer = s.offer ?? null;
+    draw();
+  }
+  /** Another parcel or project is on the screen: the tray must not keep showing the folder of the one before. */
+  let seen = '';
+  function moved(): void {
+    const at = o.place();
+    if (locked || seen === keyOf(at)) return;
+    seen = keyOf(at);
+    if (isHere()) return;
+    if (home && home.parcel !== at.parcel) { setFolder(null, null); draw(); }
+    void look();
+  }
+  /** Before a question: the project may have changed, or been saved, since. */
+  async function sameFolder(): Promise<void> {
+    if (!isHere()) await look();
+  }
+  function openAdd(): void {
+    const path = el('input', { id: 'cf-path', class: 'inp', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'D:\\Projet\\plan.pdf' });
+    const say = el('p', { class: 'srcline', role: 'status' });
+    const go = async () => {
+      if (!path.value.trim()) return path.focus();
+      say.textContent = 'Ouverture…';
+      const why = await addPaths([path.value]);
+      if (why) say.textContent = why;
+      else o.shut();
+    };
+    o.menu(button, 'Ajouter à la conversation',
+      el('button', { class: 'chat-pick', type: 'button', onclick: () => { o.shut(); picker.click(); } }, el('span', { class: 'chat-pick-name' }, 'Joindre des fichiers…'), el('span', { class: 'chat-pick-note' }, 'PDF, image, Word, texte')),
+      can ? el('button', { class: 'chat-pick', type: 'button', onclick: () => { o.shut(); void chooseFolder(); } }, el('span', { class: 'chat-pick-name' }, folder ? 'Lier un autre dossier…' : 'Lier un dossier…'), el('span', { class: 'chat-pick-note' }, 'L’assistant y ouvre les fichiers utiles, sans rien modifier')) : null,
+      el('form', { class: 'cf-path', onsubmit: (e: Event) => { e.preventDefault(); void go(); } }, el('label', { for: 'cf-path' }, 'Ou le chemin d’un fichier ou d’un dossier'), path, el('button', { class: 'btn', type: 'submit' }, 'Ajouter'), say));
+  }
+  async function chooseFolder(): Promise<void> {
+    const at = o.place();
+    o.say('Choisissez le dossier dans la fenêtre qui s’ouvre.');
+    try {
+      const next = await linked.choose(at);
+      if (next) took(next, at);
+    } catch (e) {
+      tell((e as Error).message);
+    }
+  }
+  function took(next: Folder, at: Place): void {
+    if (locked) {
+      home = null; // the server has the new one: asked again before the next question
+      return void tell(`La question se prépare avec le dossier d’avant. « ${next.name} » servira à la suivante.`);
+    }
+    setFolder(next, at);
+    o.open();
+    draw();
+    o.say(`Dossier « ${next.name} » lié : ${count(next)}.`);
+  }
+  /** Shown in the tray even when nothing else is there. */
+  function tell(why: string): void {
+    trouble.replaceChildren(icon('folder'), el('div', { class: 'cf-words' }, el('span', { class: 'cf-state' }, why)), el('button', { class: 'btn', type: 'button', onclick: () => { trouble.hidden = true; draw(); button.focus(); } }, 'Fermer'));
+    trouble.hidden = false;
+    o.open();
+    draw();
+    o.say(why);
+  }
+  const count = (f: Folder) => (f.files.length ? `${f.files.length}${f.more ? ' premiers fichiers lisibles' : f.files.length > 1 ? ' fichiers lisibles' : ' fichier lisible'}` : 'aucun fichier lisible');
+  /** Paths the person typed or pasted. Returns why one could not be opened. */
+  async function addPaths(paths: string[]): Promise<string | null> {
+    if (locked) return 'La question se prépare. Attendez son envoi, ou annulez.';
+    trouble.hidden = true;
+    const at = o.place();
+    const why: string[] = [];
+    for (const p of paths) {
+      try {
+        const got = await linked.path(p, at);
+        if (got instanceof File) add([got]);
+        else took(got, at);
+      } catch (e) {
+        why.push(`${paths.length > 1 ? `${plainName(p.replace(/"/g, ''))} : ` : ''}${(e as Error).message}`);
+      }
+    }
+    return why.join(' ') || null;
+  }
+  /** The text is a path and nothing else: it is opened, not sent. */
+  function takePath(text: string): boolean {
+    const paths = o.lab() ? null : pathsIn(text);
+    if (!paths) return false;
+    void addPaths(paths).then((why) => { if (why) tell(why); });
+    return true;
+  }
+  function drawFolder(): void {
+    linkedBox.hidden = !folder && !lost && !offer;
+    /** Where this one is linked, whatever is open when the button is pressed. */
+    const at = home ?? o.place();
+    const away = el('button', { class: 'btn', type: 'button', disabled: locked, onclick: () => {
+      void linked.unlink(at).catch(() => {});
+      const name = folder?.name;
+      setFolder(null, at);
+      draw();
+      o.say(name ? `Dossier « ${name} » délié. Rien n’y a été changé.` : '');
+      button.focus();
+    } }, 'Délier');
+    if (lost) return linkedBox.replaceChildren(icon('folder'), el('div', { class: 'cf-words' }, el('strong', {}, `Dossier « ${lost.name} »`), el('span', { class: 'cf-state' }, lost.why)), away);
+    if (offer) return linkedBox.replaceChildren(icon('folder'), el('div', { class: 'cf-words' }, el('strong', {}, `Dossier « ${offer.name} »`), el('span', { class: 'cf-state' }, 'Lié à cette parcelle avant ce projet. Le lier à ce projet ?')),
+      el('button', { class: 'btn', type: 'button', onclick: () => void linked.keep(at).then(look, (e: Error) => tell(e.message)) }, 'Lier'), el('button', { class: 'btn', type: 'button', onclick: () => { offer = null; draw(); button.focus(); } }, 'Non'));
+    if (!folder) return linkedBox.replaceChildren();
+    const f = folder;
+    const all = el('button', { class: 'btn', type: 'button', 'aria-expanded': String(listed), onclick: () => { listed = !listed; draw(); linkedBox.querySelector<HTMLElement>('[aria-expanded]')?.focus(); } }, listed ? 'Masquer la liste' : 'Voir la liste');
+    linkedBox.replaceChildren(icon('folder'),
+      el('div', { class: 'cf-words' }, el('strong', { title: f.name }, `Dossier lié : ${f.name}`), el('span', {}, `${count(f)}, sous-dossiers compris. Lecture seule : l’assistant voit les noms, puis ouvre les fichiers utiles.`)),
+      all, el('button', { class: 'btn', type: 'button', disabled: locked, onclick: () => void look().then(() => o.say(folder ? `Liste relue : ${count(folder)}.` : 'Dossier introuvable.')) }, 'Relire'), away,
+      ...(listed ? [el('ul', { class: 'cf-all' }, ...f.files.map((x) => el('li', {}, el('span', { title: x.path }, x.path), el('span', { class: 'mono' }, x.away ? 'en ligne' : size(x.size)),
+        el('button', { class: 'cf-open', type: 'button', disabled: locked, 'aria-label': `Joindre ${x.path}`, onclick: () => void linked.file(f.list, x.n).then((file) => add([file]), (e: Error) => tell(e.message)) }, 'Joindre'))))] : []));
+  }
+  /** What the model may use of the folder, for one question. */
+  function access(): FolderAccess | undefined {
+    if (!folder?.files.length || !isHere()) return undefined;
+    const f = folder;
+    const talk = o.conversation();
+    return {
+      name: f.name, files: f.files, more: f.more,
+      open: (n, signal) => {
+        const x = f.files.find((y) => y.n === n);
+        if (!x) return Promise.reject(new Refused(`Aucun fichier numéro ${n}. Appelle lister_dossier.`));
+        // By its name: read again, the list may give this number to another file.
+        const key = `${f.id} ${x.path} ${x.at}`;
+        const before = opened.get(key);
+        if (before) return before.then((file) => { if (file.gone) throw new Refused('L’utilisateur a retiré ce fichier de la conversation.'); return file; });
+        if (opened.size >= MOST_OPENED) return Promise.reject(new Refused(`${MOST_OPENED} fichiers du dossier sont déjà ouverts dans cette conversation : réponds avec ceux-là.`));
+        const mine = opened;
+        const got = (async () => {
+          const file = await linked.file(f.list, n, signal);
+          const { readFile } = await import('./files/read');
+          const made = await readFile(file, 0, () => {}, signal);
+          const all = [...talk.files, ...files()];
+          const twin = all.find((y) => y.size === made.size && !!y.sha256 && y.sha256 === made.sha256 && !y.gone);
+          if (twin || overLimit(all, made.size) || mine !== opened) {
+            made.close?.();
+            if (twin && talk.files.includes(twin)) return twin;
+            throw new Refused(twin ? `Déjà joint par l’utilisateur : PJ${twin.n}.` : 'Trop de fichiers ouverts dans cette conversation.');
+          }
+          made.n = number++;
+          taken.add(made);
+          return made;
+        })();
+        opened.set(key, got);
+        got.catch(() => { if (mine.get(key) === got) mine.delete(key); }); // can be tried again
+        return got;
+      },
+    };
+  }
+
   // --- the tray ---------------------------------------------------------------
 
   /** Says what will leave, for the model chosen now. Asks its server what it can take, and sends nothing of the files. */
@@ -142,7 +350,9 @@ export function createAttach(o: AttachOptions) {
     draw();
   }
   function draw(): void {
-    tray.hidden = !rows.length;
+    tray.hidden = !rows.length && !folder && !lost && !offer && trouble.hidden;
+    kept.hidden = !rows.length;
+    drawFolder();
     // Kept across drawings: reading a long PDF draws often.
     const held = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
     list.replaceChildren(...rows.map((r) => {
@@ -230,7 +440,9 @@ export function createAttach(o: AttachOptions) {
 
   // --- references and pages ----------------------------------------------------
 
-  const byNumber = (n: number) => [...o.conversation().files, ...sending].find((f) => f.n === n && !f.gone);
+  /** Opened by the model in the answer being written: not yet in the conversation. */
+  let fresh: ChatFile[] = [];
+  const byNumber = (n: number) => [...o.conversation().files, ...sending, ...fresh].find((f) => f.n === n && !f.gone);
   let sending: ChatFile[] = [];
 
   /** The text of an answer, with its references as buttons. */
@@ -338,6 +550,8 @@ export function createAttach(o: AttachOptions) {
   });
   o.root.addEventListener('paste', (e) => {
     const d = e.clipboardData;
+    // Alone in the clipboard, in an empty bar: a path to open. Inside a sentence it stays text.
+    if (e.target instanceof HTMLTextAreaElement && !e.target.value.trim() && d && !d.files.length && takePath(d.getData('text/plain'))) return e.preventDefault();
     // Text copied from Word or a sheet comes with a picture of itself: the person wants the text.
     if (!d?.files.length || d.types.includes('text/plain')) return;
     e.preventDefault();
@@ -345,7 +559,18 @@ export function createAttach(o: AttachOptions) {
     add([...d.files].map((f) => (/^image\.\w+$/.test(f.name) ? new File([f], `Image collée ${hour}.${f.name.split('.').pop()}`, { type: f.type }) : f)));
   });
   return {
-    button, tray, prepare, sentList, withRefs, notices,
+    button, tray, prepare, sentList, withRefs, notices, takePath, sameFolder, moved,
+    folder: access,
+    /** For the card that asks: what is agreed is this one, even if another is linked meanwhile. */
+    folderNow: () => ({ id: folder?.id ?? '', name: folder?.name ?? '' }),
+    /** Asked once per folder and per service, before a name or a page of it leaves for the internet. */
+    folderAgreed: (c: Choice) => !folder?.files.length || !c.cloud || mayLeave.has(`${folder.id} ${c.to}`),
+    agreeFolder: (c: Choice, id: string) => { mayLeave.add(`${id} ${c.to}`); },
+    /** One line under the answer being written: which file the model opened. */
+    openedLine(f: ChatFile): HTMLElement {
+      if (!fresh.includes(f)) fresh.push(f);
+      return el('p', { class: 'chat-step' }, 'Fichier ouvert dans le dossier : ', el('button', { class: 'cf-open', type: 'button', onclick: () => view(f, 1) }, f.name), ` (PJ${f.n})`);
+    },
     count: () => files().length,
     /** The model has a document in front of it: said beside what it asks to change. */
     inUse: () => o.conversation().files.length + sending.length > 0,
@@ -375,8 +600,9 @@ export function createAttach(o: AttachOptions) {
     /** The conversation is over. Files not sent yet stay in the tray. */
     forget(old: Conversation): void {
       shut?.();
-      for (const f of [...old.files, ...sending]) if (!rows.some((r) => r.file === f)) f.close?.();
-      sending = [];
+      for (const f of [...old.files, ...sending, ...fresh]) if (!rows.some((r) => r.file === f)) f.close?.();
+      sending = fresh = [];
+      opened = new Map();
       if (!rows.length) number = 1;
     },
     /** Another project: what waits in the tray was meant for the one before. */
@@ -385,7 +611,9 @@ export function createAttach(o: AttachOptions) {
       rows = [];
       number = 1;
       locked = button.disabled = false;
+      setFolder(null, null);
       void refresh();
+      void look();
     },
   };
 }

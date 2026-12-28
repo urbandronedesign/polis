@@ -17,6 +17,8 @@ export const LIMITS = {
   chars: 6_000_000,
 };
 export const ACCEPT = '.pdf,.txt,.md,.csv,.json,.docx,.png,.jpg,.jpeg,.webp,.heic,.heif';
+/** By its name only: what a folder's list shows. */
+export const readable = (name: string): boolean => Object.hasOwn(EXT, extOf(name));
 export const FORMATS = 'PDF, TXT, MD, CSV, JSON, Word (.docx), PNG, JPEG, WebP, et HEIC si ce navigateur sait le lire';
 
 /** Said to the person, as is. */

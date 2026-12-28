@@ -98,6 +98,16 @@ copies or deletes it. It is never given to a model and never changes a method by
 Their tool descriptions and results are text the model obeys or believes; one could ask for the brief and send it away, or give a
 rule without a source. If one is ever needed: a click for each call, its results shown apart, and never counted as an extract.
 
+## A file or a folder by its path (28 December 2026)
+`server/linked.ts` (reads), `src/chat/linked.ts` (asks), `src/chat/files/folder.ts` (the model's two tools), `src/chat/attach.ts` (menu, tray).
+- **Who gives the path.** Only the person: pasted or typed alone in the bar, written in the paperclip's menu, or chosen in the system's window. The model names a file by its number in a list the server made; no path from it, or from a document, is ever read.
+- **What opens.** Checked on the open file: an ordinary file, reached without a link, still the one listed, whose content is what its name says. Skipped: names beginning with a dot, names that announce a key or a password, private keys in a text. Closed: the system, `AppData`, Polis's own data; a folder that holds the whole session. A network path is refused unless chosen in the window: asking for one gives away this account's proof of identity.
+- **Not seen:** a file hidden only by Windows' attribute; a second name (hard link) given to a file.
+- **Limits.** 500 files listed, 20 opened per conversation, the usual sizes.
+- **What leaves.** Names inside the folder and the pages opened, never where the folder is. On the internet, asked once per folder and per service until Polis is closed. From the first list on, the conversation counts as having a joined document (`joined`): changes and searches that go out wait for a click.
+- **Where it is remembered.** `library-dossiers.json`, beside the library, on this computer: not in the `.polis` file. Not on a Polis shared in the lab, whose files are those of another computer.
+- **Whose folder.** The project's, or the parcel's while there is no project. The tray follows the open parcel (`polis:place`) and it is looked up again before each question; if that fails, no folder is used. A project just saved from the same work keeps its folder; any other project on that parcel is asked (« Lier », « Non »). Each list has its own number, so an old list cannot open a file of a newer one.
+
 ## Limits
 
 Six model answers and twelve tool calls per question; the same call is not run a third time. The conversation is kept in the library of this computer (`src/chat/history.ts`, `server/library/chats.ts`): what was shown after both checks, never a withheld sentence, a joined file or a tool result. Opened again, its extracts are shown with their date and back no new sentence (`src/chat/reopen.ts`). Nothing is kept on a Polis shared in the lab. Paris

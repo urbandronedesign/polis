@@ -118,6 +118,7 @@ const addressNow = (): string => (searched && chosen?.lon === searched.lon && ch
 
 function rerender(): void {
   fieldwork.update(state.dossier, state.site);
+  window.dispatchEvent(new Event('polis:place')); // the assistant shows the folder linked here (src/chat/attach.ts)
   sayWhere();
   sayNoParcel();
   if (!state.dossier) {
