@@ -11,6 +11,7 @@ import path from 'node:path';
 const exe = path.resolve('release/win-unpacked/Polis.exe');
 if (!existsSync(exe)) throw new Error('Build the app first: npm run app:build');
 const shots = process.argv[2]; // optional folder for screenshots
+const address = process.argv[3] ?? '93 rue Sedaine 75011 Paris';
 const dir = mkdtempSync(path.join(tmpdir(), 'polis-app-'));
 const PORT = 41739;
 const env = { ...process.env, POLIS_USER_DATA: path.join(dir, 'user'), POLIS_DATA_DIR: path.join(dir, 'key'), POLIS_PORT: String(PORT) };
@@ -75,19 +76,23 @@ async function launch() {
 const drawing = `Object.entries(localStorage).filter(([k]) => k.startsWith('polis.volume.')).map(([k, v]) => k + v).join()`;
 
 async function openWorkshop(a) {
-  await a.js(`(() => { const i = document.getElementById('search-input'); i.value = '93 rue Sedaine 75011 Paris'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await a.js(`(() => { const i = document.getElementById('search-input'); i.value = ${JSON.stringify(address)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await until('search results', () => a.js(`document.querySelectorAll('#search-results li').length > 0`));
   await a.js(`document.querySelector('#search-results li').click()`);
-  // The rail refuses the workshop until a parcel is loaded (with a blocking message): wait for the dossier.
-  await until('the parcel', () => a.js(`/Zone/i.test(document.getElementById('dock').textContent) && !/Recherche de la parcelle/.test(document.getElementById('dock').textContent)`), 60_000);
+  // Polis asks which project this is, and nobody gets past it without an answer: the one already here, or a new one.
+  await until('the parcel and its project', async () => {
+    await a.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => /^(Continuer|Commencer)/.test(b.textContent.trim()))?.click()`);
+    return a.js(`!!document.querySelector('#dock .kv') && !document.querySelector('dialog[open]')`);
+  }, 60_000);
   const text = await a.js(`document.getElementById('dock').innerText.replace(/\\s+/g, ' ').slice(0, 110)`);
   await a.js(`document.querySelector('[data-step=volume]').click()`);
   await until('the workshop', () => a.js(`!!document.querySelector('.vw-view canvas') && !!document.querySelector('.p-grab')`));
   return text;
 }
 
+let a;
 try {
-  let a = await launch();
+  a = await launch();
   check('opens', true, `${a.ms} ms to the map, first launch`);
   check('page cut off from Node', await a.js(`typeof require + typeof process + typeof module`) === 'undefinedundefinedundefined');
   const asked = await a.js(`(async () => {
@@ -174,6 +179,9 @@ try {
   await blocked.gone;
 } catch (e) {
   check('test ran to its end', false, e.message);
+  // What the window showed at that moment.
+  await Promise.race([a?.shot('failed'), wait(5000)]).catch(() => {});
+  console.log(await Promise.race([a?.js(`[...document.querySelectorAll('dialog[open]')].map((d) => d.className + ': ' + [...d.querySelectorAll('button')].map((b) => b.textContent.trim()).join(' / ')).join(' || ')`), wait(5000)]).catch(() => ''));
 } finally {
   for (const p of running) { p.kill(); await p.gone; }
   await wait(500);
