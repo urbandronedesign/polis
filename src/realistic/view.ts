@@ -15,8 +15,11 @@ import { moveOldKey, readKey } from './key';
 import { LASTS_MS, countOpening, limit, opened, usageText } from './quota';
 import type { Frame, Pt } from '../volume/frame';
 import { floorAreaOf, heightOf, type Model } from '../volume/model';
+import { createPad } from '../volume/pad';
 import { createToolbar } from '../volume/toolbar';
 import { createTools, type Tools } from '../volume/tools3d';
+import { plantMeshes } from '../volume/plant-geo';
+import { planterOf } from '../volume/plant-tool';
 import { createLayer, type Layer } from './layer';
 import { keep } from '../data/keep';
 import { groundAt, type Site3D } from '../volume/site3d';
@@ -39,6 +42,8 @@ export interface RealisticInput {
   site: Promise<Site3D>;
   /** A point of the street side, when known: the view opens from there. */
   street?: Pt;
+  /** Along the street, for the gizmo's axes (open data, never the tiles). */
+  streetWay?: () => Promise<Pt | null>;
   /** The workshop's model, shared: an edit here is an edit there. */
   model: Model;
 }
@@ -157,21 +162,23 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       } }),
       el('span', { class: 'muted' }, 'm')),
     el('p', { class: 'srcline' }, 'Votre volume se modifie ici comme dans l’atelier. Ne mesurez pas et ne recopiez pas les bâtiments de Google. Les conditions de Google interdisent aussi d’en copier l’image dans un document, imprimé ou numérique. La date des images n’est pas indiquée.'), usage);
-  const toolbar = createToolbar(model);
+  const toolbar = createToolbar(model, input.parcel[0], land);
   toolbar.root.classList.add('rv-tools');
-  toolbar.root.hidden = true;
+  toolbar.root.hidden = toolbar.turn.hidden = true;
   const undo = el('button', { class: 'btn', title: 'Ctrl+Z', onclick: () => step('undo') }, 'Annuler');
   const redo = el('button', { class: 'btn', title: 'Ctrl+Y', onclick: () => step('redo') }, 'Rétablir');
   const facts = el('span', { class: 'mono', 'aria-live': 'polite' });
   const back = el('button', { class: 'btn', onclick: () => close() }, 'Retour à l’atelier');
   const root = el('div', { class: 'rv', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Vue réaliste' },
     el('header', { class: 'vw-bar' }, back, el('strong', {}, `Vue réaliste — ${input.title}`), el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'), facts, el('span', { style: 'flex:1' }), undo, redo),
-    el('div', { class: 'rv-stage' }, host, controls, toolbar.root, status));
+    el('div', { class: 'rv-stage' }, host, controls, toolbar.root, toolbar.turn, status));
   document.body.append(root);
   back.focus();
 
   const say = (text: string) => { status.textContent = text; status.hidden = !text; };
   const keys = (e: KeyboardEvent) => {
+    // A field or a handle hears its own keys first (Entrée, arrows); the rest is done as it leaves this screen (`late`).
+    if (!editor && (e.target as Element).closest?.('.rv :is(input, select, textarea, .gz *)')) return;
     e.stopPropagation(); // not twice: the workshop underneath listens too
     if (editor) {
       const k = e.key.toLowerCase();
@@ -182,6 +189,11 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     }
     if (toolbar.key(e)) e.preventDefault();
   };
+  const late = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (!e.defaultPrevented && !editor && toolbar.key(e)) e.preventDefault();
+  };
+  root.addEventListener('keydown', late);
   // On the document: after a click in the 3D view, no element of this screen has the focus.
   document.addEventListener('keydown', keys, { capture: true });
 
@@ -197,7 +209,19 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     if (!kept || closed || n === null) return;
     if (p.baseZ !== seen.baseZ) return draw();
     layer?.setVolumes(showVolume ? p.blocks : [], model.selected);
+    drawTrees();
     tools?.refresh();
+  }
+
+  /** The student's trees, on IGN's ground, never on Google's. In leaf: this view has no date. */
+  let grown = '';
+  function drawTrees(): void {
+    const p = model.project;
+    const list = showVolume ? planterOf(model).trees() : [];
+    const key = JSON.stringify([!!site?.ground, p.baseZ, list.map((t) => [t.at, t.height, t.crown?.radius, t.record?.shape])]);
+    if (!layer || key === grown) return;
+    grown = key;
+    layer.setTrees(() => (list.length ? plantMeshes(list, site?.ground ?? null, model.project.baseZ, false) : null));
   }
 
   /** Keeps only what is near the parcel: Cesium does not download what lies wholly outside. */
@@ -363,7 +387,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       editor = null;
       cutButton.focus();
     }
-    toolbar.root.hidden = on;
+    toolbar.root.hidden = toolbar.turn.hidden = on;
     cutButton.textContent = on ? 'Terminer la découpe' : 'Modifier la découpe';
     cutButton.setAttribute('aria-pressed', String(on));
     cutButton.classList.toggle('on', on);
@@ -443,10 +467,14 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     frameCamera();
     if (n !== null) {
       layer = createLayer(kept.C, kept.viewer, input.frame);
+      grown = '';
       const view = layer;
-      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], volumes: () => (showVolume && !editor ? view.stage.volumes() : []), hooks: toolbar.hooks });
+      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], land, volumes: () => (showVolume && !editor ? view.stage.volumes() : []), hooks: toolbar.hooks,
+        over: host, screen: view.screen, onDraw: (f) => kept!.viewer.scene.postRender.addEventListener(f),
+        // IGN's buildings, never Google's; and nothing of Google's picture is measured.
+        neighbours: () => site?.neighbours ?? [], street: input.streetWay, ownOnly: true });
       toolbar.connect(tools);
-      toolbar.root.hidden = false;
+      toolbar.root.hidden = toolbar.turn.hidden = false;
     }
     controls.hidden = false;
     cutButton.disabled = n === null;
@@ -462,6 +490,8 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     stop = () => failed();
   }
   let stop = () => {};
+  let unhear = () => {};
+  const unpad = createPad(root);
 
   function close(): void {
     if (closed) return;
@@ -470,6 +500,9 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     closed = true;
     following();
     stop();
+    unhear();
+    toolbar.dispose();
+    unpad();
     document.removeEventListener('keydown', keys, { capture: true });
     tools?.dispose();
     layer?.dispose();
@@ -487,13 +520,14 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       else say(why);
     });
   }
-  // The model outlives this screen, so the listener only acts while it is open.
-  model.subscribe(() => { if (!closed) drawVolume(); });
+  // The model outlives this screen: the listener goes with it.
+  unhear = model.subscribe(() => { if (!closed) drawVolume(); });
   void input.site.then((s) => {
     if (closed) return;
     site = s;
     cutPanel();
     drawCut();
+    drawTrees();
     editor?.refresh();
   });
   cutPanel();

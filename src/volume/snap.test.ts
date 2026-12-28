@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pt } from './frame';
 import { faceOf, prism } from './mesh3d';
-import { extent, numbersIn, rectangle, snapTo, squared } from './snap';
+import { extent, rectangle, snapTo, squared } from './snap';
 
 const sq: Pt[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
 const yard: Pt[] = [[3, 3], [3, 6], [6, 6], [6, 3]];
@@ -20,10 +20,6 @@ describe('drawing aids', () => {
   it('squares a nearly right angle, and leaves a real slant alone', () => {
     expect(squared([0, 0], [5.02, 0.2], [1, 0])).toEqual([5, 0]);
     expect(squared([0, 0], [4, 3], [1, 0])).toEqual([4, 3]);
-  });
-  it('reads typed sizes', () => {
-    expect(numbersIn('12,50 × 8')).toEqual([12.5, 8]);
-    expect(numbersIn('-1,5')).toEqual([-1.5]);
   });
 });
 

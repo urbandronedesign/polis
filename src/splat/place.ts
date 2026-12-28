@@ -174,12 +174,21 @@ export function showsBuilding(cells: Set<string>, ring: Pt[]): boolean {
 }
 
 /** Null when the size is that of a place; otherwise what looks wrong. */
+const SMALL = 3;
 export function oddSize([a, b, h]: V3): string | null {
   const wide = Math.max(a, b);
-  if (wide < 3) return 'C’est petit pour un site : le fichier n’est sans doute pas en mètres.';
+  if (wide < SMALL) return 'C’est petit pour un site : le fichier n’est sans doute pas en mètres.';
   if (wide > 500 || h > 200) return 'C’est grand pour un scan de site : le fichier n’est sans doute pas en mètres.';
   if (h > wide * 3) return 'Plus haut que large : vérifiez le haut du scan, puis son échelle.';
   return null;
+}
+/**
+ * Scale a new scan starts with. Scans made from a phone video have no real size: at 1.5 m wide, one would open hidden
+ * inside the volume. It then starts about 20 m wide, and the panel asks for a real distance.
+ */
+export function firstScale([a, b]: V3): number {
+  const wide = Math.max(a, b);
+  return wide > 0 && wide < SMALL ? Math.min(SCALE[1], Number((20 / wide).toPrecision(2))) : 1;
 }
 /** Scale that makes the distance between two points of the scan the real one. */
 export function scaleFor(scale: number, a: V3, b: V3, real: number): number | null {

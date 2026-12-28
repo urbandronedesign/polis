@@ -8,8 +8,11 @@ import type * as CesiumNS from 'cesium';
 import * as THREE from 'three';
 import { ringsOf, topOf, type Block } from '../volume/blocks';
 import type { Frame } from '../volume/frame';
-import { flatFace, floorLines, loop, prism, wallFace } from '../volume/mesh3d';
+import { flatFace, loop, wallFace } from '../volume/mesh3d';
+import { blockGeometry, blockLines, roofGeometry } from '../volume/pitch-geo';
 import type { Pick } from '../volume/model';
+import { idsOf } from '../volume/ops';
+import { baked } from '../volume/plant-geo';
 import { edge } from '../volume/shape';
 import type { Mark, Stage } from '../volume/tools3d';
 import { groundMesh } from './ground';
@@ -39,6 +42,8 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   const solid = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
   const ground = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
   const marks = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
+  const woods = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
+  let trees: () => THREE.Group | null = () => null;
   let meshes: THREE.Mesh[] = [];
   let last: { blocks: Block[]; pick: Pick | null } = { blocks: [], pick: null };
 
@@ -91,19 +96,34 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
     solid.removeAll();
     meshes.forEach((m) => m.geometry.dispose());
     meshes = blocks.map((b) => {
-      const m = new THREE.Mesh(prism(b.outline, b.from, topOf(b), b.holes, b.from > 0));
+      const m = new THREE.Mesh(blockGeometry(b, 0));
       m.userData.block = b.id;
       return m;
     });
     add(solid, meshes.map((m) => m.geometry.clone()), FACE);
-    add(solid, blocks.map((b) => floorLines(ringsOf(b), b.from, b.levels, b.floorH, none).geometry), LINE, { lines: true });
-    const b = pick && blocks.find((x) => x.id === pick.block);
-    if (pick && b) {
+    add(solid, blocks.map((b) => blockLines(b, 0, none).geometry), LINE, { lines: true });
+    for (const id of idsOf(pick)) {
+      const b = blocks.find((x) => x.id === id);
+      if (!pick || !b || pick.corner !== undefined) continue;
       const w = pick.wall === undefined ? null : edge(ringsOf(b)[pick.ring ?? 0], pick.wall);
       const [z0, z1] = pick.level === undefined ? [b.from, topOf(b)] : [b.from + pick.level * b.floorH, b.from + (pick.level + 1) * b.floorH];
       const out = 0.03; // just off the surface, so the two do not fight
-      add(solid, [w ? wallFace([w.a[0] + w.out[0] * out, w.a[1] + w.out[1] * out], [w.b[0] + w.out[0] * out, w.b[1] + w.out[1] * out], z0, z1) : flatFace(ringsOf(b), topOf(b) + out)], PICKED, { flat: true });
+      add(solid, [w ? wallFace([w.a[0] + w.out[0] * out, w.a[1] + w.out[1] * out], [w.b[0] + w.out[0] * out, w.b[1] + w.out[1] * out], z0, z1) : roofGeometry(b, 0, out)], PICKED, { flat: true });
     }
+    scene.requestRender();
+  }
+
+  /** The student's own trees, made anew by `make` when the level changes. Same colour and look: one primitive. */
+  function setTrees(make: () => THREE.Group | null): void {
+    trees = make;
+    woods.removeAll();
+    const group = make();
+    const looks = new Map<string, ReturnType<typeof baked>>();
+    for (const b of group ? baked(group) : []) {
+      const k = `${b.colour} ${b.lines} ${b.alpha}`;
+      looks.set(k, [...(looks.get(k) ?? []), b]);
+    }
+    for (const list of looks.values()) add(woods, list.map((b) => b.geo), list[0].colour, { lines: list[0].lines, alpha: list[0].alpha });
     scene.requestRender();
   }
 
@@ -160,12 +180,14 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   return {
     stage,
     setVolumes,
+    setTrees,
     setGround,
     /** Ellipsoidal height of the building's lowest floor. */
     setBase(h: number) {
       matrix = place(h);
       inverse = C.Matrix4.inverseTransformation(matrix, new C.Matrix4());
       setVolumes(last.blocks, last.pick);
+      setTrees(trees);
     },
     /** Ground point under a pixel of the page, on the given heights; null towards the sky. */
     onGround(x: number, y: number, height: (p: [number, number]) => number): [number, number] | null {
@@ -199,6 +221,7 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
       scene.primitives.remove(solid);
       scene.primitives.remove(ground);
       scene.primitives.remove(marks);
+      scene.primitives.remove(woods);
       meshes.forEach((m) => m.geometry.dispose());
     },
   };

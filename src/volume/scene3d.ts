@@ -3,12 +3,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ringsOf, topOf } from './blocks';
-import { emptyGroup, flatFace, floorLines, loop, prism, wallFace } from './mesh3d';
+import { ringsOf, topOf, type Block } from './blocks';
+import { blockGeometry, blockLines, roofGeometry } from './pitch-geo';
+import { emptyGroup, flatFace, loop, prism, wallFace } from './mesh3d';
 import { edge, inside } from './shape';
 import { testLevels, type Model } from './model';
 import { createTools, type Mark, type ToolHooks } from './tools3d';
 import type { Pt } from './frame';
+import { idsOf } from './ops';
 import { HALF, type Site3D, type Neighbour } from './site3d';
 import { clipRing } from '../context/geo';
 import { CARD, type Tree } from './maquette';
@@ -47,7 +49,18 @@ const BOARD_BOX = { x0: -HALF, y0: -HALF, x1: HALF, y1: HALF };
 /** The ground is drawn first, so that a layer can lie on it without being cut by its bumps (transit-scene.ts). */
 export const GROUND_ORDER = -2;
 
-export const colour = (name: string) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888');
+let paper: HTMLElement | null = null;
+/** A colour token as on light paper: the model, and so its pictures in documents, look the same in both themes. */
+export function inkOf(name: string): string {
+  if (!paper?.isConnected) {
+    paper = document.createElement('i');
+    paper.className = 'paper';
+    paper.hidden = true;
+    document.body.append(paper);
+  }
+  return getComputedStyle(paper).getPropertyValue(name).trim() || '#888';
+}
+export const colour = (name: string) => new THREE.Color(inkOf(name));
 
 /** What an extra layer of the 3D view needs. */
 export interface Stage3D {
@@ -62,10 +75,12 @@ export interface Stage3D {
   volumes(): THREE.Mesh[];
   /** Called after each image; returns how to stop. */
   onDraw(f: () => void): () => void;
+  /** Two variants side by side: called before each half with « is it the project's? », then with true. Returns how to stop. */
+  onSide(f: (mine: boolean) => void): () => void;
 }
 
 /** `street`: a point on the street side when known; the first view comes from there. */
-export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks) {
+export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks, streetWay?: () => Promise<Pt | null>, land: Pt[][] = [parcel]) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -120,6 +135,31 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   const decor = new THREE.Group();
   const woods = new THREE.Group();
   scene.add(context, project, decor, woods);
+  /** The other variant, side by side with the project: one scene, one camera, drawn twice (compare.ts). */
+  const rivals = new THREE.Group();
+  rivals.visible = false;
+  scene.add(rivals);
+  let rival: { blocks: Block[]; /** The project is on the right. */ right: boolean; names: [string, string] } | null = null;
+  const sides = new Set<(mine: boolean) => void>();
+  function paintAll(): void {
+    if (!rival) return renderer.render(scene, camera);
+    const size = renderer.getSize(new THREE.Vector2());
+    const w = Math.floor(size.x / 2);
+    renderer.setScissorTest(true);
+    for (const mine of [true, false]) {
+      [project.visible, rivals.visible] = [mine, !mine];
+      sides.forEach((f) => f(mine));
+      const x = mine === rival.right ? size.x - w : 0;
+      renderer.setViewport(x, 0, w, size.y);
+      renderer.setScissor(x, 0, w, size.y);
+      renderer.shadowMap.needsUpdate = true; // each has its own shadows
+      renderer.render(scene, camera);
+    }
+    [project.visible, rivals.visible] = [true, false];
+    sides.forEach((f) => f(true));
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, size.x, size.y);
+  }
   const study = { background: scene.background as THREE.Color, ground: mats.ground.color.clone(), neighbour: mats.neighbour.color.clone(), existing: mats.existing.color.clone(), edges: mats.edges.color.clone() };
   let card: { base: THREE.CanvasTexture; trees: Tree[] } | null = null;
   let wood: Woods = { essences: false, pick: null, winter: false };
@@ -142,7 +182,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     clearTimeout(still);
     cancelAnimationFrame(softFrame);
     soft?.restart();
-    if (!soft || posing) return;
+    if (!soft || posing || rival) return;
     still = window.setTimeout(function more() {
       if (soft && !soft.step()) softFrame = requestAnimationFrame(more);
     }, STILL);
@@ -158,7 +198,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       if (posing) return;
       // The soft light leaves the shadows of its last direction behind.
       if (soft) renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, camera);
+      paintAll();
       drawn.forEach((f) => f());
     });
   }
@@ -238,8 +278,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   function drawTrees(): void {
     if (!card) return dropGroup(woods);
     // A tree standing where the project is drawn would stick out of it; one across the section would show as a hollow shell.
-    const free = card.trees.filter((t) => (last.showExisting || !model.project.blocks.some((b) => inside(t.at, b.outline)))
-      && (!cut || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > reachOf(t)));
+    const free = card.trees.filter((t) => (last.showExisting || ![...model.project.blocks, ...(rival?.blocks ?? [])].some((b) => inside(t.at, b.outline)))
+      && (!cut || rival || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > reachOf(t)));
     const now = free.map((t) => card!.trees.indexOf(t)).join();
     if (now === planted && woods.children.length) return;
     planted = now;
@@ -263,7 +303,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       // A finger's width before the filled faces, so that they are not cut themselves.
       const plane = new THREE.Plane(new THREE.Vector3(look[0], 0, -look[1]), -(line.a[0] * look[0] + line.a[1] * look[1]) + 0.03);
       cut = { line, plane };
-      renderer.clippingPlanes = [plane];
+      renderer.clippingPlanes = rival ? [] : [plane];
       caps.add(capMeshes(line, solids, model.project, last.site?.ground ?? null, z0));
     }
     if (was !== !!cut) drawDecor();
@@ -296,7 +336,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
 
   /** The tree under a pixel of the page, unless a building stands before it. */
   function treeAt(x: number, y: number): Tree | null {
-    if (!card || posing) return null;
+    if (!card || posing || rival) return null;
     const b = canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
@@ -353,7 +393,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     const light = soft;
     try {
       renderer.setPixelRatio(Math.max(ratio, width / Math.max(1, host.clientWidth)));
-      if (light) {
+      if (light && !rival) {
         light.restart();
         while (!light.step()) {
           await new Promise((r) => { setTimeout(r, 0); });
@@ -361,7 +401,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
         }
       } else {
         renderer.shadowMap.needsUpdate = true;
-        renderer.render(scene, camera);
+        paintAll();
       }
       const out = document.createElement('canvas');
       const line = Math.round(canvas.width / 50);
@@ -375,6 +415,15 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       c.font = `${line * 0.8}px sans-serif`;
       c.textBaseline = 'middle';
       c.fillText(credit, line, canvas.height + line, out.width - 2 * line);
+      if (rival) for (const i of [0, 1]) {
+        const x = (i * out.width) / 2;
+        const name = rival.names[i];
+        c.fillStyle = '#fff';
+        c.fillRect(x, 0, Math.min(out.width / 2, c.measureText(name).width + 2 * line), 2 * line);
+        c.fillRect(out.width / 2 - 1, 0, 2, canvas.height);
+        c.fillStyle = '#1c1b16';
+        c.fillText(name, x + line, line, out.width / 2 - 2 * line);
+      }
       return await new Promise((r) => { out.toBlob(r, 'image/png'); });
     } finally {
       posing = false;
@@ -398,19 +447,26 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     emptyGroup(project);
     const p = model.project;
     const y = p.baseZ - z0;
-    volumes = (absent ? [] : p.blocks).map((b) => {
-      const m = new THREE.Mesh(prism(b.outline, y + b.from, y + topOf(b), b.holes, b.from > 0), mats.building);
+    const build = (into: THREE.Group, blocks: Block[]) => blocks.map((b) => {
+      const m = new THREE.Mesh(blockGeometry(b, y), mats.building);
       m.castShadow = m.receiveShadow = true;
       m.userData.block = b.id;
-      project.add(m, floorLines(ringsOf(b), y + b.from, b.levels, b.floorH, mats.floor));
+      into.add(m, blockLines(b, y, mats.floor));
       return m;
     });
-    project.add(loop(parcel, y + 0.08, mats.line));
-    for (const t of testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
+    volumes = build(project, absent && !rival ? [] : p.blocks);
+    for (const r of land) project.add(loop(r, y + 0.08, mats.line));
+    emptyGroup(rivals);
+    if (rival) {
+      build(rivals, rival.blocks);
+      for (const r of land) rivals.add(loop(r, y + 0.08, mats.line));
+    }
+    for (const t of rival ? [] : testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
     const s = model.selected;
-    const b = s && p.blocks.find((x) => x.id === s.block);
-    if (s && b && !absent) {
-      if (s.wall === undefined) project.add(new THREE.Mesh(flatFace(ringsOf(b), y + topOf(b)), mats.picked));
+    for (const id of absent || rival ? [] : idsOf(s)) {
+      const b = p.blocks.find((x) => x.id === id);
+      if (!s || !b || s.corner !== undefined) continue;
+      if (s.wall === undefined) project.add(new THREE.Mesh(roofGeometry(b, y), mats.picked));
       else {
         const w = edge(ringsOf(b)[s.ring ?? 0], s.wall);
         const [z1, z2] = s.level === undefined ? [b.from, topOf(b)] : [b.from + s.level * b.floorH, b.from + (s.level + 1) * b.floorH];
@@ -455,8 +511,23 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     if (soft?.ready && !queued && !posing) soft.under(overlay);
     else render();
   }
+  const stage: Stage3D = {
+    scene, camera, orbit, host, canvas,
+    render: () => render(),
+    datum: () => z0,
+    volumes: () => volumes,
+    onDraw(f) {
+      drawn.add(f);
+      return () => { drawn.delete(f); };
+    },
+    onSide(f) {
+      sides.add(f);
+      return () => { sides.delete(f); };
+    },
+  };
+
   const tools = createTools({
-    canvas, model, parcel, hooks, show,
+    canvas, model, parcel, land, hooks, show,
     aim(ray, x, y) {
       const b = canvas.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
@@ -469,6 +540,15 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     context: () => meshes(context),
     base: () => model.project.baseZ - z0,
     holdCamera: (held) => { orbit.enabled = !held; },
+    over: host,
+    screen(p, up) {
+      const v = new THREE.Vector3(p[0], model.project.baseZ - z0 + up, -p[1]).project(camera);
+      const b = canvas.getBoundingClientRect();
+      return v.z > 1 ? null : [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
+    },
+    onDraw: (f) => stage.onDraw(f),
+    neighbours: () => last.site?.neighbours ?? [],
+    street: streetWay,
     // The controls were off when this finger landed. Told to them alone: for the rest of the page it is no new press.
     giveFinger: (e) => { (orbit as unknown as { _onPointerDown(e: PointerEvent): void })._onPointerDown(e); },
     drawButtons: (on) => {
@@ -480,34 +560,40 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
   });
 
+  /** Shows the other variant beside the project; null: the project alone. The section and the drawing tools wait meanwhile. */
+  function setRival(next: typeof rival): void {
+    const was = !!rival;
+    rival = next;
+    if (was !== !!next) {
+      renderer.clippingPlanes = !next && cut ? [cut.plane] : [];
+      caps.visible = !next;
+      tools.setAiming('compare', !!next);
+      shape();
+    }
+    update();
+  }
+  /** Each variant has half of the view. */
+  function shape(): void {
+    camera.aspect = host.clientWidth / Math.max(1, host.clientHeight) / (rival ? 2 : 1);
+    camera.updateProjectionMatrix();
+  }
   const resize = new ResizeObserver(() => {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!w || !h) return;
     spoiled = true;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    shape();
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.setSize(w, h);
     render();
   });
   resize.observe(host);
 
-  const stage: Stage3D = {
-    scene, camera, orbit, host, canvas,
-    render: () => render(),
-    datum: () => z0,
-    volumes: () => volumes,
-    onDraw(f) {
-      drawn.add(f);
-      return () => { drawn.delete(f); };
-    },
-  };
-
   return {
     stage,
     update,
     setSite,
     setAbsent,
+    setRival,
     setSun,
     setCard,
     setWoods,
@@ -516,6 +602,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     faceCut,
     /** Ground position of what is under a pixel of the page, taken just inside the face that is hit. */
     pointAt(x: number, y: number): Pt | null {
+      if (rival) return null;
       const b = canvas.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
@@ -550,7 +637,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     /** Draws now and waits for the graphics card, for speed tests. */
     drawNow(shadows = true) {
       renderer.shadowMap.needsUpdate = shadows;
-      renderer.render(scene, camera);
+      paintAll();
       const gl = renderer.getContext();
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     },
@@ -587,6 +674,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       orbit.dispose();
       emptyGroup(context);
       emptyGroup(project);
+      emptyGroup(rivals);
       for (const m of [...Object.values(mats), ...Object.values(markMats)]) m.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

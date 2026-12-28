@@ -58,4 +58,3 @@ export function squared(from: Pt, to: Pt, dir: Pt): Pt {
 }
 
 /** "12,5 x 8" → [12.5, 8]. */
-export const numbersIn = (text: string): number[] => (text.match(/-?\d+(?:[.,]\d+)?/g) ?? []).map((v) => Number(v.replace(',', '.')));

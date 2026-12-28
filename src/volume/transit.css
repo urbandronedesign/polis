@@ -22,6 +22,14 @@
 .vt-key { gap: 6px 22px; align-items: flex-start; }
 .vt-item { display: grid; gap: 2px; }
 .vt-note { flex: 1 1 380px; margin: 0; color: var(--muted); }
+/* Under a theme (src/dataviz3d) the key keeps to one row: the view needs the height. */
+.vt-key.one { flex-wrap: nowrap; align-items: center; gap: 4px 18px; padding-block: 3px; overflow-x: auto; white-space: nowrap; }
+.vt-key.one .vt-item { display: flex; align-items: center; gap: 8px; }
+.vt-key.one .vt-row { flex-wrap: nowrap; }
+.vt-line.edged { box-shadow: 0 0 0 1.5px #fff; }
+.vt-names.under .vt-name { padding: 1px 5px; }
+.vt-names.under .vt-name:not(.foot, .site) { display: flex; align-items: center; gap: 5px; }
+.vt-names.under .vt-value { display: none; }
 .vt-label { color: var(--muted); }
 .vt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 28px; }
 .vt-pair { display: inline-flex; align-items: center; gap: 5px; }

@@ -128,7 +128,7 @@ export function createCutEditor(h: CutHost) {
       buttons[n].className = `${k.side ? 'side' : 'pt'}${last && !last.side && last.o === k.o && last.i === k.i && !k.side ? ' on' : ''}`;
     });
     if (last && !all[last.o]?.ring[last.i]) last = null;
-    dropPoint.disabled = !last || last.side || !!draft;
+    dropPoint.disabled = draft ? !draft.pts.length : !last || last.side;
     dropZone.disabled = !all.length || !!draft;
     redraw.setAttribute('aria-pressed', String(!!draft?.all));
     redraw.classList.toggle('on', !!draft?.all);
@@ -263,6 +263,12 @@ export function createCutEditor(h: CutHost) {
     refresh();
     say(text);
   }
+  /** The last point placed is taken back. */
+  function unplace(): void {
+    draft?.pts.pop();
+    refresh();
+    say(drawing());
+  }
   function close(): boolean {
     if (!draft) return false;
     const why = problem(draft.pts);
@@ -289,7 +295,7 @@ export function createCutEditor(h: CutHost) {
     if (lineCrosses([...pts, p])) return say('Refusé. Ce côté en croise un autre : cliquez ailleurs.', true);
     pts.push(p);
     say(drawing());
-    place();
+    refresh();
   }
   const onDown = (e: PointerEvent) => press.down(e);
   const onUp = (e: PointerEvent) => {
@@ -308,7 +314,7 @@ export function createCutEditor(h: CutHost) {
   // --- buttons and keys -----------------------------------------------------------------
   const redraw = button('Redessiner', 'Tracer un nouveau contour à la place de celui-ci', () => draw(true));
   const more = button('Ajouter une zone', 'Tracer une zone de plus', () => draw(false));
-  const dropPoint = button('Supprimer le point', 'Suppr', erase);
+  const dropPoint = button('Supprimer le point', 'Suppr', () => { if (draft) unplace(); else erase(); });
   const dropZone = button('Supprimer la zone', 'Enlever la zone du point choisi', eraseZone);
   const bar = el('div', { class: 'vw-tools rv-tools', role: 'toolbar', 'aria-label': 'Découpe' },
     el('div', {}, redraw, more, dropPoint, dropZone,
@@ -329,8 +335,7 @@ export function createCutEditor(h: CutHost) {
     if (draft) {
       if (e.key === 'Enter' && !t.closest('button')) return close();
       if (e.key !== 'Backspace') return false;
-      draft.pts.pop();
-      place();
+      unplace();
       return true;
     }
     const k = handleOf(t);

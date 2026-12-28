@@ -1,7 +1,7 @@
 /** The card model's base and trees in the 3D view. Kept out of the drawing tools: nothing here can be picked. */
 
 import * as THREE from 'three';
-import { groundAt, HALF, type Ground } from './site3d';
+import { groundAt, HALF as BOARD_HALF, type Ground } from './site3d';
 import { CARD, type Tree } from './maquette';
 import { reliefLines } from './drawings';
 import type { Project } from './model';
@@ -58,11 +58,12 @@ export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: G
   face(earth.slice(1).map(([t, z], i) => [earth[i][0], t, low, earth[i][1], z]), '#b3a78f', 2, 'terre');
   const foot = (t: number) => earth[Math.max(0, Math.min(earth.length - 1, Math.round(((t - range[0]) / (range[1] - range[0])) * (earth.length - 1))))][1];
   face(neighbours.map((b) => [b.from, b.to, Math.min(b.z0, foot(b.from), foot(b.to)), b.za ?? b.z1, b.zb ?? b.z1]), '#4a4740', 1, 'voisins');
-  face(own.map((b) => [b.from, b.to, b.z0, b.z1, b.z1]), '#dfe8f0', 0, 'projet');
+  face(own.flatMap((b) => b.line.slice(1).map(([t, z], i): [number, number, number, number, number] => [b.line[i][0], t, b.z0, b.line[i][1], z])), '#dfe8f0', 0, 'projet');
   const lines: number[] = [];
   for (const b of own) {
-    for (let i = 0; i <= b.levels; i++) { const z = b.z0 + ((b.z1 - b.z0) * i) / b.levels; lines.push(...p(b.from, z), ...p(b.to, z)); }
-    lines.push(...p(b.from, b.z0), ...p(b.from, b.z1), ...p(b.to, b.z0), ...p(b.to, b.z1));
+    for (let i = 0; i <= b.levels; i++) { const z = b.z0 + ((b.eaves - b.z0) * i) / b.levels; lines.push(...p(b.from, z), ...p(b.to, z)); }
+    lines.push(...p(b.from, b.z0), ...p(...b.line[0]), ...p(b.to, b.z0), ...p(...b.line[b.line.length - 1]));
+    b.line.slice(1).forEach((q, i) => lines.push(...p(...b.line[i]), ...p(...q)));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
@@ -94,6 +95,8 @@ export interface Woods {
   pick: string | null;
   /** Leaves are down: deciduous trees keep their trunk and branches. */
   winter: boolean;
+  /** One colour for every crown: the student's own trees (plant-geo.ts). */
+  tint?: string;
 }
 
 /** Bare branches in a crown of radius 1 and height 1: the same for all, turned from tree to tree. */
@@ -132,7 +135,7 @@ export function treeMeshes(trees: Tree[], ground: Ground | null, z0: number, loo
       const [r, low] = [t.crown!.radius, t.height * from];
       const half = (t.height - low) / 2;
       crown.setMatrixAt(i, m.makeScale(r, half, r).setPosition(t.at[0], foot(t) + low + half, -t.at[1]));
-      if (state !== 'nu') crown.setColorAt(i, new THREE.Color(look.essences ? colourOf(t) : CARD.tree));
+      if (state !== 'nu') crown.setColorAt(i, new THREE.Color(look.tint ?? (look.essences ? colourOf(t) : CARD.tree)));
     });
     crown.castShadow = state !== 'nu' && state !== 'doute';
     crown.receiveShadow = state !== 'nu';
@@ -168,6 +171,7 @@ export function treeMeshes(trees: Tree[], ground: Ground | null, z0: number, loo
 /** The cut sides of the board, so the site reads as an object and not as a floating sheet. */
 export function boardMesh(ground: Ground | null, z0: number): THREE.Mesh {
   const n = ground?.n ?? 2;
+  const HALF = ground?.half ?? BOARD_HALF;
   const top = (c: number, r: number) => (ground ? ground.z[r * n + c] - z0 : 0);
   const at = (i: number) => -HALF + (2 * HALF * i) / (n - 1);
   const low = bottomOf(ground) - (ground ? z0 : 0);

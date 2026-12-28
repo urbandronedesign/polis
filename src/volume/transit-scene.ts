@@ -7,7 +7,8 @@ import type { Network, Stop } from '../context/themes/transports/network';
 import { el } from '../ui/dom';
 import type { Pt } from './frame';
 import { colour, GROUND_ORDER, type Stage3D } from './scene3d';
-import { groundAt, type Ground } from './site3d';
+import { widen } from '../dataviz3d/camera';
+import { groundAt, HALF, type Ground } from './site3d';
 import { createPress, isTouch } from '../ui/touch';
 import { REACH, type Route } from './transit-data';
 import { groundRing, without, type Blocks } from './transit-far';
@@ -21,6 +22,11 @@ export const WIDTH_PER_VEHICLE = 0.55;
 const THIN = 1.2;
 /** Lines whose frequency is not known, or that do not run at that hour. */
 const UNKNOWN = { rail: 4, bus: 2 };
+/**
+ * Over a theme of the model the lines are only context: dark and thin with a white edge, whatever the theme. Their official
+ * colours would pass for classes of it (the orange of a line for a noise level); they stay on the badges of the stations.
+ */
+export const OVER_THEME = { rail: '#1c1b16', bus: '#615c4d', edge: '#ffffff', scale: 0.5, thin: { rail: 3.5, bus: 1.5 }, more: 1.5 };
 /** Names of bus stops shown at once: more would hide the lines. */
 const BUS_NAMES = { beside: 5, alone: 10 };
 /** Nearer than this the site needs no sign, and its mast would stand in the drawing. */
@@ -101,12 +107,19 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
   };
 
   // --- ground, names, stops --------------------------------------------------
-  const wide = groundRing(ground, true);
-  const disc = mesh(wide.position, wide.index, mats.ground, GROUND_ORDER);
-  // Built in altitudes; everything else counts from `zero`.
-  disc.position.y = ground ? -zero : 0;
-  disc.geometry.computeVertexNormals();
-  root.add(disc);
+  /** Half side (m) of the middle square drawn by others: the workshop's own ground, or the wider one of a theme (src/dataviz3d). */
+  let hole = HALF;
+  let disc: THREE.Mesh | null = null;
+  function layGround(): void {
+    drop(disc);
+    const wide = groundRing(ground, hole);
+    disc = mesh(wide.position, wide.index, mats.ground, GROUND_ORDER);
+    // Built in altitudes; everything else counts from `zero`.
+    disc.position.y = ground ? -zero : 0;
+    disc.geometry.computeVertexNormals();
+    root.add(disc);
+  }
+  layGround();
 
   const at3 = (p: Pt, up = 0): THREE.Vector3 => new THREE.Vector3(p[0], lift(p) + up, -p[1]);
   const isBus = (s: Stop) => s.mode === 'bus';
@@ -153,11 +166,22 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
 
   // --- blocks ----------------------------------------------------------------
   let blocks: THREE.Mesh | null = null;
+  let given: { b: Blocks; known: Set<string> } | null = null;
   function setBlocks(b: Blocks, known: Set<string>): void {
+    given = { b, known };
     drop(blocks);
-    blocks = mesh(b.position, without(b, known), mats.block, 0);
+    blocks = mesh(b.position, without(b, known, hole > HALF ? hole : 0), mats.block, 0);
     blocks.position.y = ground ? -zero : 0;
     root.add(blocks);
+    stage.render();
+  }
+
+  /** A theme draws the ground and the buildings of a wider square: twice the same faces would flicker. */
+  function setHole(half: number): void {
+    if (half === hole) return;
+    hole = half;
+    layGround();
+    if (given) setBlocks(given.b, given.known);
     stage.render();
   }
 
@@ -167,6 +191,8 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
   let ribbons: Ribbon[] = [];
   let drawnRibbons: THREE.Group | null = null;
   let rates = new Map<string, number | null>();
+  let counted = false;
+  let under = false;
   /** Null and zero are not widths: a thin pale line says "drawn here, not counted". */
   const widthOf = (key: string): number => {
     const v = rates.get(key) ?? null;
@@ -176,9 +202,11 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
   };
   function setRates(next: Map<string, number | null>, known: boolean): void {
     rates = next;
+    counted = known;
     drop(drawnRibbons);
     ribbons = cut.map((s) => lay(s, widthOf)).map((r) => ({ ...r, width: r.width.map((w) => Math.max(w, THIN)) }));
     if (!known) for (const r of ribbons) if (r.bus) r.width = r.width.map(() => UNKNOWN.bus);
+    if (under) for (const r of ribbons) r.width = r.width.map((w) => Math.max(w * OVER_THEME.scale, OVER_THEME.thin[r.bus ? 'bus' : 'rail']));
     const pos: number[] = [];
     const col: number[] = [];
     const idx: number[] = [];
@@ -199,6 +227,11 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
       if (!list.length) continue;
       const v = rates.get(key);
       const off = key !== 'bus' && (v === 0 || (known && v === null));
+      if (under) {
+        add(list, OVER_THEME.more, new THREE.Color(OVER_THEME.edge), false);
+        add(list, 0, new THREE.Color(key === 'bus' ? OVER_THEME.bus : OVER_THEME.rail), true);
+        continue;
+      }
       const c = key === 'bus' ? grey : off ? pale : new THREE.Color(byKey.get(key)!.color);
       add(list, Math.max(...list.map((r) => Math.max(...r.width))) < 3 ? 0.4 : 0.9, key === 'bus' ? paper : ink, false);
       add(list, key === 'bus' || off ? 0 : 0.1, c, true);
@@ -208,6 +241,15 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
     drawnRibbons.add(mesh(pos, idx, mats.ribbon, -1, col), mesh(pos, ghosts.reverse().flat(), mats.ghost, 1, col));
     root.add(drawnRibbons);
     stage.render();
+  }
+
+  /** A theme takes the colours of the model, or gives them back. */
+  function setUnder(on: boolean): void {
+    if (on === under) return;
+    under = on;
+    layer.classList.toggle('under', on);
+    for (const x of names) x.w = 0;
+    setRates(rates, counted);
   }
 
   // --- names over the view ---------------------------------------------------
@@ -260,7 +302,7 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
       return [l - 4, t - 4, l + c.offsetWidth + 4, t + c.offsetHeight + 4];
     });
     const chosen = target && 'stop' in target ? target.stop : null;
-    let left = stations.length ? BUS_NAMES.beside : BUS_NAMES.alone;
+    let left = under ? 0 : stations.length ? BUS_NAMES.beside : BUS_NAMES.alone;
     for (const x of chosen ? [...names].sort((a, b) => Number(b.stop === chosen) - Number(a.stop === chosen)) : names) {
       const on = x.stop !== null && x.stop === chosen;
       const bus = !!x.stop && isBus(x.stop);
@@ -380,10 +422,7 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
   stage.canvas.addEventListener('pointerleave', leave);
 
   // --- camera ----------------------------------------------------------------
-  const before = { far: camera.far, most: orbit.maxDistance };
-  camera.far = 7000;
-  orbit.maxDistance = 3200;
-  camera.updateProjectionMatrix();
+  const narrow = widen(stage);
   let home: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   let moving = 0;
   function go(position: THREE.Vector3, to: THREE.Vector3): void {
@@ -422,7 +461,13 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
   }
 
   return {
-    setRates, setValues, setBlocks, setTarget, district, parcel, place,
+    setRates, setValues, setBlocks, setHole, setUnder, setTarget, district, parcel, place,
+    /** Names in sight, for an exported picture: they are not part of the 3D image. In pixels of the view. */
+    labels: () => names.filter((x) => x.node.classList.contains('shown')).map((x) => {
+      const [, l, t] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(x.node.style.transform) ?? [];
+      const lines = x.stop ? badges(data.net.lines, x.stop.lines.filter((i) => !data.net.lines[i]?.night)).slice(0, 6).map((b) => ({ name: b.name, color: b.color })) : [];
+      return { x: Number(l), y: Number(t), w: x.w, h: x.h, title: x.stop?.name ?? x.node.textContent ?? '', site: !!x.site, lines, value: under ? '' : x.value?.textContent ?? '' };
+    }),
     get away() { return home !== null; },
     dispose() {
       stopDrawing();
@@ -438,9 +483,7 @@ export function createTransitScene(stage: Stage3D, ground: Ground | null, inner:
         camera.position.copy(home.position);
         orbit.target.copy(home.target);
       }
-      camera.far = before.far;
-      orbit.maxDistance = before.most;
-      camera.updateProjectionMatrix();
+      narrow();
       orbit.update();
       layer.remove();
       stage.scene.remove(root);

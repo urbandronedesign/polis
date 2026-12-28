@@ -5,7 +5,7 @@
 
 import { ACCENT, HAIRLINE, INK, MUTED, PAPER } from '../context/classes';
 import { layout, scaleBar, type Format, type Poly } from '../context/geo';
-import { streetNames, text, wrap } from '../context/sheet';
+import { glue, streetNames, text, wrap } from '../context/sheet';
 import type { Pt } from './frame';
 import { contours, contourStep } from '../dxf/geometry';
 import { CARD, type Decor, type Tree } from './maquette';
@@ -16,7 +16,7 @@ import { inside } from './shape';
 import { roofLines, type P3 } from './lod2';
 import { axes, crossings, onBoard, outlines, sliceSite, type Cut } from './section';
 import { groundAt, HALF, type Ground } from './site3d';
-import { codesOf, colourOf, DOUBT, habitsOf, isBare, isUnsure, joined, keyOf, LIDAR, named, oneInk, paler, rootOf, ROOTS_NOTE, runsOf, silhouette, speciesList, roadsOf, symbol, treeMarks, type LegendSpecies, type Road } from './tree-draw';
+import { codesOf, colourOf, DOUBT, habitsOf, isBare, isUnsure, joined, existing, keyOf, LIDAR, plantMarks, named, oneInk, paler, rootOf, ROOTS_NOTE, runsOf, silhouette, speciesList, roadsOf, symbol, treeMarks, type LegendSpecies, type Road } from './tree-draw';
 
 export const DRAWING_SCALES = [200, 500, 1000] as const;
 export type DrawingScale = (typeof DRAWING_SCALES)[number];
@@ -99,6 +99,7 @@ export function projectLayers(project: Project, solids: Solid[], ground: Ground 
     ground: run && own.length ? `<path d="${rings(onGround(own, run, ground))}" ${SHADE}/>` : '',
     roofShade: run && own.length ? `<path d="${known.map((s) => rings(onRoof(s, own, run))).join('')}" ${SHADE}/>` : '',
     body: own.map((s) => `<path d="${rings(s.rings)}" fill="${fill}" fill-rule="evenodd" stroke="${ACCENT}" stroke-width="${pen(0.5)}" stroke-linejoin="round"/>`
+      + (s.roof ? `<path d="${roofLines(s.roof).filter((l) => l.kind === 'faitage').map((l) => `M${n(l.a[0])} ${n(l.a[1])}L${n(l.b[0])} ${n(l.b[1])}`).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>` : '')
       + (run ? `<path d="${rings(onRoof(s, [...known, ...own], run))}" ${SHADE} fill-opacity="0.3"/>` : '')).join(''),
   };
 }
@@ -145,6 +146,10 @@ export interface DrawingInput {
   hour: string | null;
   /** Address, for the title block. */
   place?: string;
+  /** Typed by the student (src/context/titleblock.ts). */
+  title?: string;
+  author?: string;
+  group?: string;
   models?: DrawnModel[];
   /** Existing buildings taken away in this drawing. */
   gone?: Solid[];
@@ -164,71 +169,121 @@ const fr = (v: number, d = 2): string => v.toLocaleString('fr-FR', { minimumFrac
 const halo = (x: number, y: number, size: number, s: string, more = ''): string =>
   text(x, y, size, s, `${more.replace(/ ?fill="[^"]*"/, '')} fill="${PAPER}" stroke="${PAPER}" stroke-width="${n(size * 0.32)}" stroke-linejoin="round"`) + text(x, y, size, s, more);
 
-/** The sheet around a drawing: frame, title, key, notes, scale, north. */
-function page(o: DrawingInput, title: string, body: string, rows: [string, string][], notes: string[], north: boolean, woods: Tree[] = [], mass = false, missed = 0): string {
-  const { w, h, k, map, col } = layout(o.format);
+/** Heights of the words on a sheet, mm times `k`: at A3, 3 mm for the notes and 3,5 mm for the key and the title block. */
+export const NOTE = 2.62;
+export const LABEL = 3.06;
+
+type Area = { x: number; y: number; w: number; h: number };
+/** What goes round a drawing, once the drawing's window is known. */
+interface Around { body: string; rows: [string, string][]; notes: string[]; woods?: Tree[]; missed?: number }
+
+/** The notes under the drawing, in columns: their lines, and the height they take. A paragraph is never cut in two. */
+function noteColumns(notes: string[], width: number, k: number): { h: number; w: number; columns: string[][][] } {
+  const gap = 5 * k;
+  const count = Math.max(2, Math.floor(width / (85 * k)));
+  const w = (width - gap * (count - 1)) / count;
+  // « : » and the like stay with their word.
+  const paras = notes.map((s) => wrap(glue(s), NOTE * k, w).map((l) => l.replace(/\u00a0/g, ' ')));
+  const tall = (p: string[]) => p.length * NOTE * 1.32 * k + 1.2 * k;
+  for (let h = paras.reduce((a, p) => a + tall(p), 0) / count; ; h += k) {
+    const columns: string[][][] = [[]];
+    let y = 0;
+    for (const p of paras) {
+      if (y && y + tall(p) > h) { columns.push([]); y = 0; }
+      columns[columns.length - 1].push(p);
+      y += tall(p);
+    }
+    if (columns.length <= count) return { h: Math.max(...columns.map((c) => c.reduce((a, p) => a + tall(p), 0))) + k, w, columns };
+  }
+}
+
+/** The sheet around a drawing: frame, title, key, scale and north on the right; the notes and the sources under it. */
+function page(o: DrawingInput, title: string, draw: (map: Area) => Around, north: boolean, mass = false): string {
+  const { w, h, k, map: full, col: side } = layout(o.format);
+  // Wider than on the maps: the words are larger.
+  const extra = 14 * k;
+  const col = { ...side, x: side.x - extra, w: side.w + extra };
+  const wide = { ...full, w: full.w - extra };
+  // Only who answered, and with something drawn here.
+  const sources = (woods: Tree[]) => {
+    const drawn = sourcesOf(woods.flatMap((t) => t.record ?? []));
+    const map0 = o.decor?.greens.length && !drawn.some((s) => s.includes('OpenStreetMap')) ? ['© contributeurs OpenStreetMap (ODbL)'] : [];
+    return `Sources : IGN BD TOPO, IGN LiDAR HD et cadastre (Licence Ouverte 2.0)${[...drawn, ...map0].map((s) => ` ; ${s}`).join('')}. Dessin : Polis.`;
+  };
+  // The window is what the notes leave: they depend a little on what it shows, so it is drawn again if they grow.
+  let taken = 0;
+  let map = wide;
+  let around = draw(map);
+  let said = noteColumns([...around.notes, sources(around.woods ?? [])], wide.w, k);
+  for (let i = 0; i < 4 && said.h > taken; i++) {
+    taken = said.h;
+    map = { ...wide, h: wide.h - taken - 3 * k };
+    around = draw(map);
+    said = noteColumns([...around.notes, sources(around.woods ?? [])], wide.w, k);
+  }
+  const { body, rows, woods = [], missed = 0 } = around;
   const out: string[] = [];
   let y = col.y;
   const para = (s: string, size: number, more = '', x = col.x, width = col.w) => {
     for (const l of wrap(s, size, width)) { y += size * 1.32; out.push(text(x, y, size, l, more)); }
   };
-  para(title, 6 * k, 'font-weight="600"');
+  if (o.title) { para(o.title, 6 * k, 'font-weight="600"'); y += k; }
+  para(title, (o.title ? 4.2 : 6) * k, 'font-weight="600"');
   y += k;
-  para(`Parcelle ${o.label}`, 2.9 * k, `fill="${MUTED}"`);
-  y += 6 * k;
+  para(`Parcelle ${o.label}`, LABEL * k, `fill="${MUTED}"`);
+  y += 5 * k;
   for (const [swatch, label] of rows) {
     const top = y;
     out.push(`<g transform="translate(${n(col.x)} ${n(top)}) scale(${k})">${swatch}</g>`);
     y -= 0.35 * k;
-    para(label, 2.45 * k, '', col.x + 9 * k, col.w - 9 * k);
-    y = Math.max(y + 1.2 * k, top + 5 * k);
+    para(label, LABEL * k, '', col.x + 9 * k, col.w - 9 * k);
+    y = Math.max(y + 1.2 * k, top + 5.4 * k);
+  }
+  // From the bottom: scale and north, then the title block above them. It is never left out.
+  const bar = scaleBar(o.scale, 44 * k);
+  const bottom = col.y + col.h;
+  const by = bottom - 12.5 * k;
+  // What is known is written, the rest is left for the student's pen.
+  const today = new Date().toLocaleDateString('fr-FR');
+  const fields = ([['Adresse', o.place ?? ''], ['Auteur', o.author ?? ''], ['Groupe, date', o.group ?? ''], ['Cours', ''], ['Imprimé le', today], ['Planche', '']] as const)
+    .map(([name, value]) => ({ name, lines: wrap(value.trim(), LABEL * k, col.w - 23 * k) }));
+  const tall = (f: { lines: string[] }) => 5.4 * k + (Math.max(1, f.lines.length) - 1) * LABEL * 1.2 * k;
+  const start = by - 13 * k - fields.reduce((a, f) => a + tall(f), 0);
+  let fy = start;
+  for (const f of fields) {
+    out.push(text(col.x, fy + 4.2 * k, LABEL * k, f.name, `fill="${MUTED}"`), ...f.lines.map((l, i) => text(col.x + 23 * k, fy + 4.2 * k + i * LABEL * 1.2 * k, LABEL * k, l)));
+    fy += tall(f);
+    out.push(`<path d="M${n(col.x)} ${n(fy)}h${n(col.w)}" stroke="${HAIRLINE}" stroke-width="${n(0.18 * k)}"/>`);
   }
   // Trees: in the column when the title block still fits, else in a corner of the drawing.
   let corner = '';
   if (woods.length) {
     const list = speciesList(woods, codesOf(o.trees));
-    const said = notes.reduce((sum, s) => sum + wrap(s, 2.2 * k, col.w).length * 2.2 * 1.32 * k + 0.9 * k, 2 * k);
-    const room = col.y + col.h - 75 * k - said - y;
-    const inside = room > 34 * k;
-    const key = treeKey(woods, list, col.w, k, inside ? room : Math.min(58 * k, map.h * 0.34), mass, missed);
-    if (inside) { out.push(`<g transform="translate(${n(col.x)} ${n(y + k)})">${key.svg}</g>`); y += key.h + 2 * k; }
+    const room = start - y - 3 * k;
+    const inside = room > 45 * k;
+    let key = treeKey(woods, list, col.w, k, inside ? room : Math.min(75 * k, map.h * 0.45), mass, missed);
+    if (inside && key.h <= room) out.push(`<g transform="translate(${n(col.x)} ${n(y + k)})">${key.svg}</g>`);
     else {
+      if (inside) key = treeKey(woods, list, col.w, k, Math.min(75 * k, map.h * 0.45), mass, missed);
       const [w0, h0] = [col.w + 4 * k, key.h + 3 * k];
       corner = `<g transform="translate(${n(map.x)} ${n(map.y + map.h - h0)})"><rect width="${n(w0)}" height="${n(h0)}" fill="${PAPER}" stroke="${INK}" stroke-width="${n(0.2 * k)}"/><g transform="translate(${n(2 * k)} ${n(k)})">${key.svg}</g></g>`;
     }
   }
-  y += 2 * k;
-  for (const s of notes) { para(s, 2.2 * k, `fill="${MUTED}"`); y += 0.9 * k; }
-  // Only who answered, and with something drawn here.
-  const drawn = sourcesOf(woods.flatMap((t) => t.record ?? []));
-  const map0 = o.decor?.greens.length && !drawn.some((s) => s.includes('OpenStreetMap')) ? ['© contributeurs OpenStreetMap (ODbL)'] : [];
-  const more = [...drawn, ...map0].map((s) => ` ; ${s}`).join('');
-  const src = wrap(`Sources : IGN BD TOPO, IGN LiDAR HD et cadastre (Licence Ouverte 2.0)${more}. Dessin : Polis.`, 2.1 * k, col.w);
-  const top = col.y + col.h - src.length * 2.1 * 1.32 * k;
-  src.forEach((l, i) => out.push(text(col.x, top + (i + 0.95) * 2.1 * 1.32 * k, 2.1 * k, l, `fill="${MUTED}"`)));
-  const bar = scaleBar(o.scale, 44 * k);
-  const by = top - 13 * k;
+  said.columns.forEach((c, i) => {
+    let ny = map.y + map.h + 3 * k;
+    for (const p of c) {
+      for (const l of p) { ny += NOTE * 1.32 * k; out.push(text(map.x + i * (said.w + 5 * k), ny - 0.3 * NOTE * k, NOTE * k, l, `fill="${MUTED}"`)); }
+      ny += 1.2 * k;
+    }
+  });
   const q = bar.mm / 4;
-  // Title block: what is known is written, the rest is left for the student's pen.
-  const today = new Date().toLocaleDateString('fr-FR');
-  const fields: [string, string][] = [['Adresse', o.place ?? ''], ['Nom', ''], ['Cours', ''], ['Date', today], ['Planche', '']];
-  const line = 5.4 * k;
-  const start = by - 17 * k - fields.length * line;
-  if (y < start) {
-    fields.forEach(([name, value], i) => {
-      const fy = start + (i + 1) * line;
-      const room = Math.floor((col.w - 15 * k) / (2.3 * k * 0.54));
-      out.push(text(col.x, fy - 1.2 * k, 2.1 * k, name, `fill="${MUTED}"`), text(col.x + 14 * k, fy - 1.2 * k, 2.3 * k, value.length > room ? `${value.slice(0, room - 1)}…` : value),
-        `<path d="M${n(col.x)} ${n(fy)}h${n(col.w)}" stroke="${HAIRLINE}" stroke-width="${n(0.18 * k)}"/>`);
-    });
-  }
   out.push(`<g id="echelle"><rect x="${n(col.x)}" y="${n(by)}" width="${n(bar.mm)}" height="${n(1.4 * k)}" fill="${PAPER}" stroke="${INK}" stroke-width="0.2"/>${[0, 2].map((i) => `<rect x="${n(col.x + i * q)}" y="${n(by)}" width="${n(q)}" height="${n(1.4 * k)}" fill="${INK}"/>`).join('')}${
-    text(col.x, by - 1.2 * k, 2.45 * k, '0')}${text(col.x + bar.mm, by - 1.2 * k, 2.45 * k, `${bar.metres} m`, 'text-anchor="middle"')}</g>`,
-  text(col.x, by + 5.2 * k, 2.45 * k, `Échelle 1:${o.scale} · 1 cm = ${fr(o.scale / 100, 0)} m`, 'font-weight="600"'),
-  text(col.x, by + 8.7 * k, 2.1 * k, `Juste si la feuille ${o.format} est imprimée à 100 %.`, `fill="${MUTED}"`));
+    text(col.x, by - 1.2 * k, LABEL * k, '0')}${text(col.x + bar.mm, by - 1.2 * k, LABEL * k, `${bar.metres} m`, 'text-anchor="middle"')}</g>`,
+  text(col.x, by + 6 * k, LABEL * k, `Échelle 1:${o.scale} · 1 cm = ${fr(o.scale / 100, 0)} m`, 'font-weight="600"'),
+  text(col.x, by + 10.8 * k, LABEL * k, `Juste si la feuille ${o.format} est imprimée à 100 %.`, `fill="${MUTED}"`));
   if (north) {
     const nx = col.x + col.w - 4 * k;
-    out.push(`<g id="nord"><path d="M${n(nx)} ${n(by - 7.5 * k)}l${n(2.4 * k)} ${n(8.5 * k)}l${n(-2.4 * k)} ${n(-1.8 * k)}l${n(-2.4 * k)} ${n(1.8 * k)}Z" fill="${INK}"/>${text(nx, by - 8.6 * k, 3 * k, 'N', 'text-anchor="middle" font-weight="600"')}</g>`);
+    out.push(`<g id="nord"><path d="M${n(nx)} ${n(by - 7.5 * k)}l${n(2.4 * k)} ${n(8.5 * k)}l${n(-2.4 * k)} ${n(-1.8 * k)}l${n(-2.4 * k)} ${n(1.8 * k)}Z" fill="${INK}"/>${text(nx, by - 8.6 * k, LABEL * k, 'N', 'text-anchor="middle" font-weight="600"')}</g>`);
   }
   const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" font-family="'Segoe UI', Inter, Arial, sans-serif" role="img" aria-label="${title}, échelle 1:${o.scale}">`
     + `<defs><clipPath id="fenetre"><rect x="${map.x}" y="${map.y}" width="${n(map.w)}" height="${n(map.h)}"/></clipPath></defs><rect width="${w}" height="${h}" fill="${PAPER}"/>`
@@ -238,7 +293,7 @@ function page(o: DrawingInput, title: string, body: string, rows: [string, strin
 
 /** Key of the trees: outlines, then species with their code and number, the unknown last. `room`: height to stay under. */
 function treeKey(trees: Tree[], list: LegendSpecies[], w: number, k: number, room: number, mass: boolean, missed: number): { svg: string; h: number } {
-  const [size, line] = [2.1 * k, 3.3 * k];
+  const [size, line] = [LABEL * k, 4.5 * k];
   let y = 0;
   let svg = '';
   const put = (x: number, s: string, more = '') => { svg += text(x, y, size, s, more); };
@@ -269,7 +324,7 @@ function treeKey(trees: Tree[], list: LegendSpecies[], w: number, k: number, roo
   }
   const lines = Math.max(3, Math.floor((room - y) / line) - others.length - (missed ? 1 : 0));
   const shown = all.length > Math.min(24, lines) ? all.slice(0, Math.min(24, lines) - 1) : all;
-  const letters = Math.floor((w - 21 * k) / (size * 0.5));
+  const letters = Math.floor((w - 19 * k) / (size * 0.5));
   for (const s of shown) {
     y += line;
     mark(0, sign(s));
@@ -303,7 +358,11 @@ const centreOf = (o: DrawingInput): Pt => {
 };
 
 export function planMasse(o: DrawingInput): string {
-  const { k, map } = layout(o.format);
+  return page(o, 'Plan masse', (map) => planAround(o, map), true, o.scale >= 1000);
+}
+
+function planAround(o: DrawingInput, map: Area): Around {
+  const { k } = layout(o.format);
   const mm = 1000 / o.scale;
   const [cx, cy] = centreOf(o);
   const put = ([x, y]: Pt): Pt => [map.x + map.w / 2 + (x - cx) * mm, map.y + map.h / 2 - (y - cy) * mm];
@@ -315,7 +374,9 @@ export function planMasse(o: DrawingInput): string {
   // At 1:1000 outlines are blots: one mass of crowns per group, from 2 mm across; smaller ones keep their trunk alone.
   const far = o.scale >= 1000;
   const s = siteLayers(solids, o.decor, trees, o.ground, o.sun, pen, false, { mass: far, least: far ? 1 / mm : 0, dot: (0.3 * k) / mm, trunk: o.scale <= 200 ? (0.2 * k) / mm : undefined, roots: o.roots, winter: o.winter && o.hour !== null });
-  const onSheet = trees.filter((t) => { const [x, y] = put(t.at); return x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h; });
+  const all = trees.filter((t) => { const [x, y] = put(t.at); return x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h; });
+  const onSheet = existing(all);
+  const planted = all.filter((t) => t.planted);
   const p = projectLayers(o.project, solids, o.ground, o.sun, pen);
   const models = o.models ?? [];
   const m = modelLayers(models, solids, o.ground, o.sun, pen);
@@ -360,11 +421,12 @@ export function planMasse(o: DrawingInput): string {
   const cutMark = o.cut ? cutSign(o.cut, put, map, k) : '';
   const body = `<g transform="matrix(${n(mm)} 0 0 ${n(-mm)} ${n(ox)} ${n(oy)})">${s.base}${shadeGroup(s.ground + p.ground + m.ground)}${s.roofs}${s.ridges}${shadeGroup(s.roofShade + p.roofShade + m.roofShade)}`
     + (gone.length ? `<path d="${gone.map((g) => rings(g.rings)).join('')}" fill="${GONE_FILL}" fill-opacity="0.6" fill-rule="evenodd" stroke="${GONE}" stroke-width="${pen(0.35)}" stroke-dasharray="${pen(1.6)} ${pen(1)}"/>` : '')
-    + `<path d="${parcel}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.35)}" stroke-dasharray="${pen(3)} ${pen(1)} ${pen(0.6)} ${pen(1)}"/>${m.body}${p.body}${s.trees}</g>${coded.svg}${names}${heights}${spots}${level}${cutMark}`;
+    + `<path d="${parcel}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.35)}" stroke-dasharray="${pen(3)} ${pen(1)} ${pen(0.6)} ${pen(1)}"/>${m.body}${p.body}${s.trees}${plantMarks(planted, (0.25 * k) / mm, ACCENT)}</g>${coded.svg}${names}${heights}${spots}${level}${cutMark}`;
   const flat = o.solids.filter((x) => x.top <= x.base).length;
-  return page(o, 'Plan masse', body, [
+  const rows: [string, string][] = [
     ...(own.length ? [[box(OURS, ACCENT, 0.5), 'Projet'] as [string, string]] : []),
     ...(models.length ? [[box(OURS, ACCENT, 0.5), 'Modèle importé (contour)'] as [string, string]] : []),
+    ...(planted.length ? [[PLANT_SIGN, `Arbre planté par vous (${planted.length})`] as [string, string]] : []),
     [box(ROOF, INK), 'Bâtiments voisins'],
     [`<path d="M0 1.9h7" stroke="${ACCENT}" stroke-width="0.35" stroke-dasharray="3 1 0.6 1"/>`, 'Limite de parcelle'],
     ...(gone.length ? [[`<rect width="7" height="3.8" fill="${GONE_FILL}" stroke="${GONE}" stroke-width="0.35" stroke-dasharray="1.6 1"/>`, 'Existant, supprimé dans ce dessin'] as [string, string]] : []),
@@ -373,17 +435,30 @@ export function planMasse(o: DrawingInput): string {
     [box(ROAD, EDGE), 'Chaussée (largeur indicative)'],
     ...(o.ground ? [['<path d="M0 1.9h7" stroke="#a5875a" stroke-width="0.25"/>', `Courbe de niveau, tous les ${step.toLocaleString('fr-FR')} m`] as [string, string]] : []),
     ...(o.decor?.greens.length ? [[box(CARD.green), 'Parc, jardin, pelouse'] as [string, string]] : []),
-  ], [
+  ];
+  const notes = [
     o.hour === null ? 'Ombres conventionnelles : 45°, du nord-ouest. Une convention de dessin, pas le soleil.' : runOf(o.sun) ? `Ombres du ${o.hour}, ciel dégagé, entre toits plats : combles, cheminées et relief lointain non comptés ; pente du sol approchée.` : `Sans ombres : le ${o.hour}, le soleil est couché ou trop bas.`,
     ...(solids.some((s) => s.roof) ? ['Lignes de toit : calculées d’après le relevé IGN LiDAR HD, sans cheminées ni lucarnes.'] : []),
+    ...(o.project.blocks.some((b) => b.roof) ? ['Toit en pente du projet : altitude au faîtage, ombre portée selon la pente ; l’ombre qu’il reçoit est dessinée à plat, à l’égout.'] : []),
     `Hauteurs voisines : IGN, à la gouttière, approximatives. Points cotés : terrain IGN, au décimètre${flat ? ` ; ${flat} bâtiment${flat > 1 ? 's' : ''} sans hauteur connue, sans ombre` : ''}.`,
     ...(models.length ? ['Modèle importé : l’ombre qu’il reçoit n’est pas dessinée.'] : []),
     ...(models.some((x) => x.exact?.() === false) ? [`${HULL_NOTE} Son ombre est donc trop grande.`] : []),
     ...(onSheet.length ? [`${PRIVATE_TREES}${onSheet.some((t) => keyOf(t) === LIDAR) ? ' Sommets de végétation vus par le LiDAR : pas forcément des arbres.' : ''}${winterText(o, onSheet)}`,
       ...(o.roots && onSheet.some(rootOf) ? [`Tirets autour des troncs : zone racinaire, douze fois le diamètre du tronc (usage britannique BS 5837). ${ROOTS_NOTE} Indicatif, à faire vérifier par un arboriste. Troncs de taille connue seulement, cépées exclues.`] : [])] : []),
+    ...(planted.length ? [`${plantText(planted)}${onSheet.length ? '' : winterText(o, planted)}`] : []),
     ...(o.decor?.missing.length ? [`Non récupéré : ${o.decor.missing.join(', ')}.`] : !o.decor ? ['Rues, parcs et arbres : non récupérés.'] : []),
     NOT_CHECKED,
-  ], true, onSheet, far, coded.missed);
+  ];
+  return { body, rows, notes, woods: onSheet, missed: coded.missed };
+}
+
+const PLANT_SIGN = `<g transform="translate(3.5 1.9)" fill="none" stroke="${ACCENT}" stroke-width="0.25"><circle r="1.8" fill="${ACCENT}" fill-opacity="0.16"/><circle r="1.3"/><path d="M-0.4 0h0.8M0 -0.4v0.8"/></g>`;
+/** Which ones, and what of their size is only supposed. */
+function plantText(trees: Tree[]): string {
+  const names = new Map<string, number>();
+  for (const t of trees) names.set(t.record?.name ?? '', (names.get(t.record?.name ?? '') ?? 0) + 1);
+  const guess = trees.filter((t) => t.planted!.supposed.height || t.planted!.supposed.crown).length;
+  return `Arbres plantés par vous : ${[...names].map(([name, c]) => `${name} (${c})`).join(', ')}.${guess ? ` Taille supposée pour ${guess} : arbre adulte, ordre de grandeur.` : ''}`;
 }
 
 function winterText(o: DrawingInput, trees: Tree[]): string {
@@ -497,7 +572,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
 
   const mine = new Set([...projectSolids(o.project), ...(o.models ?? []).flatMap((m) => m.solids())]);
   // A known roof is seen in elevation: each slope hides what is behind it.
-  const elevation = (faces: P3[][], base: number): { near: number; svg: string } | null => {
+  const elevation = (faces: P3[][], base: number, own = false): { near: number; svg: string } | null => {
     const seen = faces.flatMap((ring) => {
       const q = ring.map((p): P3 => { const [t, d] = local([p[0], p[1]]); return [t, d, p[2]]; });
       const pts = q.flatMap((p, i): P3[] => {
@@ -513,20 +588,21 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     if (near >= DEPTH) return null;
     const ts = seen.flatMap((f) => f.pts.map((p) => p[0]));
     if (Math.max(...ts) < range[0] || Math.min(...ts) > range[1]) return null;
-    const pencil = `stroke="${near > DEPTH / 2 ? EDGE : MUTED}" stroke-width="${pen(near > DEPTH / 2 ? 0.13 : 0.18)}" stroke-linejoin="round"`;
+    const pencil = `stroke="${own ? ACCENT : near > DEPTH / 2 ? EDGE : MUTED}" stroke-width="${pen(near > DEPTH / 2 ? 0.13 : 0.18)}" stroke-linejoin="round"`;
+    const fill = own ? OURS : PAPER;
     const xy = (p: P3) => `${n(X(p[0]))} ${n(Y(p[2]))}`;
-    const low = n(Y(Math.min(base, lowest) - 1));
+    const low = n(Y(own && base > floor + 0.5 ? base : Math.min(base, lowest) - 1));
     // Walls show at the two ends of the building only: a line under every slope would read as glass.
     const all = seen.flatMap((f) => f.pts);
     const ends = [all.reduce((m, p) => (p[0] < m[0] ? p : m)), all.reduce((m, p) => (p[0] > m[0] ? p : m))];
     return { near, svg: seen.map((f) => {
       // Walls under the slope, then the slope: the outline of both together, then the slope's own edges.
       const under = f.pts.map((p, i) => { const e = f.pts[(i + 1) % f.pts.length]; return `M${xy(p)}L${xy(e)}V${low}H${n(X(p[0]))}Z`; }).join('');
-      return `<path d="${under}" fill="${PAPER}"/><path d="M${f.pts.map(xy).join('L')}Z" fill="${PAPER}" ${pencil}/>`;
+      return `<path d="${under}" fill="${fill}"/><path d="M${f.pts.map(xy).join('L')}Z" fill="${fill}" ${pencil}/>`;
     }).join('') + `<path d="M${xy(ends[0])}V${low}M${xy(ends[1])}V${low}" ${pencil}/>` };
   };
   const standing = [...o.solids, ...mine].filter((b) => b.top > b.base).flatMap((b) => {
-    if (b.roof) return elevation(b.roof.faces.map((f) => f.ring), b.base) ?? [];
+    if (b.roof) return elevation(b.roof.faces.map((f) => f.ring), b.base, mine.has(b)) ?? [];
     // Only the part standing behind the cut.
     const q = b.rings[0].map(local);
     const pts = q.flatMap((p, i): Pt[] => {
@@ -542,10 +618,11 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const beside0 = treesBeyond(o.trees, cut, range);
   const covered = hides(o, cut, [...neighbours, ...own]);
   const codes = codesOf(o.trees);
+  const behind = o.solids.filter((s) => s.top > s.base).map((s) => { const ring = s.rings[0].map(local); return { ring, near: Math.max(0, Math.min(...ring.map((p) => p[1]))) }; });
   const grown = beside0.map(({ t, a, b }) => {
     const z = o.ground ? groundAt(o.ground, t.at) : floor;
     const side = silhouette(t);
-    const c = colourOf(t);
+    const c = t.planted ? ACCENT : colourOf(t);
     const ink = c === '#ffffff' ? MUTED : c;
     const P = ([x, y]: Pt) => `${n(X(a + x))} ${n(Y(z + y))}`;
     const path = (l: Pt[]) => `M${l.map(P).join('L')}`;
@@ -553,14 +630,16 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     const r = t.crown?.radius ?? 0;
     // Only a class is known: up to its lower limit in full, its upper limit in broken line.
     const klass = side.high > side.low ? `<path d="M${n(X(a) - r * mm)} ${n(Y(z + side.high))}H${n(X(a) + r * mm)}" stroke="${ink}" stroke-width="${pencil}" stroke-dasharray="${n(1.2 * k)} ${n(0.8 * k)}"/>` : '';
-    return { near: b, svg: `<g${o.pick && keyOf(t) !== o.pick ? ' opacity="0.25"' : ''}><path d="${side.lines.map(path).join('')}" fill="none" stroke="${ink}" stroke-width="${pen(0.3)}"/>${side.crown.length ? `<path d="${path(side.crown)}Z" fill="${t.crown?.basis === 'given' ? ink : PAPER}" fill-opacity="${t.crown?.basis === 'given' ? 0.2 : 0.55}" stroke="${ink}" stroke-width="${pencil}" stroke-linejoin="round"/>` : ''}${klass}</g>` };
+    // Drawn over the wings that stand behind it, even when another part of the same building is nearer.
+    const near = Math.min(b, ...behind.filter((w) => w.near < b && wallAt(w.ring, a) > b && wallAt(w.ring, a) < Infinity).map((w) => w.near - 0.01));
+    return { near, svg: `<g${o.pick && keyOf(t) !== o.pick ? ' opacity="0.25"' : ''}><path d="${side.lines.map(path).join('')}" fill="none" stroke="${ink}" stroke-width="${pen(0.3)}"/>${side.crown.length ? `<path d="${path(side.crown)}Z" fill="${t.crown?.basis === 'given' ? ink : PAPER}" fill-opacity="${t.crown?.basis === 'given' ? 0.2 : 0.55}" stroke="${ink}" stroke-width="${pencil}" stroke-linejoin="round"/>` : ''}${klass}</g>` };
   });
   // Code and height above the crown, the nearest trees first, where nothing is written yet.
   const written: [number, number, number, number][] = [];
-  const labels = codes.size || beside0.some((x) => x.t.known) ? [...beside0].sort((p, q) => p.b - q.b).map(({ t, a, b }) => {
+  const labels = () => codes.size || beside0.some((x) => x.t.known) ? [...beside0].sort((p, q) => p.b - q.b).map(({ t, a, b }) => {
     if ((o.pick && keyOf(t) !== o.pick) || covered(t, a, b, 0)) return '';
-    const h = !t.known ? 'h ?' : t.record?.height && t.height !== t.lidar ? heightText(t.record.height.value) : `${fr(t.height, 0)} m`;
-    const code = codes.get(keyOf(t));
+    const h = !t.known ? 'h ?' : t.planted ? `${fr(t.height, 1)} m${t.planted.supposed.height ? ' supposés' : ''}` : t.record?.height && t.height !== t.lidar ? heightText(t.record.height.value) : `${fr(t.height, 0)} m`;
+    const code = t.planted ? 'planté' : codes.get(keyOf(t));
     const s = code ? `${code} ${h}` : h;
     const [x, y, half] = [X(a), Y((o.ground ? groundAt(o.ground, t.at) : floor) + silhouette(t).high) - 0.8 * k, s.length * 0.5 * k];
     if (x - half < X(range[0]) || x + half > X(range[1]) || y < area.y + 3 * k || written.some((w) => w[0] < x + half && w[2] > x - half && w[1] < y && w[3] > y - 2 * k)) return '';
@@ -577,7 +656,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const cuts = `<path d="${outlines(neighbours).map((b) => { const z = n(Y(Math.min(b.z0, zAt(b.from), zAt(b.to)) - 0.3)); return `M${n(X(b.from))} ${z}${b.top.map(([t, h]) => `L${n(X(t))} ${n(Y(h))}`).join('')}L${n(X(b.to))} ${z}Z`; }).join('')}" fill="#4a4740" stroke-linejoin="round" stroke="${INK}" stroke-width="${pen(0.5)}"/>`;
   const old = sliceSite(cut, range, o.gone ?? [], { ...o.project, blocks: [] }, o.ground).neighbours;
   const gone = old.length ? `<path d="${old.map((b) => rect(b.from, b.to, Math.min(b.z0, zAt(b.from), zAt(b.to)), b.z1)).join('')}" fill="${GONE_FILL}" fill-opacity="0.6" stroke="${GONE}" stroke-width="${pen(0.35)}" stroke-dasharray="${n(1.6 * k)} ${n(k)}"/>` : '';
-  const ours = own.map((b) => `<path d="${rect(b.from, b.to, b.z0, b.z1)}" fill="${OURS}" stroke="${ACCENT}" stroke-width="${pen(0.5)}"/><path d="${Array.from({ length: b.levels + 1 }, (_, i) => `M${n(X(b.from))} ${n(Y(b.z0 + ((b.z1 - b.z0) * i) / b.levels))}H${n(X(b.to))}`).join('')}" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>`).join('');
+  const ours = own.map((b) => `<path d="M${n(X(b.from))} ${n(Y(b.z0))}${b.line.map(([t, z]) => `L${n(X(t))} ${n(Y(z))}`).join('')}L${n(X(b.to))} ${n(Y(b.z0))}Z" stroke-linejoin="round" fill="${OURS}" stroke="${ACCENT}" stroke-width="${pen(0.5)}"/><path d="${Array.from({ length: b.levels + 1 }, (_, i) => `M${n(X(b.from))} ${n(Y(b.z0 + ((b.eaves - b.z0) * i) / b.levels))}H${n(X(b.to))}`).join('')}" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>`).join('');
   const model = drawn.length ? `<path d="${drawn.map(([p, q]) => `M${n(X(p[0]))} ${n(Y(p[1]))}L${n(X(q[0]))} ${n(Y(q[1]))}`).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.5)}" stroke-linecap="round"/>` : '';
   const limits = crossings(o.parcel, cut.a, u).flat().filter((t) => t > range[0] && t < range[1])
     .map((t) => `<path d="M${n(X(t))} ${n(Y(zAt(t)) + 5 * k)}V${n(Y(highest) - 4 * k)}" stroke="${ACCENT}" stroke-width="${pen(0.25)}" stroke-dasharray="${n(3 * k)} ${n(k)} ${n(0.6 * k)} ${n(k)}"/>`).join('');
@@ -606,22 +685,57 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const size = own.length ? (beside
     ? `<path d="M${n(dx)} ${n(Y(floor))}V${n(Y(high))}${tick(Y(floor))}${tick(Y(high))}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` + halo(dx + beside * 1.4 * k, (Y(floor) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, `text-anchor="${beside > 0 ? 'start' : 'end'}" font-weight="600"`)
     : halo(X(mid), (Y(floor) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, 'text-anchor="middle" font-weight="600"')) + halo(X(mid), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 'text-anchor="middle"') : '';
-  // Streets: named under the ground, with the width between the two fronts the cut meets.
-  const walls = [...neighbours, ...own];
+  // The height of the project is written first: the names of the trees keep off it.
+  const keep = (x: number, y: number, size: number, s: string, side: -1 | 0 | 1) => {
+    const wide = s.length * 0.6 * size;
+    const x0 = x - (side < 0 ? wide : side ? 0 : wide / 2);
+    written.push([x0 - 0.4 * k, y - size, x0 + wide + 0.4 * k, y + 0.3 * k]);
+  };
+  if (own.length) {
+    keep(beside ? dx + beside * 1.4 * k : X(mid), (Y(floor) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, beside);
+    keep(X(mid), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 0);
+  }
+  /*
+   * Streets: named under the ground, with a distance and what it is measured between. It is not « the width of the street »:
+   * a garden may lie before the house opposite. None when another street, named or not, lies between the two.
+   * Never from the project: moving it does not change the street. Its own distance is « Retrait ».
+   */
+  const land = crossings(o.parcel, cut.a, u);
+  const walls = neighbours.filter((w) => !land.some(([a, b]) => (w.from + w.to) / 2 > a && (w.from + w.to) / 2 < b));
+  /** What stops the street on one side of t. No answer: the project stands there and the limit was not met. */
+  const bound = (t: number, way: 1 | -1): { at: number; limit: boolean } | null => {
+    const near = (l: number[]) => l.filter((x) => (x - t) * way >= 0).reduce((m, x) => ((x - m) * way < 0 ? x : m), Infinity * way);
+    const [front, limit] = [near(walls.map((w) => (way > 0 ? w.from : w.to))), near(land.map(([a, b]) => (way > 0 ? a : b)))];
+    const at = way > 0 ? Math.min(front, limit) : Math.max(front, limit);
+    if (!Number.isFinite(limit) && own.some((w) => ((way > 0 ? w.from : w.to) - t) * way >= 0 && ((way > 0 ? w.from : w.to) - at) * way < 0)) return null;
+    return Number.isFinite(at) ? { at, limit: at === limit } : null;
+  };
+  const setBacks = new Set<number>();
+  /** Is the limit met there at a slant? */
+  const limitSkew = (t: number) => o.parcel.some((r) => r.some((p, i) => {
+    const [a, b] = [local(p), local(r[(i + 1) % r.length])];
+    return a[1] > 0 !== b[1] > 0 && Math.abs(a[0] + (a[1] / (a[1] - b[1])) * (b[0] - a[0]) - t) < 0.01 && oblique([b[0] - a[0], b[1] - a[1]]);
+  }));
   const seenNames = new Set<string>();
   let streets = '';
   let after = -Infinity;
-  const met = (o.decor?.streets ?? []).flatMap((r) => (r.name ? r.line.slice(1).flatMap((q, i) => {
+  /** Along the cut a distance is right only when the cut is square to what it crosses, to 5° or so. */
+  const oblique = ([x, y]: Pt) => Math.abs(x) > 0.087 * Math.hypot(x, y);
+  const ALONG = 'le long de la coupe';
+  const met = (o.decor?.streets ?? []).flatMap((r) => r.line.slice(1).flatMap((q, i) => {
     const [p1, p2] = [local(r.line[i]), local(q)];
     if (p1[1] > 0 === p2[1] > 0) return [];
     const t = p1[0] + (p1[1] / (p1[1] - p2[1])) * (p2[0] - p1[0]);
-    return t > range[0] && t < range[1] && walls.every((w) => t < w.from || t > w.to) ? [{ t, name: r.name! }] : [];
-  }) : [])).sort((a, b) => a.t - b.t);
-  for (const { t, name } of met) {
-    const from = Math.max(-Infinity, ...walls.filter((w) => w.to <= t).map((w) => w.to));
-    const to = Math.min(Infinity, ...walls.filter((w) => w.from >= t).map((w) => w.from));
-    const open = Number.isFinite(from) && Number.isFinite(to);
-    const [x, wide] = [X(open ? (from + to) / 2 : t), name.length * 1.15 * k + 2 * k];
+    return t > range[0] && t < range[1] && walls.every((w) => t < w.from || t > w.to) ? [{ t, name: r.name, skew: oblique([p2[0] - p1[0], p2[1] - p1[1]]) }] : [];
+  })).sort((a, b) => a.t - b.t);
+  for (const { t, name, skew } of met) {
+    if (!name) continue;
+    const inside = land.some(([a, b]) => t > a && t < b);
+    const [l, r] = inside ? [null, null] : [bound(t, -1), bound(t, 1)];
+    const [from, to] = [l?.at ?? t, r?.at ?? t];
+    const open = !!l && !!r && !met.some((m) => m.name !== name && m.t > from && m.t < to);
+    const between = open ? `entre ${l!.limit && r!.limit ? 'limites' : l!.limit || r!.limit ? 'façade et limite' : 'façades'}${skew ? `, ${ALONG}` : ''}` : '';
+    const [x, wide] = [X(open ? (from + to) / 2 : t), Math.max(name.length * 1.15, between.length * 0.88) * k + 2 * k];
     if (seenNames.has(name) || x - wide / 2 < after || x - wide / 2 < X(range[0]) || x + wide / 2 > X(range[1])) continue;
     seenNames.add(name);
     after = x + wide / 2;
@@ -629,7 +743,23 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     streets += text(x, deep - 1.6 * k, 2.1 * k, name, 'text-anchor="middle"');
     if (open) {
       const end = (at: number) => `M${n(X(at))} ${n(y - k)}v${n(2 * k)}M${n(X(at) - 0.7 * k)} ${n(y + 0.7 * k)}l${n(1.4 * k)} ${n(-1.4 * k)}`;
-      streets += `<path d="M${n(X(from))} ${n(y)}H${n(X(to))}${end(from)}${end(to)}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` + text(x, y - 0.9 * k, 2 * k, `${fr(to - from, 1)} m`, 'text-anchor="middle"');
+      streets += `<path d="M${n(X(from))} ${n(y)}H${n(X(to))}${end(from)}${end(to)}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` + text(x, y - 0.9 * k, 2 * k, `${fr(to - from, 1)} m`, 'text-anchor="middle"')
+        + text(x, deep - 3.9 * k, 1.6 * k, between, `text-anchor="middle" fill="${MUTED}"`);
+    }
+    // The project's own distance to the limit, on that side.
+    for (const [b, way] of [[l, -1], [r, 1]] as const) {
+      const piece = b?.limit && land.find(([p, q]) => (way > 0 ? p : q) === b.at);
+      const ours1 = piece ? own.filter((w) => w.to > piece[0] && w.from < piece[1]) : [];
+      if (!b || !ours1.length || setBacks.has(b.at)) continue;
+      const front = way > 0 ? Math.min(...ours1.map((w) => w.from)) : Math.max(...ours1.map((w) => w.to));
+      const back = (front - b.at) * way;
+      if (Math.abs(back) < 0.05) continue;
+      // Written on the land's side of the limit, clear of the street's width; a second one goes above the first.
+      const y1 = y - setBacks.size * 3.4 * k;
+      setBacks.add(b.at);
+      const end = (at: number) => `M${n(X(at))} ${n(y1 - k)}v${n(2 * k)}M${n(X(at) - 0.7 * k)} ${n(y1 + 0.7 * k)}l${n(1.4 * k)} ${n(-1.4 * k)}`;
+      streets += `<path d="M${n(X(b.at))} ${n(y1)}H${n(X(front))}${end(b.at)}${end(front)}" stroke="${ACCENT}" stroke-width="${pen(0.18)}"/>`
+        + text(X(b.at) + way * k, y1 - 0.9 * k, 2 * k, `${back > 0 ? 'Retrait' : 'Débord'} ${fr(Math.abs(back), 1)} m${limitSkew(b.at) ? ` ${ALONG}` : ''}`, `text-anchor="${way > 0 ? 'start' : 'end'}"`);
     }
   }
   // Altitudes at the side.
@@ -644,7 +774,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const side = X(range[0]) - area.x > 14 * k ? `<path d="${scale}" stroke="${INK}" stroke-width="${pen(0.18)}" fill="none"/>${figures}${text(rule - 1.8 * k, Y(highest) - 3 * k, 1.9 * k, 'm NGF', 'text-anchor="end"')}` : '';
   const head = Math.max(area.y + 5 * k, Y(highest) - 6 * k);
   const ends = halo(X(range[0]) + 2 * k, head, 3.4 * k, 'A', 'font-weight="600"') + halo(X(range[1]) - 2 * k, head, 3.4 * k, 'A’', 'text-anchor="end" font-weight="600"');
-  return beyond + soil + gone + cuts + ours + model + limits + levels + labels + roofs + size + streets + side + ends;
+  return beyond + soil + gone + cuts + ours + model + limits + levels + labels() + roofs + size + streets + side + ends;
 }
 
 /** Trees a section shows: up to 25 m behind the line, and those before it whose crown it cuts. `a`: along it, `b`: behind it, m. */
@@ -660,14 +790,27 @@ function treesBeyond(trees: Tree[], cut: Cut, range: [number, number]): { t: Tre
 /** Is a tree, `half` metres each side of its trunk, behind what is cut or behind a building standing before it? */
 function hides(o: Pick<DrawingInput, 'solids' | 'ground' | 'project'>, cut: Cut, sliced: { from: number; to: number; z1: number }[]): (t: Tree, a: number, b: number, half: number) => boolean {
   const { u, look } = axes(cut);
-  const fronts = o.solids.filter((s) => s.top > s.base).map((s) => {
-    const q = s.rings[0].map((p): Pt => { const [x, y] = [p[0] - cut.a[0], p[1] - cut.a[1]]; return [x * u[0] + y * u[1], x * look[0] + y * look[1]]; });
-    return { from: Math.min(...q.map((p) => p[0])), to: Math.max(...q.map((p) => p[0])), near: Math.min(...q.map((p) => p[1])), z1: s.top };
-  }).filter((f) => f.near > 0 && f.near < 25);
+  const fronts = o.solids.filter((s) => s.top > s.base).map((s) => ({
+    z1: s.top,
+    ring: s.rings[0].map((p): Pt => { const [x, y] = [p[0] - cut.a[0], p[1] - cut.a[1]]; return [x * u[0] + y * u[1], x * look[0] + y * look[1]]; }),
+  })).filter((f) => f.ring.some((p) => p[1] > 0));
   return (t, a, b, half) => {
     const top = (o.ground ? groundAt(o.ground, t.at) : o.project.baseZ) + silhouette(t).high;
-    return [...sliced, ...fronts.filter((f) => f.near < b)].some((f) => f.from <= a - half && f.to >= a + half && f.z1 >= top);
+    return sliced.some((f) => f.from <= a - half && f.to >= a + half && f.z1 >= top)
+      || fronts.some((f) => f.z1 >= top && [a - half, a, a + half].every((x) => wallAt(f.ring, x) < b));
   };
+}
+
+/** How far behind the line the first wall of a building stands at `a`, m; Infinity when none does. An L or a court is not its box. */
+export function wallAt(ring: Pt[], a: number): number {
+  let first = Infinity;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    if (p[0] <= a === q[0] <= a) return;
+    const b = p[1] + ((a - p[0]) / (q[0] - p[0])) * (q[1] - p[1]);
+    if (b > 0 && b < first) first = b;
+  });
+  return first;
 }
 
 /** The cut on a plan: chain line, heavy ends, arrows the way one looks. Ends off the sheet are brought to its edge. */
@@ -699,7 +842,7 @@ function locator(o: DrawingInput, cut: Cut, map: { x: number; y: number; w: numb
   const put = ([x, y]: Pt): Pt => [area.x + w / 2 + (x - cx) * mm, area.y + h / 2 - (y - cy) * mm];
   const path = (rs: Pt[][]) => rings(rs.map((r) => r.map(put)));
   const near = o.solids.filter((s) => s.box[0] < cx + w / mm && s.box[2] > cx - w / mm && s.box[1] < cy + h / mm && s.box[3] > cy - h / mm);
-  return `<clipPath id="situation"><rect x="${n(area.x)}" y="${n(area.y)}" width="${n(w)}" height="${n(h)}"/></clipPath><g clip-path="url(#situation)"><rect x="${n(area.x)}" y="${n(area.y)}" width="${n(w)}" height="${n(h)}" fill="${PAPER}"/><path d="${near.map((s) => path(s.rings)).join('')}" fill="#d5d1c6" fill-rule="evenodd"/><path d="${path(projectSolids(o.project).flatMap((s) => s.rings))}" fill="${ACCENT}"/><path d="${path(o.parcel)}" fill="none" stroke="${ACCENT}" stroke-width="${n(0.25 * k)}"/>${cutSign(cut, put, area, k * 0.7)}</g><rect x="${n(area.x)}" y="${n(area.y)}" width="${n(w)}" height="${n(h)}" fill="none" stroke="${MUTED}" stroke-width="${n(0.18 * k)}"/>${text(area.x, area.y + h + 3.2 * k, 2.1 * k, 'Situation de la coupe, nord en haut, sans échelle', `fill="${MUTED}"`)}`;
+  return `<clipPath id="situation"><rect x="${n(area.x)}" y="${n(area.y)}" width="${n(w)}" height="${n(h)}"/></clipPath><g clip-path="url(#situation)"><rect x="${n(area.x)}" y="${n(area.y)}" width="${n(w)}" height="${n(h)}" fill="${PAPER}"/><path d="${near.map((s) => path(s.rings)).join('')}" fill="#d5d1c6" fill-rule="evenodd"/><path d="${path(projectSolids(o.project).flatMap((s) => s.rings))}" fill="${ACCENT}"/><path d="${path(o.parcel)}" fill="none" stroke="${ACCENT}" stroke-width="${n(0.25 * k)}"/>${cutSign(cut, put, area, k * 0.7)}</g><rect x="${n(area.x)}" y="${n(area.y)}" width="${n(w)}" height="${n(h)}" fill="none" stroke="${MUTED}" stroke-width="${n(0.18 * k)}"/>${text(area.x, area.y + h + 3.6 * k, NOTE * k, 'Situation de la coupe,', `fill="${MUTED}"`)}${text(area.x, area.y + h + 7.1 * k, NOTE * k, 'nord en haut, sans échelle', `fill="${MUTED}"`)}`;
 }
 
 const WINDS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
@@ -711,7 +854,11 @@ const atThe = (w: string) => (vowel(w) ? `à l’${w}` : `au ${w}`);
 const towards = (w: string) => (vowel(w) ? `vers l’${w}` : `vers le ${w}`);
 
 export function siteSection(o: DrawingInput, cut: Cut, ex: number): string {
-  const { k, map } = layout(o.format);
+  return page(o, 'Coupe sur le site', (map) => sectionAround(o, cut, ex, map), false);
+}
+
+function sectionAround(o: DrawingInput, cut: Cut, ex: number, map: Area): Around {
+  const { k } = layout(o.format);
   const mm = 1000 / o.scale;
   const { u, look, length } = axes(cut);
   const spare = length * mm > map.w ? ['La ligne de coupe est plus longue que la feuille : ses bouts sont coupés.'] : [];
@@ -720,22 +867,28 @@ export function siteSection(o: DrawingInput, cut: Cut, ex: number): string {
   const sky = map.h - rise * mm * ex;
   const covered = hides(o, cut, [...neighbours, ...own]);
   const woods = onBoard(cut) ? treesBeyond(o.trees, cut, onBoard(cut)!).filter(({ t, a, b }) => !covered(t, a, b, t.crown?.radius ?? 0) && a >= 0 && a <= length && Math.abs(a - length / 2) * mm < map.w / 2).map((x) => x.t) : [];
-  return page(o, 'Coupe sur le site', sectionBody(o, cut, map, mm, k, ex) + (onBoard(cut) && sky > 130 * k ? locator(o, cut, map, k) : ''), [
+  const planted = woods.filter((t) => t.planted);
+  const body = sectionBody(o, cut, map, mm, k, ex) + (onBoard(cut) && sky > 100 * k ? locator(o, cut, map, k) : '');
+  const rows: [string, string][] = [
     ...(o.project.blocks.length ? [[box(OURS, ACCENT, 0.5), own.length ? 'Projet coupé, planchers' : 'Projet, au-delà de la coupe'] as [string, string]] : []),
     ...(o.models?.length ? [[`<path d="M0 1.9h7" stroke="${ACCENT}" stroke-width="0.5"/>`, 'Modèle importé, coupé'] as [string, string]] : []),
+    ...(planted.length ? [[PLANT_SIGN, `Arbre planté par vous (${planted.length})`] as [string, string]] : []),
     [box('#4a4740', INK), 'Voisins coupés (intérieur inconnu)'],
     [box(PAPER, MUTED), `Voisins au-delà, jusqu’à ${DEPTH} m`],
     [`<path d="M0 1.9h7" stroke="${ACCENT}" stroke-width="0.25" stroke-dasharray="3 1 0.6 1"/>`, 'Limite de parcelle'],
     [box('#cfc9bb'), 'Terrain naturel'],
     ...(o.gone?.length ? [[`<rect width="7" height="3.8" fill="${GONE_FILL}" stroke="${GONE}" stroke-width="0.35" stroke-dasharray="1.6 1"/>`, 'Existant, supprimé dans ce dessin'] as [string, string]] : []),
-  ], [
+  ];
+  const notes = [
     ...(ex > 1 ? [`HAUTEURS MULTIPLIÉES PAR ${ex} : l’échelle verticale est 1:${o.scale / ex}. Les pentes paraissent plus fortes qu’elles ne sont.`] : []),
     `A ${atThe(windOf([-u[0], -u[1]]))}, A’ ${atThe(windOf(u))}, regard ${towards(windOf(look))}. Altitudes en mètres NGF. ±0,00 du projet = ${fr(o.project.baseZ)} NGF.`,
-    ...(o.decor?.streets.length ? ['Largeur de rue : entre les façades coupées, le long du trait ; plus grande que la rue si le trait est de biais.'] : []),
+    ...(o.decor?.streets.length ? ['Sous une rue : la distance le long du trait entre ce qui la borde (façade ou limite de la parcelle), jardins et cours compris. Ce n’est pas la largeur légale de la rue.'] : []),
     ...spare,
     ...(rise * mm * ex + 24 * k > map.h ? ['LE DESSIN DÉPASSE LA FEUILLE EN HAUTEUR : choisissez une échelle plus petite ou des hauteurs moins multipliées.'] : []),
     `${o.solids.some((s) => s.roof) ? 'Toits voisins : pans calculés d’après le relevé IGN LiDAR HD, sans cheminées ni lucarnes ; plats et à la hauteur IGN là où la forme n’a pas pu être lue.' : 'Hauteurs voisines : IGN, à la gouttière, approximatives ; toits dessinés plats.'} ${o.ground ? `Terrain : IGN ${o.ground.source}, un point tous les ${fr((2 * o.ground.half) / (o.ground.n - 1), 1)} m, reconstitué sous les bâtiments.` : 'Terrain non récupéré : dessiné plat.'} Sous-sols non connus.`,
     ...(woods.length ? ['Arbres : jusqu’à 25 m derrière la coupe, et devant quand elle traverse leur couronne ; forme selon le genre, schématique. « h ? » : hauteur inconnue ; trait haut interrompu : limite d’une classe de hauteur.'] : []),
+    ...(planted.length ? [plantText(planted)] : []),
     NOT_CHECKED,
-  ], false, woods);
+  ];
+  return { body, rows, notes, woods: existing(woods) };
 }

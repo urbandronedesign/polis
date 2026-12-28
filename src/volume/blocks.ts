@@ -6,6 +6,7 @@
  */
 
 import { signedArea, type Pt } from './frame';
+import { riseOf, type Pitch } from './pitch';
 import { areaOutsideAll, inside, moveWall, overlapArea, ringsCross, subtract, translate, unionArea } from './shape';
 
 export interface Block {
@@ -18,20 +19,60 @@ export interface Block {
   from: number;
   levels: number;
   floorH: number;
+  /** Volumes with the same number are picked and moved together. Absent: alone. */
+  group?: number;
+  /** A sloped roof over the last floor (pitch.ts). Absent: flat. */
+  roof?: Pitch;
 }
 
 export const MAX_LEVELS = 20;
+/** What a .polis file accepts (project/file.ts reads with the same figures): beyond, a drawing could be saved and never opened again. */
+export const LIMITS = { volumes: 500, corners: 1000, courtyards: 100, /** Metres from the parcel. */ far: 5000, /** Metres above the ground. */ high: 500, /** Corners of the whole drawing: about 1.3 MB of the 2 MB of a file. */ all: 30_000 } as const;
 const NEAR = 0.02;
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 
 export const ringsOf = (b: Block): Pt[][] => [b.outline, ...b.holes];
+/** Top of the walls. A sloped roof stands above: `summitOf`. */
 export const topOf = (b: Block): number => mm(b.from + b.levels * b.floorH);
+export const summitOf = (b: Block): number => mm(topOf(b) + riseOf(b));
+/** The same with a flat roof. */
+export const bare = ({ roof: _, ...b }: Block): Block => b;
 export const areaOf = (b: Block): number => ringsOf(b).reduce((s, r) => s + signedArea(r), 0);
 export const allRings = (blocks: Block[]): Pt[][] => blocks.flatMap(ringsOf);
 export const byId = (blocks: Block[], id: number): Block | undefined => blocks.find((b) => b.id === id);
 
+/** Why these volumes cannot be kept, in words; null when they can. Those already in `was` are not looked at again. */
+export function refusal(blocks: Block[], was: Block[] = []): string | null {
+  if (blocks.length > LIMITS.volumes && blocks.length > was.length) return `Trop de volumes : ${LIMITS.volumes} au plus dans un dessin.`;
+  const known = new Set(was);
+  let corners = 0;
+  for (const b of blocks) {
+    const rings = ringsOf(b);
+    for (const r of rings) corners += r.length;
+    if (known.has(b)) continue;
+    if (riseOf(b) > 30) return 'Toit trop haut : 30 m au plus de l’égout au faîtage. Réduisez l’angle ou la hauteur du toit.';
+    if (!(b.from >= 0 && b.from <= LIMITS.high)) return `Trop haut : un volume part à ${LIMITS.high} m du sol au plus.`;
+    if (!(Number.isInteger(b.levels) && b.levels >= 1 && b.levels <= MAX_LEVELS && b.floorH >= 2 && b.floorH <= 8)) return `Des étages de 2 à 8 m, ${MAX_LEVELS} au plus.`;
+    if (rings.length - 1 > LIMITS.courtyards || rings.some((r) => r.length < 3 || r.length > LIMITS.corners)) return 'Forme trop compliquée pour être enregistrée.';
+    if (!rings.every((r) => r.every((p) => Math.abs(p[0]) <= LIMITS.far && Math.abs(p[1]) <= LIMITS.far))) return `Trop loin : le dessin tient à moins de ${LIMITS.far / 1000} km de la parcelle.`;
+  }
+  return corners > LIMITS.all && corners > was.reduce((s, b) => s + ringsOf(b).reduce((n, r) => n + r.length, 0), 0) ? 'Dessin trop compliqué pour être enregistré : trop d’angles.' : null;
+}
+
 const newId = (blocks: Block[]) => Math.max(0, ...blocks.map((b) => b.id)) + 1;
-const overlap = (a: Block, b: Block) => overlapArea(ringsOf(a), ringsOf(b)) > 0.05;
+/** Do their boxes overlap? Most pairs do not: no need of the exact area. */
+const boxes = new WeakMap<Pt[], [number, number, number, number]>();
+const boxOf = (r: Pt[]) => {
+  let b = boxes.get(r);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of r) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
+    boxes.set(r, b);
+  }
+  return b;
+};
+const apart = (a: Block, b: Block) => { const [p, q] = [boxOf(a.outline), boxOf(b.outline)]; return p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1]; };
+const overlap = (a: Block, b: Block) => !apart(a, b) && overlapArea(ringsOf(a), ringsOf(b)) > 0.05;
 const swap = (blocks: Block[], id: number, ...by: Block[]) => blocks.flatMap((b) => (b.id === id ? by : [b]));
 
 /** Blocks standing on this one, and those standing on them. */
@@ -77,8 +118,8 @@ export function carve(blocks: Block[], shape: Pt[][], bottom: number, top: numbe
     const pieces = subtract(ringsOf(b), shape);
     const [k0, k1] = [cut[0], cut[cut.length - 1] + 1];
     const parts: Omit<Block, 'id'>[] = [
-      ...(k0 > 0 ? [{ ...b, levels: k0 }] : []),
-      ...pieces.map((p) => ({ ...p, from: mm(b.from + k0 * b.floorH), levels: k1 - k0, floorH: b.floorH })),
+      ...(k0 > 0 ? [{ ...bare(b), levels: k0 }] : []),
+      ...pieces.map((p) => ({ ...(k1 < b.levels ? bare(b) : b), ...p, from: mm(b.from + k0 * b.floorH), levels: k1 - k0, floorH: b.floorH })),
       ...(k1 < b.levels ? [{ ...b, from: mm(b.from + k1 * b.floorH), levels: b.levels - k1 }] : []),
     ];
     out = out.concat(parts.map((p, i) => ({ ...p, id: i ? id++ : b.id })));
@@ -110,8 +151,8 @@ export function isolate(blocks: Block[], id: number, level: number): Block[] {
   if (!b || b.levels === 1 || level < 0 || level >= b.levels) return blocks;
   const next = newId(blocks);
   const parts: Block[] = [];
-  if (level > 0) parts.push({ ...b, id: next, levels: level });
-  parts.push({ ...b, from: mm(b.from + level * b.floorH), levels: 1 });
+  if (level > 0) parts.push({ ...bare(b), id: next, levels: level });
+  parts.push({ ...(level < b.levels - 1 ? bare(b) : b), from: mm(b.from + level * b.floorH), levels: 1 });
   if (level < b.levels - 1) parts.push({ ...b, id: next + 1, from: mm(b.from + (level + 1) * b.floorH), levels: b.levels - level - 1 });
   return swap(blocks, id, ...parts);
 }
@@ -148,20 +189,28 @@ export function remove(blocks: Block[], id: number): Block[] {
   return blocks.filter((o) => o.id !== id).map((o) => (carried.has(o.id) ? { ...o, from: mm(o.from - b.levels * b.floorH) } : o));
 }
 
+/** A volume that something stands on is flat: its slope goes when another is drawn or put on it. */
+export function settle(blocks: Block[]): Block[] {
+  const under = (b: Block) => !!b.roof && blocks.some((o) => o !== b && Math.abs(o.from - topOf(b)) < NEAR && overlap(o, b));
+  return blocks.some(under) ? blocks.map((b) => (under(b) ? bare(b) : b)) : blocks;
+}
+
 /**
  * A drag is recomputed from the volumes as they were when it began. Meanwhile something else may have changed
  * another volume (the assistant, the other view): the drag only brings what is its own, and leaves the rest as it is now.
  */
-export function ownChange(start: Block[]): (now: Block[], next: Block[]) => { blocks: Block[]; mixed: boolean } {
+export function ownChange(start: Block[]): ((now: Block[], next: Block[]) => { blocks: Block[]; mixed: boolean }) & { /** The model did not take the last answer: the drawing is as it was. */ refused(): void } {
   /** Volumes this drag has changed, made or removed, at any moment. */
   const own = new Set<number>();
   /** Removed by someone else while the drag went on: they do not come back. */
   const lost = new Set<number>();
   /** What this drag last left in the drawing. */
   let left = start;
+  let kept0 = start;
   /** A volume made by the drag may find its number taken. */
   const renamed = new Map<number, number>();
-  return (now, next) => {
+  const change = (now: Block[], next: Block[]) => {
+    kept0 = left;
     for (const b of left) if (!byId(now, b.id)) lost.add(b.id);
     for (const b of start) if (byId(next, b.id) !== b) own.add(b.id);
     for (const b of next) {
@@ -178,6 +227,7 @@ export function ownChange(start: Block[]): (now: Block[], next: Block[]) => { bl
     left = [...now.filter((b) => !own.has(b.id) || byId(kept, b.id)).map((b) => (own.has(b.id) ? byId(kept, b.id)! : b)), ...kept.filter((b) => !byId(now, b.id))];
     return { blocks: left, mixed };
   };
+  return Object.assign(change, { refused() { left = kept0; } });
 }
 
 export interface Floor {

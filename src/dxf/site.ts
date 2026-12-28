@@ -9,7 +9,9 @@
  */
 
 import { allRings, areaOf, ringsOf, topOf } from '../volume/blocks';
+import { pitchTriangles } from '../volume/pitch-geo';
 import type { Frame, Pt } from '../volume/frame';
+import { plantsOf, sizeOf, standing } from '../volume/plant';
 import { floorAreaOf, footprintOf, heightOf, type Project } from '../volume/model';
 import { subtract } from '../volume/shape';
 import { groundAt, type Neighbour, type Site3D } from '../volume/site3d';
@@ -47,6 +49,8 @@ export const LAYERS = {
   projectYard: { name: 'Projet - cours 2D', color: 4 },
   projectVolume: { name: 'Projet - volume 3D', color: 5 },
   projectFloors: { name: 'Projet - planchers 3D', color: 5 },
+  plants: { name: 'Projet - arbres plantés 2D', color: 3 },
+  plantVolumes: { name: 'Projet - arbres plantés 3D', color: 3 },
   marks: { name: 'Repères - origine et nord', color: 7 },
   info: { name: 'Informations et sources', color: 7 },
 } satisfies Record<string, Layer>;
@@ -56,6 +60,24 @@ const n = (v: number, d = 2) => v.toFixed(d).replace('.', ',');
 const MAX_NEIGHBOURS = 3000;
 
 export const dxfName = (parcelId: string): string => `polis-${parcelId.replace(/[^\w-]+/g, '-')}.dxf`;
+
+/** Triangles as one object with shared corners. */
+function welded(tri: Float32Array, place: (p: Pt) => Pt): { pts: P3[]; faces: number[][] } {
+  const [pts, known]: [P3[], Map<string, number>] = [[], new Map()];
+  const at = (i: number) => {
+    const key = [0, 1, 2].map((k) => tri[i + k].toFixed(3)).join();
+    const had = known.get(key);
+    if (had !== undefined) return had;
+    known.set(key, pts.length);
+    return pts.push([...place([tri[i], tri[i + 1]]), tri[i + 2]]) - 1;
+  };
+  const faces: number[][] = [];
+  for (let i = 0; i < tri.length; i += 9) {
+    const f = [at(i), at(i + 3), at(i + 6)];
+    if (new Set(f).size === 3) faces.push(f);
+  }
+  return { pts, faces };
+}
 
 export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSite): string {
   const { neighbours, ground } = site;
@@ -124,9 +146,33 @@ export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSit
   }
   for (const b of blocks) {
     const [ring, ...holes] = ringsOf(b).map(at);
-    const { pts, faces } = solid(ring, holes, b.from, topOf(b));
+    const { pts, faces } = b.roof ? welded(pitchTriangles(b, 0, 0, true), put.place) : solid(ring, holes, b.from, topOf(b));
     dxf.faces(L.projectVolume, pts, faces);
     for (let k = 0; k <= b.levels; k++) for (const r of [ring, ...holes]) dxf.polyline(L.projectFloors, r, b.from + k * b.floorH);
+  }
+
+  // --- the student's trees: crown and trunk on the plan, a simple shape in 3D ------
+  const plants = standing(plantsOf(project), blocks);
+  for (const p of plants) {
+    const { height, crown } = sizeOf(p);
+    const z = ground ? groundAt(ground, p.at) - baseZ : 0;
+    const around = (r: number, k = 16): Pt[] => at(Array.from({ length: k }, (_, i): Pt => [p.at[0] + r * Math.cos((2 * Math.PI * i) / k), p.at[1] + r * Math.sin((2 * Math.PI * i) / k)]));
+    dxf.polyline(L.plants, around(crown / 2, 32));
+    dxf.polyline(L.plants, around(0.2, 8));
+    const c = put.place(p.at);
+    const low = z + height * 0.28;
+    dxf.line(L.plantVolumes, [...c, z], [...c, low]);
+    // Two poles and three rings of eight corners.
+    const [k, up] = [8, height * 0.72];
+    const rows: [number, number][] = [[0.7, 0.15], [1, 0.5], [0.7, 0.85]];
+    const pts: P3[] = [[...c, low], ...rows.flatMap(([r, h]) => around((r * crown) / 2, k).map((q): P3 => [...q, low + h * up])), [...c, low + up]];
+    const faces: number[][] = [];
+    for (let i = 0; i < k; i++) {
+      const j = (i + 1) % k;
+      faces.push([0, 1 + j, 1 + i], [1 + 3 * k, 1 + 2 * k + i, 1 + 2 * k + j]);
+      for (const r of [0, 1]) faces.push([1 + r * k + i, 1 + r * k + j, 1 + (r + 1) * k + j], [1 + r * k + i, 1 + (r + 1) * k + j, 1 + (r + 1) * k + i]);
+    }
+    dxf.faces(L.plantVolumes, pts, faces);
   }
 
   // --- origin, norths, notes -------------------------------------------------
@@ -175,6 +221,8 @@ export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSit
     blocks.length
       ? `Projet : hauteur ${n(heightOf(project))} m, emprise ${n(footprintOf(project), 1)} m², planchers ${n(floorAreaOf(project), 1)} m², volumes ${n(area, 0)} m³. Surfaces brutes du dessin.`
       : 'Projet : aucun volume dessiné.',
+    ...(blocks.some((b) => b.roof) ? ['Toit en pente : hauteur au faîtage ; volume (m³) et planchers comptés jusqu’à l’égout, sans les combles.'] : []),
+    ...(plants.length ? [`Arbres plantés par l’auteur du projet : ${plants.length}, forme simplifiée${plants.some((p) => p.h === undefined || p.d === undefined) ? ' ; taille supposée quand elle n’a pas été donnée' : ''}. Les arbres existants ne sont pas dans ce fichier.`] : []),
     'Volume non vérifié au PLU. Document d’étude, sans valeur juridique.',
   ];
   notes.forEach((t, i) => { if (t) dxf.text(L.info, [west + 30, south - 12 - i * 4], 2, t); });

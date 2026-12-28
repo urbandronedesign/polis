@@ -11,7 +11,7 @@ import { checkScan } from './check';
 import { MAX_CROPS, MAX_POINTS, pack, shownBy, wrong, type Crop } from './crops';
 import { ScanError, type Loaded, type SplatEngine } from './engine';
 import { createHandles, type Mode } from './handles';
-import { builtCells, extentOf, guessUp, isSure, motion, oddSize, placed, scaleFor, SCALE, settle, showsBuilding, UPS, type Place, type Up, type V3 } from './place';
+import { builtCells, extentOf, firstScale, guessUp, isSure, motion, oddSize, placed, scaleFor, SCALE, settle, showsBuilding, UPS, type Place, type Up, type V3 } from './place';
 import { createPlanCrops, type PlanView } from './plan-crops';
 import { createQuality } from './quality';
 import { LEVELS, storeAside, storedAside, storedScan, storeScan, type Level, type SavedScan } from './saved';
@@ -182,11 +182,9 @@ export function scanSection({ stage, plan, parcel, parcelId, ground, showPlan, o
       doubt = '';
       if (waiting) scan = { ...waiting, file };
       else {
-        const up = guessUp(loaded.sample);
-        const { foot } = extentOf(loaded.sample, up);
         const g = ground();
         scan = {
-          file, source: '', date: '', place: { up, foot, at: [0, 0], z: g ? groundAt(g, [0, 0]) : stage.datum(), turn: 0, north: 0, east: 0, scale: 1 },
+          file, source: '', date: '', place: firstPlace(loaded.sample),
           // Crops belong to the site: a better scan of the same place keeps them.
           crops: how === 'anew' ? [] : (scan?.crops ?? []), visible: true, opacity: 1, level: scan?.level ?? 'auto', hideBlocks: scan?.hideBlocks ?? false,
         };
@@ -479,7 +477,9 @@ export function scanSection({ stage, plan, parcel, parcelId, ground, showPlan, o
     syncs.push(() => {
       const s = extentOfNow().map((v) => v * p().scale) as V3;
       size.textContent = `${s.map((v) => fr(v, v < 10 ? 1 : 0)).join(' × ')} m`;
-      const why = oddSize(s);
+      const guess = firstScale(extentOfNow());
+      const why = guess !== 1 && p().scale === guess
+        ? `Ce fichier n’indique pas de taille réelle : Polis l’a agrandi ${fr(guess, guess < 10 ? 1 : 0)} fois pour qu’on le voie. Donnez une longueur connue.` : oddSize(s);
       odd.hidden = !why;
       oddText.textContent = why ?? '';
     });
@@ -564,11 +564,15 @@ export function scanSection({ stage, plan, parcel, parcelId, ground, showPlan, o
     status.textContent = next ? (next.sure ? '' : 'Posé au mieux : hauteur incertaine, vérifiez.') : ground() ? 'Hauteur du sol introuvable dans ce scan : réglez « Pied du scan ».' : 'Terrain IGN non reçu : réglez « Pied du scan ».';
     if (next) change({ place: next.place });
   }
+  function firstPlace(sample: Float32Array): Place {
+    const up = guessUp(sample);
+    const { foot, size } = extentOf(sample, up);
+    const g = ground();
+    return { up, foot, at: [0, 0], z: g ? groundAt(g, [0, 0]) : stage.datum(), turn: 0, north: 0, east: 0, scale: firstScale(size) };
+  }
   function reset(): void {
     if (!shown) return;
-    const up = guessUp(shown.loaded.sample);
-    const g = ground();
-    const first: Place = { up, foot: extentOf(shown.loaded.sample, up).foot, at: [0, 0], z: g ? groundAt(g, [0, 0]) : stage.datum(), turn: 0, north: 0, east: 0, scale: 1 };
+    const first = firstPlace(shown.loaded.sample);
     const place = trusted(first) ?? first;
     const said = doubt;
     change({ place });

@@ -1,8 +1,12 @@
 /** 2D plan (SVG, metres, north up). Reads the model; edits go back through it. */
 
-import { byId, ownChange, pushWall, ringsOf, shift, type Block } from './blocks';
+import { byId, ownChange, pushWall, ringsOf, type Block } from './blocks';
 import { isTouch, leapt, path, rests, slop } from '../ui/touch';
 import { edge } from './shape';
+import { moveBy } from './edits';
+import { filetKindOf, filetLine } from './filets';
+import { togglePick } from './commands';
+import { idsOf } from './ops';
 import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
 import type { Site3D } from './site3d';
@@ -10,20 +14,30 @@ import type { SunGrid } from './sunhours';
 import { modelLayers, projectLayers, type DrawnModel, shadeGroup, siteLayers } from './drawings';
 import type { Decor, Tree } from './maquette';
 import type { Solid } from './shade';
-import { axes, type Cut } from './section';
+import { axes, crossings, type Cut } from './section';
 import { keyOf, treeMarks } from './tree-draw';
+import { coveredBy, plantsOf, sizeOf } from './plant';
+import { planterOf } from './plant-tool';
+import { lieOf } from './pitch';
 
 /** What the plan masse needs besides the project. */
 export interface PlanArt { solids: Solid[]; decor: Decor; trees: Tree[]; sun: [number, number, number]; models: DrawnModel[]; codes: Map<string, string>; pick: string | null; winter: boolean; roots: boolean }
 
 export interface PlanData {
   parcel: Pt[];
+  /** Every ring of it: its other parts, and other people's land inside. */
+  land?: Pt[][];
   site: Site3D | null;
   filets: { line: Pt[]; name: string }[];
+  /** « Plusieurs » is on: a volume touched is added to those picked. */
+  many?(): boolean;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = (n: number) => n.toFixed(2).replace('.', ',');
+
+/** Pixels: under this, the gaps of the finest line (hachure, a third of its width) close up. */
+export const FILET_PX = 5;
 
 export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHover: (p: Pt | null, x: number, y: number) => void) {
   const svg = document.createElementNS(NS, 'svg');
@@ -61,6 +75,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     }
   }
   host.append(svg);
+  const planter = planterOf(model);
 
   let map: { grid: SunGrid; url: string } | null = null;
   let look: PlanArt | null = null;
@@ -86,7 +101,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     if (!artOn() || !look!.codes.size) return;
     for (const t of look!.trees) {
       const [x, y] = [X(t.at), Y(t.at)];
-      if (!t.crown || t.crown.radius * scale < 20 || x < 0 || y < 0 || x > w || y > h || (look!.pick && keyOf(t) !== look!.pick)) continue;
+      if (t.planted || !t.crown || t.crown.radius * scale < 20 || x < 0 || y < 0 || x > w || y > h || (look!.pick && keyOf(t) !== look!.pick)) continue;
       add(back, 'text', { x, y: y - 6, class: 'p-note p-tree' }, look!.codes.get(keyOf(t)) ?? '');
     }
   }
@@ -125,12 +140,18 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       const d = [b.ring, ...b.holes].map((r) => `M${pts(r)}Z`).join('');
       add(back, 'path', { d, 'fill-rule': 'evenodd', class: b.onParcel ? 'p-existing' : 'p-neighbour' });
     }
+    for (const r of data.land ?? []) if (r !== data.parcel) add(back, 'polygon', { points: pts(r), class: 'p-parcel bare' });
     add(back, 'polygon', { points: pts(data.parcel), class: map || artOn() ? 'p-parcel bare' : 'p-parcel' });
     for (const f of data.filets) {
       if (f.line.length < 2) continue;
-      add(back, 'polyline', { points: pts(f.line), class: 'p-filet' });
+      const kind = filetKindOf(f.name);
+      const far = f.line.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - f.line[i][0], p[1] - f.line[i][1]), 0) * scale;
+      const l = kind && filetLine(kind, FILET_PX, far);
+      add(back, 'polyline', { points: pts(f.line), class: 'p-filet under', 'stroke-width': (l?.width ?? 8) + 3 });
+      add(back, 'polyline', { points: pts(f.line), class: 'p-filet', 'stroke-width': l?.width ?? 8, 'stroke-linecap': l?.cap ?? 'butt', ...(l?.dash ? { 'stroke-dasharray': l.dash.map((v) => +v.toFixed(2)).join(' ') } : {}) });
+      if (!l) add(back, 'polyline', { points: pts(f.line), class: 'p-filet under', 'stroke-width': 4 }); // hollow: like none of the plan's lines
       const m: Pt = [(f.line[0][0] + f.line[f.line.length - 1][0]) / 2, (f.line[0][1] + f.line[f.line.length - 1][1]) / 2];
-      add(back, 'text', { x: X(m), y: Y(m) + 16, class: 'p-note' }, `filet ${f.name}`);
+      add(back, 'text', { x: X(m), y: Y(m) + 16, class: 'p-note' }, kind ? `filet ${f.name}` : `filet ? ${f.name}`);
     }
     drawCodes();
     // Scale bar
@@ -139,6 +160,40 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     add(back, 'text', { x: 14, y: h - 24, class: 'p-note start' }, `${m} m`);
     add(back, 'path', { d: `M${w - 24} 38l6 -20l6 20l-6 -4z`, class: 'p-north' });
     add(back, 'text', { x: w - 18, y: 52, class: 'p-note' }, 'N');
+  }
+
+  /** Ridge, and an arrow the way the water runs, with the angle. */
+  function drawRoof(b: Block): void {
+    const l = lieOf(b.outline, b.roof!);
+    const { d } = l;
+    const across: Pt = [-d[1], d[0]];
+    const o: Pt = [l.mid * d[0], l.mid * d[1]];
+    const inner = crossings(ringsOf(b), o, across);
+    if (!inner.length) return;
+    const on = ([t0, t1]: [number, number], s = 0): [Pt, Pt] => [t0, t1].map((t): Pt => [o[0] + t * across[0] + s * d[0], o[1] + t * across[1] + s * d[1]]) as [Pt, Pt];
+    if (b.roof!.slopes === 2) for (const span of inner) { const [p, q] = on(span); add(front, 'line', { x1: X(p), y1: Y(p), x2: X(q), y2: Y(q), class: 'p-ridge' }); }
+    const [t0, t1] = [...inner].sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
+    const c = on([(t0 + t1) / 2, 0])[0];
+    const long = Math.min(26, ((l.hi - l.lo) * scale) / 3);
+    if (long < 10) return;
+    for (const way of b.roof!.slopes === 2 ? [1, -1] : [1]) {
+      const v: Pt = [d[0] * way, -d[1] * way];
+      const [x, y] = [X(c) + v[0] * 5, Y(c) + v[1] * 5];
+      const tip: Pt = [x + v[0] * long, y + v[1] * long];
+      add(front, 'path', { d: `M${x} ${y}L${tip[0]} ${tip[1]}M${tip[0] - v[0] * 6 - v[1] * 4} ${tip[1] - v[1] * 6 + v[0] * 4}L${tip[0]} ${tip[1]}L${tip[0] - v[0] * 6 + v[1] * 4} ${tip[1] - v[1] * 6 - v[0] * 4}`, class: 'p-ridge' });
+    }
+    add(front, 'text', { x: X(c) + across[0] * 14, y: Y(c) - across[1] * 14 + 4, class: 'p-note' }, `${Math.round(l.angle)}°`);
+  }
+
+  /** The student's own trees, whatever the style: double ring, cross at the trunk. Under a volume: dashed, still there to be moved. */
+  function drawPlants(): void {
+    for (const t of plantsOf(model.project)) {
+      const [x, y, r] = [X(t.at), Y(t.at), Math.max(5, (sizeOf(t).crown / 2) * scale)];
+      const k = `p-plant${coveredBy(t.at, model.project.blocks) ? ' covered' : ''}${planter.on && planter.picked === t.id ? ' on' : ''}`;
+      add(front, 'circle', { cx: x, cy: y, r, class: k });
+      if (r > 9) add(front, 'circle', { cx: x, cy: y, r: r - 3, class: `${k} inner` });
+      add(front, 'path', { d: `M${x - 4} ${y}h8M${x} ${y - 4}v8`, class: `${k} inner` });
+    }
   }
 
   function drawFront(): void {
@@ -156,12 +211,14 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     // Lower volumes first, so the ones on top stay reachable.
     const s = model.selected;
     for (const b of [...p.blocks].sort((a, c) => a.from - c.from)) {
-      const active = s ? s.block === b.id : p.blocks.length === 1;
+      const active = s ? idsOf(s).includes(b.id) : p.blocks.length === 1;
       add(front, 'path', { d: ringsOf(b).map((r) => `M${pts(r)}Z`).join(''), 'fill-rule': 'evenodd', class: `p-building${active ? '' : ' dim'}${artOn() ? ' over' : ''}`, 'data-body': b.id });
+      if (b.roof) drawRoof(b);
       ringsOf(b).forEach((r, ring) => r.forEach((_, i) => {
         const e = edge(r, i);
         const at = { x1: X(e.a), y1: Y(e.a), x2: X(e.b), y2: Y(e.b) };
         const on = active && s?.wall === i && (s.ring ?? 0) === ring;
+        if (active && s?.corner === i && (s.ring ?? 0) === ring) add(front, 'circle', { cx: X(e.a), cy: Y(e.a), r: 6, class: 'p-corner' });
         add(front, 'line', { ...at, class: on ? 'p-wall on' : 'p-wall' });
         add(front, 'line', { ...at, class: 'p-grab', 'data-block': b.id, 'data-ring': ring, 'data-wall': i });
         if (active && e.len * scale > 34) {
@@ -170,6 +227,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
         }
       }));
     }
+    drawPlants();
   }
 
   function fit(): void {
@@ -196,18 +254,54 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   // --- pointer ---------------------------------------------------------------
   let move: ((e: PointerEvent) => void) | null = null;
   /** What a press is on: the attributes of the drawing, or what is nearest to a finger. */
-  type Grip = { cut?: string; side?: string; block?: string; ring?: string; wall?: string; body?: string };
+  type Grip = { cut?: string; side?: string; block?: string; ring?: string; wall?: string; body?: string; plant?: string };
   let owner: number | null = null;
   let letGo: (() => void) | null = null;
+  /** « Planter »: where a press on free ground began. A tree is planted there if it lifts without having moved. */
+  let seed: Pt | null = null;
+
+  /** Why a pull goes no further. */
+  const why = document.createElement('p');
+  why.className = 'vw-planwhy';
+  why.setAttribute('role', 'status');
+  why.hidden = true;
+  host.append(why);
+  function say(text: string | null): void {
+    why.hidden = !text;
+    if (text && why.textContent !== text) why.textContent = text;
+  }
 
   function begin(e: PointerEvent, t: Grip): void {
     const from = world(e);
     const start = model.project.blocks;
     const mine = ownChange(start);
     /** Only what this drag moves; what changed elsewhere meanwhile stays. */
-    const live = (next: Block[]) => model.drag({ blocks: mine(model.project.blocks, next).blocks });
+    const live = (next: Block[]) => {
+      if (model.drag({ blocks: mine(model.project.blocks, next).blocks })) return say(null);
+      mine.refused();
+      say(model.why());
+    };
     const on = t.wall ? t.block : t.body;
-    if (on && model.isHeld(Number(on))) return;
+    say(null);
+    if (t.plant) {
+      const held = planter.grab(Number(t.plant), isTouch(e));
+      if (!held) return say('Cet arbre est déjà tenu.');
+      owner = e.pointerId;
+      letGo = held.end;
+      const [x0, y0] = [e.clientX, e.clientY];
+      let going = false;
+      move = (m) => {
+        // The hand trembles before a click.
+        if (!going && Math.hypot(m.clientX - x0, m.clientY - y0) < slop(m)) return;
+        going = true;
+        const q = world(m);
+        say(held.to([held.from[0] + q[0] - from[0], held.from[1] + q[1] - from[1]]));
+      };
+      return;
+    }
+    if (on && model.isHeld(Number(on))) return say('Ce volume est déjà tenu.');
+    const adds = !t.cut && (e.shiftKey || !!data.many?.());
+    if (adds && t.wall) t = { body: t.block };
     owner = e.pointerId;
     if (on) letGo = model.hold(Number(on), isTouch(e));
     if (t.cut && cut) {
@@ -236,17 +330,27 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
         const d = (q[0] - from[0]) * out[0] + (q[1] - from[1]) * out[1];
         const next = pushWall(start, block, ring, wall, Math.round(d * 20) / 20);
         if (next) live(next);
+        else say('Impossible : la forme se croiserait, ou un mur ferait moins de 0,50 m.');
       };
     } else if (t.body) {
       const block = Number(t.body);
-      model.select({ block });
+      const s = model.selected;
+      // Maj + click adds a volume, or takes it out; one of several picked moves them all.
+      const many = s && s.wall === undefined && s.corner === undefined ? idsOf(s) : [];
+      if (adds) {
+        togglePick(model, block);
+        return stop();
+      }
+      if (!many.includes(block)) model.select({ block });
+      const ids = idsOf(model.selected);
       move = (m) => {
         const q = world(m);
-        live(shift(start, block, q[0] - from[0], q[1] - from[1]));
+        live(moveBy(start, ids, q[0] - from[0], q[1] - from[1]));
       };
     } else {
       const c = [cx, cy];
       const [x0, y0] = [e.clientX, e.clientY];
+      if (planter.on && (isTouch(e) || e.button === 0)) seed = [x0, y0];
       move = (m) => {
         cx = c[0] - (m.clientX - x0) / scale;
         cy = c[1] + (m.clientY - y0) / scale;
@@ -255,8 +359,13 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       };
     }
   }
+  /** The press that lifts here was a tap on free ground. */
+  function sow(e: PointerEvent): void {
+    if (seed && Math.hypot(e.clientX - seed[0], e.clientY - seed[1]) < slop(e)) say(planter.plant(world(e)));
+  }
   const stop = () => {
     move = null;
+    seed = null;
     owner = null;
     letGo?.();
     letGo = null;
@@ -268,9 +377,15 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   let tap: { at: Pt; grip: Grip } | null = null;
   let pinch: { ids: [number, number]; ground: Pt; apart: number; scale: number } | null = null;
   const REACH = 22;
+  /** « Planter » is on: only planted trees can be taken; the rest is ground. */
+  function plantAt(e: PointerEvent, reach: number): Grip {
+    const id = planter.at(world(e), reach / scale);
+    return id === null ? {} : { plant: String(id) };
+  }
   /** What is under a finger, 22 px around: a line is thinner than a fingertip. */
   function gripAt(e: PointerEvent): Grip {
     const own = (e.target as SVGElement).dataset as Grip;
+    if (planter.on) return plantAt(e, REACH);
     if (own.cut || own.side) return own;
     const p = world(e);
     /** Pixels from the finger to a line. */
@@ -320,6 +435,8 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     drawBack();
     drawFront();
   }
+  /** Decided when the finger lifts: a second one may come for the view. */
+  const waitsForTap = (g: Grip) => !!g.side || (!g.cut && !!(g.body ?? g.wall) && !!data.many?.());
   function touchDown(e: PointerEvent): void {
     // A palm that rests is not a finger: whoever draws beside it is alone.
     for (const id of [...fingers.keys()]) {
@@ -334,7 +451,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     if (fingers.size === 1) {
       tap = { at: [e.clientX, e.clientY], grip: gripAt(e) };
       // A limit of the parcel is ticked by a tap, once it is sure to be one.
-      if (!tap.grip.side) begin(e, tap.grip);
+      if (!waitsForTap(tap.grip)) begin(e, tap.grip);
       return;
     }
     // Something already being pulled goes on alone.
@@ -358,8 +475,8 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch) return movePinch();
     if (tap && Math.hypot(e.clientX - tap.at[0], e.clientY - tap.at[1]) >= slop(e)) {
-      const { cut: c, side, wall, body } = tap.grip;
-      panning = !(c || side || wall || body);
+      const { cut: c, side, wall, body, plant } = tap.grip;
+      panning = !(c || side || wall || body || plant);
       tap = null;
       onHover(null, 0, 0);
     }
@@ -369,12 +486,15 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     fingers.delete(e.pointerId);
     if (pinch?.ids.includes(e.pointerId)) pinch = null;
     if (tap && !lost && !fingers.size) {
-      if (tap.grip.side) begin(e, tap.grip);
+      if (waitsForTap(tap.grip)) begin(e, tap.grip);
       // Reads what a mouse reads by passing over it.
       const b = svg.getBoundingClientRect();
       onHover(world(e), e.clientX - b.left, e.clientY - b.top);
     }
-    if (owner === e.pointerId) stop();
+    if (owner === e.pointerId) {
+      if (!lost && !fingers.size) sow(e);
+      stop();
+    }
     if (!fingers.size) { tap = null; panning = false; }
   }
 
@@ -382,7 +502,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     if (!isTouch(e) && owner !== null) return;
     svg.setPointerCapture(e.pointerId);
     if (isTouch(e)) touchDown(e);
-    else begin(e, (e.target as SVGElement).dataset as Grip);
+    else begin(e, planter.on ? plantAt(e, 10) : (e.target as SVGElement).dataset as Grip);
   });
   svg.addEventListener('pointermove', (e) => {
     if (isTouch(e)) return touchMove(e);
@@ -393,7 +513,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   });
   // A finger that lifts leaves too: what it read stays until the next touch.
   svg.addEventListener('pointerleave', (e) => { if (!isTouch(e)) onHover(null, 0, 0); });
-  svg.addEventListener('pointerup', (e) => { if (isTouch(e)) touchUp(e); else if (owner === null || owner === e.pointerId) stop(); });
+  svg.addEventListener('pointerup', (e) => { if (isTouch(e)) touchUp(e); else if (owner === null || owner === e.pointerId) { sow(e); stop(); } });
   svg.addEventListener('pointercancel', (e) => { if (isTouch(e)) touchUp(e, true); else stop(); });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -405,6 +525,12 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     drawBack();
     drawFront();
   }, { passive: false });
+
+  const unplant = planter.subscribe(() => {
+    svg.classList.toggle('planting', planter.on);
+    if (!planter.on) say(null);
+    drawFront();
+  });
 
   return {
     update() { drawArt(); drawFront(); },
@@ -460,6 +586,6 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       const [x, y] = s.split(',').map(Number);
       return [(x - w / 2) / scale + cx, (h / 2 - y) / scale + cy];
     }),
-    dispose() { resize.disconnect(); svg.remove(); },
+    dispose() { unplant(); resize.disconnect(); svg.remove(); why.remove(); },
   };
 }

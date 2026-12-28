@@ -107,10 +107,12 @@ describe('distant blocks', () => {
   it('leaves out what the workshop already draws', () => {
     const b: Blocks = { ids: ['a', 'b', 'c'], from: [0, 3, 6, 9], position: new Float32Array(), index: new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]), flat: 0 };
     expect([...without(b, new Set(['b']))]).toEqual([0, 1, 2, 6, 7, 8]);
+    const at: Blocks = { ...b, position: new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, 0, 0]) };
+    expect([...without(at, new Set(['b']), 500)]).toEqual([6, 7, 8]);
   });
   it('opens the ground where the finer one lies', () => {
-    const covers = (inner: boolean, x: number, y: number) => {
-      const { position: p, index: i } = groundRing(null, inner);
+    const covers = (hole: number, x: number, y: number) => {
+      const { position: p, index: i } = groundRing(null, hole);
       for (let k = 0; k < i.length; k += 3) {
         const xs = [0, 1, 2].map((j) => p[i[k + j] * 3]);
         const ys = [0, 1, 2].map((j) => -p[i[k + j] * 3 + 2]);
@@ -118,6 +120,6 @@ describe('distant blocks', () => {
       }
       return false;
     };
-    expect([covers(true, 3, 3), covers(true, 195, 3), covers(true, 300, 3), covers(false, 3, 3), covers(true, 720, 3)]).toEqual([false, true, true, true, false]);
+    expect([covers(200, 3, 3), covers(200, 195, 3), covers(200, 300, 3), covers(0, 3, 3), covers(200, 720, 3), covers(500, 300, 3)]).toEqual([false, true, true, true, false, false]);
   });
 });

@@ -5,7 +5,7 @@ import { createTools, type Tool } from '../volume/tools3d';
 
 /** The drawing tools seen from straight above: a pixel is a metre. */
 function above(tool: Tool) {
-  const canvas = Object.assign(new EventTarget(), { style: { cursor: '' }, setPointerCapture() {} });
+  const canvas = Object.assign(new EventTarget(), { style: { cursor: '' }, setPointerCapture() {}, focus() {} });
   const model = createModel({ blocks: oneBlock([[0, 0], [10, 0], [10, 10], [0, 10]], 3, 3), baseZ: 0, testRule: false, testSides: [] });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 9, 10).toNonIndexed());
   mesh.position.set(5, 4.5, -5);

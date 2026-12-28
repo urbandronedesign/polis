@@ -4,7 +4,10 @@
  */
 
 import type { Pt } from './frame';
-import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, ringsOf, topOf, type Block } from './blocks';
+import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, refusal, ringsOf, settle, summitOf, topOf, type Block } from './blocks';
+import { withGroups } from './edits';
+import type { Variants } from './variants-part';
+import { followVariants, type Planted } from './plant';
 import { areaOutsideAll, setbackRegion, testSetback } from './shape';
 
 export interface Project {
@@ -16,6 +19,10 @@ export interface Project {
   testSides: number[];
   /** Neighbouring buildings taken away for the study (BD TOPO identifiers). */
   hidden?: string[];
+  /** The other variant (variants.ts). In memory only: it is kept and saved beside the drawing, never in it. */
+  variants?: Variants;
+  /** Trees planted by the student, for each variant (plant.ts). Kept beside the drawing too. */
+  plants?: Planted;
 }
 
 /** What is picked: a block, and possibly one of its floors and one wall of one of its rings. */
@@ -24,18 +31,26 @@ export interface Pick {
   level?: number;
   ring?: number;
   wall?: number;
+  /** One corner of that ring: an upright edge. */
+  corner?: number;
+  /** Other whole volumes picked with this one. */
+  also?: number[];
 }
 
 export interface Model {
   readonly project: Project;
   readonly selected: Pick | null;
-  /** One undoable step. Refused (false) when it changes or removes a volume a finger holds. */
+  /** One undoable step. Refused (false, and `why` says it) when it touches a volume a finger holds, or could not be saved and opened again. */
   edit(patch: Partial<Project>): boolean;
-  /** Live change during a drag; `endDrag` turns the whole drag into one step. */
-  drag(patch: Partial<Project>): void;
+  /** Live change during a drag; `endDrag` turns the whole drag into one step. Refused when it could not be saved. */
+  drag(patch: Partial<Project>): boolean;
+  /** Why the last change was refused, for people to read. */
+  why(): string;
   endDrag(): void;
   /** Keeps a live change without an undo step (values set by the app, not the user). */
   forgetDrag(): void;
+  /** A gesture given up: `back` is the drawing without it. Nothing is left to undo when nobody else drew meanwhile. */
+  dropDrag(back: Block[]): void;
   /** A finger, or the mouse, is on this volume; returns how to let go. */
   hold(block: number, finger?: boolean): () => void;
   /** A finger holds a volume: undo, redo and erase wait. A mouse cannot press a button while it drags. */
@@ -48,7 +63,8 @@ export interface Model {
   redo(): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
-  subscribe(fn: () => void): void;
+  /** Returns how to stop listening. */
+  subscribe(fn: () => void): () => void;
 }
 
 export { MAX_LEVELS };
@@ -69,7 +85,10 @@ export function createModel(initial: Project): Model {
   let before: Project | null = null;
   let past: Project[] = [];
   let future: Project[] = [];
-  const subs: (() => void)[] = [];
+  const subs = new Set<() => void>();
+  let no = '';
+  const HELD = 'Quelqu’un tient ce volume.';
+  const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : p.blocks ? refusal(p.blocks, project.blocks) : null);
   const holds = new Set<{ block: number; finger: boolean }>();
   const tell = () => subs.forEach((f) => f());
   const push = (p: Project) => {
@@ -82,31 +101,56 @@ export function createModel(initial: Project): Model {
     get selected() {
       const b = selected && byId(project.blocks, selected.block);
       if (!b) return null;
-      const { ring, wall, level } = selected!;
-      return (wall !== undefined && !(wall < (ringsOf(b)[ring ?? 0]?.length ?? 0))) || (level !== undefined && level >= b.levels) ? { block: b.id } : selected;
+      const { ring, wall, level, corner, also } = selected!;
+      const size = ringsOf(b)[ring ?? 0]?.length ?? 0;
+      if ((wall ?? corner ?? -1) >= size || (level !== undefined && level >= b.levels)) return { block: b.id };
+      const left = also?.filter((i) => byId(project.blocks, i));
+      return !also || left!.length === also.length ? selected : { block: b.id, ...(left!.length ? { also: left } : {}) };
     },
     edit(patch) {
       const next = patch.blocks;
-      if (next && model.busy() && project.blocks.some((b) => model.isHeld(b.id) && byId(next, b.id) !== b)) return false;
+      if (next && model.busy() && project.blocks.some((b) => model.isHeld(b.id) && byId(next, b.id) !== b)) { no = HELD; return false; }
+      const bad = unsaved(patch);
+      if (bad) { no = bad; return false; }
       model.endDrag();
       push(project);
-      project = { ...project, ...patch };
+      project = { ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) };
       tell();
       return true;
     },
     drag(patch) {
+      const bad = unsaved(patch);
+      if (bad) { no = bad; return false; }
       before ??= project;
       project = { ...project, ...patch };
       tell();
+      return true;
     },
     endDrag() {
       const from = before;
       before = null;
       if (!from || from === project) return;
+      // Brought back to where it was: nothing to undo.
+      if ((Object.keys({ ...from, ...project }) as (keyof Project)[]).every((k) => (k === 'blocks' ? project.blocks.length === from.blocks.length && project.blocks.every((b, i) => b === from.blocks[i]) : project[k] === from[k]))) {
+        project = from;
+        tell();
+        return;
+      }
       push(from);
+      const flat = settle(project.blocks);
+      if (flat !== project.blocks) project = { ...project, blocks: flat };
       tell(); // there is now something to undo
     },
     forgetDrag() { before = null; },
+    dropDrag(back) {
+      const from = before;
+      if (!from) return;
+      const same = back.length === from.blocks.length && back.every((b, i) => b === from.blocks[i]);
+      project = same ? from : { ...project, blocks: back };
+      if (same) before = null;
+      else model.endDrag();
+      tell();
+    },
     hold(block, finger = false) {
       const h = { block, finger };
       holds.add(h);
@@ -116,6 +160,11 @@ export function createModel(initial: Project): Model {
     busy: () => [...holds].some((h) => h.finger),
     isHeld: (block) => [...holds].some((h) => h.block === block || carriedBy(project.blocks, h.block).has(block)),
     select(w) {
+      if (w && w.wall === undefined && w.corner === undefined) {
+        const all = withGroups(project.blocks, [w.block, ...(w.also ?? [])]);
+        const { also: _, ...one } = w;
+        w = all.length > 1 ? { ...one, also: all.slice(1) } : one;
+      }
       if (JSON.stringify(w) === JSON.stringify(selected)) return;
       selected = w;
       tell();
@@ -142,12 +191,15 @@ export function createModel(initial: Project): Model {
     },
     canUndo: () => past.length > 0 && !model.busy(),
     canRedo: () => future.length > 0 && !model.busy(),
-    subscribe: (f) => void subs.push(f),
+    subscribe(f) { subs.add(f); return () => { subs.delete(f); }; },
+    why: () => no,
   };
   return model;
 }
 
-export const heightOf = (p: Project) => Math.max(0, ...p.blocks.map(topOf));
+/** To the ridge when a roof slopes. */
+export const heightOf = (p: Project) => Math.max(0, ...p.blocks.map(summitOf));
+export const eavesOf = (p: Project) => Math.max(0, ...p.blocks.map(topOf));
 /** Ground covered by the volumes, overhangs included. */
 export const footprintOf = (p: Project) => coverOf(p.blocks);
 export const floorAreaOf = (p: Project) => floorsOf(p.blocks).reduce((s, f) => s + f.area, 0);

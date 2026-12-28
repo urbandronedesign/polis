@@ -30,8 +30,31 @@ export function isValid(r: Pt[]): boolean {
   return r.length >= 3 && signedArea(r) >= 1 && r.every((_, i) => edge(r, i).len >= MIN_WALL) && isSimple(r);
 }
 
-/** At least 1 m², and no wall crossing another. */
-function isSimple(r: Pt[]): boolean {
+/** Still a drawable ring (outline or courtyard) once changed; walls that were already short may stay so. */
+export function soundRing(next: Pt[], was: Pt[]): boolean {
+  return Math.sign(signedArea(next)) === Math.sign(signedArea(was)) && isSimple(next, was)
+    && next.every((_, i) => edge(next, i).len >= Math.min(MIN_WALL, edge(was, i).len) - 1e-6);
+}
+
+/** Corners lying on a wall that is not theirs: walls of no thickness, or two shapes joined by a point. */
+function pinches(r: Pt[]): number {
+  let k = 0;
+  r.forEach((p, i) => r.forEach((a, j) => {
+    const b = r[(j + 1) % r.length];
+    if (i === j || i === (j + 1) % r.length) return;
+    if (toSegment(p, a, b) < TOUCH) k++;
+  }));
+  return k;
+}
+const TOUCH = 0.01;
+export function toSegment(p: Pt, a: Pt, b: Pt): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+}
+
+/** At least 1 m², no wall crossing another and no corner on another wall (unless `was` already had one). */
+function isSimple(r: Pt[], was?: Pt[]): boolean {
   const n = r.length;
   if (Math.abs(signedArea(r)) < 1) return false;
   for (let i = 0; i < n; i++) {
@@ -40,7 +63,8 @@ function isSimple(r: Pt[]): boolean {
       if (crosses(r[i], r[(i + 1) % n], r[j], r[(j + 1) % n])) return false;
     }
   }
-  return true;
+  const k = pinches(r);
+  return !k || (!!was && k <= pinches(was));
 }
 
 /** Push wall `i` outwards by `d` metres (negative = inwards), keeping every wall direction. Works on courtyards too (clockwise): outwards is then into the void. */
@@ -62,7 +86,7 @@ export function moveWall(r: Pt[], i: number, d: number): Pt[] | null {
   }
   // Walls that were already short (left by a cut) must not block the others.
   for (let k = 0; k < n; k++) if (edge(out, k).len < Math.min(MIN_WALL, edge(r, k).len) - 1e-6) return null;
-  return Math.sign(signedArea(out)) === Math.sign(signedArea(r)) && isSimple(out) ? out : null;
+  return Math.sign(signedArea(out)) === Math.sign(signedArea(r)) && isSimple(out, r) ? out : null;
 }
 
 /** Break wall `i` in the middle and set its second half back, to start an L or a notch. */

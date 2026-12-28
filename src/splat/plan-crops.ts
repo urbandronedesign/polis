@@ -60,12 +60,21 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
   const grips = el('div', { class: 'sc-grips' });
   const hint = el('span', { role: 'status' });
   const finish = el('button', { class: 'btn', type: 'button', onclick: () => end() }, 'Terminer');
-  const bar = el('div', { class: 'sc-bar', hidden: true }, hint, finish, el('button', { class: 'btn', type: 'button', onclick: () => tool(null) }, 'Abandonner'));
-  host.append(svg, grips, bar);
+  // Fingers have no Backspace, no Suppr and no sure double click: two buttons, shown only after a touch.
+  const undo = el('button', { class: 'btn', type: 'button', hidden: true, onclick: () => { points.pop(); pointer = null; draw(); } }, 'Enlever le dernier point');
+  const bar = el('div', { class: 'sc-bar', hidden: true }, hint, finish, undo, el('button', { class: 'btn', type: 'button', onclick: () => tool(null) }, 'Abandonner'));
+  const cornerName = el('span', { role: 'status' });
+  const cornerBar = el('div', { class: 'sc-bar', hidden: true }, cornerName, el('button', { class: 'btn', type: 'button', onclick: () => { if (corner) erase(corner.i); } }, 'Enlever ce point'));
+  host.append(svg, grips, bar, cornerBar);
   let shown = false;
   let drawing: 'box' | 'poly' | null = null;
   let points: Pt[] = [];
   let pointer: Pt | null = null;
+  /** The finger or mouse now drawing: a palm or a second finger adds nothing. */
+  let hand: number | null = null;
+  /** The corner touched last, on this crop. */
+  let corner: { crop: number; i: number } | null = null;
+  let touched = false;
 
   /** The plan only tells the ground under a pixel; two readings give the way back. */
   function view(): (p: Pt) => Pt {
@@ -83,6 +92,10 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
   function draw(): void {
     svg.replaceChildren();
     const picked = hooks.crops().find((c) => c.id === hooks.picked());
+    if (!shown || drawing || !picked || corner?.crop !== picked.id || corner.i >= picked.ring.length) corner = null;
+    cornerBar.hidden = !corner || picked!.ring.length < 4;
+    if (corner) cornerName.textContent = `Point ${corner.i + 1}`;
+    undo.hidden = !touched || drawing !== 'poly' || !points.length;
     if (!shown && !drawing) return grips.replaceChildren();
     const to = view();
     for (const c of hooks.crops()) {
@@ -113,6 +126,7 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
       const b = old.get(key) ?? grip(key, i);
       old.delete(key);
       const [x, y] = to(p);
+      b.classList.toggle('chosen', key === `p${corner?.i}`);
       b.style.transform = `translate(${x - 22}px, ${y - 22}px)`;
     }
     for (const b of old.values()) if (!b.hasAttribute('data-held')) b.remove();
@@ -120,11 +134,23 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
   const middle = (r: Pt[]): Pt => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
   const now = () => hooks.crops().find((c) => c.id === hooks.picked());
 
+  function erase(i: number): void {
+    const c = now();
+    if (!c || c.ring.length < 4) return;
+    const ring = c.ring.filter((_, k) => k !== i);
+    if (wrong(ring)) { cornerName.textContent = 'Ce point ne peut pas être enlevé.'; return; }
+    corner = null;
+    hooks.live(c.id, ring);
+    hooks.done();
+    draw();
+  }
+
   function grip(key: string, i: number): HTMLButtonElement {
     const kind = key[0];
     const label = kind === 'p' ? `Point ${i + 1} de la découpe. Flèches pour déplacer, Suppr pour enlever` : kind === 's' ? `Ajouter un point sur le côté ${i + 1}` : 'Déplacer la découpe entière';
     const b = el('button', { class: `sc-grip ${kind}`, type: 'button', 'aria-label': label, title: label, 'data-key': key });
     let from: { ring: Pt[]; p: Pt; index: number } | null = null;
+    let held = 0;
     const start = (p: Pt) => {
       const c = now();
       if (!c) return null;
@@ -143,18 +169,22 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
       if (e.button) return;
       e.preventDefault();
       e.stopPropagation();
+      if (from) return; // a second finger on the same handle
+      held = e.pointerId;
+      const c = now();
+      corner = kind === 'p' && c && e.pointerType !== 'mouse' ? { crop: c.id, i } : null;
       b.focus({ preventScroll: true });
       b.setPointerCapture(e.pointerId);
       b.dataset.held = '';
       from = start(at(e.clientX, e.clientY));
     });
     b.addEventListener('pointermove', (e) => {
-      if (!from) return;
+      if (!from || e.pointerId !== held) return;
       const p = at(e.clientX, e.clientY);
       change(from, p[0] - from.p[0], p[1] - from.p[1]);
     });
-    const release = () => {
-      if (!from) return;
+    const release = (e: PointerEvent) => {
+      if (!from || e.pointerId !== held) return;
       from = null;
       delete b.dataset.held;
       hooks.done();
@@ -162,18 +192,10 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
     };
     b.addEventListener('pointerup', release);
     b.addEventListener('lostpointercapture', release);
-    const erase = () => {
-      const c = now();
-      if (kind !== 'p' || !c || c.ring.length < 4) return;
-      const ring = c.ring.filter((_, k) => k !== i);
-      if (wrong(ring)) return;
-      hooks.live(c.id, ring);
-      hooks.done();
-    };
-    b.addEventListener('dblclick', erase);
+    if (kind === 'p') b.addEventListener('dblclick', () => erase(i));
     b.addEventListener('keydown', (e) => {
       const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, Pt>)[e.key];
-      if (e.key === 'Delete' || e.key === 'Backspace') erase();
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (kind === 'p') erase(i); }
       else if (kind === 's' && (e.key === 'Enter' || e.key === ' ')) { const s = start([0, 0]); if (s) { change(s, 0, 0); hooks.done(); } }
       else if (d && kind !== 's') { const s = start([0, 0]); const k = e.shiftKey ? 1 : 0.1; if (s) change(s, d[0] * k, d[1] * k); }
       else return;
@@ -191,6 +213,8 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
     drawing = next;
     points = [];
     pointer = null;
+    hand = null;
+    touched = false;
     bar.hidden = !next;
     finish.hidden = next !== 'poly';
     svg.classList.toggle('draw', !!next);
@@ -210,25 +234,34 @@ export function createPlanCrops({ host, at }: PlanView, dir: Pt, hooks: PlanCrop
     if (!drawing || e.button) return;
     e.preventDefault();
     e.stopPropagation();
+    if (hand !== null) return;
+    touched = e.pointerType !== 'mouse';
     const p = at(e.clientX, e.clientY);
     if (drawing === 'box') {
-      svg.setPointerCapture(e.pointerId);
       points = [p];
     } else {
       const to = view();
       if (points.length > 2 && Math.hypot(...less(to(points[0]), to(p))) < 16) return end();
       if (points.length < MAX_POINTS) points.push(p);
     }
+    hand = e.pointerId;
+    svg.setPointerCapture(e.pointerId);
     pointer = p;
     draw();
   });
+  svg.addEventListener('lostpointercapture', (e) => {
+    if (e.pointerId !== hand) return;
+    hand = null;
+    // Windows took the touch away: the rectangle is not finished.
+    if (drawing === 'box') { points = []; pointer = null; draw(); }
+  });
   svg.addEventListener('pointermove', (e) => {
-    if (!drawing || !points.length) return;
+    if (!drawing || !points.length || (hand !== null && e.pointerId !== hand)) return;
     pointer = at(e.clientX, e.clientY);
     draw();
   });
   svg.addEventListener('pointerup', (e) => {
-    if (drawing !== 'box' || !points.length) return;
+    if (drawing !== 'box' || !points.length || e.pointerId !== hand) return;
     const ring = boxFrom(points[0], at(e.clientX, e.clientY), dir);
     if (wrong(ring)) { points = []; draw(); return; }
     tool(null);

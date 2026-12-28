@@ -22,8 +22,11 @@ export const habitOfTree = (t: Tree): Habit => (t.record?.doubtful ? 'inconnu' :
 /** Paper and maquette are always light. */
 export const colourOf = (t: Tree): string => treeGroup(groupOf(latinOf(t))).light;
 
+/** Those that stand on the site today: the student's own are drawn and counted apart. */
+export const existing = (trees: Tree[]): Tree[] => (trees.some((t) => t.planted) ? trees.filter((t) => !t.planted) : trees);
 /** Codes of the whole site, made once: they must not change from one sheet to the next. Empty when no species is known at all. */
-export function codesOf(trees: Tree[]): Map<string, string> {
+export function codesOf(all: Tree[]): Map<string, string> {
+  const trees = existing(all);
   return trees.some(latinOf) ? plantingCodes(trees.map(latinOf)) : new Map();
 }
 
@@ -57,7 +60,7 @@ const dotPath = ([x, y]: Pt, r: number): string => `M${n(x - r)} ${n(y)}a${n(r)}
 /** Crowns and trunks in metres, y up. One path per look, so a thousand trees stay a small file. */
 export function treeMarks(trees: Tree[], s: TreeStyle): string {
   const looks = new Map<string, { fill: string; mass: string; root: string; crown: string; guess: string; veil: string; trunk: string; ink: string; heavy: boolean; dim: boolean }>();
-  for (const t of trees) {
+  for (const t of existing(trees)) {
     const c = colourOf(t);
     const ink = c === '#ffffff' ? INK : c;
     const [dim, heavy] = [!!s.pick && keyOf(t) !== s.pick, !!t.record?.remarkable];
@@ -86,6 +89,15 @@ export function treeMarks(trees: Tree[], s: TreeStyle): string {
     + `${l.crown ? `<path d="${l.crown}" fill="none" stroke="${l.ink === INK ? MUTED : l.ink}" stroke-width="${l.heavy ? n(+s.line * 1.6) : s.line}" stroke-linejoin="round"/>` : ''}`
     + `${l.guess ? `<path d="${l.guess}" fill="none" stroke="${l.ink === INK ? MUTED : l.ink}" stroke-width="${l.heavy ? n(+s.thin.line * 1.6) : s.thin.line}" stroke-opacity="${s.thin.opacity ?? 1}" stroke-linejoin="round"/>` : ''}`
     + `<path d="${l.trunk}" fill="${l.fill}" stroke="${l.ink}" stroke-width="${n(+s.line * 0.6)}"/></g>`).join('');
+}
+
+/** The student's trees on a plan, in metres, y up: a double ring in the project's blue and a cross at the trunk. `line`: width of a stroke. */
+export function plantMarks(trees: Tree[], line: number, ink: string): string {
+  const own = trees.filter((t) => t.planted);
+  if (!own.length) return '';
+  const rings = own.map((t) => { const r = t.crown?.radius ?? 0.5; return dotPath(t.at, r) + (r > 8 * line ? dotPath(t.at, r - 3 * line) : ''); }).join('');
+  const cross = own.map(({ at: [x, y] }) => `M${n(x - 0.35)} ${n(y)}h0.7M${n(x)} ${n(y - 0.35)}v0.7`).join('');
+  return `<g fill="none" stroke="${ink}" stroke-width="${line}"><path d="${own.map((t) => dotPath(t.at, t.crown?.radius ?? 0.5)).join('')}" fill="${ink}" fill-opacity="0.16" stroke="none"/><path d="${rings}"/><path d="${cross}" stroke-width="${+(line * 1.4).toFixed(3)}"/></g>`;
 }
 
 /** Middle line of a carriageway. */

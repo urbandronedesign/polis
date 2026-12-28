@@ -1,15 +1,18 @@
 /** Shadows in plan, between flat roofs and the ground: exact for blocks, whatever the hour. */
 
 import { FillRule, intersectD, unionD, type PathsD } from 'clipper2-ts';
-import { ringsOf, topOf } from './blocks';
+import { ringsOf, summitOf, topOf } from './blocks';
+import { asRoof, slopeSides } from './pitch-geo';
 import { signedArea, type Pt } from './frame';
 import type { Project } from './model';
 import { groundAt, type Ground, type Site3D } from './site3d';
 import { translate } from './shape';
-import type { Roof } from './lod2';
+import type { P3, Roof } from './lod2';
 
 /** A block standing between two altitudes (m NGF). Outline counter-clockwise, courtyards clockwise. */
-export interface Solid { rings: Pt[][]; base: number; top: number; own: boolean; box: [number, number, number, number]; roof?: Roof }
+export interface Solid { rings: Pt[][]; base: number; top: number; own: boolean; box: [number, number, number, number]; roof?: Roof;
+  /** A drawn sloped roof: top of the walls, and what stands above them, for its exact shadow. */
+  slope?: { eaves: number; sides: P3[][][] } }
 
 /** Under this height (degrees) shadows run out of the drawing: none are drawn, and it is said. */
 export const LOWEST = 4;
@@ -29,7 +32,7 @@ export function solidsOf(site: Site3D | null, showExisting: boolean): Solid[] {
   });
 }
 export const projectSolids = (p: Project): Solid[] =>
-  p.blocks.map((b) => solid(ringsOf(b), p.baseZ + b.from, p.baseZ + topOf(b), true)).sort((a, b) => a.top - b.top);
+  p.blocks.map((b): Solid => ({ ...solid(ringsOf(b), p.baseZ + b.from, p.baseZ + summitOf(b), true), ...(b.roof ? { roof: asRoof(b, p.baseZ), slope: { eaves: p.baseZ + topOf(b), sides: slopeSides(b, p.baseZ) } } : {}) })).sort((a, b) => a.top - b.top);
 
 /** Horizontal run of a shadow for one metre of height; null when the sun is too low. */
 export function runOf([x, y, z]: [number, number, number]): Pt | null {
@@ -38,6 +41,15 @@ export function runOf([x, y, z]: [number, number, number]): Pt | null {
 
 /** Shadow of `s` on a flat surface at altitude `at`, as overlapping rings to be filled "nonzero". */
 export function cast(s: Solid, run: Pt, at: number): Pt[][] {
+  if (s.slope) {
+    const { eaves, sides } = s.slope;
+    return [...cast({ ...s, slope: undefined, top: eaves }, run, at), ...sides.flatMap((face) => {
+      if (face[0].every((p) => p[2] <= at)) return [];
+      const q = face.map((r) => r.map(([x, y, z]): Pt => [x + run[0] * Math.max(0, z - at), y + run[1] * Math.max(0, z - at)]));
+      const size = signedArea(q[0]);
+      return Math.abs(size) < 1e-3 ? [] : size > 0 ? q : q.map((r) => r.reverse());
+    })];
+  }
   const lo = Math.max(0, s.base - at);
   const hi = s.top - at;
   if (hi <= Math.max(lo, 0.05)) return [];
@@ -72,15 +84,16 @@ export function castOnGround(s: Solid, run: Pt, ground: Ground | null): Pt[][] {
 export const onGround = (solids: Solid[], run: Pt, ground: Ground | null): Pt[][] =>
   from(unionD(to(solids.flatMap((s) => castOnGround(s, run, ground))), FillRule.NonZero, 3));
 
-/** What `casters` shade on the roof of `s`. */
+/** What `casters` shade on the roof of `s`, taken level: at the eaves of a drawn slope. */
 export function onRoof(s: Solid, casters: Solid[], run: Pt): Pt[][] {
+  const level = s.slope?.eaves ?? s.top;
   const paths = casters.flatMap((c) => {
-    const h = c.top - s.top;
+    const h = c.top - level;
     if (c === s || h < 0.3) return [];
     const [dx, dy] = [run[0] * h, run[1] * h];
     const [a, b] = [c.box, s.box];
     if (a[0] + Math.min(0, dx) > b[2] || a[2] + Math.max(0, dx) < b[0] || a[1] + Math.min(0, dy) > b[3] || a[3] + Math.max(0, dy) < b[1]) return [];
-    return cast(c, run, s.top);
+    return cast(c, run, level);
   });
   return paths.length ? from(intersectD(to(paths), to(s.rings), FillRule.NonZero, 3)) : [];
 }

@@ -44,6 +44,7 @@
 .sc-grip::before { content: ''; width: 14px; height: 14px; border: 2px solid var(--marginal); border-radius: 3px; background: #fff; }
 .sc-grip.s::before { width: 9px; height: 9px; border-width: 1px; border-radius: 50%; }
 .sc-grip.m::before { width: 18px; height: 18px; border-radius: 50%; background: var(--marginal); border-color: #fff; }
+.sc-grip.chosen::before { background: var(--marginal); }
 .sc-grip.m { cursor: move; }
 .sc-grip:focus-visible, .sc-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
 .sc-handle:focus-visible { outline-offset: 2px; }

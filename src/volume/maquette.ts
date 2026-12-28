@@ -29,6 +29,8 @@ export interface Tree {
   record: TreeRecord | null;
   /** Null: nothing tells its size, the trunk alone is drawn. */
   crown: Crown | null;
+  /** Planted in the project by the student (plant.ts), not an existing tree. `supposed`: a size nobody typed. */
+  planted?: { id: number; supposed: { height: boolean; crown: boolean } };
 }
 export interface Decor {
   streets: Street[];
@@ -159,7 +161,8 @@ export function paintBase(d: Decor, size: number): HTMLCanvasElement {
   return canvas;
 }
 
-export function decorNote(d: Decor, trees: Tree[], surveyed: boolean): string {
+export function decorNote(d: Decor, all: Tree[], surveyed: boolean): string {
+  const trees = all.filter((t) => !t.planted);
   const doubt = trees.filter((t) => t.record?.doubtful).length;
   const blind = trees.filter((t) => !t.known).length - doubt;
   const alone = trees.filter((t) => !t.record).length;

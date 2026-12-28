@@ -9,10 +9,10 @@ import type { Poly } from '../context/geo';
 import { clear, el } from '../ui/dom';
 import type { Frame } from './frame';
 import type { Stage3D } from './scene3d';
-import type { Ground, Site3D } from './site3d';
+import { HALF, type Ground, type Site3D } from './site3d';
 import { count, every, hourText, HOURS, loadFeet, loadFrequency, loadNetwork, passagesText, rate, REACH, routesOf, stopsIn, vehicles, type Frequency, type Route } from './transit-data';
 import { farBlocks, farGround, type Blocks } from './transit-far';
-import { createTransitScene, WIDTH_PER_VEHICLE, type Target } from './transit-scene';
+import { createTransitScene, OVER_THEME, WIDTH_PER_VEHICLE, type Target } from './transit-scene';
 
 type Part<T> = { state: 'ok'; value: T } | { state: 'none' | 'failed'; text: string };
 const part = async <T>(what: Promise<T>, missing: string): Promise<Part<T>> => {
@@ -40,6 +40,10 @@ export function createTransit(o: { frame: Frame; stage: Stage3D; views: HTMLElem
   /** Kept while the workshop is open, so that switching off and on again asks nothing of IGN. */
   let far: { ground: Promise<Ground | null>; blocks: Promise<Blocks> | null } | null = null;
   let blocksNote = '';
+  let hole: number = HALF;
+  /** A theme colours the model: the lines are its context. */
+  let beneath = false;
+  let changed = () => {};
 
   const button = el('button', { class: 'btn', 'aria-pressed': 'false', title: 'Afficher les transports dans la 3D', onclick: () => toggle() }, 'Transports');
   const status = el('p', { class: 'srcline vt-status', role: 'status' });
@@ -94,6 +98,14 @@ export function createTransit(o: { frame: Frame; stage: Stage3D; views: HTMLElem
     // Same proportions as the ribbons: 24 vehicles an hour are drawn 14 px wide.
     const px = (v: number) => (v * WIDTH_PER_VEHICLE * 14) / (24 * WIDTH_PER_VEHICLE);
     const line = (h: number, color = 'var(--ink)') => el('span', { class: 'vt-line', style: `height:${Math.max(1.5, h).toFixed(1)}px;background:${color}` });
+    if (beneath && data.stops.length) {
+      const dark = (h: number, color: string) => { const l = line(h, color); l.classList.add('edged'); return l; };
+      strip.append(item(f ? `Attente dans un sens, ${hour === null ? 'de 7 h à 19 h' : hourText(hour)}` : 'Lignes, largeur fixe', ...(f ? KEY.map((m) => el('span', { class: 'vt-pair' }, dark(px(60 / m) * 0.7, OVER_THEME.rail), `${m.toLocaleString('fr-FR')} min`)) : [])));
+      if (rails.length) strip.append(el('span', { class: 'vt-pair' }, dark(5, OVER_THEME.rail), 'train, métro, tram'));
+      if (data.routes.some((r) => r.mode === 'bus')) strip.append(el('span', { class: 'vt-pair' }, dark(4, OVER_THEME.bus), 'bus'));
+      strip.append(el('button', { class: 'chip', onclick: () => layer?.district() }, 'Voir le quartier'));
+      return;
+    }
     if (!data.stops.length) strip.append(item('Transports', el('span', {}, `aucun arrêt connu à moins de ${REACH} m`)));
     else if (f) {
       strip.append(item('Largeur : temps entre deux véhicules, dans un sens', ...KEY.map((m) => el('span', { class: 'vt-pair' }, line(px(60 / m)), `${m.toLocaleString('fr-FR')} min`))));
@@ -224,18 +236,20 @@ export function createTransit(o: { frame: Frame; stage: Stage3D; views: HTMLElem
   }
 
   // --- on and off ------------------------------------------------------------
-  function toggle(): void {
+  /** `quiet`: asked from another part of the panel, which must stay under the eyes. */
+  function toggle(quiet = false): void {
     on = !on;
     button.title = on ? 'Masquer les transports' : 'Afficher les transports dans la 3D';
     button.setAttribute('aria-pressed', String(on));
     root.hidden = !on;
     // Messages and lists are in the panel, below the project's own figures.
     if (on) {
-      root.scrollIntoView({ block: 'start' });
+      if (!quiet) root.scrollIntoView({ block: 'start' });
       o.wide();
       start();
     }
     else stop();
+    changed();
   }
 
   function start(): void {
@@ -263,12 +277,15 @@ export function createTransit(o: { frame: Frame; stage: Stage3D; views: HTMLElem
       if (!g && far) far = null; // asked again next time
       data = { net: net.value, routes: routesOf(net.value), stops: stopsIn(net.value), freq: f, feet, ground: g };
       layer = createTransitScene(o.stage, g, () => site?.ground ?? null, { ...data, feet: feet.state === 'ok' ? feet.value : null }, hover);
+      layer.setHole(hole);
+      layer.setUnder(beneath);
       applyRates();
       status.textContent = '';
       strip.hidden = false;
       drawKey();
       drawBody();
-      layer.district();
+      // With a theme on, one is already looking at something.
+      if (!beneath) layer.district();
       await district(mine, g);
     })();
   }
@@ -315,6 +332,34 @@ export function createTransit(o: { frame: Frame; stage: Stage3D; views: HTMLElem
       layer.place();
       applyRates();
       void district(run, data.ground);
+    },
+    /** Shown or not, chosen from elsewhere: a theme of the model keeps the lines as light context. */
+    set(want: boolean): void { if (want !== on) toggle(true); },
+    /** Told each time the lines go on or off. */
+    onChange(f: () => void): void { changed = f; },
+    get on() { return on; },
+    /** Half side (m) of the middle square whose ground and buildings a theme draws. */
+    setHole(half: number): void { hole = half; layer?.setHole(half); },
+    /** A theme colours the model, or leaves it. */
+    setBeneath(v: boolean): void {
+      if (v === beneath) return;
+      beneath = v;
+      strip.classList.toggle('one', v);
+      layer?.setUnder(v);
+      drawKey();
+    },
+    /** What an exported picture must say of the lines; null when they are not shown. */
+    key(): { lines: { name: string; color: string }[]; buses: boolean; labels: ReturnType<ReturnType<typeof createTransitScene>['labels']>; text: string } | null {
+      if (!on || !data || !layer) return null;
+      const f = freq();
+      return {
+        lines: beneath ? [
+          ...(data.routes.some((r) => r.mode !== 'bus') ? [{ name: `Train, métro, tram : ${[...new Set(data.routes.filter((r) => r.mode !== 'bus' && (r.stops || !f)).map((r) => r.name))].join(', ')}`, color: OVER_THEME.rail }] : []),
+          ...(data.routes.some((r) => r.mode === 'bus') ? [{ name: 'Bus, total par rue', color: OVER_THEME.bus }] : []),
+        ] : data.routes.filter((r) => r.mode !== 'bus' && (r.stops || !f)).map((r) => ({ name: `${SHORT[r.mode]} ${r.name}`, color: r.color })),
+        buses: data.routes.some((r) => r.mode === 'bus'), labels: layer.labels(),
+        text: `${f ? `Largeur des rubans : véhicules par heure dans un sens, ${hour === null ? 'moyenne de 7 h à 19 h' : hourText(hour)}, en semaine` : 'Largeur des rubans fixe : fréquence inconnue ici'}. Tracés posés sur le sol, métro compris. ${data.net.from === 'idfm' ? 'Île-de-France Mobilités (Licence Ouverte 2.0 et ODbL)' : '© contributeurs d’OpenStreetMap (ODbL)'}${f?.service.year ? `, offre ${f.service.year}` : ''}.`,
+      };
     },
     /** For browser tests. */
     state: () => ({ on, hour, data, layer }),

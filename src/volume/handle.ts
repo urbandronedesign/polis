@@ -22,6 +22,18 @@ export interface WorkshopHandle {
   /** m² of the building outside the parcel. */
   outside(): number;
   sun(): SunReading;
+  /** Opens one of « Analyses du site ». Its calculation starts by the person's own tap. */
+  showAnalysis?(id: string): Promise<void>;
+  /** Opens one page of the list of the workshop. */
+  go?(page: string): void;
+  /** Turns the 3D view half round, for the person opposite (table layout). */
+  turn?(): void;
+  /** The « Coupe » button. */
+  cut?(): void;
+  /** Parcel, neighbours, ground and volume for Rhino or AutoCAD. */
+  dxf?(): void;
+  /** The browser is full: closing now loses the drawing. */
+  unsaved?(): boolean;
   close(): void;
 }
 

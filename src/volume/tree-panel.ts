@@ -1,10 +1,11 @@
 /** Trees of the site in words: the card shown at the pointer, and the panel's list of species. */
 
 import { el, clear } from '../ui/dom';
+import { usesFingers } from '../ui/touch';
 import { describe, DOUBTFUL, PRIVATE_TREES, sourceText, summary } from '../data/trees';
 import type { Protections } from '../data/trees/protected';
 import type { Decor, Tree } from './maquette';
-import { codesOf, inGroupOrder, named, ROOTS_NOTE, speciesList, symbol, type LegendSpecies } from './tree-draw';
+import { codesOf, existing, inGroupOrder, named, ROOTS_NOTE, speciesList, symbol, type LegendSpecies } from './tree-draw';
 
 const NS = 'http://www.w3.org/2000/svg';
 const share = (n: number, of: number): string => `${Math.round((100 * n) / of)} %`;
@@ -21,6 +22,14 @@ function icon(s: LegendSpecies): SVGElement {
 
 /** Name, Latin name, then each fact with where it comes from. */
 export function treeCard(t: Tree): HTMLElement {
+  if (t.planted) {
+    const { height, crown } = t.planted.supposed;
+    const m = (v: number) => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m`;
+    return el('div', { class: 'vw-treecard' }, el('strong', {}, t.record?.name ?? ''), t.record?.latin ? el('em', {}, t.record.latin) : null,
+      el('p', {}, 'Arbre planté par vous, dans le projet.'),
+      el('p', {}, `Hauteur : ${m(t.height)} `, el('span', { class: 'muted' }, height ? 'taille supposée' : 'choisie par vous')),
+      el('p', {}, `Couronne : ${m(2 * (t.crown?.radius ?? 0))} `, el('span', { class: 'muted' }, crown ? 'taille supposée' : 'choisie par vous')));
+  }
   const d = describe(t.record, t.lidar, t.crown);
   return el('div', { class: 'vw-treecard' },
     el('strong', {}, d.title), d.latin ? el('em', {}, d.latin) : null,
@@ -89,7 +98,8 @@ export function treePanel(on: { load(): void; pick(key: string | null): void; es
           : el('p', { class: 'srcline' }, p.failed.length ? '' : 'Géoportail de l’urbanisme : aucune protection d’arbre ou d’espace vert publiée ici. Le règlement écrit peut en contenir : à vérifier.'));
     },
     read(t) { reading.replaceChildren(...(t ? [treeCard(t)] : [])); },
-    set(decor, trees) {
+    set(decor, given) {
+      const trees = existing(given);
       clear(body);
       if (!decor?.forest) return void body.append(ask('Lister les arbres'));
       const f = decor.forest;
@@ -126,7 +136,7 @@ export function treePanel(on: { load(): void; pick(key: string | null): void; es
         box.checked = coloured;
         body.append(el('label', { class: 'rv-check' }, box, 'Colorer la 3D par groupe d’essences'),
           el('details', { class: 'rule' }, el('summary', {}, el('span', {}, `Liste des essences (${list.filter((x) => named(x.key)).length})`)),
-            el('p', { class: 'srcline' }, 'Un clic garde cette essence en couleur et pâlit les autres. Second clic ou Échap : toutes.'),
+            el('p', { class: 'srcline' }, usesFingers() ? 'Touchez une essence : elle garde sa couleur, les autres pâlissent. Touchez encore : toutes.' : 'Un clic garde cette essence en couleur et pâlit les autres. Second clic ou Échap : toutes.'),
             el('div', { class: 'vw-species' }, ...inGroupOrder(list).map((x) => el('button', { type: 'button', class: `vw-sp${x.key === pick ? ' on' : ''}`, 'data-species': x.key, 'aria-pressed': String(x.key === pick), onclick: () => choose(x.key) },
               icon(x), el('span', { class: 'mono' }, x.code), el('span', { class: 'vw-spname' }, x.name, x.latin && x.latin !== x.name ? el('em', {}, x.latin) : ''),
               el('span', { class: 'mono vw-spnum' }, String(x.count), el('span', { class: 'muted' }, x.heights ? (Math.round(x.heights[0]) === Math.round(x.heights[1]) ? `${Math.round(x.heights[0])} m` : `${Math.round(x.heights[0])}–${Math.round(x.heights[1])} m`) : 'h ?')))))));

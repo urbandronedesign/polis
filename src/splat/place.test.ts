@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtCells, extentOf, guessUp, motion, oddSize, placed, scaleFor, settle, showsBuilding, toSite, type Place } from './place';
+import { builtCells, extentOf, firstScale, guessUp, motion, oddSize, placed, scaleFor, settle, showsBuilding, toSite, type Place } from './place';
 import type { Ground } from '../volume/site3d';
 
 const P: Place = { up: 'z', foot: [0, 0, 0], at: [0, 0], z: 0, turn: 0, north: 0, east: 0, scale: 1 };
@@ -53,6 +53,9 @@ describe('place of a scan', () => {
     expect(oddSize([18, 25, 9])).toBeNull();
     expect(oddSize([0.6, 0.8, 0.3])).toMatch(/petit/);
     expect(oddSize([1800, 2500, 900])).toMatch(/grand/);
+    expect(firstScale([1.5, 1.4, 2.9])).toBe(13);
+    expect(firstScale([18, 25, 9])).toBe(1);
+    expect(firstScale([0, 0, 0])).toBe(1);
     expect(scaleFor(1, [0, 0, 0], [0, 3, 4], 10)).toBeCloseTo(2);
     expect(scaleFor(1, [0, 0, 0], [0, 0, 0], 10)).toBeNull();
   });

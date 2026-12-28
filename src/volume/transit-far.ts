@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Geometry } from '../data/apicarto';
 import { wfs } from '../context/data';
 import { polygons, type Frame, type Pt } from './frame';
-import { fetchGround, groundAt, HALF, type Ground } from './site3d';
+import { fetchGround, groundAt, type Ground } from './site3d';
 import { BOX, REACH } from './transit-data';
 
 /** Compact: read once, then kept as plain numbers while the workshop is open. Heights are altitudes. */
@@ -60,12 +60,14 @@ export function block(rings: Pt[][], z0: number, z1: number, pos: number[], idx:
   for (const t of THREE.ShapeUtils.triangulateShape(v(rings[0]), rings.slice(1).map(v))) idx.push(start + n + t[0], start + n + t[1], start + n + t[2]);
 }
 
-/** Leaves out the buildings the workshop already draws. */
-export function without(b: Blocks, known: Set<string>): Uint32Array {
+/** Leaves out the buildings drawn elsewhere: by the workshop (`known`), or in the middle square (half side `hole`, m) by a theme. */
+export function without(b: Blocks, known: Set<string>, hole = 0): Uint32Array {
   const out = new Uint32Array(b.index.length);
   let n = 0;
   b.ids.forEach((id, i) => {
     if (known.has(id)) return;
+    const k = 3 * b.index[b.from[i]];
+    if (hole && Math.max(Math.abs(b.position[k]), Math.abs(b.position[k + 2])) < hole) return;
     const part = b.index.subarray(b.from[i], b.from[i + 1]);
     out.set(part, n);
     n += part.length;
@@ -73,14 +75,13 @@ export function without(b: Blocks, known: Set<string>): Uint32Array {
   return out.slice(0, n);
 }
 
-/** Ground of the disc, open in the middle where the workshop draws its own, finer one. */
-export function groundRing(g: Ground | null, inner: boolean): { position: Float32Array; index: Uint32Array } {
+/** Ground of the disc, open in the middle (half side `hole`, m) where a finer one is drawn. */
+export function groundRing(g: Ground | null, hole: number): { position: Float32Array; index: Uint32Array } {
   const n = GRID;
   const half = REACH + 50;
   const step = (2 * half) / (n - 1);
   const pos = new Float32Array(n * n * 3);
   const idx: number[] = [];
-  const hole = inner ? HALF : 0;
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const [x, y] = [-half + i * step, half - j * step];

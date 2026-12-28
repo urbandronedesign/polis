@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { capMeshes } from './maquette-scene';
-import { planMasse, reliefLines, sectionBody, siteSection, type DrawingInput } from './drawings';
+import { planMasse, reliefLines, sectionBody, siteSection, wallAt, type DrawingInput } from './drawings';
 import { axes, crossings, facing, firstCut, onBoard, sliceSite } from './section';
 import { buildingAt, joined, standingOn } from './groups';
 import type { Pt } from './frame';
@@ -56,6 +56,19 @@ describe('drawings', () => {
     expect(svg).not.toContain('OpenStreetMap'); // nothing of it is drawn here: only sources that answered are named
     expect(svg).not.toMatch(/NaN|undefined|Infinity/);
   });
+  it('writes the title block typed, readable on a wall, and leaves empty what was not typed', () => {
+    const typed = { ...input, place: '93 rue Sedaine', title: 'Atelier', author: 'A. Martin', group: 'G2, mars' };
+    for (const format of ['A3', 'A4'] as const) {
+      const k = format === 'A3' ? 1.15 : 1;
+      for (const svg of [planMasse({ ...typed, format }), siteSection({ ...typed, format }, firstCut([0, 0], [0, -20]), 1)]) {
+        for (const t of ['>93 rue Sedaine<', '>Atelier<', '>A. Martin<', '>G2, mars<']) expect(svg).toContain(t);
+        const words = svg.slice(svg.indexOf('<g id="textes">'));
+        const sizes = [...words.matchAll(/font-size="([\d.]+)"/g)].map((m) => +m[1]);
+        expect(Math.min(...sizes)).toBeGreaterThanOrEqual(+(2.62 * k).toFixed(2));
+      }
+    }
+    expect(planMasse(input)).not.toContain('>A. Martin<');
+  });
   it('puts the street on the left of the first section, and says where one looks', () => {
     const svg = siteSection(input, firstCut([0, 0], [0, -20]), 1).replace(/<\/text><text[^>]*>/g, ' ');
     expect(svg).toContain('A au sud, A’ au nord, regard vers l’ouest');
@@ -69,16 +82,68 @@ describe('drawings', () => {
     expect(cut.a[0]).toBeLessThan(cut.b[0]);
     const more = { ...input, cut, gone: [solid(sq(-6, -6, 11), 38, 50)], hour: null };
     const svg = planMasse(more).replace(/<\/text><text[^>]*>/g, ' ');
-    for (const t of ['trait-de-coupe', 'supprimé dans ce dessin', 'conventionnelles', 'Trait de coupe', 'Nom']) expect(svg).toContain(t);
+    for (const t of ['trait-de-coupe', 'supprimé dans ce dessin', 'conventionnelles', 'Trait de coupe', 'Auteur']) expect(svg).toContain(t);
     expect(planMasse(input)).not.toContain('supprimé');
     expect(siteSection(more, cut, 1)).toContain('supprimé dans');
   });
-  it('names a street under the section with the width between its fronts', () => {
-    const street = { name: 'Rue X', line: [[-10, -50], [-10, 50]] as Pt[], width: 6 };
-    const o = { ...input, solids: [solid(sq(-30, -5, 10), 38, 50)], decor: { streets: [street], greens: [], water: [], trees: [], missing: [] } as unknown as DrawingInput['decor'] };
-    const svg = siteSection(o, { a: [-40, 0], b: [40, 0] }, 1);
+  const street = { name: 'Rue X', nature: null, line: [[-10, -50], [-10, 50]] as Pt[], width: 6 };
+  const decor = { streets: [street], greens: [], water: [], trees: [], missing: [] } as unknown as DrawingInput['decor'];
+  const across = { a: [-40, 0] as Pt, b: [40, 0] as Pt };
+  const facingFront = [solid(sq(-30, -5, 10), 38, 50)];
+  const at = (x: number, more: Partial<DrawingInput> = {}) => siteSection({ ...input, solids: facingFront, decor, project: { ...input.project, blocks: oneBlock(sq(x, -5, 10), 4, 3) }, ...more }, across, 1);
+  it('measures a street from the limit of the parcel, whatever the project does, and the setback apart', () => {
+    // Opposite front at -20, limit of the parcel at -6.
+    for (const [x, own] of [[-6, null], [-5, 'Retrait 1,0 m'], [-3.1, 'Retrait 2,9 m'], [-7.5, 'Débord 1,5 m']] as const) {
+      const svg = at(x);
+      expect(svg).toContain('>Rue X<');
+      expect(svg).toContain('>14,0 m<');
+      if (own) expect(svg).toContain(`>${own}<`);
+      else expect(svg).not.toMatch(/Retrait|Débord/);
+    }
+    // Also with the street on the right.
+    const right = siteSection({ ...input, solids: [solid(sq(20, -5, 10), 38, 50)], decor: { ...decor!, streets: [{ ...street, line: [[10, -50], [10, 50]] }] } }, across, 1);
+    expect(right).toContain('>14,0 m<');
+    expect(right).toContain('>Retrait 1,0 m<');
+  });
+  it('says what the distance is measured between, garden or not, and never calls it the street’s width', () => {
+    expect(at(-5)).toContain('>entre façade et limite<');
+    expect(at(-5).replace(/<\/text><text[^>]*>/g, ' ')).toContain('Ce n’est pas la largeur légale de la rue');
+    // Two neighbours face each other, the parcel is further on.
+    const both = siteSection({ ...input, solids: [solid(sq(-60, -5, 10), 38, 50), solid(sq(-30, -5, 10), 38, 50)], decor: { ...decor!, streets: [{ ...street, line: [[-40, -50], [-40, 50]] }] } }, { a: [-70, 0], b: [40, 0] }, 1);
+    expect(both).toContain('>entre façades<');
+    expect(both).toContain('>20,0 m<');
+  });
+  it('gives no distance across two streets, even when the other has no name', () => {
+    const streets = (name: string | null) => ({ decor: { ...decor!, streets: [street, { ...street, name, line: [[-16, -50], [-16, 50]] as Pt[] }] } });
+    for (const name of ['Rue Y', null]) {
+      const svg = at(-5, streets(name));
+      expect(svg).toContain('Rue X<');
+      expect(svg).not.toContain('>14,0 m<');
+    }
+    expect(at(-5, streets('Rue X'))).toContain('>14,0 m<'); // the two sides of one street
+  });
+  it('says so when the cut meets the street, or the limit, at a slant', () => {
+    const slant = { a: [-40, -20] as Pt, b: [40, 20] as Pt };
+    const svg = siteSection({ ...input, solids: [solid(sq(-40, -28, 20), 38, 50)], decor, project: { ...input.project, blocks: oneBlock(sq(-3, -5, 10), 4, 3) } }, slant, 1);
+    expect(svg).toContain('>entre façade et limite, le long de la coupe<');
+    expect(svg).toMatch(/>Retrait \d,\d m le long de la coupe</);
+    expect(at(-5)).not.toContain('le long de la coupe<');
+  });
+  it('gives no width when the limit is not met on the side of the project', () => {
+    const svg = at(-5, { parcel: [sq(-6, 20, 12)] });
     expect(svg).toContain('>Rue X<');
-    expect(svg).toContain('>15,0 m<');
+    expect(svg).not.toMatch(/>\d+,\d m</);
+    expect(svg).not.toContain('Retrait');
+  });
+  it('keeps the names of the trees off the height of the project', () => {
+    const tree = (x: number) => ({ at: [x, 8] as Pt, height: 5, known: true, lidar: 5, crown: { radius: 2, basis: 'given' } }) as unknown as DrawingInput['trees'][number];
+    const words = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>(5 m|12,00 m)</g)].map((m) => ({ x: +m[1], y: +m[2], s: m[3] }));
+    const seen = words(at(-5, { trees: Array.from({ length: 12 }, (_, i) => tree(4 + i)), project: { ...input.project, blocks: oneBlock(sq(-5, -5, 10), 4, 3) } }));
+    const h = seen.find((w) => w.s === '12,00 m')!;
+    expect(h).toBeDefined();
+    expect(seen.filter((w) => w.s === '5 m').length).toBeGreaterThan(0);
+    // The height starts at its x and is about 9.7 mm long; a tree's name is centred on its own, 3 mm long.
+    expect(seen.filter((w) => w.s === '5 m' && Math.abs(w.y - h.y) < 1.7 && w.x + 1.5 > h.x && w.x - 1.5 < h.x + 9.7)).toEqual([]);
   });
   it('says so when the line is off the loaded land', () => {
     expect(onBoard({ a: [-300, 250], b: [300, 250] })).toBeNull();
@@ -128,7 +193,13 @@ describe('one lopsided scene, cut along x', () => {
     const x = 200 + (-40 - 0) * 2;
     expect(heights(1).some((r) => Math.abs(r.x - x) < 0.1 && Math.abs(r.wide - 16) < 0.1)).toBe(true);
     expect(heights(1).some((r) => Math.abs(r.x - (200 + 60)) < 0.1 && Math.abs(r.wide - 16) < 0.1)).toBe(false);
-    const mine = (ex: number) => heights(ex).find((r) => Math.abs(r.x - 220) < 0.1 && Math.abs(r.wide - 20) < 0.1 && r.tall < 13 * ex)!;
+    // The project's own slice is an outline, whose top follows its roof.
+    const mine = (ex: number) => {
+      const pts = [.../ d="M([^"HZ]+)Z" stroke-linejoin="round" fill="#dfe8f0"/.exec(sectionBody(o, cut, area, 2, 1, ex))![1].split('L')].map((p) => p.split(' ').map(Number));
+      const [xs, ys] = [0, 1].map((k) => pts.map((p) => p[k]));
+      expect([Math.min(...xs), Math.max(...xs)]).toEqual([220, 240]);
+      return { tall: Math.max(...ys) - Math.min(...ys) };
+    };
     expect(mine(1).tall).toBeCloseTo(12);
     expect(mine(2).tall).toBeCloseTo(24);
   });
@@ -169,5 +240,14 @@ describe('first section', () => {
     const aside = axes(firstCut([0, 0], facing([0, 0], [[[5, -10], [15, -10]]])));
     expect(Math.abs(aside.u[0])).toBeLessThan(1e-6);
     expect(facing([0, 0], [[[0, 200], [50, 200]]])).toBeUndefined();
+  });
+});
+
+describe('what stands behind the section line', () => {
+  it('an L is not its box: a tree in its corner is before the far wing', () => {
+    const l: Pt[] = [[0, -5], [4, -5], [4, 10], [20, 10], [20, 14], [0, 14]];
+    expect(wallAt(l, 12)).toBeCloseTo(10);
+    expect(wallAt(l, 2)).toBeCloseTo(14); // the cut goes through this wing: only its back wall is behind
+    expect(wallAt(l, 30)).toBe(Infinity);
   });
 });
