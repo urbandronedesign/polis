@@ -76,7 +76,7 @@
           ]
         }
       ],
-      "icon": "desktop/icon.png"
+      "icon": "desktop/icon.ico"
     },
     "nsis": {
       "oneClick": true,
@@ -103,7 +103,7 @@
           ]
         }
       ],
-      "icon": "desktop/icon.png",
+      "icon": "desktop/icon-mac.png",
       "category": "public.app-category.education",
       "identity": "-",
       "hardenedRuntime": false,

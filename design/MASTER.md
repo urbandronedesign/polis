@@ -211,6 +211,9 @@ juridique. Vérifiez chaque règle dans le document officiel. »* On screen it i
 | disabled | dimmed (.5 to .55), `not-allowed`; say why when not obvious. `.inp` has no disabled look yet |
 | busy | disabled, and the label says what is happening (« Récupération… ») |
 
+**The Polis icon** is a P that is a building with its courtyard, drawn in 3D. In colour on its dark square; `polis-noir` or `polis-blanc` in
+one ink, never the colours without their square. Drawn by `design/icons/icon.mjs`, every version in `design/icons/polis.html`. At 24 pixels and below, use `-small`.
+
 **Icons:** line drawings on a 24 grid, `fill: none`, stroke 1.7 (1.6 in the workshop's tools), `currentColor`. No emoji. An icon alone has `aria-label` and `title`.
 
 ## 7. Adding a component
