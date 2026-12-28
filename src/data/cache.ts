@@ -4,6 +4,11 @@
  * to an in-memory Map when localStorage is unavailable (tests / SSR).
  */
 
+import { oldServed, useGateway } from './gateway';
+
+// Here because whoever loads data imports this file. After src/pass.ts, which main.ts imports first.
+if (typeof window !== 'undefined') useGateway();
+
 interface Entry<T> {
   t: number;
   ttl: number;
@@ -67,7 +72,9 @@ export function cacheDel(key: string): void {
 export async function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
   const hit = cacheGet<T>(key);
   if (hit !== undefined) return hit;
+  const before = oldServed();
   const v = await fn();
-  cacheSet(key, v, ttl);
+  // A service failed and an older answer was used, here or beside: shown, but not kept as if it were of today.
+  if (oldServed() === before) cacheSet(key, v, ttl);
   return v;
 }

@@ -75,8 +75,9 @@ async function fetchClimate(lon: number, lat: number, now: Date): Promise<Climat
 }
 
 async function fetchAir(lon: number, lat: number): Promise<AirQuality> {
+  // The centre of the model's own square (0.1°, about 10 km): the same figures as at the parcel, for all the parcels in it.
   const url =
-    `/api/openmeteo-air/v1/air-quality?latitude=${lat}&longitude=${lon}` +
+    `/api/openmeteo-air/v1/air-quality?latitude=${lat.toFixed(1)}&longitude=${lon.toFixed(1)}` +
     `&current=european_aqi,pm2_5,pm10`;
   try {
     const res = await fetch(url);

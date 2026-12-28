@@ -8,7 +8,8 @@ import { polygons, type Frame, type Pt } from '../volume/frame';
 import type { Building } from './classes';
 import type { Box, Poly } from './geo';
 
-export interface MapBuilding extends Building { polys: Poly[] }
+/** `id`: IGN's own (cleabs), the one the 3D view knows its blocks by. */
+export interface MapBuilding extends Building { polys: Poly[]; id?: string }
 export interface Street { line: Pt[]; width: number | null; nature: string | null; name: string | null }
 /** `at`: when IGN answered. */
 export type Layer<T> = { ok: true; items: T[]; at: Date } | { ok: false; error: string };
@@ -52,7 +53,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 /** Planned buildings are left out: they are not there. */
 export const toBuildings = (raw: Raw[], frame: Frame): MapBuilding[] =>
   raw.filter((f) => f.geometry && f.properties.etat_de_l_objet !== 'En projet').map(({ geometry, properties: p }) => ({
-    polys: polygons(geometry as Geometry, frame),
+    id: str(p.cleabs) ?? undefined, polys: polygons(geometry as Geometry, frame),
     usage1: str(p.usage_1), usage2: str(p.usage_2), height: num(p.hauteur), floors: num(p.nombre_d_etages),
     since: str(p.date_d_apparition), light: p.construction_legere === true,
   }));

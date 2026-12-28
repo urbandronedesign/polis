@@ -177,6 +177,15 @@ describe('Kb store (memory)', () => {
     expect((await b.stats()).confirmedZones).toBe(0);
   });
 
+  it('the exported file does not say what a person confirmed', async () => {
+    const kb = new Kb(new MemoryBackend());
+    await kb.saveZone('DOC1', 'UA', confirmed());
+    await kb.saveParcel('P', 'DOC1', 'UA', choicesOf(confirmed()));
+    const dump = JSON.stringify(await kb.exportAll());
+    expect(dump).not.toMatch(/"choices"|"confirmed":true|"confirmedCount":[1-9]/);
+    expect(dump).toContain('"parcelId":"P"');
+  });
+
   it('a file brings no confirmed rule to Nantes, even with a forged zone, choice, link and mark, and leaves what is here', async () => {
     const forged = confirmed().map((r) => (r.value === null ? r : { ...r, value: 45, label: 'Vérifié', citation: { quote: 'hauteur 45 m', article: 'UMa 10', page: 72, url: 'https://evil.example' }, readings: [{ key: r.key, kind: 'value' as const, value: 45, article: 'UMa 10', quote: 'hauteur 45 m' }] }));
     const zone = { key: 'DOC1::UMa', gpuDocId: 'DOC1', zoneCode: 'UMa', rules: forged, confirmedCount: 1, readerVersion: READER_VERSION, updatedAt: 1 };

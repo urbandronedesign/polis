@@ -51,10 +51,6 @@ export function gpuFeatures<P>(layer: string, geom: Geometry): Promise<Feature<P
   });
 }
 
-function pointGeom(lon: number, lat: number): string {
-  return encodeURIComponent(JSON.stringify({ type: 'Point', coordinates: [lon, lat] }));
-}
-
 /** A small square polygon (~radius m) centred on a point, for the buffer query. */
 function boxGeom(lon: number, lat: number, radiusM: number): string {
   const dLat = radiusM / 111_320;
@@ -149,19 +145,32 @@ export interface ParcelFeature {
  */
 export async function parcelAtPoint(lon: number, lat: number): Promise<ParcelFeature | null> {
   return cached(`parcel2:${lon.toFixed(6)},${lat.toFixed(6)}`, MONTH, async () => {
-    const exact = await getFeatures<CadastreParcelProps>(
-      `${APICARTO}/api/cadastre/parcelle?geom=${pointGeom(lon, lat)}`,
-    );
-    if (exact[0]) return toParcel(exact[0]);
-
-    // Fallback: point on the road → buffer and pick the nearest parcel.
+    // Everything within 25 m, in one question: the parcel under the point if there is one, else the nearest.
     const near = await getFeatures<CadastreParcelProps>(
       `${APICARTO}/api/cadastre/parcelle?geom=${boxGeom(lon, lat, 25)}`,
     );
+    const exact = near.find((f) => containsPoint(f.geometry, lon, lat));
+    if (exact) return toParcel(exact);
     const nearest = pickNearest(near, lon, lat);
     if (!nearest) return null;
     return { ...toParcel(nearest), distanceM: distanceToM(nearest.geometry, lon, lat) };
   });
+}
+
+/** Paris, Lyon and Marseille: the number holds the arrondissement, the service wants the city and the arrondissement. */
+const CITY: [RegExp, string][] = [[/^75(1\d\d)$/, '75056'], [/^69(38\d)$/, '69123'], [/^13(2\d\d)$/, '13055']];
+/** The question for a parcel known by its number (`ParcelFeature.id`); null when it is not one. */
+export function cadastreQuery(id: string): string | null {
+  const m = /^(\d[\dAB]\d{3})(?: (\d{3}))? ([\dA-Z]{1,2}) (\d{4})$/.exec(id);
+  if (!m) return null;
+  const [, insee, absorbed, section, numero] = m;
+  const city = CITY.find(([r]) => r.test(insee));
+  return `${city ? `code_insee=${city[1]}&code_arr=${city[0].exec(insee)![1]}` : `code_insee=${insee}`}${absorbed ? `&com_abs=${absorbed}` : ''}&section=${section}&numero=${numero}`;
+}
+export async function parcelByNumber(id: string): Promise<ParcelFeature | null> {
+  const q = cadastreQuery(id);
+  if (!q) return null;
+  return cached(`parcelno:${id}`, MONTH, async () => (await getFeatures<CadastreParcelProps>(`${APICARTO}/api/cadastre/parcelle?${q}`)).map(toParcel).find((p) => p.id === id) ?? null);
 }
 
 // --------------------------------------------------------------------------- //

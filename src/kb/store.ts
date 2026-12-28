@@ -8,6 +8,7 @@ import type { KbDocument, KbExport, KbParcel, KbZone } from './types';
 import { forZone, fromFile, type Choices } from './choices';
 import { confirmedCount, zoneKey } from './keys';
 import type { PluRule } from '../plu/rules';
+import { workKey } from '../project/pointer';
 
 export const STORES = ['documents', 'zones', 'parcels'] as const;
 export type StoreName = (typeof STORES)[number];
@@ -165,14 +166,17 @@ export class Kb {
     await this.saveDocument({ gpuDocId, cachedText, textVersion: TEXT_VERSION });
   }
 
-  // --- parcels (cheap memo) ---
+  // --- parcels, by project: what was confirmed in one is not confirmed in another (project/pointer.ts) ---
   getParcel(parcelId: string): Promise<KbParcel | undefined> {
-    return this.be.get<KbParcel>('parcels', parcelId);
+    return this.be.get<KbParcel>('parcels', workKey(parcelId));
   }
   /** Without `choices`, those already kept for the same document and zone stay. */
   async saveParcel(parcelId: string, gpuDocId?: string, zoneCode?: string, choices?: Choices): Promise<void> {
+    // Taken now: another project may be opened while waiting.
+    const key = workKey(parcelId);
     const kept = choices ?? (await this.choices(parcelId, gpuDocId, zoneCode));
-    await this.be.put('parcels', parcelId, { parcelId, gpuDocId, zoneCode, choices: kept, updatedAt: now() });
+    if (workKey(parcelId) !== key && !choices) return;
+    await this.be.put('parcels', key, { parcelId, gpuDocId, zoneCode, choices: kept, updatedAt: now() });
   }
 
   /** What was kept on this parcel; nothing when the PLU or the zone has changed since. */
@@ -181,14 +185,27 @@ export class Kb {
     return p && p.gpuDocId === gpuDocId && p.zoneCode === zoneCode ? p.choices : undefined;
   }
 
+  /** A person confirmed something here, whatever the PLU has become since. */
+  async hasChoices(parcelId: string): Promise<boolean> {
+    return Object.keys((await this.getParcel(parcelId))?.choices ?? {}).length > 0;
+  }
+  /** Work done before projects had names becomes a project: what was confirmed in it goes with it. Then `forget` the first. */
+  async carryChoices(from: string, to: string): Promise<void> {
+    const p = await this.be.get<KbParcel>('parcels', from);
+    if (p && !(await this.be.get('parcels', to))) await this.be.put('parcels', to, p);
+  }
+  /** What was confirmed under this key (project/pointer.ts), for good. */
+  forget = (key: string): Promise<void> => this.be.delete('parcels', key);
+
   // --- export / import ---
+  /** Without what people confirmed: that belongs to one person's project, and a file cannot carry it. */
   async exportAll(): Promise<KbExport> {
     return {
       version: 1,
       exportedAt: now(),
       documents: await this.be.getAll<KbDocument>('documents'),
-      zones: await this.be.getAll<KbZone>('zones'),
-      parcels: await this.be.getAll<KbParcel>('parcels'),
+      zones: (await this.be.getAll<KbZone>('zones')).map((z) => ({ ...z, confirmedCount: 0 })),
+      parcels: (await this.be.getAll<KbParcel>('parcels')).map(({ choices: _, ...p }) => p),
     };
   }
 

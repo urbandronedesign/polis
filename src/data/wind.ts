@@ -165,7 +165,7 @@ async function readMontsouris(): Promise<Hourly> {
     if (!l.startsWith(STATION.id) && !l.startsWith('NUM_POSTE')) return;
     take(l);
     temp.take(l);
-  });
+  }, STATION.id);
   const [from, to] = [Number(hit[1]), Number(hit[2])];
   const wind: WindData = {
     measured: true, seasons, period: `${from}-${to}`, url: pageOf('HOR'),

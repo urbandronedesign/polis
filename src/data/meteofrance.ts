@@ -14,9 +14,13 @@ export async function filesOf(freq: Freq, dep: string): Promise<string[]> {
   return ((await res.json()) as { data: { url: string }[] }).data.map((f) => f.url);
 }
 
-/** Reads a gzipped CSV without keeping it in memory. A cut-off file throws: half a file must not count as data. */
-export async function eachLine(url: string, take: (line: string) => void): Promise<void> {
-  const res = await fetch(url);
+/**
+ * Reads a gzipped CSV without keeping it in memory. A cut-off file throws: half a file must not count as data.
+ * `station`: the only one wanted. Polis's store then gives its lines alone; without the store, the whole file comes.
+ */
+export async function eachLine(url: string, take: (line: string) => void, station?: string): Promise<void> {
+  // After "#": never sent to Météo-France, only read by the store (server/sources).
+  const res = await fetch(station ? `${url}#${station}` : url);
   if (!res.ok || !res.body) throw new Error(`Météo-France HTTP ${res.status}`);
   const text = res.body.pipeThrough(new DecompressionStream('gzip') as ReadableWritablePair<Uint8Array, Uint8Array>).getReader();
   const decoder = new TextDecoder('latin1');

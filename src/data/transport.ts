@@ -50,13 +50,16 @@ export async function transitStopsNear(
   radiusM = 500,
   limit = 12,
 ): Promise<TransitStop[]> {
-  const q = `[out:json][timeout:25];
+  // A box, then the circle here: neighbours can share a box (server/sources/squares.ts), not a circle.
+  const dy = (radiusM + 5) / 111_320;
+  const dx = dy / Math.cos((lat * Math.PI) / 180);
+  const q = `[out:json][timeout:25][bbox:${[lat - dy, lon - dx, lat + dy, lon + dx].map((v) => v.toFixed(6)).join(',')}];
 (
-  node["highway"="bus_stop"](around:${radiusM},${lat},${lon});
-  node["railway"="tram_stop"](around:${radiusM},${lat},${lon});
-  node["railway"="station"](around:${radiusM},${lat},${lon});
-  node["railway"="halt"](around:${radiusM},${lat},${lon});
-  node["public_transport"="platform"](around:${radiusM},${lat},${lon});
+  node["highway"="bus_stop"];
+  node["railway"="tram_stop"];
+  node["railway"="station"];
+  node["railway"="halt"];
+  node["public_transport"="platform"];
 );
 out body;`;
 
@@ -73,7 +76,7 @@ out body;`;
         return answer;
       })).catch(() => { throw new Error('OpenStreetMap (Overpass) indisponible'); });
       const stops = json.elements!
-        .filter((e) => e.tags)
+        .filter((e) => e.tags && haversineM(lon, lat, e.lon, e.lat) <= radiusM)
         .map((e) => ({
           name: e.tags!.name ?? '(sans nom)',
           kind: classify(e.tags!),
