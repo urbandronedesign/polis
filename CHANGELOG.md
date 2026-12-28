@@ -1,5 +1,38 @@
 # Nouveautés de Polis
 
+## 0.2.1
+
+Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
+
+### Nouveau
+
+- **Un seul menu** : la barre de Windows au-dessus de celle de Polis a disparu. Ses commandes sont dans les menus de Polis : « Mes données », partage sur le réseau et « Quitter » dans « Fichier », plein écran et zoom dans « Affichage », recherche d’une mise à jour dans « Aide ».
+- **Nouvelle icône** : un P en volume, comme un bâtiment autour de sa cour. Elle existe aussi en noir et blanc.
+
+Si vous avez Polis 0.2.0 sous Windows ou Linux, il vous propose cette version quelques secondes après son ouverture. Vos projets et vos réglages sont gardés.
+
+### Installer
+
+| Votre ordinateur | Fichier |
+|---|---|
+| Windows | `Polis-Windows.exe` |
+| Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
+| Mac Intel (**ouverte en test automatique, pas encore essayée sur un vrai Mac Intel**) | `Polis-Mac-Intel.dmg` |
+| Linux | `Polis-Linux.AppImage` |
+
+Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
+
+- **Windows** : cliquez « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** : glissez Polis dans Applications et ouvrez-le. Après le refus, allez dans Réglages Système, « Confidentialité et sécurité », puis cliquez « Ouvrir quand même ».
+- **Linux** : rendez le fichier exécutable, puis ouvrez-le.
+
+### Limites sur Mac et Linux
+
+- **La version pour Mac Intel n’a pas encore été essayée sur un vrai Mac Intel** : elle s’est ouverte avec la carte en test automatique, sur un Mac à puce Apple. Si elle ne marche pas chez vous, dites-le nous.
+- La clé Cesium et celles de l’assistant ne sont pas enregistrées : il faut les redonner à chaque ouverture.
+- Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
+- Les autres versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.
+
 ## 0.2.0
 
 Première version publiée.
