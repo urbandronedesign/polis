@@ -7,11 +7,11 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gzipSync, zstdCompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { blenderArguments, blenderRoute, discard, findBlender, sweep, type BlenderOptions } from './blender';
+import { blenderArguments, blenderRoute, findBlender, sweep, type BlenderOptions } from './blender';
 import { scanBlend } from './blendScan';
 import { onlyPolisPage } from './guard';
 import { createSession } from './session';
-import { canBox, quoted } from './sandbox';
+import { canBox, discard, quoted } from './sandbox';
 import { serve, serveLab, type Serving } from './serve';
 
 /** Not the waiting kind: this very process answers the pipes that Blender opens. */

@@ -13,6 +13,8 @@
  */
 
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const CSHARP = String.raw`
@@ -186,14 +188,41 @@ export interface BoxOptions {
 
 export const canBox = process.platform === 'win32';
 
-export function runBoxed({ exe, args, dir, env, memory, seconds, signal }: BoxOptions): Promise<BoxResult> {
-  if (!canBox) return Promise.resolve({ code: null, log: '', peak: 0 });
+/** In each folder of ours: `sweep` in blender.ts may delete it a day later. */
+export const MARK = '.polis';
+
+/**
+ * Deletes the working folder, trying for about two seconds. Not `maxRetries` of `rm`: it starts over at each level of
+ * the folder, and a refusal by Windows then holds the answer back for minutes. What is left goes with `sweep`.
+ */
+export async function discard(dir: string, tries = 10): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => { setTimeout(r, 200); });
+    if (await rm(dir, { recursive: true, force: true }).then(() => true, () => false)) return true;
+  }
+  return false;
+}
+
+export async function runBoxed(options: BoxOptions): Promise<BoxResult> {
+  if (!canBox) return { code: null, log: '', peak: 0 };
+  // Not in the box's folder: run as administrator, .NET compiles in a locked folder of its own, and opening the folder
+  // around it to the box takes away its last permissions. Nobody could then delete it.
+  const temp = await mkdtemp(path.join(tmpdir(), 'polis-blender-'));
+  try {
+    await writeFile(path.join(temp, MARK), '');
+    return await launch(options, temp);
+  } finally {
+    await discard(temp);
+  }
+}
+
+function launch({ exe, args, dir, env, memory, seconds, signal }: BoxOptions, temp: string): Promise<BoxResult> {
   const root = process.env.SystemRoot ?? 'C:\\Windows';
   return new Promise((resolve, reject) => {
     const p = spawn(path.join(root, 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', LAUNCHER], {
       cwd: root, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
       env: {
-        SystemRoot: root, SystemDrive: process.env.SystemDrive, windir: root, TEMP: dir, TMP: dir,
+        SystemRoot: root, SystemDrive: process.env.SystemDrive, windir: root, TEMP: temp, TMP: temp,
         BOX_SERVER: String(process.pid), BOX_EXE: exe, BOX_LINE: [exe, ...args].map(quoted).join(' '), BOX_DIR: dir, BOX_MEMORY: String(memory), BOX_SECONDS: String(seconds),
         // Without LOCALAPPDATA, Windows does not start anything in a box.
         BOX_ENV: Object.entries({ LOCALAPPDATA: dir, ...env }).map(([k, v]) => `${k}=${v}\n`).join(''),

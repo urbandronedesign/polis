@@ -12,7 +12,7 @@ import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { scanBlend, type Finding } from './blendScan';
-import { runBoxed } from './sandbox';
+import { discard, MARK, runBoxed } from './sandbox';
 
 export const MAX_BLEND = 100 * 1024 * 1024;
 const MAX_GLB = 200 * 1024 * 1024;
@@ -116,7 +116,6 @@ function environment(dir: string): Record<string, string> {
 }
 
 const FOLDER = /^polis-blender-[A-Za-z0-9]{6}$/;
-const MARK = '.polis';
 const OLD = 24 * 3_600_000;
 
 /** Copies left by a Polis that was stopped in the middle of a conversion. Only folders with our mark, or empty ones, a day old. */
@@ -133,18 +132,6 @@ export async function sweep(root = tmpdir(), now = Date.now()): Promise<number> 
     } catch { /* in use, or not empty: left alone */ }
   }
   return gone;
-}
-
-/**
- * Deletes the working folder, trying for about two seconds. Not `maxRetries` of `rm`: it starts over at each level of
- * the folder, and a refusal by Windows then holds the answer back for minutes. What is left goes with `sweep`.
- */
-export async function discard(dir: string, tries = 10): Promise<boolean> {
-  for (let i = 0; i < tries; i++) {
-    if (i) await new Promise((r) => { setTimeout(r, 200); });
-    if (await rm(dir, { recursive: true, force: true }).then(() => true, () => false)) return true;
-  }
-  return false;
 }
 
 /** Exported for the tests: a fixed list, no shell. */
