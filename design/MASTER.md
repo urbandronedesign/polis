@@ -1,193 +1,218 @@
-# Polis — Design System (MASTER)
+# Polis: design system (MASTER)
 
-Global source of truth for the Polis UI (local Site + PLU dossier and volume workshop, for the students and teachers of a
-French design school). The interface is in French; this file describes what the app uses (last checked against it: 2026-12-27).
-Build every screen/component against these tokens. Per-page deviations live in `design/pages/<page>.md`
-and **override** this file; if no page file exists, use MASTER exclusively.
+The written source of truth for whoever builds a screen (« L'Établi », approved by the user: not to be redesigned).
+The interface is in French. **See it:** [`system/index.html`](./system/index.html), opened by double-click: it loads the app's
+own style sheets. **Enforced by** `src/styles/system.test.ts`. A page file in `design/pages/` overrides this one
+([workshop](./pages/workshop.md), [touch](./pages/touch.md), [table](./pages/multitouch-table.md)).
+The July concept is kept in [`archive/polis-design.html`](./archive/polis-design.html): history, not a model.
 
-Pages with their own rules: [`pages/workshop.md`](./pages/workshop.md) (volume workshop, controls over a 3D view).
+## 0. Principles
+1. **One question at a time.** The PLU confirm gate shows a single rule.
+2. **Provenance is always visible**, by shape, glyph and word (§5).
+3. **The map is the constant.** Panels and pages are transient.
+4. **Answer first, then evidence.**
+5. **Figures in one register:** mono, `tabular-nums`.
+6. **Usable by keyboard and by finger.**
+7. **"Non récupéré" is not "none".**
 
-Visual reference: [`design/polis-design.html`](./polis-design.html) (tokens, provenance, components in use). Its "Key screens" are
-the July 2026 concept: the feasibility screen is not shown in the app (capacity and GO / NO-GO are hidden).
+**Voice:** an architect's words (parcelle, zone, emprise, recul), never system internals (no "Tier A" on screen). French
+decimals (`0,4`); units keep their case (`m²`). Active voice; a control says exactly what happens.
 
----
+## 1. Colour tokens (`src/styles/tokens.css`)
+Style through tokens, never raw hex. **Dark is the default**; « Réglages » switches and keeps the choice (`src/ui/theme.ts`).
+The plan, the 3D model, prints and pictures stay on light paper in both themes (`.paper`).
 
-## 0. Principles (what the UI must always do)
-1. **One question at a time.** Progressive disclosure — e.g. the PLU confirm gate shows a single rule, never a wall of fields.
-2. **Provenance is always visible.** Every value is *confirmed*, *not determined*, or an *assumption* — legible by shape + glyph + label, not colour alone (see §5).
-3. **The map is the constant.** The parcel stays on screen across steps; panels are transient.
-4. **Answer first, then evidence.** Each section starts with what was found; extracts, tables and sources open below it.
-5. **Figures in one register.** All areas / € / ratios use the mono face with `tabular-nums`.
-6. **Usable by keyboard.** Tab follows the visual order, Ctrl+K goes to the search, Ctrl+S / Ctrl+O save and open. After a redraw, focus stays
-   where it was. After a rule is confirmed, focus goes to the next rule and **not** to its Confirm button: a second Enter must never
-   confirm a rule nobody read.
-7. **"Non récupéré" is not "none".** A service that did not answer has its own look (`.missing`, §5).
-
-**Voice:** name things as an architect would (parcelle, zone, emprise, recul), never by system internals: no "Tier A / Tier B" on
-screen. French decimals (`0,4`), and units keep their case (`m²`, never `M²`). Active voice; a control says exactly what happens.
-
----
-
-## 1. Colour tokens
-
-Register (« L'Établi », 28 December 2026): **neutral greys**, warm by a hair, a single **steel-blue** accent for action and place, and
-**semantic verdict** colours kept clear of the accent. Style components through tokens, never raw hex. The file is the source: `src/styles/tokens.css`.
-
-| Token | Dark (default) | Light | Use |
+| Token | Dark | Light | Use |
 |---|---|---|---|
 | `--paper` | `#111110` | `#e4e2dc` | bar, rail, ground |
 | `--surface` | `#1b1b19` | `#f6f5f2` | list, details, cards |
 | `--surface-2` | `#252522` | `#ebe9e4` | line of actions, group headings |
-| `--raised` | `#32312d` | `#dedbd3` | hover |
+| `--raised` | `#32312d` | `#dedbd3` | hover in the frame |
 | `--field` | `#0f0f0e` | `#ffffff` | fields |
 | `--sunken` | `#0a0a09` | `#d3d0c8` | behind a sheet or the map |
 | `--ink` | `#ebe9e2` | `#1c1b16` | text |
 | `--muted` | `#a9a69a` | `#57534a` | secondary text |
 | `--faint` | `#7d7a6e` | `#7f796b` | outlines, dashes. **Never text** |
-| `--hairline` `--hairline-2` | `#302f2b` `#4a4841` | `#d2cfc6` `#b5b0a3` | dividers; borders of buttons and panels |
-| `--accent` `--accent-ink` | `#8db2d8` `#b7d0e8` | `#2f5170` `#274462` | action; accent text |
-| `--accent-tint` `--accent-btn-ink` | `#21303f` `#10161c` | `#dbe4ee` `#fcfbf8` | chosen row; text on a filled button |
-| `--go` `--marginal` `--nogo` | `#82ac86` `#cda059` `#d88a72` | `#3f6b44` `#8a5d17` `#9a4029` | verdicts |
-| `--go-tint` `--marginal-tint` `--nogo-tint` | `#1f2a20` `#2e2717` `#331f18` | `#e2ebdf` `#f2e8d2` `#f3e0d9` | their grounds |
+| `--hairline` | `#302f2b` | `#d2cfc6` | dividers |
+| `--hairline-2` | `#4a4841` | `#b5b0a3` | borders of buttons and panels |
+| `--grid` | `rgba(235, 233, 226, 0.05)` | `rgba(28, 27, 22, 0.055)` | faint grid |
+| `--accent` | `#8db2d8` | `#2f5170` | action and place |
+| `--accent-ink` | `#b7d0e8` | `#274462` | accent text |
+| `--accent-tint` | `#21303f` | `#dbe4ee` | chosen row, quote |
+| `--accent-btn-ink` | `#10161c` | `#fcfbf8` | text on a filled button |
+| `--go` | `#82ac86` | `#3f6b44` | verdict: fits |
+| `--marginal` | `#cda059` | `#8a5d17` | tight; not retrieved |
+| `--nogo` | `#d88a72` | `#9a4029` | does not fit; error |
+| `--go-tint` | `#1f2a20` | `#e2ebdf` | ground of go |
+| `--marginal-tint` | `#2e2717` | `#f2e8d2` | ground of marginal |
+| `--nogo-tint` | `#331f18` | `#f3e0d9` | ground of nogo |
+| `--shadow` | `0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 28px -14px rgba(0, 0, 0, 0.75)` | `0 1px 0 rgba(28, 27, 22, 0.04), 0 8px 24px -14px rgba(28, 27, 22, 0.35)` | floating surfaces only |
 
-`color-scheme` and `accent-color` follow the theme, so scrollbars, sliders and the date picker do too.
-**Dark is the default** (user's decision, 28 December 2026); « Réglages → Apparence » switches to light and keeps the choice on this computer (`src/ui/theme.ts`).
-The plan, the 3D model, prints and pictures stay on light paper in both themes (`.paper` in `tokens.css`).
+`--go`, `--marginal`, `--nogo` signal state only, never navigation, always with a glyph and a word.
 
-### Contrast (computed, WCAG 2)
-| Pair | Dark | Light |
-|---|---|---|
-| ink / muted on surface | 14.2 / 7.1 | 15.8 / 7.0 |
-| muted on surface-2 | 6.3 | 6.3 |
-| accent ink on tint, filled button | 8.5, 8.2 | 7.8, 8.0 |
-| go, marginal, nogo on their tint | 5.8, 6.2, 5.8 | 5.1, 4.7, 5.2 |
+### Contrast pairs (WCAG 2, checked by the test)
+| Front | Ground | Dark | Light | Minimum |
+|---|---|---|---|---|
+| `--ink` | `--paper` | 15.6 | 13.3 | 4.5 |
+| `--ink` | `--surface` | 14.2 | 15.8 | 4.5 |
+| `--ink` | `--surface-2` | 12.7 | 14.2 | 4.5 |
+| `--ink` | `--accent-tint` | 11.1 | 13.4 | 4.5 |
+| `--ink` | `--marginal-tint` | 12.2 | 14.2 | 4.5 |
+| `--ink` | `--nogo-tint` | 12.8 | 13.5 | 4.5 |
+| `--muted` | `--paper` | 7.7 | 5.9 | 4.5 |
+| `--muted` | `--surface` | 7.1 | 7.0 | 4.5 |
+| `--muted` | `--surface-2` | 6.3 | 6.3 | 4.5 |
+| `--accent-ink` | `--surface` | 10.8 | 9.2 | 4.5 |
+| `--accent-ink` | `--accent-tint` | 8.5 | 7.8 | 4.5 |
+| `--accent-btn-ink` | `--accent` | 8.2 | 8.0 | 4.5 |
+| `--go` | `--go-tint` | 5.8 | 5.1 | 4.5 |
+| `--marginal` | `--marginal-tint` | 6.2 | 4.7 | 4.5 |
+| `--nogo` | `--nogo-tint` | 5.8 | 5.2 | 4.5 |
+| `--faint` | `--surface` | 4.0 | 4.0 | 3 |
+| `--faint` | `--field` | 4.5 | 4.3 | 3 |
+| `--accent` | `--surface` | 7.8 | 7.6 | 3 |
+| `--accent` | `--paper` | 8.5 | 6.4 | 3 |
+| `--marginal` | `--surface` | 7.2 | 5.3 | 3 |
+| `--nogo` | `--surface` | 6.4 | 6.1 | 3 |
 
-So text on a tint is always `--ink`; the semantic colour is the border or the glyph.
-
----
+**Data colours** (map classes, trees, wind, climate and sun ramps) are not interface tokens: they stay in their modules and
+in `--wr-*`, `--cl-h*`, `--sm-*`. The catalogue lists where.
 
 ## 2. Typography
+IBM Plex, shipped with Polis (`src/styles/fonts/`). Sans for words, mono for **all figures**.
 
-Two faces, shipped with Polis (IBM Plex, open licence, `src/styles/fonts/`):
-- **Sans (UI):** headings, body, labels, what the student writes.
-- **Mono (data):** **all figures**: areas, €, ratios, coordinates, citations, with `font-variant-numeric: tabular-nums`.
-- Section labels (`.eyebrow`) are real headings, 13px, 600, in sentence case.
-- A **long value** (over 30 characters, or a list) is text: under its label, left-aligned, UI face (`.kv.long`).
+| Token | Value |
+|---|---|
+| `--font-ui` | `'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif` |
+| `--font-mono` | `'IBM Plex Mono', ui-monospace, 'Consolas', monospace` |
 
-**Scale (px):** 11 (rail status, minimum) · 12 (sources) · 13 (lists, body) · 14 (quotes, step title) · 17 (title of the details). At the table: 17 for text, 14 at least.
-Body `line-height:1.5`, measure ≤ ~65ch. Headings `font-weight:600`, `text-wrap:balance`. Figures always mono/tabular.
+| Size (px) | Use |
+|---|---|
+| 11 | rail status; the minimum for new work |
+| 12 | sources, chips |
+| 13 | body, lists |
+| 14 | quotes, step title |
+| 15 | hour, brief card titles |
+| 16 | fields by touch |
+| 17 | title of the details |
+| 20 | page title of a sheet |
+| 32 | a large figure |
 
----
+Weights 400, 500, 600. Line height 1.5 for text, 1.2 to 1.45 in controls; measure about 65ch. There are **no size tokens yet**:
+some older sheets still use 9, 9.5, 10, 10.5, 11.5, 12.5, 13.5, 18, 19 and 40 px. Do not add more (the test counts them).
 
-## 3. Spacing, grid, radius, elevation
-- **Spacing scale (px):** 4 · 6 · 8 · 10 · 14 · 16 · 18 · 22 · 26 · 34 · 52. Lay out with flex/grid `gap`, not per-element margins.
-- **Frame** (`shell.css`): bar 44 · actions 42 · rail 76 · list 272 (248 under 1450) · details 348 (320) · assistant 72. Every screen reads `--bar --act --rail --list --details --chat-h`; none writes these sizes itself. A page in the place of the map goes through `openPage()` (`src/ui/page.ts`).
-- **Heights:** button 38px, button of the bar or of the actions (`.tb`) 30px, row of a list (`.it`) 34px. By touch 44px, at the table 72px.
-- **Radius:** `--r-input` 5px, `--r-card` 6px, `--r-chip` 4px.
-- **Border:** 1px `--hairline` default; `--hairline-2` for buttons; `--faint` for fields, whose outline must be seen (3:1).
-- **Shadow (sparingly, floating surfaces only):**
-  light `0 1px 0 rgba(28,27,22,.04), 0 8px 28px -18px rgba(28,27,22,.28)`;
-  dark `0 1px 0 rgba(0,0,0,.3), 0 12px 34px -20px rgba(0,0,0,.7)`.
-- Wide content (tables, tornado, map) scrolls inside its own `overflow-x:auto`; the page never scrolls sideways.
+## 3. Space, radius, size, motion, layers
+- **Space (px):** 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32. Lay out with `gap`, not per-element margins.
+- **Borders:** 1px `--hairline`; `--hairline-2` for buttons; `--faint` for fields (their outline must be seen).
+- **Heights:** `.btn` 38, `.tb` 30, list row `.it` 34. By touch 44 at least, 8 between targets.
 
----
+| Token | Value | Use |
+|---|---|---|
+| `--r-input` | `5px` | fields, buttons |
+| `--r-card` | `6px` | cards, windows |
+| `--r-chip` | `4px` | chips, small boxes |
 
-## 4. Semantic colour (verdict) — usage
-`--go` / `--marginal` / `--nogo` signal state **only** (feasibility verdict, capacity warnings). They are
-**not** the accent and never used for navigation/branding. Always pair the colour with a **glyph + word**
-(GO / MARGINAL / NO-GO) so meaning survives colour-blindness and greyscale.
+**Motion:** 150ms, `ease-out`, on colour, transform or opacity; no decoration; `prefers-reduced-motion` stops it.
 
----
+**Layers** (`z-index`; inside one view use 1 to 7):
 
-## 5. The provenance system (the crown jewel)
+| z | What |
+|---|---|
+| 10 | Brief page |
+| 12 | details drawer on a narrow screen |
+| 19 | field survey panel |
+| 20 | workshop (`.vw`) |
+| 21 | page in place of the map (`dialog.page`) |
+| 60, 61 | realistic view, then assistant |
+| 62, 65 | number pad, search results |
+| 70 | settings window |
+| 80, 90 | toast, then touch note and palm message |
 
-A value is shown **only when it can be sourced**. Registers are distinguished by **left-border style +
-glyph + uppercase label** — never colour alone:
+## 4. Frame and order
+**The site first, the project second.** Rail: **Analyse** (Site, Règles, Planches), **Projet** (Brief, Volume; Bilan is hidden),
+**Ressources** (Projets). Disabled until a parcel is chosen; after that the order is a guide. Alt + 1 to 5.
 
-| Register | Left border | Glyph | Label colour | Value | Meaning |
-|---|---|---|---|---|---|
-| **Confirmed** | `3px solid --ink` | check `✓` | `--ink` | mono, ink | a cited legal fact (Tier A, or user-confirmed Tier B) — shows source (doc · article · link) |
-| **To confirm** (`.prov.pending`) | `3px double --accent` | `?` | `--accent-ink` | mono, ink | read in the règlement, waiting for the user; not yet a rule |
-| **Typed by a person** (`.prov.typed`) | `7px double --ink` | pencil `✎` | `--ink` | mono, ink | typed with its proof where Polis gives no figure; always labelled "Saisie par une personne" |
-| **Not determined** | `3px dashed --faint` | dash `—` | `--muted` | italic, `--muted`, *no number* | absent from the source; the tool refuses to guess |
-| **Assumption** | `3px dotted --accent` | wave `≈` | `--accent-ink` | mono, dotted underline (editable) | an economic input you own (e.g. DVF-calibrated price) |
+| Place | Size (px) | Under 1450 | Variable |
+|---|---|---|---|
+| Bar: menus, search, parcel | 44 | | `--bar` |
+| Line of actions | 42 (52 by touch) | | `--act` |
+| Rail | 76 | | `--rail` |
+| List on the left | 272 | 248 | `--list` |
+| Details on the right | 348 | 320 | `--details` |
+| Assistant, closed | 72 | | `--chat-h` |
 
-**Not retrieved** (`.missing`): `3px dashed --marginal`, `--marginal-tint` ground, `--ink` text. Says what is missing, which service did
-not answer, and where to check. A real absence ("Aucun arrêt à proximité") is plain `--muted` text. In a row: `non récupéré`, never `—`.
+A screen reads these variables and never writes the sizes. A page in the place of the map goes through `openPage()` and
+`pageHead()` (`src/ui/page.ts`). Under 820px the details lie over the view.
 
-**Hard rule for downstream logic:** the feasibility engine and capacity math read **only confirmed
-rules**; `not determined` is excluded, never defaulted. Every PLU output shows the mandatory
-line *« Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel. »* In the dossier it is
-fixed at the foot of the panel (`.dock-legal`), always in sight.
+## 5. Provenance (the crown jewel)
+A value is shown only when it can be sourced.
 
----
+| Register | Class | Left border | Glyph | Value |
+|---|---|---|---|---|
+| Confirmed | `.prov.confirmed` | 3px solid ink | `✓` | mono |
+| To confirm | `.prov.pending` | 3px double accent | `?` | mono; read, not yet a rule |
+| Typed by a person | `.prov.typed` | 7px double ink | `✎` | mono; « Saisie par une personne » |
+| Not determined | `.prov.undetermined` | 3px dashed faint | `—` | italic, muted, no number |
+| Assumption | `.prov.assumption` | 3px dotted accent | `≈` | mono; an input the person owns. **Reserved:** no screen shows one today |
+
+**Not retrieved** (`.missing`): 3px dashed marginal on `--marginal-tint`; says what, which service, where to check. A real
+absence is plain muted text. In a row: `non récupéré`, never `—`.
+
+**Rule:** capacity and feasibility read only confirmed rules. Every PLU output carries *« Aide à la décision, pas un avis
+juridique. Vérifiez chaque règle dans le document officiel. »* On screen it is under the assistant (`.chat-foot`), always.
 
 ## 6. Components
 
-- **Order of work (user's decision, 27 December 2026): the site first, the project second.** Everything follows it: rail, panels, export.
-- **Rail (left, 52px):** two titled groups, **Analyse** (Site · Règles · Cartes) then **Projet** (Brief · Volume), and Assistant at the foot. A 19px line icon **and** a 10px label. Disabled until a parcel is chosen; after that nothing is locked, the order is a guide.
-- **Synthesis (`dl.synth`, « À retenir »):** nine lines (heritage protections and the ABF included) that open the Site panel, are recalled above the brief, and open the export. They only repeat data shown in full elsewhere; missing data says so.
-- **States, the same for every control:**
+| Component | Markup | Use | Avoid |
+|---|---|---|---|
+| Button | `button.btn` (or `a.btn`) | an action in a panel | a choice among several |
+| Primary | `.btn.primary` | the next step, one per section | erasing |
+| Tool | `.tb` | bar and line of actions | inside panel text |
+| Workshop tool | `.vw-tool` in `.vw-row`, in the action line `.vw-bar` (30 px); in `.vw-tools` over the realistic view only (36 px) | drawing tools | elsewhere |
+| Assistant answer | `.chat-q`, `.chat-a` (`.chat-main` + `.chat-aside`), `.chat-rule`, `.chat-by` (`src/ui/chatAnswer.ts`) | the assistant only: official extracts first, the model's words after | a text written by Polis |
+| Assistant question | `.chat-ask` with `.actions` | what a person must allow before it happens | plain information |
+| History row | `.ch-row`: `.chat-pick` + `.ch-act` (`src/ui/chatHistory.ts`) | conversations kept on this computer | the left list (`.it`) |
+| Segmented group | `.seg-group > button.on` | 2 to 4 exclusive views | long words |
+| Chip | `button.chip` | a filter or a jump | an action |
+| Field | `.field > label[for] + .inp`; `aria-invalid` + `.field-error` | any entry; unit in the label | placeholder as label |
+| List field | `select.inp` | more than four choices | two choices |
+| Checkbox | `label > input` | yes or no | a risky immediate action |
+| Slider | `input[type=range]`, value beside | live continuous value | an exact figure |
+| List row | `button.it` (name, `small`, `.n`), `aria-current` | pick an object in the list | an action |
+| Fold | `details.rule`, state in `.rstatus` | evidence under an answer | hiding what is asked |
+| Data row | `.kv`; `.kv.long` over 30 characters | name and value | several columns |
+| Source | `.srcline` | where grouped data comes from | a warning |
+| Alert | `.vw-alert` | wrong, and the person can act | a silent service (`.missing`) |
+| Window | `.modal`, with a visible « Fermer » | a setting or blocking question | showing data |
+| Page head | `pageHead()` | every page over the map | panels |
+| Search | `.bar .search` | the one address search | filtering a list |
+| Map legend | `details.ml-item` + `ul.ml-rows` | a layer, its classes and source | a choice with no colour |
+| Slide to confirm | `deliberate(button, what, act)` | what cannot be taken back, by finger or at the table | what one click undoes |
 
-  | State | Look |
-  |---|---|
-  | hover | `--surface-2` ground (chip: `--ink` text, `--faint` border) |
-  | selected (`.on`) | `--accent-tint` ground **and** `--accent` border, with `aria-pressed` |
-  | focus | `2px solid --accent`, offset 2px; inside (−3px) in the rail and over a map or 3D view |
-  | disabled | opacity .55, `not-allowed`; nearby text says why when it is not obvious |
-  | busy | disabled, and the label says what is happening (« Récupération… ») |
+| State | Look |
+|---|---|
+| hover | `--raised` in the frame, `--surface-2` in panels |
+| selected | `--accent-tint` and `--accent` border (segmented and basemap: filled), with `aria-pressed` or `aria-current` |
+| focus | 2px `--accent`, offset 2; inside over a map or 3D view; 3px ink around a filled button |
+| disabled | dimmed (.5 to .55), `not-allowed`; say why when not obvious. `.inp` has no disabled look yet |
+| busy | disabled, and the label says what is happening (« Récupération… ») |
 
-- **Buttons:** `.btn` (surface + hairline-2), `.btn.primary` (accent). One primary per section. A link may be an `a.btn`.
-- **Chip:** mono 10.5px uppercase, `--surface-2`: one choice among a few (basemap, season, view mode) or a jump to a section.
-- **Dossier panel (`.dock`):** one panel per step. `.dock-jump` fixed at the top (Site: À retenir · Climat · Risques · Export; Règles: Zonage · Règlement · Export), the next step as the primary button at the end, legal line fixed at the foot. When it
-  is redrawn for the same parcel, open rules, scroll, focus and pasted text are kept.
-- **Fold (`details.rule`):** chevron · name · short status on the right (`.rstatus`).
-- **Alert (`.vw-alert`):** `3px solid --nogo`, `--nogo-tint`: something is wrong and the user can act. A missing service is `.missing`.
-- **List field (`select.inp`):** always with its arrow.
-- **Data row (`kv`):** label `--muted` left, value mono/tabular right, dashed hairline divider; a `srcline`
-  (12px, faint, leading glyph) sits under grouped rows to cite the source.
-- **Rule confirm card:** question counter (`RULE 4/7`) + tier chip; the **quote block** (`3px solid --accent`
-  left border, `--accent-tint` bg) carries the verbatim règlement text + `art. · p.` citation; extracted
-  value in big mono (`.prov.pending`); actions **Confirmer / Non déterminé**; a progress strip
-  (`ok`=ink, `cur`=accent, `und`=dashed).
-- *Verdict banner, bilan table and tornado below are hidden in the app (`SHOW_CAPACITY`).*
-- **Verdict banner:** big mono uppercase stamp + circled glyph in the verdict colour; **binding constraint**
-  right-aligned; two-column body (bilan | sensitivity) divided by hairline. Ground = the verdict tint.
-- **Bilan table:** rows `label` / mono figure; negatives `--nogo`, positives `--go`; total row with a
-  `1.5px solid --ink` top border.
-- **Tornado:** 92px label + track (`--surface-2`), centre baseline, two bars (`--nogo` left / `--go` right).
-- **Form field:** mono uppercase label tied to its field (`for`), unit in the label, `.inp` (surface + `--faint` outline, mono value),
-  placeholder `--muted` and never the only label, persistent helper text; auto-save drafts; nothing leaves the machine.
-- **Map dock (right, ~340px):** shows the current step; laid over the map under 820px.
-- **Map controls:** search top left; settings then zoom and north top right; basemaps bottom right with the « Passé » panel above;
-  scale bottom left. Two controls never share a place, and the map credit stays visible.
+**Icons:** line drawings on a 24 grid, `fill: none`, stroke 1.7 (1.6 in the workshop's tools), `currentColor`. No emoji. An icon alone has `aria-label` and `title`.
 
----
+## 7. Adding a component
+1. Look in the catalogue: reuse before adding.
+2. Real elements (`button`, `label`, `select`, `summary`), built with `el()` (`src/ui/dom.ts`).
+3. Colours, radii and fonts from tokens; sizes from the scale of §2; `gap` from §3.
+4. Every state of §6, both themes. Over a drawing, mind `.paper`.
+5. By finger: 44px and 8px apart, nothing by hover only ([`pages/touch.md`](./pages/touch.md)). Cannot be undone: `deliberate()`.
+6. At the table only text grows (`src/styles/table.css`: `font-size` declarations only).
+7. A shared component goes in `app.css` or `shell.css`; a feature's own sheet sits beside its code.
+8. Add it to the table of §6 and to the catalogue, then `npx vitest run src/styles src/ui`.
 
-## 7. Motion
-- 150–300ms micro-interactions; `transform`/`opacity` only. Entrance `ease-out`, exit faster.
-- No decorative motion.
-- Always honour `prefers-reduced-motion: reduce` (disable animation).
+## 8. Accessibility
+Text 4.5:1, outlines and marks 3:1, both themes. Never colour alone. Tab follows the visual order; focus survives a redraw.
+After a rule is confirmed, focus goes to the next rule, never to its Confirm button.
 
----
-
-## 8. Accessibility (non-negotiable)
-- Text contrast ≥ 4.5:1 (AA), secondary text included; field outlines and marks ≥ 3:1. Compute it (§1), in **both** themes.
-- Never convey meaning by colour alone (provenance + verdict both add glyph + word).
-- Visible `:focus-visible` ring (§6, states). Full keyboard operation; tab order = visual order.
-- Icons are SVG (Lucide/Heroicons class), one stroke width (~1.7–2). **No emoji or text glyph as icons.**
-- `tabular-nums` on every column of figures to prevent layout shift.
-
----
-
-## 9. Anti-patterns (avoid)
-- A wall of PLU fields at once (breaks §0.1) · showing a number without provenance (breaks §5) ·
-  guessing an undetermined rule · using the blueprint accent to signal verdict state ·
-  ornate styling / heavy gradients/shadows on data · emoji icons · pure grey neutrals ·
-  the AI-default "cream + serif + terracotta" look · designing one theme and inverting for the other.
-
----
-
-## 10. Stack notes
-TypeScript + Vite local web app; **MapLibre GL** for the map (IGN Géoplateforme + OSM tiles). Tokens are
-CSS custom properties in `src/styles/tokens.css` (1:1 with §1); components are in `src/styles/app.css`. No framework.
+## 9. Anti-patterns
+A wall of PLU fields; a number without provenance; a guessed rule; the accent used as a verdict; gradients or shadows on data;
+emoji icons; designing one theme and inverting it.

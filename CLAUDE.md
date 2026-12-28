@@ -18,7 +18,7 @@ design starts.
 ## Read first
 - [`plan.md`](./plan.md) — the current roadmap (Milestones **A–D**) + the **Feasibility Engine** spec (`polis_feasibility`, Python).
 - [`design/MASTER.md`](./design/MASTER.md) — design system tokens (colour light/dark, type, provenance system, components). Source of truth for any UI.
-- [`design/polis-design.html`](./design/polis-design.html) — the visual reference (self-contained; open in a browser).
+- [`design/system/index.html`](./design/system/index.html) — the live catalogue of the design system (open by double-click; `src/styles/system.test.ts` enforces it).
 
 ## Workflow (user's decision, 27 December 2026)
 **Site analysis first, project second.** Analyse: Site → Règles (PLU) → Cartes. Projet: Brief → Volume. The brief starts from the

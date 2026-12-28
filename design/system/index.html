@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polis : catalogue de l’interface</title>
+<!-- The app's own style sheets, in the order of index.html. Never a copy. -->
+<link rel="stylesheet" href="../../src/styles/tokens.css">
+<link rel="stylesheet" href="../../src/styles/app.css">
+<link rel="stylesheet" href="../../src/styles/chat-dock.css">
+<link rel="stylesheet" href="../../src/styles/shell.css">
+<link rel="stylesheet" href="../../src/styles/brief.css">
+<link rel="stylesheet" href="../../src/styles/map-layers.css">
+<link rel="stylesheet" href="../../src/styles/touch.css">
+<link rel="stylesheet" href="../../src/styles/table.css">
+<link rel="stylesheet" href="catalogue.css">
+</head>
+<body>
+<header class="cat-top">
+  <strong>Polis, catalogue de l’interface</strong>
+  <button type="button" class="tb" id="cat-theme" aria-pressed="false">Interface claire</button>
+  <button type="button" class="tb" id="cat-touch" aria-pressed="false">Au doigt</button>
+  <button type="button" class="tb" id="cat-table" aria-pressed="false">Table</button>
+</header>
+
+<main class="cat-page">
+<ul class="cat-toc">
+  <li><a href="#principes">Principes</a></li><li><a href="#couleurs">Couleurs</a></li><li><a href="#typo">Typographie</a></li>
+  <li><a href="#mesures">Espacement, rayons, hauteurs</a></li><li><a href="#cadre">Cadre</a></li><li><a href="#icones">Icônes</a></li>
+  <li><a href="#composants">Composants</a></li><li><a href="#provenance">Provenance</a></li><li><a href="#donnees">Données</a></li>
+  <li><a href="#toucher">Toucher et table</a></li><li><a href="#voix">Voix</a></li><li><a href="#a11y">Accessibilité</a></li>
+</ul>
+<p class="cat-use">Cette page charge les feuilles de style de l’application : ce qu’elle montre est ce que l’application affiche. La référence écrite est <a href="../MASTER.md">design/MASTER.md</a>.</p>
+<p class="cat-use" id="cat-font" role="status"></p>
+
+<section id="principes">
+  <h2>Principes</h2>
+  <ol>
+    <li>Une question à la fois : la confirmation du PLU montre une seule règle.</li>
+    <li>La provenance est toujours visible : forme du bord, signe et mot, jamais la couleur seule.</li>
+    <li>La carte reste en place ; les panneaux passent.</li>
+    <li>La réponse d’abord, les preuves ensuite.</li>
+    <li>Les chiffres dans une seule écriture, à chasse fixe.</li>
+    <li>Tout se fait au clavier, et au doigt.</li>
+    <li>« Non récupéré » n’est pas « rien ».</li>
+  </ol>
+</section>
+
+<section id="couleurs">
+  <h2>Couleurs</h2>
+  <p class="cat-use">La valeur affichée est lue dans la page. Les dessins (plan, maquette, tirages) restent sur papier clair dans les deux thèmes (<code>.paper</code>).</p>
+  <table class="cat-table"><thead><tr><th>Aperçu</th><th>Nom</th><th>Valeur</th><th>Usage</th></tr></thead><tbody id="cat-colors"></tbody></table>
+  <h3>Contrastes (WCAG 2, calculés dans la page)</h3>
+  <p class="cat-use">4,5 au moins pour le texte, 3 pour un contour ou un signe.</p>
+  <table class="cat-table"><thead><tr><th>Exemple</th><th>Devant / fond</th><th>Rapport</th><th>Minimum</th><th>Verdict</th></tr></thead><tbody id="cat-pairs"></tbody></table>
+</section>
+
+<section id="typo">
+  <h2>Typographie</h2>
+  <p class="cat-use">IBM Plex Sans (<code>--font-ui</code>) pour les mots, IBM Plex Mono (<code>--font-mono</code>) pour les chiffres. La taille à droite est celle que le navigateur applique.</p>
+  <div class="cat-stage"><table class="cat-table"><thead><tr><th>Exemple</th><th>Où</th><th>Taille appliquée</th></tr></thead><tbody>
+    <tr><td><p class="eyebrow" data-measure>Intertitre</p></td><td><code>.eyebrow</code></td><td></td></tr>
+    <tr><td><div class="dock-type"><div class="srcline" data-measure>Source : IGN, BD TOPO</div></div></td><td><code>.srcline</code></td><td></td></tr>
+    <tr><td><span data-measure>Texte courant et listes</span></td><td><code>body</code></td><td></td></tr>
+    <tr><td><span class="mono" data-measure>1 234,5 m²</span></td><td><code>.mono</code></td><td></td></tr>
+    <tr><td><blockquote class="quote" data-measure>EXEMPLE : texte cité</blockquote></td><td><code>.quote</code></td><td></td></tr>
+    <tr><td><div class="dock"><h2 data-measure>Titre des détails</h2></div></td><td><code>.dock h2</code></td><td></td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="mesures">
+  <h2>Espacement, rayons, hauteurs</h2>
+  <p class="cat-use">Espaces avec <code>gap</code> (4, 6, 8, 10, 12, 14, 16 px), pas avec des marges élément par élément.</p>
+  <h3>Rayons et ombre</h3>
+  <div class="cat-stage" id="cat-radii"></div>
+  <h3>Hauteurs, mesurées sur les vrais composants</h3>
+  <p class="cat-use">Changez « Au doigt » : tout passe à 44 px au moins.</p>
+  <div class="cat-stage">
+    <div class="cat-item"><button type="button" class="btn" data-height>Bouton</button><span class="cat-state"></span></div>
+    <div class="cat-item"><button type="button" class="tb" data-height>Bouton de barre</button><span class="cat-state"></span></div>
+    <div class="cat-item"><button type="button" class="it" data-height><span>Ligne de liste</span><span class="n">12</span></button><span class="cat-state"></span></div>
+    <div class="cat-item"><input class="inp" data-height aria-label="Champ" value="Champ"><span class="cat-state"></span></div>
+  </div>
+</section>
+
+<section id="cadre">
+  <h2>Cadre</h2>
+  <p class="cat-use">Les places sont fixes. Un écran lit <code>--bar --act --rail --list --details --chat-h</code> et n’écrit jamais ces tailles. Sous 1450 px, la liste et les détails se resserrent. Valeurs lues : <span id="cat-frame-values" class="mono"></span></p>
+  <div class="cat-stage"><div class="cat-frame">
+    <div style="grid-area:bar">Barre : menus, recherche, parcelle</div>
+    <div style="grid-area:rail">Étapes</div>
+    <div style="grid-area:act">Actions de l’étape</div>
+    <div style="grid-area:list">Liste</div>
+    <div style="grid-area:mid">Vue : carte, plan, 3D ou page</div>
+    <div style="grid-area:details">Détails</div>
+    <div style="grid-area:chat">Assistant</div>
+  </div></div>
+</section>
+
+<section id="icones">
+  <h2>Icônes</h2>
+  <p class="cat-use">Dessins au trait sur une grille de 24, <code>fill: none</code>, trait de 1,7, couleur du texte. Jamais d’émoji. Une icône seule a un <code>aria-label</code> et un <code>title</code>.</p>
+  <div class="cat-stage"><div class="cat-icons tb" id="cat-icons"></div></div>
+</section>
+
+<section id="composants">
+  <h2>Composants</h2>
+  <p class="cat-use">Le survol et le focus ne se dessinent pas d’avance : passez la souris et appuyez sur Tab, ce sont les règles de l’application qui répondent.</p>
+
+  <h3>Bouton <code>.btn</code></h3>
+  <p class="cat-use">Quand l’utiliser : une action dans un panneau. Quand l’éviter : un choix entre plusieurs (groupe segmenté ou puces).</p>
+  <div class="cat-stage">
+    <div class="cat-item"><button type="button" class="btn">Ouvrir un projet…</button><span class="cat-state">repos, survol, Tab</span></div>
+    <div class="cat-item"><button type="button" class="btn on" aria-pressed="true">Coupe</button><span class="cat-state">choisi, selon le panneau (<code>.vw-panel .btn.on</code>)</span></div>
+    <div class="cat-item"><button type="button" class="btn" disabled>Enregistrer</button><span class="cat-state">désactivé</span></div>
+    <div class="cat-item"><button type="button" class="btn" disabled>Récupération…</button><span class="cat-state">occupé : désactivé, et le mot le dit</span></div>
+  </div>
+
+  <h3>Bouton principal <code>.btn.primary</code></h3>
+  <p class="cat-use">Quand l’utiliser : la suite logique, une seule par section. Quand l’éviter : deux à côté, ou une action qui efface.</p>
+  <div class="cat-stage">
+    <div class="cat-item"><button type="button" class="btn primary">Continuer vers les règles</button><span class="cat-state">repos, survol, Tab</span></div>
+    <div class="cat-item"><button type="button" class="btn primary" disabled>Confirmer</button><span class="cat-state">désactivé</span></div>
+    <div class="cat-item"><button type="button" class="btn primary" disabled>Lecture…</button><span class="cat-state">occupé</span></div>
+  </div>
+
+  <h3>Outil <code>.tb</code></h3>
+  <p class="cat-use">Quand l’utiliser : la barre et la ligne d’actions. Quand l’éviter : dans le texte d’un panneau.</p>
+  <div class="cat-stage">
+    <div class="cat-item"><button type="button" class="tb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M5 8v10M19 8v10M3 8l2-3h14l2 3"/></svg><span class="lab">Table</span></button><span class="cat-state">repos, survol, Tab</span></div>
+    <div class="cat-item"><button type="button" class="tb" aria-pressed="true"><span class="lab">Liste</span></button><span class="cat-state">choisi</span></div>
+    <div class="cat-item"><button type="button" class="tb" disabled><span class="lab">Demi-tour</span></button><span class="cat-state">désactivé</span></div>
+  </div>
+
+  <h3>Outil de l’atelier <code>.vw-tool</code></h3>
+  <p class="cat-use">Quand l’utiliser : un outil de dessin, dans la ligne d’actions. Quand l’éviter : hors de l’atelier.</p>
+  <div class="cat-stage"><div class="vw-bar"><div class="vw-row">
+    <button type="button" class="vw-tool">Rectangle</button><button type="button" class="vw-tool on" aria-pressed="true">Polygone</button><button type="button" class="vw-tool" disabled>Arbre</button>
+  </div></div></div>
+
+  <h3>Groupe segmenté <code>.seg-group</code></h3>
+  <p class="cat-use">Quand l’utiliser : 2 à 4 vues qui s’excluent. Quand l’éviter : au-delà, ou pour des mots longs (liste déroulante).</p>
+  <div class="cat-stage">
+    <div class="seg-group" role="group" aria-label="Vues"><button type="button">2D</button><button type="button" class="on" aria-pressed="true">2D + 3D</button><button type="button">3D</button><button type="button" disabled>Vue réaliste</button></div>
+  </div>
+
+  <h3>Puce <code>.chip</code></h3>
+  <p class="cat-use">Quand l’utiliser : un choix parmi quelques-uns, ou un saut vers une section. Quand l’éviter : une action.</p>
+  <div class="cat-stage">
+    <button type="button" class="chip">Climat</button><button type="button" class="chip on" aria-pressed="true">Été</button><button type="button" class="chip" disabled>Hiver</button>
+  </div>
+
+  <h3>Champ <code>.field</code> + <code>.inp</code></h3>
+  <p class="cat-use">Quand l’utiliser : toute saisie, avec son étiquette liée et l’unité dans l’étiquette. Quand l’éviter : un texte indicatif à la place de l’étiquette.</p>
+  <div class="cat-stage">
+    <div class="cat-item"><div class="field"><label for="f1">Surface <span class="unit">(m²)</span></label><input id="f1" class="inp" type="number" value="120"></div><span class="cat-state">rempli, Tab</span></div>
+    <div class="cat-item"><div class="field"><label for="f2">Nom du projet</label><input id="f2" class="inp" placeholder="Atelier"></div><span class="cat-state">vide</span></div>
+    <div class="cat-item"><div class="field"><label for="f3">Adresse</label><input id="f3" class="inp" value="Rue" disabled></div><span class="cat-state">désactivé</span></div>
+    <div class="cat-item"><div class="field"><label for="f4">Niveaux</label><input id="f4" class="inp" value="abc" aria-invalid="true"><p class="field-error">Entrez un nombre.</p></div><span class="cat-state">erreur</span></div>
+  </div>
+
+  <h3>Liste déroulante <code>select.inp</code></h3>
+  <p class="cat-use">Quand l’utiliser : plus de quatre choix. Quand l’éviter : deux choix (case ou groupe segmenté).</p>
+  <div class="cat-stage">
+    <div class="field"><label for="s1">Destination</label><select id="s1" class="inp"><option>Logement</option><option>Atelier</option></select></div>
+    <div class="field"><label for="s2">Feuille</label><select id="s2" class="inp" disabled><option>A3</option></select></div>
+  </div>
+
+  <h3>Case à cocher</h3>
+  <p class="cat-use">Quand l’utiliser : un oui ou non, ou plusieurs choix à la fois ; l’étiquette entoure la case. Quand l’éviter : une action immédiate et risquée.</p>
+  <div class="cat-stage"><fieldset class="typed-ticks">
+    <label><input type="checkbox"> Décochée</label>
+    <label><input type="checkbox" checked> Cochée</label>
+    <label><input type="checkbox" disabled> Désactivée</label>
+  </fieldset></div>
+
+  <h3>Curseur <code>input[type=range]</code></h3>
+  <p class="cat-use">Quand l’utiliser : une valeur continue dont l’effet se voit tout de suite, affichée à côté. Quand l’éviter : une valeur à taper exactement.</p>
+  <div class="cat-stage" style="display:grid">
+    <div class="vw-field"><label for="r1">Heure</label><input id="r1" type="range" min="0" max="24" value="14"><span class="muted">14 h</span></div>
+    <div class="vw-field"><label for="r2">Heure</label><input id="r2" type="range" min="0" max="24" value="6" disabled><span class="muted">6 h</span></div>
+  </div>
+
+  <h3>Ligne de liste <code>.it</code></h3>
+  <p class="cat-use">Quand l’utiliser : choisir un objet dans la colonne de gauche : un nom, une ligne dessous, un chiffre. Quand l’éviter : une action.</p>
+  <div class="cat-stage"><div class="list">
+    <h2>Couches</h2>
+    <button type="button" class="it"><span>Bâtiment existant</span><small>relevé IGN, EXEMPLE</small><span class="n">8</span></button>
+    <button type="button" class="it" aria-current="true"><span>Arbres</span><small>choisi</small><span class="n">12</span></button>
+    <button type="button" class="it" disabled><span>Eau</span><small>désactivé</small></button>
+  </div></div>
+
+  <h3>Volet <code>details.rule</code></h3>
+  <p class="cat-use">Quand l’utiliser : une preuve ou un détail sous une réponse, avec son état à droite. Quand l’éviter : cacher ce qui est demandé à l’élève.</p>
+  <div class="cat-stage"><div class="cat-item cat-wide">
+    <details class="rule"><summary><span>EXEMPLE : règle fermée</span><span class="rstatus">à lire</span></summary><div class="reading">EXEMPLE, texte inventé.</div></details>
+    <details class="rule" open><summary><span>EXEMPLE : règle ouverte</span><span class="rstatus">✓ EXEMPLE</span></summary><div class="reading">EXEMPLE, texte inventé.</div></details>
+  </div></div>
+
+  <h3>Ligne de donnée <code>.kv</code>, <code>.kv.long</code></h3>
+  <p class="cat-use">Quand l’utiliser : un nom et sa valeur. Au-delà de 30 caractères ou pour une liste, <code>.long</code>. Quand l’éviter : un tableau à plusieurs colonnes.</p>
+  <div class="cat-stage"><div class="cat-item cat-wide">
+    <div class="kv"><span class="k">Altitude</span><span class="v">34 m</span></div>
+    <div class="kv long"><span class="k">Servitudes (EXEMPLE)</span><ul><li>Première entrée d’exemple</li><li>Seconde entrée d’exemple</li></ul></div>
+  </div></div>
+
+  <h3>Ligne de source <code>.srcline</code></h3>
+  <p class="cat-use">Quand l’utiliser : sous des données groupées, d’où elles viennent. Quand l’éviter : un avertissement.</p>
+  <div class="cat-stage"><div class="srcline">Source : IGN, BD TOPO · <a href="#composants">document</a></div></div>
+
+  <h3>Alerte <code>.vw-alert</code></h3>
+  <p class="cat-use">Quand l’utiliser : quelque chose ne va pas et l’utilisateur peut agir. Quand l’éviter : un service muet (« non récupéré »).</p>
+  <div class="cat-stage"><div class="vw-alert cat-wide" role="alert">Le volume dépasse la parcelle. Reculez le côté est.</div></div>
+
+  <h3>Non récupéré <code>.missing</code></h3>
+  <p class="cat-use">Quand l’utiliser : un service n’a pas répondu ; dire quoi manque, lequel, et où vérifier. Quand l’éviter : la source a répondu qu’il n’y a rien (texte <code>.muted</code>).</p>
+  <div class="cat-stage">
+    <p class="missing">Vent : données non récupérées. Open-Meteo n’a pas répondu.</p>
+    <p class="muted">Aucun arrêt à proximité.</p>
+  </div>
+
+  <h3>Fenêtre <code>.modal</code></h3>
+  <p class="cat-use">Quand l’utiliser : un réglage ou une question qui arrête tout ; elle a un « Fermer » visible. Quand l’éviter : montrer des données (page ou panneau).</p>
+  <div class="cat-stage"><div class="modal" role="dialog" aria-labelledby="m1">
+    <h2 id="m1">Raccourcis du clavier</h2>
+    <div class="kv"><span class="v">Ctrl + K</span><span>chercher une adresse</span></div>
+    <div class="actions"><button type="button" class="btn">Fermer</button></div>
+  </div></div>
+
+  <h3>En-tête de page <code>header.act.page-act</code></h3>
+  <p class="cat-use">Quand l’utiliser : toute page qui prend la place de la carte, via <code>openPage()</code> et <code>pageHead()</code>. Quand l’éviter : un panneau.</p>
+  <div class="cat-stage"><header class="act page-act" role="toolbar" aria-labelledby="p1"><h1 id="p1">Planches</h1><button type="button" class="tb"><span class="lab">Exporter</span></button><span class="vw-gap"></span><button type="button" class="tb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="lab">Fermer</span></button></header></div>
+
+  <h3>Recherche <code>.bar .search</code></h3>
+  <p class="cat-use">Quand l’utiliser : une adresse, en haut, une seule fois dans l’application. Quand l’éviter : filtrer une liste.</p>
+  <div class="cat-stage"><div class="bar"><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"/></svg><input class="inp" placeholder="Adresse (Ctrl K)" aria-label="Rechercher une adresse"></div></div></div>
+
+  <h3>Légende de carte <code>.ml-item</code></h3>
+  <p class="cat-use">Quand l’utiliser : une couche affichée, avec ses classes, ses chiffres et sa source. Quand l’éviter : un choix sans couleur sur la carte.</p>
+  <div class="cat-stage"><div class="ml"><div class="ml-body"><details class="ml-item" open><summary><span class="ml-icon turn"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span><span>EXEMPLE : couche</span><button type="button" class="ml-x" aria-label="Retirer"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></summary>
+    <ul class="ml-rows">
+      <li><span class="ml-swatch area" aria-hidden="true" style="background-color: var(--accent)"></span><span>Classe A</span><span class="mono">12</span></li>
+      <li><span class="ml-swatch area" aria-hidden="true" style="background-color: var(--faint)"></span><span>Classe B</span><span class="mono">4</span></li>
+      <li><span class="ml-swatch area unknown" aria-hidden="true"></span><span>Non renseigné</span><span class="mono">2</span></li>
+    </ul>
+    <details class="ml-more"><summary>Source et limites</summary><p>EXEMPLE de source.</p></details>
+  </details></div></div></div>
+
+  <h3>Réponse de l’assistant <code>.chat-a</code></h3>
+  <p class="cat-use">Quand l’utiliser : dans l’assistant seulement ; l’extrait officiel d’abord, mot pour mot, les mots du modèle ensuite, son nom à la fin. Quand l’éviter : un texte écrit par Polis.</p>
+  <div class="cat-stage" style="display:block"><p class="chat-q">EXEMPLE de question ?</p><article class="chat-a"><div class="chat-main">
+    <section class="chat-rule"><p class="eyebrow">Lu par Polis dans les documents officiels, mot pour mot</p><div class="reading"><div class="chat-source-head"><strong>EXEMPLE : titre de la règle</strong><span class="rstatus">extrait lu, non retenu</span></div><blockquote class="quote">EXEMPLE de texte cité, inventé.<span class="cite">art. EXEMPLE · p. 0 du PDF</span></blockquote></div></section>
+    <div class="chat-text"><p>EXEMPLE de texte écrit par le modèle.</p><p class="chat-refused">– Texte du modèle retiré : une règle sans extrait qui la porte, donc non déterminée.</p></div>
+    <p class="chat-by">Texte écrit par EXEMPLE, à vérifier.</p></div></article></div>
+
+  <h3>Demande d’autorisation <code>.chat-ask</code></h3>
+  <p class="cat-use">Quand l’utiliser : avant qu’un modèle change le projet ou que des données partent sur internet. Quand l’éviter : une simple information.</p>
+  <div class="cat-stage" style="display:block"><div class="chat-ask"><p class="eyebrow">À autoriser</p><strong>EXEMPLE : changer le volume</strong><ul><li>EXEMPLE de détail</li></ul><div class="actions"><button type="button" class="btn primary">Autoriser</button><button type="button" class="btn">Refuser</button></div></div></div>
+
+  <h3>Conversation gardée <code>.ch-row</code></h3>
+  <p class="cat-use">Quand l’utiliser : la fenêtre « Historique ». Quand l’éviter : la liste de gauche (<code>.it</code>).</p>
+  <div class="cat-stage" style="display:block"><div class="ch-row"><button type="button" class="chat-pick" aria-current="true"><span class="chat-pick-name">✓ EXEMPLE de question ?</span><span class="chat-pick-note">hier, 15:04 · EXEMPLE · 3 questions</span></button><div class="ch-acts"><button type="button" class="ch-act">Renommer</button><button type="button" class="ch-act">Effacer</button></div></div></div>
+
+  <h3>Carte de confirmation à glisser <code>.dl-card</code></h3>
+  <p class="cat-use">Quand l’utiliser : au doigt ou à la table, pour ce qui ne se reprend pas (retenir une règle, effacer, envoyer), par <code>deliberate()</code>. Quand l’éviter : une action que l’on annule d’un clic.</p>
+  <div class="cat-stage">
+    <div class="cat-item"><div class="dl-card" role="group" aria-label="Exemple, au repos"><p class="dl-what">EXEMPLE : retenir cette règle</p><div class="dl-top"><button type="button" class="btn primary dl-yes" disabled>Confirmer</button></div><div class="dl-track" aria-hidden="true"><span>←</span><span class="dl-knob">↔</span><span>→</span></div><p class="dl-say">Faites glisser le rond jusqu’à un bout, lentement. Puis levez le doigt et touchez « Confirmer ».</p><div class="dl-row"><button type="button" class="btn">Sans glisser</button><button type="button" class="btn">Annuler</button></div></div><span class="cat-state">repos</span></div>
+    <div class="cat-item"><div class="dl-card" role="group" aria-label="Exemple, prêt"><p class="dl-what">EXEMPLE : retenir cette règle</p><div class="dl-top"><button type="button" class="btn primary dl-yes">Confirmer (5)</button></div><div class="dl-track" aria-hidden="true"><span>←</span><span class="dl-knob">↔</span><span>→</span></div><p class="dl-say">Touchez maintenant « Confirmer ».</p><div class="dl-row"><button type="button" class="btn">Sans glisser</button><button type="button" class="btn">Annuler</button></div></div><span class="cat-state">après le glissement</span></div>
+  </div>
+</section>
+
+<section id="provenance">
+  <h2>Provenance</h2>
+  <p class="cat-use">Tout ce qui suit est inventé et marqué EXEMPLE : ce ne sont pas des règles. Cinq registres, reconnaissables sans la couleur.</p>
+  <div class="cat-stage" style="display:grid">
+    <div class="prov confirmed"><div class="plabel">✓ Confirmé</div><div class="pval">EXEMPLE : 12 m</div></div>
+    <div class="prov pending"><div class="plabel">? À confirmer</div><div class="pval">EXEMPLE : 12 m</div></div>
+    <div class="prov typed"><div class="plabel">✎ Saisie par une personne</div><div class="pval">EXEMPLE : 12 m</div></div>
+    <div class="prov undetermined"><div class="plabel">Non déterminé</div><div class="pval">— non déterminé</div></div>
+    <div class="prov assumption"><div class="plabel">≈ Hypothèse (réservé, sur aucun écran)</div><div class="pval">EXEMPLE : 3 000 €/m²</div></div>
+    <blockquote class="quote">EXEMPLE : phrase inventée, à la place des mots exacts du document.<span class="cite">art. EXEMPLE · p. 0 · <a href="#provenance">document</a></span></blockquote>
+    <p class="missing">EXEMPLE : règlement non récupéré.</p>
+  </div>
+  <p class="cat-use">Toujours avec : « Aide à la décision, pas un avis juridique. Vérifiez chaque règle dans le document officiel. »</p>
+</section>
+
+<section id="donnees">
+  <h2>Données</h2>
+  <ul>
+    <li>Les couleurs des données ne sont pas celles de l’interface : elles restent dans leur module.</li>
+    <li>Une teinte par grandeur ; les classes se distinguent d’abord par la clarté (lisible en niveaux de gris).</li>
+    <li>Toujours un mot, un motif ou une forme avec la couleur.</li>
+    <li>« Non renseigné » est une classe à part, jamais mêlée à une valeur.</li>
+    <li>La légende et le dessin lisent les mêmes couleurs.</li>
+  </ul>
+  <table class="cat-table"><thead><tr><th>Données</th><th>Où (sous <code>src/</code>)</th></tr></thead><tbody>
+    <tr><td>Rose des vents, climat, soleil (dans les styles)</td><td><code>styles/app.css</code> (<code>--wr-*</code>), <code>styles/climate.css</code> (<code>--cl-h*</code>), <code>styles/simulation.css</code> (<code>--sm-*</code>)</td></tr>
+    <tr><td>Soleil et ressenti</td><td><code>simulation/classes.ts</code></td></tr>
+    <tr><td>Cartes des planches</td><td><code>context/classes.ts</code>, <code>context/themes/</code></td></tr>
+    <tr><td>Arbres</td><td><code>map-layers/tree-style.ts</code>, <code>analysis/trees/layer.ts</code></td></tr>
+    <tr><td>PLU sur la carte</td><td><code>map-layers/plu.ts</code></td></tr>
+    <tr><td>Façades, vues, eau, vent, sol, marche</td><td><code>analysis/facades/classes.ts</code>, <code>analysis/views/look.ts</code>, <code>analysis/water/map.ts</code>, <code>analysis/windfield/map.ts</code>, <code>analysis/ground/cover.ts</code>, <code>analysis/access/map.ts</code></td></tr>
+    <tr><td>Flux animés, maquette, relevé</td><td><code>particles/ink.ts</code>, <code>volume/maquette.ts</code>, <code>fielddata/model.ts</code></td></tr>
+  </tbody></table>
+</section>
+
+<section id="toucher">
+  <h2>Toucher et table</h2>
+  <ul>
+    <li>Au doigt (<code>data-input="touch"</code>) : cibles de 44 px, 8 px entre deux ; rien par le survol, le clic droit, le double clic ou la molette.</li>
+    <li>À la table (<code>data-table</code>) : même interface, mêmes places ; texte et cibles plus grands, confirmation à glisser même à la souris, « Demi-tour ».</li>
+    <li>Détail : <a href="../pages/touch.md">design/pages/touch.md</a>, <a href="../pages/multitouch-table.md">design/pages/multitouch-table.md</a>.</li>
+  </ul>
+  <p class="cat-use">Le texte ci-dessous grandit avec le bouton « Table ».</p>
+  <div class="cat-stage"><div class="dock"><div class="kv"><span class="k">Altitude</span><span class="v">34 m</span></div><p class="srcline">Source : IGN</p></div></div>
+</section>
+
+<section id="voix">
+  <h2>Voix</h2>
+  <p class="cat-use">Les mots d’un architecte, à la voix active. Une commande dit ce qui se passe.</p>
+  <table class="cat-table"><thead><tr><th>Bien</th><th>À éviter</th></tr></thead><tbody>
+    <tr><td><p class="cat-good">Récupérer le règlement</p></td><td><p class="cat-bad">Lancer le fetch</p></td></tr>
+    <tr><td><p class="cat-good">Non récupéré : Géorisques n’a pas répondu.</p></td><td><p class="cat-bad">Erreur 503</p></td></tr>
+    <tr><td><p class="cat-good">À confirmer</p></td><td><p class="cat-bad">Tier B en attente</p></td></tr>
+    <tr><td><p class="cat-good">emprise 0,4 · 120 m²</p></td><td><p class="cat-bad">CES 0.4 · 120 M2</p></td></tr>
+    <tr><td><p class="cat-good">— non déterminé</p></td><td><p class="cat-bad">0 (pour une valeur absente)</p></td></tr>
+  </tbody></table>
+</section>
+
+<section id="a11y">
+  <h2>Accessibilité</h2>
+  <ul>
+    <li>Contraste 4,5 pour le texte, 3 pour les contours, dans les deux thèmes (tableau ci-dessus, et <code>src/styles/system.test.ts</code>).</li>
+    <li>Jamais la couleur seule.</li>
+    <li>Focus visible : 2 px d’accent ; à l’intérieur du contrôle sur une carte ou une vue 3D.</li>
+    <li>Ordre de Tab comme à l’écran ; après un nouveau dessin, le focus reste en place. Après une confirmation, le focus ne va jamais sur le « Confirmer » suivant.</li>
+    <li>De vrais <code>button</code>, <code>label</code>, <code>summary</code> ; les états dits par <code>aria-pressed</code>, <code>aria-current</code>, <code>role="status"</code>.</li>
+    <li><code>prefers-reduced-motion</code> coupe les animations.</li>
+  </ul>
+</section>
+</main>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const value = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+  const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const code = (t) => make('code', { textContent: t });
+
+  const COLORS = [
+    ['--paper', 'barre, étapes, fond'], ['--surface', 'liste, détails, cartes'], ['--surface-2', 'ligne d’actions, titres de groupe'], ['--raised', 'survol'],
+    ['--field', 'champs'], ['--sunken', 'derrière une feuille ou la carte'], ['--ink', 'texte'], ['--muted', 'texte secondaire'], ['--faint', 'contours, tirets ; jamais du texte'],
+    ['--hairline', 'séparateurs'], ['--hairline-2', 'bords des boutons et panneaux'], ['--grid', 'quadrillage'], ['--accent', 'action et lieu'], ['--accent-ink', 'texte d’accent'],
+    ['--accent-tint', 'ligne choisie'], ['--accent-btn-ink', 'texte sur bouton plein'], ['--go', 'verdict : passe'], ['--marginal', 'limite, et « non récupéré »'], ['--nogo', 'ne passe pas, erreur'],
+    ['--go-tint', 'fond de passe'], ['--marginal-tint', 'fond de limite'], ['--nogo-tint', 'fond d’erreur'],
+  ];
+  // The pairs of MASTER §1 (the test compares the two lists).
+  const PAIRS = [
+    ['--ink', '--paper', 4.5], ['--ink', '--surface', 4.5], ['--ink', '--surface-2', 4.5], ['--ink', '--accent-tint', 4.5], ['--ink', '--marginal-tint', 4.5], ['--ink', '--nogo-tint', 4.5],
+    ['--muted', '--paper', 4.5], ['--muted', '--surface', 4.5], ['--muted', '--surface-2', 4.5], ['--accent-ink', '--surface', 4.5], ['--accent-ink', '--accent-tint', 4.5],
+    ['--accent-btn-ink', '--accent', 4.5], ['--go', '--go-tint', 4.5], ['--marginal', '--marginal-tint', 4.5], ['--nogo', '--nogo-tint', 4.5],
+    ['--faint', '--surface', 3], ['--faint', '--field', 3], ['--accent', '--surface', 3], ['--accent', '--paper', 3], ['--marginal', '--surface', 3], ['--nogo', '--surface', 3],
+  ];
+
+  const probe = document.body.appendChild(make('span', { hidden: true }));
+  const luminance = (name) => {
+    probe.style.color = `var(${name})`;
+    const c = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+
+  function colors() {
+    document.getElementById('cat-colors').replaceChildren(...COLORS.map(([name, use]) => {
+      const swatch = make('span', { className: 'cat-swatch' });
+      swatch.style.background = `var(${name})`;
+      return make('tr', {}, make('td', {}, swatch), make('td', {}, code(name)), make('td', { className: 'mono' }, value(name)), make('td', {}, use));
+    }));
+    document.getElementById('cat-pairs').replaceChildren(...PAIRS.map(([front, ground, min]) => {
+      const sample = make('span', { className: 'cat-pair', textContent: min === 3 ? '— ✓ ?' : 'Texte' });
+      sample.style.color = `var(${front})`;
+      sample.style.background = `var(${ground})`;
+      const [a, b] = [luminance(front), luminance(ground)].sort((x, y) => y - x);
+      const ratio = (a + 0.05) / (b + 0.05);
+      return make('tr', {}, make('td', {}, sample), make('td', {}, code(front), ' / ', code(ground)), make('td', { className: 'mono' }, ratio.toFixed(1).replace('.', ',')),
+        make('td', { className: 'mono' }, String(min).replace('.', ',')), make('td', {}, ratio >= min ? '✓ Passe' : '✗ Échoue'));
+    }));
+  }
+
+  document.getElementById('cat-radii').replaceChildren(...[['--r-chip', 'puces, petites boîtes'], ['--r-input', 'champs, boutons'], ['--r-card', 'cartes, fenêtres'], ['--shadow', 'surfaces flottantes seulement']].map(([name, use]) => {
+    const box = make('div', { className: 'cat-pair', textContent: use });
+    if (name === '--shadow') box.style.boxShadow = 'var(--shadow)'; else box.style.borderRadius = `var(${name})`;
+    const said = make('span', { className: 'cat-state' });
+    said.dataset.token = name;
+    return make('div', { className: 'cat-item' }, box, code(name), said);
+  }));
+
+  // Paths of index.html, src/ui/table.ts and src/ui/page.ts.
+  const ICONS = {
+    Site: 'M4 8l9-4 7 6-4 10-11-3z', 'Règles': 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', Planches: 'M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20',
+    Brief: 'M4 20l1-4L16 5l3 3L8 19zM13 8l3 3', Volume: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', Recherche: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
+    Table: 'M3 8h18M5 8v10M19 8v10M3 8l2-3h14l2 3', 'Demi-tour': 'M5 9a8 8 0 0 1 14-1M19 4v4h-4M19 15a8 8 0 0 1-14 1M5 20v-4h4', Fermer: 'M6 6l12 12M18 6L6 18',
+  };
+  document.getElementById('cat-icons').innerHTML = Object.entries(ICONS).map(([name, d]) => `<figure><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><figcaption>${name}</figcaption></figure>`).join('');
+
+  function measures() {
+    for (const el of document.querySelectorAll('[data-measure]')) {
+      const size = getComputedStyle(el).fontSize;
+      el.closest('tr').lastElementChild.textContent = size;
+    }
+    for (const el of document.querySelectorAll('[data-height]')) el.parentElement.querySelector('.cat-state').textContent = `${Math.round(el.getBoundingClientRect().height)} px`;
+    for (const el of document.querySelectorAll('[data-token]')) el.textContent = el.dataset.token === '--shadow' ? '' : value(el.dataset.token);
+    document.getElementById('cat-frame-values').textContent = ['--bar', '--act', '--rail', '--list', '--details'].map((n) => `${n} ${value(n)}`).join(' · ') + ' · assistant fermé 72px';
+  }
+  const redraw = () => { colors(); measures(); };
+
+  root.setAttribute('data-night', '');
+  const toggle = (id, apply) => document.getElementById(id).addEventListener('click', (e) => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    apply(on);
+    redraw();
+  });
+  toggle('cat-theme', (on) => { root.dataset.theme = on ? 'light' : 'dark'; root.toggleAttribute('data-night', !on); }); // the map sets data-night in the dark
+  const touch = (on) => { if (on) root.dataset.input = 'touch'; else delete root.dataset.input; document.getElementById('cat-touch').setAttribute('aria-pressed', String(on)); };
+  toggle('cat-touch', touch);
+  toggle('cat-table', (on) => { root.toggleAttribute('data-table', on); touch(on); });
+
+  // For a picture of one state: index.html?theme=light&touch&table
+  const asked = new URLSearchParams(location.search);
+  if (asked.get('theme') === 'light') document.getElementById('cat-theme').click();
+  if (asked.has('touch')) document.getElementById('cat-touch').click();
+  if (asked.has('table')) document.getElementById('cat-table').click();
+
+  redraw();
+  addEventListener('resize', measures);
+  document.fonts.load("400 13px 'IBM Plex Sans'").then((f) => {
+    document.getElementById('cat-font').textContent = f.length ? '' : 'Police IBM Plex non chargée : le navigateur montre la police du système.';
+    measures();
+  }, () => { document.getElementById('cat-font').textContent = 'Police IBM Plex non chargée depuis le fichier : le navigateur montre la police du système.'; });
+})();
+</script>
+</body>
+</html>

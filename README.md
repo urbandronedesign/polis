@@ -77,7 +77,7 @@ For règlement extraction, run a local **Ollama** (`ollama serve`, model `gemma3
 
 ## Documentation
 - [`plan.md`](./plan.md) — roadmap (A–D) + the feasibility engine spec.
-- [`design/MASTER.md`](./design/MASTER.md) — design system tokens; [`design/polis-design.html`](./design/polis-design.html) — visual reference.
+- [`design/MASTER.md`](./design/MASTER.md) — design system tokens; [`design/system/index.html`](./design/system/index.html) — live catalogue.
 - [`CLAUDE.md`](./CLAUDE.md) — project instructions & the PLU trust rule.
 
 ## License
