@@ -26,6 +26,7 @@ import { groundAt, type Site3D } from '../volume/site3d';
 import { FRESH, MAX_MARGIN, areasOf, cornersOf, createHistory, cutKey, hasBuildings, startMargin, startOutlines, storedCut, type Cut, type Outline } from './cut';
 import { createCutEditor, type CutEditor } from './cutEditor';
 import { geoidHeight } from './geoid';
+import { LEVELS, errorFor, readQuality, saveQuality, scaleFor, type Quality } from './quality';
 
 type Cesium = typeof CesiumNS;
 
@@ -113,6 +114,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   let editor: CutEditor | null = null;
   /** Metres around the parcel; 0 = the whole city. */
   let radius = 100;
+  let quality = readQuality();
 
   const status = el('p', { class: 'rv-status', role: 'status' }, 'Chargement de la vue 3D…');
   const host = el('div', { class: 'rv-host' });
@@ -146,8 +148,11 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   const usage = el('p', { class: 'srcline' });
   const reach = el('select', { id: 'rv-radius', class: 'inp', onchange: () => { radius = Number(reach.value); near(); } },
     ...[[50, '50 m'], [100, '100 m'], [200, '200 m'], [0, 'Toute la ville']].map(([v, t]) => el('option', { value: v, ...(v === radius ? { selected: true } : {}) }, String(t))));
+  const finer = el('select', { id: 'rv-quality', class: 'inp', title: 'Agit surtout sur « Toute la ville » : près de la parcelle, Google n’a pas d’images plus fines. Plus fine : plus de téléchargement et de mémoire.', onchange: () => { quality = finer.value as Quality; saveQuality(quality); sharpen(); } },
+    ...Object.entries(LEVELS).map(([v, l]) => el('option', { value: v, ...(v === quality ? { selected: true } : {}) }, l.label)));
   const controls = el('div', { class: 'rv-panel', hidden: true },
     el('div', { class: 'vw-field' }, el('label', { for: 'rv-radius' }, 'Voisins jusqu’à'), reach),
+    el('div', { class: 'vw-field' }, el('label', { for: 'rv-quality' }, 'Qualité'), finer),
     check('Mon volume', showVolume, (v) => { showVolume = v; }),
     el('label', { class: 'rv-check' }, clearBox, 'Vider la parcelle'),
     el('div', { class: 'vw-field' }, el('label', { for: 'rv-start' }, 'Découpe'), startInput),
@@ -227,7 +232,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   /** Keeps only what is near the parcel: Cesium does not download what lies wholly outside. */
   function near(): void {
     if (!kept || closed) return;
-    const { C, viewer, tiles } = kept;
+    const { C, tiles } = kept;
     const origin = (tiles as unknown as { clippingPlanesOriginMatrix: CesiumNS.Matrix4 }).clippingPlanesOriginMatrix;
     const here = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0));
     // One collection for good, changed in place: Cesium's renderer fails when it is replaced while tiles are drawn.
@@ -240,8 +245,18 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     }
     planes.modelMatrix = C.Matrix4.multiply(C.Matrix4.inverse(origin, new C.Matrix4()), here, new C.Matrix4());
     for (let i = 0; i < planes.length; i++) planes.get(i).distance = radius || 1e7;
-    // Fewer buildings leave room for finer ones.
-    tiles.maximumScreenSpaceError = radius && radius <= 200 ? 8 : 16;
+    sharpen();
+  }
+
+  /** Applies the chosen quality, also to a view kept from an earlier opening. */
+  function sharpen(): void {
+    if (!kept || closed) return;
+    const { viewer, tiles } = kept;
+    tiles.maximumScreenSpaceError = errorFor(quality, radius);
+    tiles.cacheBytes = LEVELS[quality].memory * 1024 * 1024;
+    // Cesium's own default ignores the system's enlargement, and the picture is blurred.
+    viewer.useBrowserRecommendedResolution = false;
+    viewer.resolutionScale = scaleFor(quality, window.devicePixelRatio);
     viewer.scene.requestRender();
   }
 
