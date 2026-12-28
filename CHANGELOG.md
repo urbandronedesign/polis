@@ -12,7 +12,7 @@ Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
 |---|---|
 | Windows | `Polis-Windows.exe` |
 | Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
-| Mac Intel | `Polis-Mac-Intel.dmg` |
+| Mac Intel (**version non testée**) | `Polis-Mac-Intel.dmg` |
 | Linux | `Polis-Linux.AppImage` |
 
 Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
@@ -42,6 +42,7 @@ Polis n’est pas signé : votre ordinateur affiche un avertissement la premièr
 
 ### Limites sur Mac et Linux
 
+- **La version pour Mac Intel n’est pas testée** : elle est construite, mais nous n’avons pas pu vérifier que la carte et la 3D s’affichent. Si elle ne marche pas chez vous, dites-le nous.
 - La clé Cesium et celles de l’assistant ne sont pas enregistrées : il faut les redonner à chaque ouverture.
 - Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
-- Ces versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.
+- Les autres versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.

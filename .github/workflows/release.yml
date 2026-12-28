@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Not macos-latest: on 28 December 2026 no such machine was free for an hour.
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -47,6 +48,15 @@ jobs:
       - name: Open the app
         shell: bash
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node scripts/desktop-smoke.mjs polis-${{ runner.os }}.png
+
+      # GitHub's Intel Macs have no graphics: no map can be drawn there. For information only: never seen to pass yet,
+      # and the change list says that this version is not tested.
+      - name: Open the app for Intel Macs, through Rosetta
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          file release/mac/Polis.app/Contents/MacOS/Polis
+          POLIS_SMOKE_ARCH=x64 node scripts/desktop-smoke.mjs polis-macOS-Intel.png
 
       - uses: actions/upload-artifact@v4
         if: always()

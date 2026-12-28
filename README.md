@@ -50,7 +50,7 @@ python -m polis_feasibility.cli polis_feasibility/examples/tilleuls.json    # sa
 ### Desktop app
 
 Download the latest version: [Windows](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Windows.exe), [Mac, Apple chip](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Mac-Apple.dmg),
-[Mac, Intel](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Mac-Intel.dmg), [Linux](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Linux.AppImage). On Windows and Linux it then offers new versions by
+[Mac, Intel](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Mac-Intel.dmg) (not tested), [Linux](https://github.com/urbandronedesign/polis/releases/latest/download/Polis-Linux.AppImage). On Windows and Linux it then offers new versions by
 itself; on a Mac it opens the download page. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 To publish a version: set `version` in `package.json` (`npm version 0.3.0 --no-git-tag-version`), describe it in `CHANGELOG.md`, commit
