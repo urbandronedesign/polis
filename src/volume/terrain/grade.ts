@@ -215,7 +215,7 @@ const INSIDE = 0.02;
 export function standing(blocks: Block[]): Pt[][] {
   let got = stood.get(blocks);
   // The same drawing, the same rings: what is known of them (`laidOut`) serves again at another level.
-  if (!got) stood.set(blocks, got = blocks.filter((b) => Math.abs(b.from) < 0.005).flatMap(ringsOf));
+  if (!got) stood.set(blocks, got = blocks.filter((b) => !b.air && Math.abs(b.from) < 0.005).flatMap(ringsOf));
   return got;
 }
 const stood = new WeakMap<Block[], Pt[][]>();

@@ -538,7 +538,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       steps();
       terrain.refresh();
     },
-    levelElsewhere: () => trialOn('terrain'),
+    levelElsewhere: () => trialOn('terrain'), footing: (b) => terrain.footing(b),
   });
   function steps(): void {
     const s = form?.on() ? form.state() : { canUndo: model.canUndo(), canRedo: model.canRedo() };

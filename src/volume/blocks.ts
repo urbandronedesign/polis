@@ -19,6 +19,10 @@ export interface Block {
   from: number;
   /** It stands on the ground at this height, on a platform of its own. At 0 it does without (`grounded`). */
   ground?: true;
+  /** With `ground`: its height was set by hand, and no longer follows the slope. */
+  fixed?: true;
+  /** Held in the air on purpose: at 0 too, it does not stand on the ground. */
+  air?: true;
   levels: number;
   floorH: number;
   /** Volumes with the same number are picked and moved together. Absent: alone. */
@@ -84,10 +88,10 @@ const swap = (blocks: Block[], id: number, ...by: Block[]) => blocks.flatMap((b)
  */
 export function grounded(blocks: Block[]): Set<number> {
   const lower = blocks.filter((b) => b.from < -NEAR && Math.abs(topOf(b)) <= NEAR);
-  return new Set(blocks.filter((b) => b.ground || (Math.abs(b.from) < 0.005 && !lower.some((o) => overlap(o, b)))).map((b) => b.id));
+  return new Set(blocks.filter((b) => b.ground || (!b.air && Math.abs(b.from) < 0.005 && !lower.some((o) => overlap(o, b)))).map((b) => b.id));
 }
 /** A piece that starts higher than the volume it is made from: no longer on the ground. */
-export const aloft = <T extends Omit<Block, 'id'>>({ ground: _, ...b }: T): Omit<T, 'ground'> => b;
+export const aloft = <T extends Omit<Block, 'id'>>({ ground: _, fixed: __, air: ___, ...b }: T): Omit<T, 'ground' | 'fixed' | 'air'> => b;
 
 /** Blocks standing on this one, and those standing on them. One on a platform of its own stands on nothing else. */
 export function carriedBy(blocks: Block[], id: number): Set<number> {
@@ -101,6 +105,23 @@ export function carriedBy(blocks: Block[], id: number): Set<number> {
     }
   }
   return found;
+}
+
+/** Volumes whose roof this one stands on. */
+export const restsOn = (blocks: Block[], b: Block): Block[] => (b.ground ? [] : blocks.filter((o) => o !== b && Math.abs(b.from - topOf(o)) <= NEAR && overlap(o, b)));
+/** Volumes on the ground that have one level between them: those of a group, and those that carry the same volume, which cannot stand on two levels. */
+export function footings(blocks: Block[]): number[][] {
+  const on = [...grounded(blocks)];
+  const of = new Map(on.map((i) => [i, i]));
+  const root = (i: number): number => (of.get(i) === i ? i : root(of.get(i)!));
+  const first = new Map<string, number>();
+  for (const i of on) for (const key of [...(byId(blocks, i)!.group === undefined ? [] : [`g${byId(blocks, i)!.group}`]), ...[...carriedBy(blocks, i)].map((c) => `c${c}`)]) {
+    const f = first.get(key);
+    if (f === undefined) first.set(key, i); else of.set(root(i), root(f));
+  }
+  const sets = new Map<number, number[]>();
+  for (const i of on) sets.set(root(i), [...(sets.get(root(i)) ?? []), i]);
+  return [...sets.values()];
 }
 
 export function addBlock(blocks: Block[], outline: Pt[], from = 0, floorH = 3, levels = 1): { blocks: Block[]; id: number } {
@@ -205,7 +226,7 @@ export function remove(blocks: Block[], id: number): Block[] {
   return blocks.filter((o) => o.id !== id).map((o) => {
     if (!carried.has(o.id)) return o;
     const from = mm(o.from - b.levels * b.floorH);
-    return { ...o, from, ...(b.ground && Math.abs(from - b.from) < NEAR ? { ground: true as const } : {}) };
+    return b.ground && Math.abs(from - b.from) < NEAR ? { ...aloft(o), from, ground: true as const } : { ...o, from };
   });
 }
 
@@ -229,7 +250,7 @@ export function settle(all: Block[]): Block[] {
  * A drag is recomputed from the volumes as they were when it began. Meanwhile something else may have changed
  * another volume (the assistant, the other view): the drag only brings what is its own, and leaves the rest as it is now.
  */
-export function ownChange(start: Block[]): ((now: Block[], next: Block[]) => { blocks: Block[]; mixed: boolean }) & { /** The model did not take the last answer: the drawing is as it was. */ refused(): void } {
+export function ownChange(start: Block[]): ((now: Block[], next: Block[]) => { blocks: Block[]; mixed: boolean }) & { /** What the model made of the last answer: volumes its level rule put elsewhere were moved by nobody else. */ took(now: Block[]): void; /** The model did not take the last answer: the drawing is as it was. */ refused(): void } {
   /** Volumes this drag has changed, made or removed, at any moment. */
   const own = new Set<number>();
   /** Removed by someone else while the drag went on: they do not come back. */
@@ -239,6 +260,7 @@ export function ownChange(start: Block[]): ((now: Block[], next: Block[]) => { b
   let kept0 = start;
   /** A volume made by the drag may find its number taken. */
   const renamed = new Map<number, number>();
+  const ruled = new WeakSet<Block>();
   const change = (now: Block[], next: Block[]) => {
     kept0 = left;
     for (const b of left) if (!byId(now, b.id)) lost.add(b.id);
@@ -251,13 +273,16 @@ export function ownChange(start: Block[]): ((now: Block[], next: Block[]) => { b
     const mine = next.map((b) => (renamed.has(b.id) ? { ...b, id: renamed.get(b.id)! } : b)).filter((b) => !lost.has(b.id));
     for (const id of renamed.values()) own.add(id);
     const others = now.filter((b) => !own.has(b.id));
-    const mixed = lost.size > 0 || others.some((b) => byId(mine, b.id) !== b) || mine.some((b) => !own.has(b.id) && !byId(now, b.id));
+    const mixed = lost.size > 0 || others.some((b) => byId(mine, b.id) !== b && !(ruled.has(b) && byId(mine, b.id))) || mine.some((b) => !own.has(b.id) && !byId(now, b.id));
     if (!mixed) return { blocks: left = mine, mixed };
     const kept = mine.filter((b) => own.has(b.id));
     left = [...now.filter((b) => !own.has(b.id) || byId(kept, b.id)).map((b) => (own.has(b.id) ? byId(kept, b.id)! : b)), ...kept.filter((b) => !byId(now, b.id))];
     return { blocks: left, mixed };
   };
-  return Object.assign(change, { refused() { left = kept0; } });
+  return Object.assign(change, {
+    took(now: Block[]) { for (const b of now) if (byId(left, b.id) !== b) ruled.add(b); },
+    refused() { left = kept0; },
+  });
 }
 
 export interface Floor {

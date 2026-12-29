@@ -1,6 +1,6 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. **Steps D1 to D3 are built** (nothing a student can reach yet); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Steps D1 to D4 are built** (D4 is on screen; it goes out with D5, see section 8); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
@@ -25,7 +25,7 @@ Less earth, but walls appear between the platforms: the tool must show both.
 - A volume at `from` = 0 stands on the ground without the mark, as today. **Old projects give exactly the same result.**
 - A marked volume may have a **negative** height: −1,50 is a platform a metre and a half under the ±0,00, as on an architect's drawing. Unmarked volumes still stop at 0. Limit: 50 m down.
 - One function, `grounded(blocks)`, answers for everyone: at 0, or marked. One exception: a volume that ends up at 0 on the roof of a lower one stands on that roof.
-  To settle in D4: a volume held in the air exactly at 0 cannot be written yet; « En l'air » needs its own mark. The answer depends neither on the trial nor on « Aucun / Terrasser ». Without earthworks a marked volume is drawn as one at 0 is today, natural ground around it.
+  Settled in D4: a volume held in the air on purpose has its own mark, `air`, also at 0; `fixed` marks a platform whose height was set by hand. The answer depends neither on the trial nor on « Aucun / Terrasser ». Without earthworks a marked volume is drawn as one at 0 is today, natural ground around it.
 - What draws a volume at `baseZ + from` (3D, section, sun, Google view, DXF) places it right without a change. What reads « higher than 0 » as « in the air », or « 0 » as « the lowest », must change: section 5.
 
 **Rejected:**
@@ -71,8 +71,8 @@ In « Terrain », once « Terrasser » is chosen: **Niveaux :** « Un seul » / 
 - **On the ground or in the air:** the list of volumes has « Au sol / En l'air » for each one that rests on no other. Without it a volume on pilotis could not be drawn. A volume lifted by hand keeps what it was.
 - **The list says** « au sol à 87,40 m (−1,50) », « sur le volume 1 », « en l'air ».
 - **« Caler les étages »**, for volumes that touch and have equal storey heights: free / half a storey / one storey. Departure: half a storey, so that floors meet or are half a flight apart. Free during the movement, snapped on release, with the figure written.
-- **Grouped volumes** stay at one level. So do volumes that carry the same upper one: it cannot rest on two levels. When a change would separate them, Polis refuses and says why.
-- **3D:** an outline and an altitude at each platform.
+- **Grouped volumes** stay at one level. So do volumes that carry the same upper one: it cannot rest on two levels. Changed in D4: when one of them is raised or lowered, Polis takes the others along instead of refusing, and the panel says that they share a level.
+- **3D:** an altitude at each platform, under its nearest corner. No separate outline: the foot of the volume already draws it.
 - Touch sizes, tokens and keyboard as elsewhere.
 
 **One long building.** Platforms need several volumes, and most projects begin with one. « Couper en gradins » proposes 2 to 4 slices across the slope, along the building's own direction, as a preview. The slices leave the group they were in. A volume with a courtyard, a sloped roof or something on top is left alone, with the reason.
@@ -134,7 +134,7 @@ The other cards, sliding and turning keep the differences between platforms and 
 | D1 | The mark, `grounded`, all the editing table except the level rule, files | **large** | old projects unchanged; 1,000 random series of actions leave no volume moved that was not asked to |
 | D2 | `grade` with several platforms: ground, volumes of earth, walls counted, check list | **large** | one platform: same numbers to the bit; the table above found again |
 | D3 | Walls between platforms in 3D: each cell of the grid that a wall crosses is cut along it (`terrain/faces.ts`), so the face is upright, in the 3D view and in section | medium | a clean face, closed, on the parcel only |
-| D4 | « Niveaux », the level rule, « Au sol / En l'air », « Caler les étages » | **large** | each cell of the table of section 3 tried, mouse and touch |
+| D4 | « Niveaux » (read from the marks of the volumes, not saved apart: an undo, a variant and a file bring it back), the level rule, « Au sol / En l'air », « Caler les étages » | **large** | each cell of the table of section 3 tried, mouse and touch |
 | D5 | The reading table | medium | one test for each line |
 | D6 | « En gradins » in « Proposer » | small | same site, same card |
 | D7 | « Couper en gradins » | medium | preview, keep, one undo |

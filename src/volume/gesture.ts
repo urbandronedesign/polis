@@ -45,6 +45,7 @@ export function createGestures(model: Model, onSay: (live: Live | null) => void)
       onSay(g.live);
       return false;
     }
+    g.mine.took(model.project.blocks);
     g.mixed ||= r.mixed;
     g.done = true;
     model.select(got.pick);

@@ -40,8 +40,8 @@ export interface Pick {
   also?: number[];
 }
 
-/** `start`: the volumes when the drag under way began. */
-export type LevelRule = (blocks: Block[], start?: Block[]) => number | null;
+/** `start`: the volumes when the drag under way began; `was`: those before this change. A level for ±0,00, or the volumes at other heights. */
+export type LevelRule = (blocks: Block[], start: Block[] | undefined, was: Block[]) => number | Block[] | null;
 
 export interface Model {
   readonly project: Project;
@@ -123,8 +123,9 @@ export function createModel(initial: Project): Model {
   const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : p.blocks ? refusal(p.blocks, project.blocks) : null);
   let rule: LevelRule | null = null;
   /** After a change of the volumes only: a level given with them is kept. */
-  const levelled = (p: Project, patch: Partial<Project>): Project => {
-    const z = rule && patch.blocks && patch.baseZ === undefined ? rule(p.blocks, before?.blocks) : null;
+  const levelled = (p: Project, patch: Partial<Project>, was: Block[]): Project => {
+    const z = rule && patch.blocks && patch.baseZ === undefined ? rule(p.blocks, before?.blocks, before?.blocks ?? was) : null;
+    if (Array.isArray(z)) return z === p.blocks ? p : { ...p, blocks: z };
     return z === null || z === p.baseZ ? p : { ...p, ...atLevel(p, z) };
   };
   /** A level written down for the other variant while the hand moved changes nothing for it. */
@@ -167,7 +168,7 @@ export function createModel(initial: Project): Model {
       settleShown(patch);
       model.endDrag();
       push(project);
-      project = levelled({ ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) }, patch);
+      project = levelled({ ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) }, patch, project.blocks);
       tell();
       return true;
     },
@@ -176,7 +177,7 @@ export function createModel(initial: Project): Model {
       if (bad) { no = bad; return false; }
       settleShown(patch);
       before ??= project;
-      project = levelled({ ...project, ...patch }, patch);
+      project = levelled({ ...project, ...patch }, patch, project.blocks);
       tell();
       return true;
     },
@@ -194,7 +195,7 @@ export function createModel(initial: Project): Model {
       const flat = settle(project.blocks);
       if (flat !== project.blocks) project = { ...project, blocks: flat };
       // What stands on the lowest floor may have changed: read again once the hand has let go. A level given by hand is kept.
-      if (project.blocks !== from.blocks) project = levelled(project, { blocks: project.blocks });
+      if (project.blocks !== from.blocks) project = levelled(project, { blocks: project.blocks }, from.blocks);
       tell(); // there is now something to undo
     },
     forgetDrag() { before = null; },
@@ -202,7 +203,7 @@ export function createModel(initial: Project): Model {
       const from = before;
       if (!from) return;
       const same = back.length === from.blocks.length && back.every((b, i) => b === from.blocks[i]);
-      project = same ? from : levelled({ ...project, blocks: back }, { blocks: back });
+      project = same ? from : levelled({ ...project, blocks: back }, { blocks: back }, from.blocks);
       if (same) before = null;
       else model.endDrag();
       tell();

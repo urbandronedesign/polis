@@ -61,12 +61,12 @@ function ring(v: unknown): Pt[] {
 /** `up`: how far the whole drawing was raised to be written (`packed`). */
 function block(v: unknown, up: number): Block {
   if (!obj(v)) throw new BadFile('Fichier Polis abîmé (volume).');
-  const { id, outline, holes, levels, floorH, group, roof, ground } = v;
+  const { id, outline, holes, levels, floorH, group, roof, ground, fixed, air } = v;
   const from = up && typeof v.from === 'number' ? mm(v.from - up) : v.from;
   // A roof that cannot be read is dropped, and its volume stays.
   const pitch = readPitch(roof);
   need(num(id, 0, 1e9) && Number.isInteger(id) && num(from, -LIMITS.low, LIMITS.high) && num(levels, 1, MAX_LEVELS) && Number.isInteger(levels) && num(floorH, 2, 8) && Array.isArray(holes) && holes.length <= 100, 'volume');
-  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(ground === true ? { ground } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
+  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(ground === true ? { ground } : {}), ...(ground === true && fixed === true ? { fixed } : {}), ...(air === true && ground !== true ? { air } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
 }
 
 const mm = (v: number) => Math.round(v * 1000) / 1000;

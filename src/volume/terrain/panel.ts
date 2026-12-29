@@ -1,16 +1,18 @@
 /** « Terrain » of the workshop (a trial, src/volume/trials.ts): how the building meets the slope, at what level, and what it moves. */
 
 import { clear, el } from '../../ui/dom';
-import type { Block } from '../blocks';
+import { byId, grounded, ringsOf, type Block } from '../blocks';
 import type { Pt } from '../frame';
 import { keep } from '../../data/keep';
-import { atLevel, type Model } from '../model';
+import { atLevel, type LevelRule, type Model, type Project } from '../model';
+import { idsOf } from '../ops';
 import { spacingOf, type Ground } from '../site3d';
 import { trialOn } from '../trials';
 import { cubic, gradeAll, groundWith, LIMITS, meanUnder, platformsOf, plotOf, RULES, standing, type Finished, type Plot, type Rules } from './grade';
 import { BROUGHT, DUG } from './mesh';
 import { createOffer } from './offer';
-import { NONE, readTerrain, SOIL_IDS, STEP_LIMITS, STEPS, terrainSlot, type Steps, type Level, type Soil, type Way } from './part';
+import { NONE, readTerrain, SOIL_IDS, STEP_LIMITS, STEPS, terrainSlot, type Steps, type Level, type Snap, type Soil, type Way } from './part';
+import { createFollower, footingOf, gaps, gather, lift, putAt, setByHand, sharing, spread, stepped, type Staging } from './stages';
 import { ADVICE, checks, held, kindOf, notChecked, SOILS, type Check, type Place, type SiteRisks } from './rules';
 
 export interface TerrainHost {
@@ -36,6 +38,8 @@ export interface TerrainHost {
 const NEAR = 0.05;
 
 const m = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** From ±0,00, as on an architect's drawing. */
+const off = (v: number) => `${Math.abs(v) < 0.005 ? '±' : v > 0 ? '+' : '−'}${m(Math.abs(v))}`;
 const fact = (k: string, v: string, swatch?: string) => el('div', { class: 'kv' },
   el('span', { class: 'k' }, swatch ? el('span', { class: `tr-mark${swatch === DUG ? ' dug' : ''}`, style: `--mark:${swatch}` }) : null, k), el('span', { class: 'v' }, v));
 
@@ -46,6 +50,7 @@ export function createTerrain(o: TerrainHost) {
   /** As typed; `rules`: what the soil allows of it. */
   let typed: Rules = RULES;
   let soil: Soil | undefined;
+  let snap: Snap = 0.5;
   let rules: Rules = RULES;
   const hold = () => { rules = held(typed, soil); };
   /** Of a solution that is shown and not kept (offer.ts): they last as long as the preview of the model. */
@@ -60,13 +65,14 @@ export function createTerrain(o: TerrainHost) {
   function open(): void {
     let kept = null;
     try { kept = readTerrain(JSON.parse(localStorage.getItem(slot) ?? 'null')); } catch { /* damaged: left where it is */ }
-    const { way: w, level: l, margin, fill, cut, steps, soil: s } = kept ?? NONE;
+    const { way: w, level: l, margin, fill, cut, steps, soil: s, snap: k } = kept ?? NONE;
+    snap = k ?? 0.5;
     [way, level, typed, soil] = [w, l, { margin, fill, cut, ...(steps && { steps }) }, s];
     lastSteps = steps ?? STEPS;
     hold();
   }
   function store(): void {
-    const now = { way, level, ...typed, ...(soil && { soil }) };
+    const now = { way, level, ...typed, ...(soil && { soil }), ...(snap !== 0.5 && { snap }) };
     if (localStorage.getItem(slot) === null && JSON.stringify(now) === JSON.stringify(NONE)) return;
     full = !keep(slot, JSON.stringify(now));
   }
@@ -111,6 +117,28 @@ export function createTerrain(o: TerrainHost) {
     mean = { blocks, ground, z: meanUnder(ground, blocks.filter((b) => ids.includes(b.id)).flatMap((b) => [b.outline, ...b.holes])) };
     return mean.z;
   }
+  const staging = (ground: Ground): Staging => ({ z: model.project.baseZ, snap, middle: (rings) => meanUnder(ground, rings) });
+  const follower = createFollower();
+  /** « Au milieu »: ±0,00 with a single level, each platform with several. */
+  const followRule: LevelRule = (blocks, start, was) => {
+    if (!stepped(blocks)) return middle(blocks, start);
+    const ground = o.ground();
+    return ground ? follower(blocks, was, !!start, staging(ground)) : null;
+  };
+  /** A change that says the heights itself. False when it was refused, and why is said. */
+  function setHeights(patch: Partial<Project>): boolean {
+    model.preview(null);
+    const p = model.project;
+    const same = (a: Block[], b: Block[]) => a.length === b.length && a.every((x, i) => x === b[i] || (x.id === b[i].id && x.from === b[i].from && x.ground === b[i].ground && x.fixed === b[i].fixed && x.air === b[i].air));
+    // Nothing to undo when nothing changes.
+    if ((!patch.blocks || same(patch.blocks, p.blocks)) && (patch.baseZ ?? p.baseZ) === p.baseZ
+      && (!patch.variants || !p.variants || (same(patch.variants.other, p.variants.other) && (patch.variants.z ?? p.baseZ) === (p.variants.z ?? p.baseZ)))) { note = ''; return true; }
+    model.follow(null);
+    const done = model.edit(patch);
+    note = done ? '' : model.why();
+    if (following) model.follow(followRule);
+    return done;
+  }
   /** The level already worked out for this drawing, by the change that made it. */
   function followed(blocks: Block[]): number | null {
     if (mean?.blocks === blocks && mean.ground === o.ground()) return mean.z;
@@ -132,6 +160,8 @@ export function createTerrain(o: TerrainHost) {
           b.disabled = off;
         });
       },
+      hide(v: T, on: boolean) { buttons[list.findIndex((x) => x[0] === v)].hidden = on; },
+      name(v: T, text: string) { const b = buttons[list.findIndex((x) => x[0] === v)]; if (b.textContent !== text) b.textContent = text; },
     };
   };
   const ways = chips<Way>('Comment le bâtiment rencontre la pente', [
@@ -145,7 +175,7 @@ export function createTerrain(o: TerrainHost) {
   function follow(on: boolean): void {
     following = on;
     stood = '';
-    model.follow(on ? middle : null);
+    model.follow(on ? followRule : null);
   }
   function choose(v: Level): void {
     model.preview(null);
@@ -155,11 +185,18 @@ export function createTerrain(o: TerrainHost) {
     follow(v === 'milieu');
     if (v !== 'milieu') return;
     const { blocks, baseZ, variants } = model.project;
-    const z = middle(blocks);
+    const several = stepped(blocks);
+    const z = several ? baseZ : middle(blocks);
     // The rule is one for the project: the variant that waits goes to its own middle too.
     const ground = o.ground();
-    const other = variants && ground ? meanUnder(ground, standing(variants.other)) ?? variants.z ?? baseZ : undefined;
+    const other = variants && ground && !stepped(variants.other) ? meanUnder(ground, standing(variants.other)) ?? variants.z ?? baseZ : variants?.z ?? baseZ;
+    const waits = variants && ground && stepped(variants.other) ? spread(variants.other, { ...staging(ground), z: other ?? baseZ }) : variants?.other;
+    if (several || (variants && waits !== variants.other)) {
+      const next = several && ground ? spread(blocks, staging(ground)) : blocks;
+      setHeights({ ...(several ? { blocks: next } : { baseZ: z ?? baseZ }), ...(variants ? { variants: { ...variants, other: waits!, z: other } } : {}) });
+    }
     if (z === null) note = 'Aucun volume ne pose sur le sol fini : le niveau reste où il est.';
+    if (several || (variants && waits !== variants.other)) return;
     if ((z ?? baseZ) !== baseZ || (variants && other !== (variants.z ?? baseZ))) model.edit({ baseZ: z ?? baseZ, ...(variants ? { variants: { ...variants, z: other } } : {}) });
   }
   /** IGN's ground has come, or a finer one in its place. A level that was saved is never moved without a word. */
@@ -168,6 +205,8 @@ export function createTerrain(o: TerrainHost) {
     if (!trialOn('terrain') || level !== 'milieu' || !o.ground()) return;
     const was = following;
     follow(true);
+    // Several platforms: each moves again when its volume does, not by itself.
+    if (stepped(model.project.blocks)) return;
     const z = middle(model.project.blocks);
     if (z === null || Math.abs(z - model.project.baseZ) <= NEAR) return;
     if (was) {
@@ -187,6 +226,71 @@ export function createTerrain(o: TerrainHost) {
     } }) as HTMLInputElement;
     return { box, root: el('div', { class: 'vw-field' }, el('label', { for: id }, label), box, el('span', { class: 'muted' }, unit)) };
   };
+  const tiers = chips<'un' | 'volume'>('Niveaux', [
+    ['un', 'Un seul', 'Tous les volumes au sol sont au même niveau'],
+    ['volume', 'Un par volume', 'Chaque volume a sa plateforme, au milieu de son terrain'],
+  ], (v) => {
+    const ground = o.ground();
+    if (!ground || (v === 'volume') === stepped(model.settled.blocks)) return;
+    model.preview(null);
+    const p = model.project;
+    if (v === 'volume') {
+      const next = spread(p.blocks, staging(ground));
+      if (!stepped(next)) note = 'Aucun volume ne pose sur le sol : dessinez-en un d’abord.';
+      else setHeights({ blocks: next });
+    } else {
+      const next = gather(p.blocks);
+      if (setHeights({ blocks: next, ...(level === 'milieu' ? atLevel(p, meanUnder(ground, standing(next)) ?? p.baseZ) : {}) })) stood = '';
+    }
+    o.changed();
+    refresh(true);
+  });
+  const snaps = chips<'0' | '0.5' | '1'>('Caler les étages', [
+    ['0', 'Libre', 'Chaque plateforme exactement au milieu de son terrain'],
+    ['0.5', 'Demi-étage', 'Entre deux volumes qui se touchent : un nombre entier de demi-étages'],
+    ['1', 'Étage', 'Entre deux volumes qui se touchent : un nombre entier d’étages'],
+  ], (v) => {
+    if (Number(v) === snap) return;
+    snap = Number(v) as Snap;
+    store();
+    const ground = o.ground();
+    const { blocks } = model.settled;
+    // Those set by hand stay; with « Fixe » nothing moves by itself.
+    const free = blocks.filter((b) => b.ground && !sharing(blocks, b.id).some((i) => byId(blocks, i)!.fixed)).map((b) => b.id);
+    if (ground && level === 'milieu' && free.length) setHeights({ blocks: spread(blocks, staging(ground), free) });
+    refresh(true);
+  });
+  // The volume that is picked, or those.
+  const mine = (): { blocks: Block[]; b: Block; ids: number[] } | null => {
+    const { blocks } = model.project;
+    const ids = idsOf(model.selected);
+    const b = byId(blocks, ids[0]) ?? (blocks.length === 1 ? blocks[0] : undefined);
+    return b ? { blocks, b, ids: [...new Set((ids.length ? ids : [b.id]).flatMap((i) => sharing(blocks, i)))] } : null;
+  };
+  const stands = chips<'suit' | 'fixe' | 'air'>('Ce volume', [
+    ['suit', 'Au milieu', 'Au sol, au milieu de son terrain : suit quand il glisse'],
+    ['fixe', 'Au sol, fixe', 'Au sol, à une hauteur qui ne change pas'],
+    ['air', 'En l’air', 'Sur pilotis ou suspendu : le terrain reste naturel dessous'],
+  ], (v) => {
+    model.preview(null);
+    const ground = o.ground();
+    const s = mine();
+    if (!s || !ground) return;
+    // What stands on another volume stays there.
+    const ids = s.ids.filter((i) => footingOf(s.blocks, byId(s.blocks, i)!).on !== 'volume');
+    const on = grounded(s.blocks);
+    const down = s.blocks.map((b): Block => { const { air: _, ...rest } = b; return ids.includes(b.id) && !on.has(b.id) ? { ...rest, ground: true } : b; });
+    const landed = ids.filter((i) => !on.has(i));
+    if (v === 'air') setHeights({ blocks: lift(s.blocks, ids) });
+    // A single level: it comes down to that of the others.
+    else if (!stepped(s.blocks)) {
+      const next = gather(putAt(s.blocks, landed, 0));
+      if (setHeights({ blocks: next, ...(level === 'milieu' ? atLevel(model.project, meanUnder(ground, standing(next)) ?? model.project.baseZ) : {}) })) stood = '';
+    }
+    else if (v === 'suit') setHeights({ blocks: spread(down, staging(ground), ids) });
+    else { const next = landed.length ? spread(down, staging(ground), landed) : down; setHeights({ blocks: next.map((b): Block => (ids.includes(b.id) ? { ...b, ground: true, fixed: true } : b)) }); }
+    refresh(true);
+  });
   const floor = input('Sol fini (NGF)', 'm', { step: 0.05 }, (v) => {
     if (!(v > -50 && v < 4000)) return false;
     model.preview(null);
@@ -196,6 +300,21 @@ export function createTerrain(o: TerrainHost) {
     if (was) queueMicrotask(() => { note = 'Niveau tapé : il ne suit plus le bâtiment.'; refresh(); });
     return true;
   });
+  const own = input('Son sol (NGF)', 'm', { step: 0.05 }, (v) => {
+    model.preview(null);
+    const s = mine();
+    const ids = s?.ids.filter((i) => grounded(s.blocks).has(i));
+    if (!s || !ids?.length) return false;
+    const from = v - model.project.baseZ;
+    if (Math.abs(from) > 50) { queueMicrotask(() => { note = 'À moins de 50 m au-dessus ou au-dessous du ±0,00 du projet.'; refresh(true); }); return false; }
+    return setHeights({ blocks: setByHand(s.blocks, ids, from) });
+  });
+  const ownName = el('p', { class: 'tr-ask' });
+  const ownWords = el('p', { class: 'srcline' });
+  const ownBox = el('div', { hidden: true }, ownName, stands.root, own.root, ownWords);
+  const tierBox = el('div', {}, el('p', { class: 'tr-ask' }, 'Niveaux'), tiers.root);
+  const snapBox = el('div', { hidden: true }, el('p', { class: 'tr-ask' }, 'Caler les étages des volumes qui se touchent'), snaps.root);
+  const oneOnly = el('p', { class: 'srcline', hidden: true }, '« Proposer » cherche un seul niveau pour tout le bâtiment : choisissez « Un seul » pour l’utiliser.');
   const rule = (key: keyof typeof LIMITS, label: string, unit: string) => {
     const [min, max] = LIMITS[key];
     return { key, ...input(label, unit, { min, max, step: 0.5 }, (v) => {
@@ -280,7 +399,7 @@ export function createTerrain(o: TerrainHost) {
   });
   const root = el('section', { class: 'tr', hidden: true }, el('p', { class: 'eyebrow' }, 'Terrain · essai'),
     el('p', { class: 'tr-ask' }, 'Comment le bâtiment rencontre-t-il la pente ?'), ways.root, banks,
-    el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, words, offer.root, results, verdict);
+    tierBox, el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, snapBox, words, ownBox, oneOnly, offer.root, results, verdict);
 
   /** RGE ALTI is asked at half a metre like the LiDAR, but holds one altitude a metre. */
   const precision = (g: Ground) => `Terrain IGN ${g.source} : un point tous les ${m(g.source === 'RGE ALTI' ? Math.max(1, spacingOf(g)) : spacingOf(g), 1)} m sur la parcelle${spacingOf(g) > 1 ? ' (le relevé fin n’est pas venu, ou la parcelle est trop grande)' : ''}. Il ne voit pas un muret.`;
@@ -348,6 +467,7 @@ export function createTerrain(o: TerrainHost) {
     const { steps, fill, cut } = inUse();
     if (steps && Math.min(steps.high * Math.min(fill, cut), steps.flat) < 2 * p.step) results.append(el('p', { class: 'srcline' }, `Le terrain est dessiné avec un point tous les ${m(p.step)} m : des paliers aussi petits y paraissent arrondis.`));
     results.append(
+      ...(g.platforms.length > 1 ? [fact('Plateformes', `${g.platforms.length}, de ${m(g.platforms[0].level)} à ${m(g.platforms[g.platforms.length - 1].level)} m`)] : []),
       fact('Déblai (−)', cubic(g.dug), DUG), fact('Remblai (+)', cubic(g.brought), BROUGHT),
       fact('Écart', Math.abs(gap) < 2.5 ? 'à peu près nul' : `${cubic(gap)} ${gap > 0 ? 'à apporter' : 'à évacuer'}`),
       fact('Creusé au plus', `${m(g.deepest, 1)} m`), fact('Relevé au plus', `${m(g.highest, 1)} m`),
@@ -360,10 +480,33 @@ export function createTerrain(o: TerrainHost) {
       el('p', { class: 'srcline' }, precision(p.ground)),
       el('p', { class: 'srcline' }, 'Un mur apparaît là où un talus n’a pas la place de finir avant la limite de la parcelle.'));
   }
+  /** The volume that is picked: what it stands on, and at what height. */
+  function showOwn(several: boolean, idle: boolean, force: boolean): void {
+    const s = mine();
+    ownBox.hidden = !several && !s?.b.air;
+    if (ownBox.hidden) return;
+    const { blocks, baseZ } = model.project;
+    const f = s && footingOf(blocks, s.b);
+    const names = s ? s.ids.map((i) => blocks.findIndex((b) => b.id === i) + 1).sort((a, b) => a - b) : [];
+    ownName.textContent = !names.length ? 'Un volume' : names.length > 1 ? `Volumes ${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}` : `Volume ${names[0]}`;
+    stands.root.hidden = !f || f.on === 'volume';
+    stands.show(f?.on === 'air' ? 'air' : f?.on === 'sol' && !f.fixed && level === 'milieu' ? 'suit' : 'fixe', idle);
+    // Nothing follows with « Fixe ».
+    stands.hide('suit', level !== 'milieu' || !several);
+    stands.name('fixe', several ? 'Au sol, fixe' : 'Au sol');
+    own.root.hidden = f?.on !== 'sol';
+    if (s && (force || document.activeElement !== own.box)) own.box.value = (baseZ + s.b.from).toFixed(2);
+    const half = (v: number) => (Math.abs(v * 2 - Math.round(v * 2)) > 0.01 ? '' : Math.abs(v) === 0.5 ? ' (un demi-étage)' : Math.abs(v) === 1 ? ' (un étage)' : ` (${(Math.round(Math.abs(v) * 2) / 2).toLocaleString('fr-FR')} étages)`);
+    ownWords.textContent = !s ? 'Choisissez un volume pour régler son niveau.'
+      : f!.on === 'volume' ? `Posé sur le volume ${f!.which} : il suit son niveau.`
+        : f!.on === 'air' ? `En l’air, à ${m(baseZ + s.b.from)} m (${off(s.b.from)}).`
+          : [names.length > 1 && s.ids.length > idsOf(model.selected).length ? 'Groupés, ou portant le même volume : un seul niveau.' : '', ...gaps(blocks, s.b).map((g) => `${m(Math.abs(g.by))} m plus ${g.by > 0 ? 'haut' : 'bas'} que le volume ${g.which}${g.storeys === null ? '' : half(g.storeys)}.`)].filter(Boolean).join(' ');
+  }
   let shown = model.project.variants?.on;
   function refresh(force = false): void {
     const on = trialOn('terrain');
-    offer.refresh(on);
+    const several = stepped(model.project.blocks);
+    offer.refresh(on && !several);
     root.hidden = !on;
     if (!on) return;
     const ground = o.ground();
@@ -371,7 +514,7 @@ export function createTerrain(o: TerrainHost) {
     // Another variant: what was said, and what stood on the ground, were about the first one.
     if (variants?.on !== shown) { shown = variants?.on; stood = ''; note = ''; }
     // Set by an undo, the assistant or the other view: it follows no more, and says so.
-    if (following && ground && model.project === model.settled) {
+    if (following && ground && !several && model.project === model.settled) {
       const z = followed(model.project.blocks);
       if (z !== null && Math.abs(z - model.project.baseZ) > NEAR) {
         choose('fixe');
@@ -382,6 +525,13 @@ export function createTerrain(o: TerrainHost) {
     ways.show(way, !ground);
     soils.value = soil ?? '';
     levels.show(level, !ground);
+    tierBox.hidden = way === 'aucun' && !several;
+    tiers.show(several ? 'volume' : 'un', !ground);
+    snapBox.hidden = !several;
+    snaps.show(String(snap) as '0' | '0.5' | '1', !ground);
+    oneOnly.hidden = !several || way === 'aucun';
+    floor.root.querySelector('label')!.textContent = several ? '±0,00 du projet (NGF)' : 'Sol fini (NGF)';
+    showOwn(several, !ground, force);
     banks.hidden = way === 'aucun';
     const put = (box: HTMLInputElement, v: string) => { if (force || document.activeElement !== box) box.value = v; };
     put(floor.box, model.project.baseZ.toFixed(2));
@@ -401,7 +551,40 @@ export function createTerrain(o: TerrainHost) {
   // --- words near the hand ---------------------------------------------------
   const tip = el('div', { class: 'vw-tip mono tr-tip', hidden: true, 'aria-hidden': 'true' });
   const ring = el('div', { class: 'tr-pin', hidden: true, 'aria-hidden': 'true' });
-  o.view.append(tip, ring);
+  const marks = el('div', { 'aria-hidden': 'true' });
+  o.view.append(marks, tip, ring);
+  let marked: { blocks: Block[]; z: number; list: { ring: Pt[]; z: number; tag: HTMLElement; w: number }[] } | null = null;
+  /** The altitude of each platform, under the nearest corner of its volume. */
+  function tagLevels(): void {
+    const { blocks, baseZ } = model.project;
+    if (!trialOn('terrain') || way === 'aucun' || !stepped(blocks)) { if (marked) { marked = null; marks.replaceChildren(); } return; }
+    if (marked?.blocks !== blocks || marked.z !== baseZ) {
+      const on = grounded(blocks);
+      const old = marked?.list ?? [];
+      const list = blocks.filter((b) => on.has(b.id)).slice(0, 60).map((b, i) => {
+        const text = `${m(baseZ + b.from)} (${off(b.from)})`;
+        const tag = old[i]?.tag ?? el('span', { class: 'tr-level mono' });
+        const same = tag.textContent === text;
+        if (!same) tag.textContent = text;
+        return { ring: ringsOf(b)[0], z: baseZ + b.from, tag, w: same ? old[i]?.w ?? 0 : 0 };
+      });
+      marked = { blocks, z: baseZ, list };
+      marks.replaceChildren(...list.map((x) => x.tag));
+    }
+    const taken: { x: number; y: number; w: number }[] = [];
+    for (const x of marked.list) {
+      const at = x.ring.reduce<{ x: number; y: number } | null>((low, p) => { const q = o.seen({ p, z: x.z }); return q && (!low || q.y > low.y) ? q : low; }, null);
+      x.tag.hidden = !at;
+      if (!at) continue;
+      x.w ||= x.tag.offsetWidth;
+      const put = { x: at.x - x.w / 2, y: at.y + 6, w: x.w };
+      // Two in the same place are read by nobody.
+      x.tag.hidden = taken.some((t) => put.x < t.x + t.w + 4 && t.x < put.x + put.w + 4 && Math.abs(t.y - put.y) < 24);
+      if (x.tag.hidden) continue;
+      taken.push(put);
+      x.tag.style.transform = `translate(${put.x}px, ${put.y}px)`;
+    }
+  }
   /** The ring on the place of the line that was touched last. */
   function place(): void {
     const at = pin && root.offsetParent ? o.seen(pin) : null;
@@ -418,10 +601,12 @@ export function createTerrain(o: TerrainHost) {
   /** After each image: figures of the ground on screen. */
   function tell(): void {
     place();
+    tagLevels();
     const g = hand && model.project.blocks !== from ? finished() : null;
     tip.hidden = !g;
     if (!g || !hand) return;
-    tip.textContent = `sol fini ${m(g.level)} · − ${cubic(g.dug)} · + ${cubic(g.brought)}`;
+    const s = stepped(model.project.blocks) ? mine() : null;
+    tip.textContent = `${s ? 'son sol' : 'sol fini'} ${m(s ? model.project.baseZ + s.b.from : g.level)} · − ${cubic(g.dug)} · + ${cubic(g.brought)}`;
     const [w, h] = [o.view.clientWidth, o.view.clientHeight];
     // Under the live distance when there is one; else beside the hand.
     const said = o.view.querySelector<HTMLElement>('.gz-tip:not([hidden])')?.getBoundingClientRect();
@@ -436,6 +621,13 @@ export function createTerrain(o: TerrainHost) {
     plot: plotNow, finished, rival, worked,
     /** The ground the project stands on: finished where it is worked, else IGN's. */
     ground: (mine = true): Ground | null => { const g = mine ? finished() : rival(); return g ? groundWith(g) : o.ground(); },
+    /** Where a volume stands, for the list; null when there is a single level: its heights say it. */
+    footing(b: Block): string | null {
+      const { blocks, baseZ } = model.project;
+      if (!trialOn('terrain') || (!stepped(blocks) && !b.air)) return null;
+      const f = footingOf(blocks, b);
+      return f.on === 'volume' ? `sur le volume ${f.which}` : f.on === 'air' ? `en l’air, à ${m(baseZ + b.from)} m (${off(b.from)})` : `au sol à ${m(baseZ + b.from)} m (${off(b.from)})${f.fixed && level === 'milieu' ? ', fixe' : ''}`;
+    },
     /** How the earth is worked, in one word: with the level and the volumes, it makes the ground. */
     key: (): string => (way === 'aucun' || !plotNow() ? '' : JSON.stringify([way, inUse()])),
     /** The trial was switched on or off. Off, the building keeps its level, the ground is natural again, and what was saved stays saved. */
@@ -447,6 +639,6 @@ export function createTerrain(o: TerrainHost) {
       hold();
       follow(false);
     },
-    dispose(): void { stop.abort(); offer.dispose(); model.follow(null); },
+    dispose(): void { marks.remove(); stop.abort(); offer.dispose(); model.follow(null); },
   };
 }

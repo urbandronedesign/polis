@@ -13,16 +13,18 @@ export const LIMITS: Record<Figure, [number, number]> = { margin: [0, 10], fill:
 
 export type Way = 'aucun' | 'terrasser';
 export type Level = 'fixe' | 'milieu';
+/** « Caler les étages »: free, by half storeys (when nothing is written), by whole ones. */
+export type Snap = 0 | 0.5 | 1;
 export const SOIL_IDS = ['sable', 'gravier', 'vegetale', 'remblai', 'argile', 'marne', 'rocher'] as const;
 export type Soil = (typeof SOIL_IDS)[number];
 /** The banks are those typed: what the soil allows is applied afterwards. No `soil`: unknown. */
-export interface Earthworks extends Rules { way: Way; level: Level; soil?: Soil }
+export interface Earthworks extends Rules { way: Way; level: Level; soil?: Soil; /** With one platform per volume, storeys between two that touch are multiples of this. */ snap?: Snap }
 export const NONE: Earthworks = { way: 'aucun', level: 'fixe', ...RULES };
 
 export const terrainSlot = (parcelId: string): string => `polis.terrain.${parcelId}`;
 /** Null when a figure is not one that can be chosen here: guessed earthworks would be worse than none. */
 export function readTerrain(v: unknown): Earthworks | null {
-  const { way, level, margin, fill, cut, soil, steps } = (v ?? {}) as Record<string, unknown>;
+  const { way, level, margin, fill, cut, soil, steps, snap } = (v ?? {}) as Record<string, unknown>;
   if ((way !== 'aucun' && way !== 'terrasser') || (level !== 'fixe' && level !== 'milieu')) return null;
   const within = ([min, max]: [number, number], x: unknown): x is number => typeof x === 'number' && x >= min && x <= max;
   const ok = (k: Figure, x: unknown): x is number => within(LIMITS[k], x);
@@ -30,7 +32,7 @@ export function readTerrain(v: unknown): Earthworks | null {
   if (steps !== undefined && !(within(STEP_LIMITS.high, high) && within(STEP_LIMITS.flat, flat))) return null;
   return ok('margin', margin) && ok('fill', fill) && ok('cut', cut)
     // A soil that this Polis does not know is an unknown soil: the rest is still good.
-    ? { way, level, margin, fill, cut, ...(steps !== undefined && { steps: { high, flat } as Steps }), ...(SOIL_IDS.includes(soil as Soil) ? { soil: soil as Soil } : {}) } : null;
+    ? { way, level, margin, fill, cut, ...(steps !== undefined && { steps: { high, flat } as Steps }), ...(SOIL_IDS.includes(soil as Soil) ? { soil: soil as Soil } : {}), ...(snap === 0 || snap === 1 ? { snap: snap as Snap } : {}) } : null;
 }
 export const terrainPart = {
   name: 'terrain', label: 'les réglages du terrain', version: 1, maxText: 1000, slot: terrainSlot,

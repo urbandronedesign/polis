@@ -28,6 +28,8 @@ export interface VolumeHost {
   drawn(): void;
   /** The level of the lowest floor is set in « Terrain ». */
   levelElsewhere(): boolean;
+  /** What a volume stands on, when they are at several levels. */
+  footing(b: Block): string | null;
 }
 
 export function createVolumePanel(o: VolumeHost) {
@@ -80,7 +82,7 @@ export function createVolumePanel(o: VolumeHost) {
         if ((e as MouseEvent).shiftKey || o.many()) togglePick(model, b.id);
         else model.select({ block: b.id });
       },
-    }, el('span', {}, `Volume ${i + 1}`), el('small', {}, `${b.levels} niveau${b.levels > 1 ? 'x' : ''}, ${n(b.from, 1)} à ${n(topOf(b), 1)} m`), el('span', { class: 'n' }, `${n(areaOf(b), 1)} m²`)))
+    }, el('span', {}, `Volume ${i + 1}`), el('small', {}, `${b.levels} niveau${b.levels > 1 ? 'x' : ''}, ${o.footing(b) ?? `${n(b.from, 1)} à ${n(topOf(b), 1)} m`}`), el('span', { class: 'n' }, `${n(areaOf(b), 1)} m²`)))
       : [el('button', { class: 'it', type: 'button', 'data-id': 'none', 'aria-pressed': 'true', onclick: () => o.go() }, el('span', {}, 'Aucun volume'), el('small', {}, 'à dessiner'))]));
     if (held) volumeRows.querySelector<HTMLElement>(`[data-id="${held}"]`)?.focus();
     if (p.blocks.length > 1 && !picked) projectBox.append(el('p', { class: 'srcline' }, 'Choisissez un volume pour le régler au centimètre.'));

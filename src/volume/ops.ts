@@ -3,7 +3,7 @@
  * A drag, a typed value, an arrow key and a later correction all go through the same `apply`. Pure.
  */
 
-import { MAX_LEVELS, byId, pullTop, pushWall, ringsOf, topOf, type Block } from './blocks';
+import { aloft, MAX_LEVELS, byId, pullTop, pushWall, ringsOf, topOf, type Block } from './blocks';
 import { bendWall, copyOf, lowering, moveBy, moveCorner, reachAlong, setHeight, stretch, turn, withCarried } from './edits';
 import type { Pt } from './frame';
 import type { Pick } from './model';
@@ -130,7 +130,11 @@ export function createOp(kind: OpKind, c: OpContext): Op {
     const held = (d: number) => Math.max(most, d);
     return {
       ...base, ask: 'Monter de', example: '3 ou -3',
-      apply: (d, copy) => whole(copy, (b, i) => moveBy(b, i, 0, 0, held(d.v))),
+      apply: (d, copy) => whole(copy, (b, i) => {
+        const next = moveBy(b, i, 0, 0, held(d.v));
+        // A copy put higher stands on the original or in the air: it has no platform.
+        return copy && d.v > 0 ? next.map((k) => (k.ground && !byId(blocks, k.id) ? aloft(k) : k)) : next;
+      }),
       aim(raw, tol, copy) {
         const goal = low + raw.v;
         const got = tol === null ? null : catchHeight(goal, [{ z: 0, label: 'sol fini' }, ...seen(copy).heights], tol);
