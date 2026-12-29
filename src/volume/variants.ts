@@ -22,17 +22,17 @@ const tooBig = (blocks: Block[]): Done => refusal(blocks) ?? (JSON.stringify(blo
 
 /** The drawing becomes A, and a copy of it, B, is shown. */
 export function duplicate(m: Model): Done {
-  const p = m.project;
+  const p = m.settled;
   if (p.variants) return 'Il y a déjà deux variantes.';
   return tooBig(p.blocks) ?? did(m, { variants: { on: 1, names: ['Variante A', 'Variante B'], other: p.blocks } });
 }
 export function show(m: Model, i: 0 | 1): Done {
-  const { variants: v, blocks, baseZ } = m.project;
+  const { variants: v, blocks, baseZ } = m.settled;
   if (!v || v.on === i) return null;
   return tooBig(blocks) ?? did(m, { blocks: v.other, baseZ: v.z ?? baseZ, variants: { ...v, on: i, other: blocks, ...(v.z === undefined ? {} : { z: baseZ }) } });
 }
 export function rename(m: Model, i: 0 | 1, name: string): Done {
-  const v = m.project.variants;
+  const v = m.settled.variants;
   const text = name.trim().slice(0, NAME_MAX).trim();
   if (!v || text === v.names[i]) return null;
   if (!text) return 'Donnez un nom.';
@@ -40,7 +40,7 @@ export function rename(m: Model, i: 0 | 1, name: string): Done {
   return did(m, { variants: { ...v, names: i ? [v.names[0], text] : [text, v.names[1]] } }, false);
 }
 export function drop(m: Model, i: 0 | 1): Done {
-  const v = m.project.variants;
+  const v = m.settled.variants;
   if (!v) return null;
   return did(m, v.on === i ? { blocks: v.other, baseZ: v.z ?? m.project.baseZ, variants: undefined } : { variants: undefined }, v.on === i);
 }

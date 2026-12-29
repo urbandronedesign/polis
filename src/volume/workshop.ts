@@ -123,6 +123,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const googleCount = el('small', {});
   const google = tool('Vue réaliste', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', () => {
     if (covered) return;
+    model.preview(null);
     covered = true;
     const back = () => {
       covered = false;
@@ -156,6 +157,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     list, views, panel);
   views.append(notice);
   const dxf = (): void => {
+    model.preview(null);
         if (!site) {
           notice.textContent = 'Voisins et terrain en cours de chargement : réessayez dans quelques secondes.';
           return;
@@ -756,6 +758,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const rows = new Map<string, HTMLElement>();
   let page = '';
   function go(id: string): void {
+    if (id !== 'projet') model.preview(null); // elsewhere, it would pass for the project
     if (id !== page) panel.scrollTop = 0;
     page = id;
     for (const [k, box] of pages) box.hidden = k !== id;
@@ -932,7 +935,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   function saveNow(): void {
     if (!saving) return;
     saving = false;
-    unsaved = !keepWork(model.project);
+    unsaved = !keepWork(model.settled);
     if (unsaved) notice.textContent = 'Dessin non enregistré : mémoire du navigateur pleine';
     else if (!saved?.moved) notice.textContent = '';
   }
@@ -1056,7 +1059,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   setWorkshopHandle({
     parcelId: dossier.parcel.id,
     model,
-    drawing: () => ({ corners: saved?.moved && model.project === start ? '' : corners, project: drawingOf(model.project) }),
+    drawing: () => ({ corners: saved?.moved && model.settled === start ? '' : corners, project: drawingOf(model.settled) }),
     outside: () => outsideOf(model.project.blocks, land),
     sun: () => simulation.sun(),
     showAnalysis: async (id) => {

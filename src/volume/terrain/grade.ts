@@ -192,7 +192,13 @@ export function groundWith(g: Finished): Ground {
 
 const INSIDE = 0.02;
 /** What stands on the lowest floor: the building's own ground. */
-export const standing = (blocks: Block[]): Pt[][] => blocks.filter((b) => Math.abs(b.from) < 0.005).flatMap(ringsOf);
+export function standing(blocks: Block[]): Pt[][] {
+  let got = stood.get(blocks);
+  // The same drawing, the same rings: what is known of them (`laidOut`) serves again at another level.
+  if (!got) stood.set(blocks, got = blocks.filter((b) => Math.abs(b.from) < 0.005).flatMap(ringsOf));
+  return got;
+}
+const stood = new WeakMap<Block[], Pt[][]>();
 
 /** Mean altitude of the natural ground under rings, to the centimetre; null when nothing stands there. */
 export function meanUnder(ground: Ground, rings: Pt[][]): number | null {
@@ -232,8 +238,25 @@ function plotUnder(plot: Plot, rings: Pt[][]): Plot | null {
   return known.get(key)!;
 }
 
-/** Null when no part of the building stands on the parcel. */
-export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, cut }: Rules): Finished | null {
+/** Where the building lies on the parcel, and how far from it each corner is: the same at every level. */
+interface Lay {
+  plot: Plot;
+  way: ReturnType<typeof reach> | null;
+  edges: { ax: number; ay: number; by: number; dx: number; dy: number; l2: number }[];
+  box: number[];
+  /** Straight, and staying on the parcel. NaN: not asked yet; -1: under the building. */
+  straight: Float64Array;
+  round: Float64Array;
+}
+const laidOut = new WeakMap<Pt[][], { on: Plot; lay: Lay | null }>();
+function layOf(all0: Plot, rings: Pt[][]): Lay | null {
+  const known = laidOut.get(rings);
+  if (known?.on === all0) return known.lay;
+  const lay = layOut(all0, rings);
+  laidOut.set(rings, { on: all0, lay });
+  return lay;
+}
+function layOut(all0: Plot, rings: Pt[][]): Lay | null {
   const plot = rings.length ? plotUnder(all0, rings) : null;
   if (!plot) return null;
   const whole = growRings(rings, 0);
@@ -242,7 +265,6 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
   const own = plot.ways ? intersectRings(whole, growRings(plot.land, -INSIDE)) : whole;
   if (!own.length) return null;
   const way = plot.ways && reach(plot.ways, Float64Array.from(own.flatMap((r) => r.flatMap((a, i) => [...a, ...r[(i + 1) % r.length]]))));
-  const { nx, ny, step, x0, y1, n, share, where, foot } = plot;
   const edges = whole.flatMap((r) => r.map((a, i) => {
     const b = r[(i + 1) % r.length];
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
@@ -250,6 +272,15 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
   }));
   const all = whole.flat();
   const box = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  return { plot, way, edges, box, straight: new Float64Array(plot.n.length).fill(NaN), round: new Float64Array(plot.n.length).fill(NaN) };
+}
+
+/** Null when no part of the building stands on the parcel. */
+export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, cut }: Rules): Finished | null {
+  const lay = layOf(all0, rings);
+  if (!lay) return null;
+  const { plot, way, edges, box, straight, round } = lay;
+  const { nx, ny, step, x0, y1, n, share, where, foot } = plot;
   const f = new Float32Array(n.length);
   /** `d`: from the building's walls. Flat as far as the margin, then the banks. */
   const clamp = (z: number, d: number) => { const e = Math.max(0, d - margin); return Math.min(Math.max(z, level - e / fill), level + e / cut); };
@@ -263,20 +294,25 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
       // Never farther than the building itself: what is untouched at that distance is untouched.
       const near = Math.hypot(Math.max(box[0] - x, 0, x - box[1]), Math.max(box[2] - y, 0, y - box[3]));
       if (clamp(z, near) === z) { f[i] = z; continue; }
-      let d2 = Infinity;
-      let under = false;
-      for (const e of edges) {
-        const [px, py] = [x - e.ax, y - e.ay];
-        const t = Math.max(0, Math.min(1, (px * e.dx + py * e.dy) / e.l2));
-        const [qx, qy] = [px - t * e.dx, py - t * e.dy];
-        d2 = Math.min(d2, qx * qx + qy * qy);
-        if (e.ay > y !== e.by > y && px < (py / e.dy) * e.dx) under = !under;
+      let d = straight[i];
+      if (Number.isNaN(d)) {
+        let d2 = Infinity;
+        let under = false;
+        for (const e of edges) {
+          const [px, py] = [x - e.ax, y - e.ay];
+          const t = Math.max(0, Math.min(1, (px * e.dx + py * e.dy) / e.l2));
+          const [qx, qy] = [px - t * e.dx, py - t * e.dy];
+          d2 = Math.min(d2, qx * qx + qy * qy);
+          if (e.ay > y !== e.by > y && px < (py / e.dy) * e.dx) under = !under;
+        }
+        straight[i] = d = under ? -1 : Math.sqrt(d2);
       }
-      if (under) { f[i] = level; continue; }
-      const d = Math.sqrt(d2);
-      const round = (qx: number, qy: number) => Math.max(d, way!(qx, qy, x, y) - INSIDE);
+      if (d < 0) { f[i] = level; continue; }
       // Straight is the shortest there is: too far that way, untouched.
-      f[i] = !way || clamp(z, d) === z ? clamp(z, d) : where[i] === 2 ? clamp(z, round(foot[2 * i], foot[2 * i + 1])) : clamp(z, round(x, y));
+      f[i] = clamp(z, d);
+      if (!way || f[i] === z) continue;
+      if (Number.isNaN(round[i])) round[i] = Math.max(d, (where[i] === 2 ? way(foot[2 * i], foot[2 * i + 1], x, y) : way(x, y, x, y)) - INSIDE);
+      f[i] = clamp(z, round[i]);
     }
   }
   let [dug, brought, deepest, highest] = [0, 0, 0, 0];

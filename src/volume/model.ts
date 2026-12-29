@@ -45,6 +45,13 @@ export type LevelRule = (blocks: Block[], start?: Block[]) => number | null;
 
 export interface Model {
   readonly project: Project;
+  /** Without what `preview` only shows: what is saved, and what goes out. */
+  readonly settled: Project;
+  /**
+   * Shows a change that is neither kept, saved nor undoable. Null, or anything else that changes the drawing, by anyone, takes it
+   * back first. False when a volume is held, or when it could not be saved.
+   */
+  preview(patch: Partial<Project> | null): boolean;
   readonly selected: Pick | null;
   /** One undoable step. Refused (false, and `why` says it) when it touches a volume a finger holds, or could not be saved and opened again. */
   edit(patch: Partial<Project>): boolean;
@@ -91,6 +98,14 @@ export function createModel(initial: Project): Model {
   let project = initial;
   let selected: Pick | null = null;
   let before: Project | null = null;
+  /** The drawing under a preview. */
+  let under: Project | null = null;
+  const lift = (): boolean => {
+    if (!under) return false;
+    project = under;
+    under = null;
+    return true;
+  };
   let past: Project[] = [];
   let future: Project[] = [];
   const subs = new Set<() => void>();
@@ -113,6 +128,18 @@ export function createModel(initial: Project): Model {
   };
   const model: Model = {
     get project() { return project; },
+    get settled() { return under ?? project; },
+    preview(patch) {
+      if (!patch) { if (lift()) tell(); return true; }
+      if (holds.size) { no = HELD; return false; }
+      const bad = unsaved(patch);
+      if (bad) { no = bad; return false; }
+      model.endDrag();
+      under ??= project;
+      project = { ...under, ...patch };
+      tell();
+      return true;
+    },
     // An undo can remove what was picked.
     get selected() {
       const b = selected && byId(project.blocks, selected.block);
@@ -128,6 +155,7 @@ export function createModel(initial: Project): Model {
       if (next && model.busy() && project.blocks.some((b) => model.isHeld(b.id) && byId(next, b.id) !== b)) { no = HELD; return false; }
       const bad = unsaved(patch);
       if (bad) { no = bad; return false; }
+      lift();
       model.endDrag();
       push(project);
       project = levelled({ ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) }, patch);
@@ -137,6 +165,7 @@ export function createModel(initial: Project): Model {
     drag(patch) {
       const bad = unsaved(patch);
       if (bad) { no = bad; return false; }
+      lift();
       before ??= project;
       project = levelled({ ...project, ...patch }, patch);
       tell();
@@ -172,7 +201,7 @@ export function createModel(initial: Project): Model {
     hold(block, finger = false) {
       const h = { block, finger };
       holds.add(h);
-      if (finger) tell();
+      if (lift() || finger) tell();
       return () => { if (holds.delete(h) && finger) tell(); };
     },
     busy: () => [...holds].some((h) => h.finger),
@@ -190,6 +219,8 @@ export function createModel(initial: Project): Model {
     // Under a drag, by mouse too, an older drawing would look like volumes removed by someone else (`ownChange`).
     undo() {
       if (holds.size) return false;
+      // The last thing done was to show it.
+      if (lift()) { tell(); return true; }
       model.endDrag();
       const p = past.pop();
       if (!p) return false;
@@ -200,6 +231,7 @@ export function createModel(initial: Project): Model {
     },
     redo() {
       if (holds.size) return false;
+      if (lift()) tell();
       const p = future.pop();
       if (!p) return false;
       past.push(project);
@@ -208,7 +240,7 @@ export function createModel(initial: Project): Model {
       return true;
     },
     follow(f) { rule = f; },
-    canUndo: () => past.length > 0 && !model.busy(),
+    canUndo: () => (past.length > 0 || !!under) && !model.busy(),
     canRedo: () => future.length > 0 && !model.busy(),
     subscribe(f) { subs.add(f); return () => { subs.delete(f); }; },
     why: () => no,

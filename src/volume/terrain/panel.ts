@@ -9,6 +9,7 @@ import { spacingOf, type Ground } from '../site3d';
 import { trialOn } from '../trials';
 import { cubic, grade, groundWith, LIMITS, meanUnder, plotOf, RULES, standing, type Finished, type Plot, type Rules } from './grade';
 import { BROUGHT, DUG } from './mesh';
+import { createOffer } from './offer';
 import { NONE, readTerrain, SOIL_IDS, terrainSlot, type Level, type Soil, type Way } from './part';
 import { ADVICE, checks, held, kindOf, NOT_CHECKED, SOILS, type Check, type Place, type SiteRisks } from './rules';
 
@@ -138,6 +139,7 @@ export function createTerrain(o: TerrainHost) {
     model.follow(on ? middle : null);
   }
   function choose(v: Level): void {
+    model.preview(null);
     note = '';
     level = v;
     store();
@@ -153,6 +155,7 @@ export function createTerrain(o: TerrainHost) {
   }
   /** IGN's ground has come, or a finer one in its place. A level that was saved is never moved without a word. */
   function arrived(): void {
+    model.preview(null);
     if (!trialOn('terrain') || level !== 'milieu' || !o.ground()) return;
     const was = following;
     follow(true);
@@ -177,6 +180,7 @@ export function createTerrain(o: TerrainHost) {
   };
   const floor = input('Sol fini (NGF)', 'm', { step: 0.05 }, (v) => {
     if (!(v > -50 && v < 4000)) return false;
+    model.preview(null);
     const was = level === 'milieu';
     if (was) choose('fixe');
     if (!model.edit(atLevel(model.project, v))) return false;
@@ -213,9 +217,22 @@ export function createTerrain(o: TerrainHost) {
   const list = el('div', {});
   const count = el('p', { class: 'srcline', role: 'status', tabindex: -1 });
   const verdict = el('div', { class: 'tr-checks', hidden: true }, el('p', { class: 'eyebrow' }, 'Vraisemblance du terrassement'), count, list);
+  const offer = createOffer({
+    model,
+    now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil }; },
+    due: (g) => checks(g, rules, soil, risks).filter((c) => c.result === 'à justifier').length,
+    fix() {
+      if (level !== 'milieu') return false;
+      level = 'fixe';
+      store();
+      follow(false);
+      return true;
+    },
+    redraw: () => refresh(true),
+  });
   const root = el('section', { class: 'tr', hidden: true }, el('p', { class: 'eyebrow' }, 'Terrain · essai'),
     el('p', { class: 'tr-ask' }, 'Comment le bâtiment rencontre-t-il la pente ?'), ways.root, banks,
-    el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, words, results, verdict);
+    el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, words, offer.root, results, verdict);
 
   /** RGE ALTI is asked at half a metre like the LiDAR, but holds one altitude a metre. */
   const precision = (g: Ground) => `Terrain IGN ${g.source} : un point tous les ${m(g.source === 'RGE ALTI' ? Math.max(1, spacingOf(g)) : spacingOf(g), 1)} m sur la parcelle${spacingOf(g) > 1 ? ' (le relevé fin n’est pas venu, ou la parcelle est trop grande)' : ''}. Il ne voit pas un muret.`;
@@ -294,6 +311,7 @@ export function createTerrain(o: TerrainHost) {
   let shown = model.project.variants?.on;
   function refresh(force = false): void {
     const on = trialOn('terrain');
+    offer.refresh(on);
     root.hidden = !on;
     if (!on) return;
     const ground = o.ground();
@@ -301,7 +319,7 @@ export function createTerrain(o: TerrainHost) {
     // Another variant: what was said, and what stood on the ground, were about the first one.
     if (variants?.on !== shown) { shown = variants?.on; stood = ''; note = ''; }
     // Set by an undo, the assistant or the other view: it follows no more, and says so.
-    if (following && ground) {
+    if (following && ground && model.project === model.settled) {
       const z = followed(model.project.blocks);
       if (z !== null && Math.abs(z - model.project.baseZ) > NEAR) {
         choose('fixe');
@@ -367,11 +385,12 @@ export function createTerrain(o: TerrainHost) {
     /** The trial was switched on or off. Off, the building keeps its level, the ground is natural again, and what was saved stays saved. */
     toggle(): void {
       note = '';
+      model.preview(null);
       if (trialOn('terrain')) return open();
       [way, level, typed, soil] = ['aucun', 'fixe', RULES, undefined];
       hold();
       follow(false);
     },
-    dispose(): void { stop.abort(); model.follow(null); },
+    dispose(): void { stop.abort(); offer.dispose(); model.follow(null); },
   };
 }

@@ -48,7 +48,7 @@ function liveDrawing(id: string): Drawing | null {
  */
 function liveVariants(id: string): Variants | null | undefined {
   const open = openWorkshopHandle();
-  const project = open?.parcelId === id ? open.model?.project : undefined;
+  const project = open?.parcelId === id ? open.model?.settled : undefined;
   if (!project) return undefined;
   const now = project.variants ?? null;
   const text = localStorage.getItem(variantsSlot(id));
