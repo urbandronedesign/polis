@@ -1,0 +1,61 @@
+# Intelligent terracing: plan
+
+*29 December 2026. A plan, nothing is built, not reviewed yet. It extends the [adaptive ground](./adaptive-ground-plan.md) and uses the limits of the [earthworks rules](./earthworks-rules-plan.md), whose step 1 is built.*
+
+**Goal.** Today the student chooses a level and Polis shows what it costs. The tool turns this round: Polis tries many solutions, keeps the few that differ, and says why each is worth looking at. The student chooses.
+**What it will not do:** give a score, call one solution « the best », or move anything without being asked.
+
+## 1. « Proposer »
+
+A button in « Terrain », once « Terrasser » and a soil are chosen. Three cards at most, each a real solution on this slope:
+
+| Card | What it looks for |
+|---|---|
+| « Équilibré » | as much earth dug as brought |
+| « Sans mur en limite » | no wall on the neighbour's side; when impossible, the lowest one, and it says so |
+| « Le moins de terre » | the smallest volume moved |
+
+- Each card gives level, dug, brought, walls, highest bank, and how many lines of the check list are « à justifier ».
+- Two cards that come to the same solution (levels within 10 cm) become one with both names. Almost flat ground: one sentence, no card.
+- Touching a card **shows** it in the 3D view; « Garder » applies it, one step to undo. Leaving without keeping puts everything back.
+- With an unknown soil the cards still come, marked « sol inconnu ».
+
+**What may change.** The level alone, at first. As an option, ticked by the student: « Le bâtiment peut glisser » up to 3 m, and « peut tourner » along the slope. A solution that leaves the parcel, or meets another volume, is dropped.
+Polis does not check the setbacks of the PLU here: a card whose building has moved says so.
+
+## 2. Terraces (« en paliers »)
+
+One long bank becomes steps: low walls or short banks with flat ground between them, as on old hillsides.
+- Two fields: height of a step (1 m, at most 3 m) and width of the flat part (2 m). Figures of departure, « hypothèse ».
+- By the same method as now: the bank's straight profile becomes a stair, at the same distance from the building.
+- It takes more room than a single bank or a wall. Where the parcel is too small, the last step ends in a wall on the limit, and the check list says so.
+- Walls one above the other load each other: the list always says « à justifier », and counts their total height.
+- The cards of section 1 then include « En paliers » when a bank is higher than 3 m.
+
+## 3. Buildings on several levels (« gradins »)
+
+Each volume on its own platform, following the slope. The method is already written and checked in the adaptive ground plan (section 4). It changes what « Sol fini » means for the whole project: large.
+
+## 4. Method
+- Every solution is worked out with the function that draws the ground today: what a card says is what will be drawn.
+- About 6 ms each, measured on a parcel in Montmartre. Level alone: some 40 tries, 0.3 s. With sliding and turning: some 300 tries, 2 s, in small pieces so that the hand is never blocked, with a way to stop.
+- « Équilibré » is found by halving: brought minus dug never decreases as the level rises.
+- No artificial intelligence: a search anyone can check, the same answer each time. The chat may explain the cards later, with the figures Polis gives it.
+
+## 5. Steps
+
+| | Content | Size |
+|---|---|---|
+| A | « Proposer » with the level alone: three cards, preview, « Garder » | medium |
+| B | Terraces | medium |
+| C | Sliding and turning | medium |
+| D | Buildings on several levels | **large** |
+
+A comes first: it gives the most for the least work, and B and C add cards to it.
+
+**Tests.** On an even slope each answer is known by hand: balance at the middle of the building, the wall gone at a computed level. Same site, same cards. Leaving a preview gives back exactly the project of before.
+
+## 6. Risks
+- **Looking like the right answer.** Hence several cards, never sorted by merit, and the reminder that nothing is a soil study.
+- **« Le moins de terre » is often the least interesting project.** The cards compare earth only: not light, views, entrance or cost.
+- **The soil is a guess**, so the cards change with it: the soil is written on each one.
