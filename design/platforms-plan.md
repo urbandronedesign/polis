@@ -1,6 +1,6 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. **Steps D1 and D2 are built** (nothing new on screen yet); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Steps D1 to D3 are built** (nothing a student can reach yet); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
@@ -133,7 +133,7 @@ The other cards, sliding and turning keep the differences between platforms and 
 |---|---|---|---|
 | D1 | The mark, `grounded`, all the editing table except the level rule, files | **large** | old projects unchanged; 1,000 random series of actions leave no volume moved that was not asked to |
 | D2 | `grade` with several platforms: ground, volumes of earth, walls counted, check list | **large** | one platform: same numbers to the bit; the table above found again |
-| D3 | Walls between platforms in 3D | medium | a clean face; today's walls are only made along the parcel's limit |
+| D3 | Walls between platforms in 3D: each cell of the grid that a wall crosses is cut along it (`terrain/faces.ts`), so the face is upright, in the 3D view and in section | medium | a clean face, closed, on the parcel only |
 | D4 | « Niveaux », the level rule, « Au sol / En l'air », « Caler les étages » | **large** | each cell of the table of section 3 tried, mouse and touch |
 | D5 | The reading table | medium | one test for each line |
 | D6 | « En gradins » in « Proposer » | small | same site, same card |
@@ -150,5 +150,5 @@ The other cards, sliding and turning keep the differences between platforms and 
 
 - **The largest change to the volumes since the workshop was built.** Hence D1 alone first, with nothing new on screen.
 - **Many small platforms** make a landscape of walls. The card gives their number and length.
-- **The grid of 0.5 m** gives a wall half a metre of slope, and smears the light: D3 needs a face of its own.
+- **The grid of 0.5 m** gave a wall half a metre of slope: solved in D3 for the 3D view and the section. The sun, the water, contour lines and the DXF still read the plain grid: to be looked at in D5. A cell where three platforms meet can keep a slope.
 - **Time** for « Proposer », see section 2.

@@ -11,12 +11,15 @@ import { grounded, ringsOf } from '../blocks';
 import { signedArea, type Pt } from '../frame';
 import { growRings, inside, intersectRings } from '../shape';
 import { cellsAround, groundAt, type Ground } from '../site3d';
+import { heightAt, type End, type Split } from './faces';
 import type { Rules, Steps } from './part';
 import { justInside, reach, waysOf, type Ways } from './ways';
 
 export { LIMITS, RULES, type Rules } from './part';
 /** A lower step at the limit is not called a wall. */
 export const WALL = 0.2;
+/** Down to this, a step between two platforms is drawn upright, though not counted: a wall fades out, it does not end in a slope. */
+const DRAWN = 0.02;
 
 /** The parcel on a fine grid: all that does not depend on the building. Its lines fall on those of IGN's ground, so that the two meet without a gap. */
 export interface Plot {
@@ -81,6 +84,8 @@ export interface Finished {
   /** Between two platforms, in the open; `buried`: where two volumes touch, inside the building. */
   between: Held;
   buried: Held;
+  /** Cells that such a wall crosses, by their place in the grid (row by row): `f` alone would make a slope of it. */
+  splits: Map<number, Split>;
 }
 
 /**
@@ -190,7 +195,10 @@ export function readGrid({ x0, y1, step, nx, ny }: Plot, z: Float32Array, [x, y]
 const odd = (rings: Pt[][], p: Pt): boolean => rings.reduce((k, r) => k + Number(inside(p, r)), 0) % 2 === 1;
 export const onLand = (plot: Plot, p: Pt): boolean => odd(plot.land, p);
 /** The finished ground at a point: the natural one outside the parcel, always. */
-export const finishedAt = (g: Finished, p: Pt): number => groundAt(groundWith(g), p);
+export function finishedAt(g: Finished, p: Pt): number {
+  const cut = heightAt(g, p);
+  return cut !== null && onLand(g.plot, p) ? cut : groundAt(groundWith(g), p);
+}
 const laid = new WeakMap<Finished, Ground>();
 /** The whole ground as it is once the earth is moved: for what is read in the state « with the project ». */
 export function groundWith(g: Finished): Ground {
@@ -495,16 +503,17 @@ export function gradeAll(all0: Plot, all: Platform[], rules: Rules): Finished | 
  * Walls between platforms, cell by cell: where two corners are not on the same side, the step between them is looked for by halving,
  * on the exact ground and not on the grid. The wall goes from one side of the cell to the other.
  */
-function wallsBetween(plot: Plot, f: Float32Array, side: Uint16Array, rule: ReturnType<typeof groundRule>, count: number): Pick<Finished, 'between' | 'buried'> {
+function wallsBetween(plot: Plot, f: Float32Array, side: Uint16Array, rule: ReturnType<typeof groundRule>, count: number): Pick<Finished, 'between' | 'buried' | 'splits'> {
   const none = (): Held => ({ length: 0, high: 0, at: null });
-  const out = { between: none(), buried: none() };
+  const out = { between: none(), buried: none(), splits: new Map<number, Split>() };
   if (count < 2) return out;
   const { nx, ny, step, x0, y1, n, share } = plot;
   const w = nx + 1;
-  interface Cross { p: Pt; z: number; high: number; buried: boolean }
+  /** `z`: beside the first corner, then beside the second. */
+  interface Cross { p: Pt; z: [number, number]; high: number; buried: boolean }
   const crosses = new Map<number, Cross | null>();
   function cross(i: number, j: number): Cross | null {
-    if (side[i] === side[j] || Math.abs(f[i] - f[j]) <= WALL) return null;
+    if (side[i] === side[j] || Math.abs(f[i] - f[j]) <= DRAWN) return null;
     const key = 2 * i + Number(j === i + 1);
     const had = crosses.get(key);
     if (had !== undefined) return had;
@@ -517,9 +526,9 @@ function wallsBetween(plot: Plot, f: Float32Array, side: Uint16Array, rule: Retu
     }
     const high = Math.abs(zp - zq);
     let one: Cross | null = null;
-    if (high > WALL) {
-      const [a, b] = [rule.beside(...p), rule.beside(...q)];
-      one = { p: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], z: Math.max(zp, zq), high, buried: a >= 0 && b >= 0 };
+    if (high > DRAWN) {
+      const [a, b] = high > WALL ? [rule.beside(...p), rule.beside(...q)] : [-1, -1];
+      one = { p: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], z: [zp, zq], high, buried: a >= 0 && b >= 0 };
     }
     crosses.set(key, one);
     return one;
@@ -528,16 +537,22 @@ function wallsBetween(plot: Plot, f: Float32Array, side: Uint16Array, rule: Retu
     const s = share[r * nx + c];
     const i = r * w + c;
     if (!s || (side[i] === side[i + 1] && side[i] === side[i + w] && side[i] === side[i + w + 1])) continue;
-    const ends = [cross(i, i + 1), cross(i, i + w), cross(i + 1, i + w + 1), cross(i + w, i + w + 1)].filter((x) => x !== null);
-    if (!ends.length) continue;
+    // Round the cell: south, east, north, west (faces.ts). East and north are met from their second corner.
+    const round = [cross(i + w, i + w + 1), cross(i + 1, i + w + 1), cross(i, i + 1), cross(i, i + w)];
+    const all = round.filter((x) => x !== null);
+    if (!all.length) continue;
     // What of it is on the parcel: a wall along the limit, or a jump over the neighbour's land, which is none.
     const onIt = (p: Pt, q: Pt): number => (s > 1 - 1e-6 ? 1 : [1, 3, 5, 7].filter((k) => odd(plot.land, [p[0] + ((q[0] - p[0]) * k) / 8, p[1] + ((q[1] - p[1]) * k) / 8])).length / 4);
     // Two ends: straight across. One, the wall stops there; three or four, it branches: each goes to the middle.
-    const mid: Pt = ends.length === 1 ? [x0 + (c + 0.5) * step, y1 - (r + 0.5) * step] : [0, 1].map((k) => ends.reduce((t, e) => t + e.p[k], 0) / ends.length) as Pt;
+    const middle = (l: Cross[]): Pt => (l.length === 1 ? [x0 + (c + 0.5) * step, y1 - (r + 0.5) * step] : [0, 1].map((k) => l.reduce((t, e) => t + e.p[k], 0) / l.length) as Pt);
+    out.splits.set(r * nx + c, { mid: middle(all), ends: round.flatMap((e, k): End[] => (e ? [{ p: e.p, side: k, z: k === 1 || k === 2 ? [e.z[1], e.z[0]] : e.z }] : [])) });
+    const ends = all.filter((e) => e.high > WALL);
+    if (!ends.length) continue;
+    const mid = middle(ends);
     for (const e of ends) {
       const to = e.buried ? out.buried : out.between;
       to.length += Math.hypot(e.p[0] - mid[0], e.p[1] - mid[1]) * onIt(e.p, mid);
-      if (e.high > to.high && (s > 1 - 1e-6 || odd(plot.land, e.p))) { to.high = e.high; to.at = { p: e.p, z: e.z }; }
+      if (e.high > to.high && (s > 1 - 1e-6 || odd(plot.land, e.p))) { to.high = e.high; to.at = { p: e.p, z: Math.max(...e.z) }; }
     }
   }
   return out;

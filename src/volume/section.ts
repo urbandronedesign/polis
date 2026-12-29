@@ -6,6 +6,7 @@ import { profile } from './pitch';
 import type { Solid } from './shade';
 import { sliceRoof } from './lod2';
 import { groundAt, HALF, type Ground } from './site3d';
+import { met } from './terrain/faces';
 import { finishedAt, type Finished } from './terrain/grade';
 
 /** From A (left) to B (right). One looks to the left of the way from A to B: swapping them turns round. */
@@ -87,8 +88,8 @@ export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], pr
   const steps = Math.max(1, Math.ceil((range[1] - range[0]) * (finished ? 4 : 1)));
   const ts = Array.from({ length: steps + 1 }, (_, i) => range[0] + ((range[1] - range[0]) * i) / steps);
   if (finished) {
-    // Both sides of the limit: a retaining wall is upright.
-    ts.push(...crossings(finished.plot.land, cut.a, u).flat().flatMap((t) => [t - 0.005, t + 0.005]).filter((t) => t > range[0] && t < range[1]));
+    // Both sides of the limit, and of a wall between platforms: a retaining wall is upright.
+    ts.push(...[...crossings(finished.plot.land, cut.a, u).flat(), ...met(finished, cut.a, u)].flatMap((t) => [t - 0.005, t + 0.005]).filter((t) => t > range[0] && t < range[1]));
     ts.sort((a, b) => a - b);
   }
   const line = (z: (p: Pt) => number) => ts.map((t): Pt => [t, z(at(t))]);

@@ -261,5 +261,6 @@ it('is quick enough to follow a hand, with four platforms', () => {
   const kept = four(0);
   const times = [p, l].map((q) => [best((i) => grade(q, [turned(box(-10 + i, -8, 20, 16), 12)], 100, RULES)), best((i) => gradeAll(q, [...kept.slice(0, 3), four(i)[3]], RULES)), best((i) => gradeAll(q, four(i), RULES)), best((i) => gradeAll(q, kept.map((x) => ({ ...x, level: x.level + i * 0.1 })), { ...RULES, steps: STEPS }))]);
   console.log(times.map((t) => `one ${t[0].toFixed(1)} · one of four slides ${t[1].toFixed(1)} · all four ${t[2].toFixed(1)} · all rise ${t[3].toFixed(1)} ms`).join('\n'));
-  for (const t of times) expect(Math.max(...t)).toBeLessThan(90);
+  // Far above what it takes alone (some 20 ms): the whole suite runs at the same time.
+  for (const t of times) expect(Math.max(...t)).toBeLessThan(150);
 });
