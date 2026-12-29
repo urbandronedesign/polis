@@ -14,7 +14,7 @@ The only list of open work. Older plans are in [`design/archive/`](./design/arch
 - PLU: several values for one rule; Nantes « À vérifier » boxes folded; the check of the written conclusion; fewer right sentences withheld by the assistant (20 to 25 %, target 5 %).
 - Project: Garder / Surélever / Démolir; A1 sheets; teacher's review page; Calque ([interface plan](./design/ui-rework-plan.md)).
 - Library: Bibliothèque and Sources pages; backup restored on another PC; one request per map square; two PCs on one project ([data plan](./design/data-and-assets-plan.md)).
-- Model: cutting file, then 3D-print file.
+- Model: vertices, edges and faces edited as in Blender ([shape editing plan](./design/shape-editing-plan.md)); cutting file, then 3D-print file.
 - Connectors: vector data of a server (WFS, ArcGIS), satellite images by date (Copernicus) ([connectors](./design/pages/connectors.md)).
 - Guide: screenshots; a teacher's chapter ([guide](./design/pages/guide.md)).
 
