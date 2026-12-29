@@ -15,6 +15,9 @@ describe('saved ground settings', () => {
     expect(readTerrain(JSON.parse(JSON.stringify(v)))).toEqual(v);
     expect(readTerrain({ ...NONE, extra: 1 })).toEqual(NONE);
     expect(readTerrain({ ...v, soil: 'argile' })).toEqual({ ...v, soil: 'argile' });
+    const steps = { high: 1.5, flat: 3 };
+    expect(readTerrain({ ...v, steps: { ...steps, extra: 1 } })).toEqual({ ...v, steps });
+    for (const bad of [null, {}, { high: 4, flat: 2 }, { high: 1, flat: 0 }, { high: '1', flat: 2 }]) expect(readTerrain({ ...v, steps: bad })).toBeNull();
     // From a newer Polis: the soil is unknown here, the rest is kept.
     expect(readTerrain({ ...v, soil: 'tourbe' })).toEqual(v);
     for (const bad of [null, 3, {}, { ...NONE, margin: 11 }, { ...NONE, cut: 0 }, { ...NONE, fill: '2' }, { ...NONE, way: 'pilotis' }, { ...NONE, cut: NaN }]) expect(readTerrain(bad)).toBeNull();

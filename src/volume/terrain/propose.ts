@@ -6,11 +6,12 @@
 import type { Pt } from '../frame';
 import { growRings, intersectRings } from '../shape';
 import { grade, shares, type Finished, type Plot } from './grade';
-import type { Rules } from './part';
+import { STEPS, type Rules, type Steps } from './part';
+import { bankHeights, LIMITS_OF } from './rules';
 
-export type Aim = 'balanced' | 'free' | 'lowest' | 'least';
-/** `aims`: more than one when they come to the same level. `lowest`: no level goes without a wall at the limit. */
-export interface Solution { aims: Aim[]; level: number; g: Finished }
+export type Aim = 'balanced' | 'free' | 'lowest' | 'least' | 'steps';
+/** `aims`: more than one when they come to the same level. `lowest`: no level goes without a wall at the limit. `rules`: those it was worked out with; `steps`: banks in steps, which was not asked. */
+export interface Solution { aims: Aim[]; level: number; g: Finished; rules: Rules; steps?: Steps }
 
 /** Two levels nearer than this (m) are one solution. */
 const SAME = 0.1;
@@ -37,11 +38,11 @@ function range({ land, x0, y1, step, nx, ny, n }: Plot, rings: Pt[][], margin: n
   return [low, top];
 }
 
-/** One try at each step, so that whoever runs it can stop between two. Empty when nothing stands on the parcel, or on flat ground. */
-export function* propose(plot: Plot, rings: Pt[][], rules: Rules): Generator<undefined, Solution[]> {
-  if (plot.high - plot.low < FLAT) return [];
+type Try = (z: number) => Generator<undefined, Finished | null>;
+/** Every level tried with these rules, each worked out once. */
+function tries(plot: Plot, rings: Pt[][], rules: Rules): { known: Map<number, Finished>; at: Try } {
   const known = new Map<number, Finished>();
-  function* at(z: number): Generator<undefined, Finished | null> {
+  return { known, *at(z) {
     const level = cm(z);
     if (!known.has(level)) {
       const g = grade(plot, rings, level, rules);
@@ -50,18 +51,41 @@ export function* propose(plot: Plot, rings: Pt[][], rules: Rules): Generator<und
       yield;
     }
     return known.get(level)!;
+  } };
+}
+const lowest = (score: (g: Finished) => number, from: Iterable<Finished>): Finished => {
+  let [one, s] = [null as Finished | null, Infinity];
+  for (const g of from) { const v = score(g); if (v < s) [one, s] = [g, v]; }
+  return one!;
+};
+/**
+ * Brought minus dug never falls as the level rises: halving finds where they meet. On very steep ground they may meet farther than
+ * the ground of the building. Something must stand on the parcel.
+ */
+function* balance({ known, at }: ReturnType<typeof tries>, low: number, top: number): Generator<undefined, Finished> {
+  let [a, b] = [low, top];
+  for (let i = 0; i < 6; i++) { const g = (yield* at(a))!; if (g.brought <= g.dug) break; a -= 2; }
+  for (let i = 0; i < 6; i++) { const g = (yield* at(b))!; if (g.brought >= g.dug) break; b += 2; }
+  while (b - a > 0.006) {
+    const mid = (a + b) / 2;
+    const g = (yield* at(mid))!;
+    if (g.brought < g.dug) a = mid; else b = mid;
   }
+  return lowest((g) => Math.abs(g.brought - g.dug), known.values());
+}
+
+/** `steps`: those of the card in steps. One try at each step, so that whoever runs it can stop between two. Empty when nothing stands on the parcel, or on flat ground. */
+export function* propose(plot: Plot, rings: Pt[][], rules: Rules, steps: Steps = STEPS): Generator<undefined, Solution[]> {
+  if (plot.high - plot.low < FLAT) return [];
+  const all = tries(plot, rings, rules);
+  const { known, at } = all;
   if (!rings.length) return [];
   const [low, top] = range(plot, rings, rules.margin);
   if (low > top) return [];
   const n = Math.min(24, Math.max(6, Math.ceil((top - low) / 0.15)));
   const step = Math.max(0.05, (top - low) / n);
   for (let i = 0; i <= n; i++) if (!(yield* at(low + i * step))) return [];
-  const best = (score: (g: Finished) => number, from: Iterable<Finished> = known.values()): Finished => {
-    let [one, s] = [null as Finished | null, Infinity];
-    for (const g of from) { const v = score(g); if (v < s) [one, s] = [g, v]; }
-    return one!;
-  };
+  const best = (score: (g: Finished) => number): Finished => lowest(score, known.values());
   let [first, last] = [low, low + n * step];
   /** Farther while the best is at an end, then closer and closer around it. */
   function* closer(score: (g: Finished) => number): Generator<undefined, Finished> {
@@ -79,17 +103,7 @@ export function* propose(plot: Plot, rings: Pt[][], rules: Rules): Generator<und
     return best(score);
   }
 
-  // Brought minus dug never falls as the level rises: halving finds where they meet.
-  // On very steep ground they may meet farther than the levels tried so far.
-  let [a, b] = [low, top];
-  for (let i = 0; i < 6 && ((yield* at(a))!).brought > known.get(cm(a))!.dug; i++) a -= 2;
-  for (let i = 0; i < 6 && ((yield* at(b))!).brought < known.get(cm(b))!.dug; i++) b += 2;
-  while (b - a > 0.006) {
-    const mid = (a + b) / 2;
-    const g = (yield* at(mid))!;
-    if (g.brought < g.dug) a = mid; else b = mid;
-  }
-  const balanced = best((g) => Math.abs(g.brought - g.dug));
+  const balanced = yield* balance(all, low, top);
   const least = yield* closer(moved);
   // The lowest wall first; among levels without any, the least earth.
   // Without a wall, near the middle first: nothing to look for farther.
@@ -109,7 +123,14 @@ export function* propose(plot: Plot, rings: Pt[][], rules: Rules): Generator<und
   for (const [aim, g] of [['balanced', balanced], [free(open) ? 'free' : 'lowest', open], ['least', least]] as [Aim, Finished][]) {
     // However near, never merged when one has a wall and the other none, or a higher one.
     const twin = out.find((s) => Math.abs(s.level - g.level) < SAME && free(s.g) === free(g) && Math.abs(high(s.g) - high(g)) < SAME / 2);
-    if (twin) twin.aims.push(aim); else out.push({ aims: [aim], level: g.level, g });
+    if (twin) twin.aims.push(aim); else out.push({ aims: [aim], level: g.level, g, rules });
+  }
+  // A bank too high to stand in one piece: the same earth in steps, balanced.
+  const tall = (g: Finished) => { const h = bankHeights(g, rules); return Math.max(h.cut.high, h.fill.high) > LIMITS_OF.bankHigh.value; };
+  if (!rules.steps && out.some((s) => tall(s.g))) {
+    const stepped = { ...rules, steps };
+    const g = yield* balance(tries(plot, rings, stepped), low, top);
+    out.push({ aims: ['steps'], level: g.level, g, rules: stepped, steps });
   }
   return out;
 }

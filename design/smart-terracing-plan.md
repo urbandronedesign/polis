@@ -1,6 +1,6 @@
 # Intelligent terracing: plan
 
-*29 December 2026. **Step A is built** (reviewed, corrected), the rest is a plan. It extends the [adaptive ground](./adaptive-ground-plan.md) and uses the limits of the [earthworks rules](./earthworks-rules-plan.md), whose step 1 is built.*
+*29 December 2026. **Steps A and B are built** (reviewed, corrected), the rest is a plan. It extends the [adaptive ground](./adaptive-ground-plan.md) and uses the limits of the [earthworks rules](./earthworks-rules-plan.md), whose step 1 is built.*
 
 **Goal.** Today the student chooses a level and Polis shows what it costs. The tool turns this round: Polis tries many solutions, keeps the few that differ, and says why each is worth looking at. The student chooses.
 **What it will not do:** give a score, call one solution « the best », or move anything without being asked.
@@ -25,12 +25,13 @@ Polis does not check the setbacks of the PLU here: a card whose building has mov
 
 ## 2. Terraces (« en paliers »)
 
-One long bank becomes steps: low walls or short banks with flat ground between them, as on old hillsides.
+One long bank becomes steps: short banks at the slope the soil allows, with flat ground between them. No low walls between the steps: on a grid of half a metre they would only be steep banks, and each would need its own study.
 - Two fields: height of a step (1 m, at most 3 m) and width of the flat part (2 m). Figures of departure, « hypothèse ».
 - By the same method as now: the bank's straight profile becomes a stair, at the same distance from the building.
 - It takes more room than a single bank or a wall. Where the parcel is too small, the last step ends in a wall on the limit, and the check list says so.
-- Walls one above the other load each other: the list always says « à justifier », and counts their total height.
-- The cards of section 1 then include « En paliers » when a bank is higher than 3 m.
+- Banks one above the other load each other: from two steps on, the list always says « à justifier », and counts their total height, also when natural ground is left between two of them.
+- In 3D, the hatching is strong on the banks and light on the flat parts.
+- The cards of section 1 include « En paliers », balanced, when a bank is higher than 3 m. On a small parcel it often needs more wall at the limit, and the card says so.
 
 ## 3. Buildings on several levels (« gradins »)
 

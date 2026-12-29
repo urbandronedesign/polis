@@ -10,7 +10,7 @@ import { trialOn } from '../trials';
 import { cubic, grade, groundWith, LIMITS, meanUnder, plotOf, RULES, standing, type Finished, type Plot, type Rules } from './grade';
 import { BROUGHT, DUG } from './mesh';
 import { createOffer } from './offer';
-import { NONE, readTerrain, SOIL_IDS, terrainSlot, type Level, type Soil, type Way } from './part';
+import { NONE, readTerrain, SOIL_IDS, STEP_LIMITS, STEPS, terrainSlot, type Steps, type Level, type Soil, type Way } from './part';
 import { ADVICE, checks, held, kindOf, NOT_CHECKED, SOILS, type Check, type Place, type SiteRisks } from './rules';
 
 export interface TerrainHost {
@@ -46,6 +46,11 @@ export function createTerrain(o: TerrainHost) {
   let soil: Soil | undefined;
   let rules: Rules = RULES;
   const hold = () => { rules = held(typed, soil); };
+  /** Of a solution that is shown and not kept (offer.ts): they last as long as the preview of the model. */
+  let worn: Rules | null = null;
+  const inUse = (): Rules => (worn && model.project !== model.settled ? worn : rules);
+  /** Kept for the next time steps are chosen. */
+  let lastSteps: Steps = STEPS;
   /** « Au milieu » moves the level from now on; before IGN's ground has come, it is only written. */
   let following = false;
   const slot = terrainSlot(o.parcelId);
@@ -53,8 +58,9 @@ export function createTerrain(o: TerrainHost) {
   function open(): void {
     let kept = null;
     try { kept = readTerrain(JSON.parse(localStorage.getItem(slot) ?? 'null')); } catch { /* damaged: left where it is */ }
-    const { way: w, level: l, margin, fill, cut, soil: s } = kept ?? NONE;
-    [way, level, typed, soil] = [w, l, { margin, fill, cut }, s];
+    const { way: w, level: l, margin, fill, cut, steps, soil: s } = kept ?? NONE;
+    [way, level, typed, soil] = [w, l, { margin, fill, cut, ...(steps && { steps }) }, s];
+    lastSteps = steps ?? STEPS;
     hold();
   }
   function store(): void {
@@ -77,6 +83,7 @@ export function createTerrain(o: TerrainHost) {
   function worked(blocks: Block[], z: number): Finished | null {
     const p = way === 'aucun' ? null : plotNow();
     if (!p) return null;
+    const rules = inUse();
     const had = done.find((d) => d.blocks === blocks && d.z === z && d.rules === rules && d.plot === p);
     if (had) return had.got;
     const got = grade(p, standing(blocks), z, rules);
@@ -187,7 +194,7 @@ export function createTerrain(o: TerrainHost) {
     if (was) queueMicrotask(() => { note = 'Niveau tapé : il ne suit plus le bâtiment.'; refresh(); });
     return true;
   });
-  const rule = (key: keyof Rules, label: string, unit: string) => {
+  const rule = (key: keyof typeof LIMITS, label: string, unit: string) => {
     const [min, max] = LIMITS[key];
     return { key, ...input(label, unit, { min, max, step: 0.5 }, (v) => {
       if (v < min || v > max) { queueMicrotask(() => { note = `« ${label} » : de ${m(min, 1)} à ${m(max, 1)}.`; refresh(); }); return false; }
@@ -202,6 +209,42 @@ export function createTerrain(o: TerrainHost) {
     }) };
   };
   const fields = [rule('margin', 'Plat autour du bâtiment', 'm'), rule('fill', 'Talus de remblai : pour 1 m de haut', 'm'), rule('cut', 'Talus de déblai : pour 1 m de haut', 'm')];
+  const setSteps = (steps: Steps | undefined) => {
+    const { steps: _, ...rest } = typed;
+    if (steps) lastSteps = steps;
+    typed = steps ? { ...rest, steps } : rest;
+    hold();
+    store();
+  };
+  const shapes = chips<'un' | 'paliers'>('Forme des talus', [
+    ['un', 'D’un seul tenant', 'Une seule pente, du plat jusqu’au terrain naturel'],
+    ['paliers', 'En paliers', 'De petits talus séparés par des parties plates : moins raide au total, mais plus long'],
+  ], (v) => {
+    // What is seen, be it a solution that is not kept: touching it again changes nothing.
+    if ((v === 'paliers') === !!inUse().steps) return;
+    model.preview(null);
+    if ((v === 'paliers') === !!typed.steps) return;
+    note = '';
+    setSteps(v === 'paliers' ? lastSteps : undefined);
+    o.changed();
+    refresh(true);
+  });
+  const stepRule = (key: keyof Steps, label: string) => {
+    const [min, max] = STEP_LIMITS[key];
+    return { key, ...input(label, 'm', { min, max, step: 0.5 }, (v) => {
+      if (v < min || v > max) { queueMicrotask(() => { note = `« ${label} » : de ${m(min, 1)} à ${m(max, 1)}.`; refresh(); }); return false; }
+      const seen = inUse().steps ?? lastSteps;
+      if (model.project !== model.settled) {
+        model.preview(null);
+        queueMicrotask(() => { note = 'Ces paliers sont maintenant dans les réglages. Le niveau est celui d’avant la solution montrée.'; refresh(); });
+      }
+      setSteps({ ...seen, [key]: v });
+      o.changed();
+      return true;
+    }) };
+  };
+  const stepFields = [stepRule('high', 'Hauteur d’un palier'), stepRule('flat', 'Largeur du plat')];
+  const stepBox = el('div', { hidden: true }, ...stepFields.map((f) => f.root), el('p', { class: 'srcline' }, 'Hypothèses de départ. Des paliers prennent plus de place qu’un seul talus.'));
   const soils = el('select', { id: 'vw-tr-soil', class: 'inp', onchange: () => {
     soil = SOIL_IDS.find((s) => s === soils.value);
     note = '';
@@ -211,7 +254,7 @@ export function createTerrain(o: TerrainHost) {
     if (was !== rules) o.changed();
     refresh(true);
   } }, el('option', { value: '' }, 'Inconnu'), ...SOIL_IDS.map((s) => el('option', { value: s }, SOILS[s].name)));
-  const banks = el('div', { hidden: true }, el('div', { class: 'vw-field tr-soil' }, el('label', { for: 'vw-tr-soil' }, 'Sol (hypothèse)'), soils), ...fields.map((f) => f.root));
+  const banks = el('div', { hidden: true }, el('div', { class: 'vw-field tr-soil' }, el('label', { for: 'vw-tr-soil' }, 'Sol (hypothèse)'), soils), ...fields.map((f) => f.root), el('p', { class: 'tr-ask' }, 'Talus'), shapes.root, stepBox);
   const words = el('p', { class: 'srcline', role: 'status' });
   const results = el('div', {});
   const list = el('div', {});
@@ -219,8 +262,10 @@ export function createTerrain(o: TerrainHost) {
   const verdict = el('div', { class: 'tr-checks', hidden: true }, el('p', { class: 'eyebrow' }, 'Vraisemblance du terrassement'), count, list);
   const offer = createOffer({
     model,
-    now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil }; },
-    due: (g) => checks(g, rules, soil, risks).filter((c) => c.result === 'à justifier').length,
+    now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil, steps: lastSteps }; },
+    wear(r) { worn = r; },
+    adopt(steps) { setSteps(steps); o.changed(); },
+    due: ({ g, rules: r }) => checks(g, r, soil, risks).filter((c) => c.result === 'à justifier').length,
     fix() {
       if (level !== 'milieu') return false;
       level = 'fixe';
@@ -264,7 +309,7 @@ export function createTerrain(o: TerrainHost) {
     el('p', { class: 'srcline' }, `${kindOf(source)} · `, source.url ? el('a', { href: source.url, target: '_blank', rel: 'noopener' }, source.name) : source.name));
   }
   function judge(g: Finished | null): void {
-    const all = g ? checks(g, rules, soil, risks) : [];
+    const all = g ? checks(g, inUse(), soil, risks) : [];
     places = new Map(all.map((c) => [c.id, c.at]));
     pin = places.get(pinned) ?? null;
     // The same words: the lines stay, with what is open and where the keyboard is.
@@ -297,6 +342,8 @@ export function createTerrain(o: TerrainHost) {
     if (flat && g.dug < 5 && g.brought < 5) return results.append(el('p', {}, 'Terrain presque plat : rien à terrasser.'), el('p', { class: 'srcline' }, `${m(p.high - p.low)} m entre le point le plus bas et le plus haut de la parcelle.`));
     const gap = g.brought - g.dug;
     if (flat) results.append(el('p', {}, `Terrain presque plat : ${m(p.high - p.low)} m entre le point le plus bas et le plus haut de la parcelle.`));
+    const { steps, fill, cut } = inUse();
+    if (steps && Math.min(steps.high * Math.min(fill, cut), steps.flat) < 2 * p.step) results.append(el('p', { class: 'srcline' }, `Le terrain est dessiné avec un point tous les ${m(p.step)} m : des paliers aussi petits y paraissent arrondis.`));
     results.append(
       fact('Déblai (−)', cubic(g.dug), DUG), fact('Remblai (+)', cubic(g.brought), BROUGHT),
       fact('Écart', Math.abs(gap) < 2.5 ? 'à peu près nul' : `${cubic(gap)} ${gap > 0 ? 'à apporter' : 'à évacuer'}`),
@@ -337,6 +384,10 @@ export function createTerrain(o: TerrainHost) {
       if (f.key !== 'margin') f.box.min = String(held({ margin: 0, fill: LIMITS.fill[0], cut: LIMITS.cut[0] }, soil)[f.key]);
       put(f.box, String(rules[f.key]));
     }
+    const { steps } = inUse();
+    shapes.show(steps ? 'paliers' : 'un');
+    stepBox.hidden = !steps;
+    for (const f of stepFields) put(f.box, String((steps ?? lastSteps)[f.key]));
     words.textContent = full ? 'Réglages du terrain non enregistrés : mémoire du navigateur pleine.'
       : note || (!ground ? 'Terrain IGN non reçu : rien à terrasser.' : variants ? 'Chaque variante a son niveau ; la façon de terrasser et les talus sont les mêmes pour les deux.' : '');
     draw();
@@ -381,7 +432,7 @@ export function createTerrain(o: TerrainHost) {
     /** The ground the project stands on: finished where it is worked, else IGN's. */
     ground: (mine = true): Ground | null => { const g = mine ? finished() : rival(); return g ? groundWith(g) : o.ground(); },
     /** How the earth is worked, in one word: with the level and the volumes, it makes the ground. */
-    key: (): string => (way === 'aucun' || !plotNow() ? '' : JSON.stringify([way, rules])),
+    key: (): string => (way === 'aucun' || !plotNow() ? '' : JSON.stringify([way, inUse()])),
     /** The trial was switched on or off. Off, the building keeps its level, the ground is natural again, and what was saved stays saved. */
     toggle(): void {
       note = '';

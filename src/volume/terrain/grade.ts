@@ -10,7 +10,7 @@ import { ringsOf } from '../blocks';
 import { signedArea, type Pt } from '../frame';
 import { growRings, inside, intersectRings } from '../shape';
 import { cellsAround, groundAt, type Ground } from '../site3d';
-import type { Rules } from './part';
+import type { Rules, Steps } from './part';
 import { justInside, reach, waysOf, type Ways } from './ways';
 
 export { LIMITS, RULES, type Rules } from './part';
@@ -275,15 +275,23 @@ function layOut(all0: Plot, rings: Pt[][]): Lay | null {
   return { plot, way, edges, box, straight: new Float64Array(plot.n.length).fill(NaN), round: new Float64Array(plot.n.length).fill(NaN) };
 }
 
+/** How high a bank stands `e` metres after the flat ground. It never comes down, in steps either: `grade` rests on that. */
+export function climb(e: number, ratio: number, steps?: Steps): number {
+  if (!steps || e === Infinity) return e / ratio;
+  const long = steps.high * ratio + steps.flat;
+  const k = Math.floor(e / long);
+  return k * steps.high + Math.min(steps.high, (e - k * long) / ratio);
+}
+
 /** Null when no part of the building stands on the parcel. */
-export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, cut }: Rules): Finished | null {
+export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, cut, steps }: Rules): Finished | null {
   const lay = layOf(all0, rings);
   if (!lay) return null;
   const { plot, way, edges, box, straight, round } = lay;
   const { nx, ny, step, x0, y1, n, share, where, foot } = plot;
   const f = new Float32Array(n.length);
   /** `d`: from the building's walls. Flat as far as the margin, then the banks. */
-  const clamp = (z: number, d: number) => { const e = Math.max(0, d - margin); return Math.min(Math.max(z, level - e / fill), level + e / cut); };
+  const clamp = (z: number, d: number) => { const e = Math.max(0, d - margin); return Math.min(Math.max(z, level - climb(e, fill, steps)), level + climb(e, cut, steps)); };
   for (let r = 0; r <= ny; r++) {
     const y = y1 - r * step;
     for (let c = 0; c <= nx; c++) {

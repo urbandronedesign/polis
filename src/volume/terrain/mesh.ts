@@ -58,15 +58,16 @@ function netOf(plot: Plot): Net {
   };
 }
 
+/** Strong on the banks, light where the ground was made flat: the steps of a stair are read from above. */
 const HATCH = {
-  vertexShader: `attribute float change; varying float d; varying vec2 at;
+  vertexShader: `attribute float change; varying float d; varying vec2 at; varying float bank;
 #include <clipping_planes_pars_vertex>
-void main() { d = change; at = position.xz;
+void main() { d = change; at = position.xz; bank = 1.0 - smoothstep(0.98, 0.999, normal.y);
   #include <begin_vertex>
   #include <project_vertex>
   #include <clipping_planes_vertex>
 }`,
-  fragmentShader: `uniform vec3 dug; uniform vec3 brought; varying float d; varying vec2 at;
+  fragmentShader: `uniform vec3 dug; uniform vec3 brought; varying float d; varying vec2 at; varying float bank;
 #include <clipping_planes_pars_fragment>
 void main() {
   #include <clipping_planes_fragment>
@@ -75,7 +76,7 @@ void main() {
   float w = max(fwidth(u), 0.001);
   float f = abs(fract(u) - 0.5);
   float line = (1.0 - smoothstep(0.07, 0.07 + w, f)) * (1.0 - smoothstep(0.25, 0.6, w));
-  gl_FragColor = vec4(d < 0.0 ? dug : brought, mix(0.3, 0.95, line));
+  gl_FragColor = vec4(d < 0.0 ? dug : brought, mix(mix(0.16, 0.42, bank), mix(0.5, 0.98, bank), line));
   #include <colorspace_fragment>
 }`,
 };
@@ -106,6 +107,7 @@ export function createEarth(plot: Plot, z0: number, ground: THREE.Material, wall
   const hatch = new THREE.ShaderMaterial({ ...HATCH, uniforms: { dug: { value: new THREE.Color(DUG) }, brought: { value: new THREE.Color(BROUGHT) } }, transparent: true, depthWrite: false, clipping: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const over = new THREE.BufferGeometry();
   over.setAttribute('position', geo.attributes.position);
+  over.setAttribute('normal', geo.attributes.normal);
   over.setAttribute('change', new THREE.BufferAttribute(change, 1));
   over.setIndex(net.index.slice(0, net.innerIndex));
   const tint = new THREE.Mesh(over, hatch);

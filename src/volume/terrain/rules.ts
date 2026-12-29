@@ -67,9 +67,9 @@ const raise = (h: High, high: number, p: Pt, z: number): void => { if (high > h.
 
 /**
  * The highest bank dug and the highest one brought. Each bank is measured by itself, from its foot to its top: earth moved far from
- * the building does not start at the platform. Where less than `WALL` is moved, the ground is only smoothed: that is no bank.
+ * the building does not start at the platform. Banks in steps count from the foot of the first to the top of the last. Where less than `WALL` is moved, the ground is only smoothed: that is no bank.
  */
-export function bankHeights(g: Finished, { fill, cut }: Rules): { cut: High; fill: High } {
+export function bankHeights(g: Finished, { fill, cut, steps }: Rules): { cut: High; fill: High } {
   const { plot, f, level } = g;
   const { n, nx, ny, step, where, x0, y1, limit: side } = plot;
   const w = nx + 1;
@@ -105,7 +105,42 @@ export function bankHeights(g: Finished, { fill, cut }: Rules): { cut: High; fil
     const z = readGrid(plot, f, p);
     if (id) raise(all[id - 1].top, Math.abs(z - level), p, z);
   }
+  // Steps cut in a slope can leave natural ground between two of them: it is one stair all the same, whose earth weighs together.
+  if (steps) {
+    const near = beside(g, of, (steps.high * Math.max(fill, cut) + steps.flat) / step + 1);
+    const foot = all.map((o) => o.low);
+    const order = all.map((_, i) => i).sort((a, b) => foot[a] - foot[b]);
+    order.forEach((i, rank) => {
+      for (const j of order.slice(0, rank)) if (all[j].k === all[i].k && near.has(j * all.length + i) && foot[i] - all[j].top.high <= steps.high) all[i].low = Math.min(all[i].low, all[j].low);
+    });
+  }
   for (const { k, low, top } of all) if (top.at) raise(out[k < 0 ? 'cut' : 'fill'], top.high - low, top.at.p, top.at.z);
+  return out;
+}
+
+/**
+ * Pairs of banks (`i * count + j`, both ways) nearer to each other than `reach` corners, going round the platform and not across it.
+ * Each one grows by half of it, all at the same pace: those that meet are near.
+ */
+function beside({ plot: { nx, ny, where }, f, level }: Finished, of: Int32Array, reach: number): Set<number> {
+  const w = nx + 1;
+  const count = of.reduce((a, b) => Math.max(a, b), 0);
+  const mine = of.slice();
+  const out = new Set<number>();
+  let edge = Array.from(mine.keys()).filter((i) => mine[i]);
+  for (let d = 0; edge.length && d <= reach / 2; d++) {
+    const next: number[] = [];
+    for (const i of edge) {
+      const [c, r] = [i % w, Math.floor(i / w)];
+      for (const j of [c > 0 ? i - 1 : i, c < nx ? i + 1 : i, r > 0 ? i - w : i, r < ny ? i + w : i]) {
+        if (mine[j] && mine[j] !== mine[i]) { out.add((mine[i] - 1) * count + mine[j] - 1); out.add((mine[j] - 1) * count + mine[i] - 1); }
+        if (mine[j] || !where[j] || Math.abs(f[j] - level) < 2e-3) continue;
+        mine[j] = mine[i];
+        next.push(j);
+      }
+    }
+    edge = next;
+  }
   return out;
 }
 
@@ -175,7 +210,16 @@ export function checks(g: Finished, rules: Rules, soil: Soil | undefined, risks:
     out.push({ id: k, title, result, measure: ratio(rules[k]), why: soil ? `${SOILS[soil].name} : pas plus raide que ${ratio(most!)}. ${why}` : why, source: SOURCES.polis, at: high[k].at! });
   }
   const top = high.cut.high >= high.fill.high ? high.cut : high.fill;
-  if (top.high >= WALL) {
+  const { steps } = rules;
+  const many = steps ? Math.ceil(top.high / steps.high - 0.1) : 1;
+  if (steps && many > 1) {
+    const { value, source } = LIMITS_OF.bankHigh;
+    out.push({
+      id: 'steps', title: 'Talus en paliers', result: 'à justifier', source, at: top.at!,
+      measure: `${many} talus de ${m(steps.high)} m au plus, ${m(top.high)} m en tout`,
+      why: `Des talus l’un au-dessus de l’autre pèsent les uns sur les autres : c’est l’ensemble qui doit tenir, et l’eau de chaque palier doit être évacuée.${top.high > value ? ` Plus de ${value} m en tout : étude de sol nécessaire.` : ''}`,
+    });
+  } else if (top.high >= WALL) {
     const { value, source } = LIMITS_OF.bankHigh;
     const [result, why] = top.high > value ? ['à justifier' as const, 'Au-delà, étude de sol nécessaire (des paliers peuvent être demandés).'] : worth();
     out.push({ id: 'high', title: 'Hauteur du talus', result, measure: `${m(top.high)} m`, why: `Limite : ${value} m. ${why}`, source, at: top.at! });
@@ -185,7 +229,7 @@ export function checks(g: Finished, rules: Rules, soil: Soil | undefined, risks:
     out.push({
       id: 'wall', title: g.walls.high >= value ? 'Mur de soutènement haut' : 'Mur de soutènement', result: 'à justifier', source, at: g.walls.at ?? undefined,
       measure: `${m(g.walls.length, 0)} m, jusqu’à ${m(g.walls.high)} m de haut`,
-      why: g.walls.high >= value ? `${value} m et plus : hors du guide. Ouvrage à étudier par un bureau d’études.` : 'Étude de sol et calcul nécessaires, avec une semelle et un drain derrière le mur.',
+      why: (many > 1 ? 'Les paliers n’ont pas partout la place de finir avant la limite. ' : '') + (g.walls.high >= value ? `${value} m et plus : hors du guide. Ouvrage à étudier par un bureau d’études.` : 'Étude de sol et calcul nécessaires, avec une semelle et un drain derrière le mur.'),
     });
   }
   if (g.against.length >= 0.5) out.push({
