@@ -36,7 +36,7 @@ One long bank becomes steps: short banks at the slope the soil allows, with flat
 
 ## 3. Buildings on several levels (« gradins »)
 
-Each volume on its own platform, following the slope. The method is already written and checked in the adaptive ground plan (section 4). It changes what « Sol fini » means for the whole project: large.
+Each volume on its own platform, following the slope. Detailed in [its own plan](./platforms-plan.md): seven steps, the first five of which reach students together. « Sol fini » keeps its meaning.
 
 ## 4. Method
 - Every solution is worked out with the function that draws the ground today: what a card says is what will be drawn.
