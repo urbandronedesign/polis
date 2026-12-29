@@ -9,7 +9,7 @@ import type { Geometry, Position } from '../data/apicarto';
 import { readTyped, type TypedRule } from '../plu/typed';
 import { readCut, type SavedCut } from '../realistic/cut';
 import { readParts, type Written } from './parts';
-import { MAX_LEVELS, type Block } from '../volume/blocks';
+import { LIMITS, MAX_LEVELS, type Block } from '../volume/blocks';
 import { readPitch } from '../volume/pitch';
 import { readScan, type SavedScan } from '../splat/saved';
 import type { Pt } from '../volume/frame';
@@ -58,20 +58,36 @@ function ring(v: unknown): Pt[] {
   return (v as Pt[]).map(([x, y]) => [x, y]);
 }
 
-function block(v: unknown): Block {
+/** `up`: how far the whole drawing was raised to be written (`packed`). */
+function block(v: unknown, up: number): Block {
   if (!obj(v)) throw new BadFile('Fichier Polis abîmé (volume).');
-  const { id, outline, holes, from, levels, floorH, group, roof } = v;
+  const { id, outline, holes, levels, floorH, group, roof, ground } = v;
+  const from = up && typeof v.from === 'number' ? mm(v.from - up) : v.from;
   // A roof that cannot be read is dropped, and its volume stays.
   const pitch = readPitch(roof);
-  need(num(id, 0, 1e9) && Number.isInteger(id) && num(from, 0, 500) && num(levels, 1, MAX_LEVELS) && Number.isInteger(levels) && num(floorH, 2, 8) && Array.isArray(holes) && holes.length <= 100, 'volume');
-  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
+  need(num(id, 0, 1e9) && Number.isInteger(id) && num(from, -LIMITS.low, LIMITS.high) && num(levels, 1, MAX_LEVELS) && Number.isInteger(levels) && num(floorH, 2, 8) && Array.isArray(holes) && holes.length <= 100, 'volume');
+  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(ground === true ? { ground } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
+}
+
+const mm = (v: number) => Math.round(v * 1000) / 1000;
+/**
+ * As a project file holds it. A Polis from before platforms refuses a volume under ±0,00, and the whole file with it: the lowest one is
+ * written at 0, and `zero` says how much higher ±0,00 really is. Such a Polis then shows each volume at its right altitude.
+ */
+export function packed(d: Drawing): Drawing {
+  const up = mm(-Math.min(0, ...d.project.blocks.map((b) => b.from)));
+  if (!up) return d;
+  return { ...d, project: { ...d.project, baseZ: mm(d.project.baseZ - up), blocks: d.project.blocks.map((b) => ({ ...b, from: mm(b.from + up) })), zero: up } as Drawing['project'] };
 }
 
 export function readDrawing(v: unknown): Drawing {
   if (!obj(v) || !obj(v.project) || typeof v.corners !== 'string') throw new BadFile('Fichier Polis abîmé (dessin).');
-  const { blocks, baseZ, testRule, testSides, hidden } = v.project;
+  const { blocks, testRule, testSides, hidden, zero } = v.project;
+  need(zero === undefined || num(zero, 0, LIMITS.low), 'niveau');
+  const up = (zero as number | undefined) ?? 0;
+  const baseZ = up && typeof v.project.baseZ === 'number' ? mm(v.project.baseZ + up) : v.project.baseZ;
   need(Array.isArray(blocks) && blocks.length <= 500 && num(baseZ, -500, 9000), 'dessin');
-  const list = (blocks as unknown[]).map(block);
+  const list = (blocks as unknown[]).map((b) => block(b, up));
   need(new Set(list.map((b) => b.id)).size === list.length, 'volumes en double');
   const sides = Array.isArray(testSides) ? testSides.filter((s): s is number => Number.isInteger(s) && num(s, 0, 1000)) : [];
   const gone = Array.isArray(hidden) ? hidden.filter((h): h is string => typeof h === 'string' && /^\w{1,40}$/.test(h)).slice(0, 3000) : [];

@@ -3,7 +3,7 @@
  * drawing of the file stays the variant shown, so an older Polis opens it and keeps this part as it came. Pure, no page.
  */
 
-import { MAX_LEVELS, refusal, type Block } from './blocks';
+import { LIMITS, MAX_LEVELS, refusal, type Block } from './blocks';
 import type { Pt } from './frame';
 import { readPitch } from './pitch';
 
@@ -27,10 +27,10 @@ function ring(v: unknown): Pt[] {
   return (v as Pt[]).map(([x, y]) => [x, y]);
 }
 function block(v: unknown): Block {
-  const { id, outline, holes, from, levels, floorH, group, roof } = (v ?? {}) as Record<string, unknown>;
-  if (!num(id, 0, 1e9) || !Number.isInteger(id) || !num(from, 0, 500) || !num(levels, 1, MAX_LEVELS) || !Number.isInteger(levels) || !num(floorH, 2, 8) || !Array.isArray(holes) || holes.length > 100) throw new Error('volume');
+  const { id, outline, holes, from, levels, floorH, group, roof, ground } = (v ?? {}) as Record<string, unknown>;
+  if (!num(id, 0, 1e9) || !Number.isInteger(id) || !num(from, -LIMITS.low, LIMITS.high) || !num(levels, 1, MAX_LEVELS) || !Number.isInteger(levels) || !num(floorH, 2, 8) || !Array.isArray(holes) || holes.length > 100) throw new Error('volume');
   const slope = readPitch(roof);
-  return { id, outline: ring(outline), holes: holes.map(ring), from, levels, floorH, ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(slope ? { roof: slope } : {}) };
+  return { id, outline: ring(outline), holes: holes.map(ring), from, levels, floorH, ...(ground === true ? { ground } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(slope ? { roof: slope } : {}) };
 }
 export function readVariants(v: unknown): Variants | null {
   const { on, names, other, z } = (v ?? {}) as Record<string, unknown>;

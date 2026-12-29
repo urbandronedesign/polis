@@ -12,7 +12,7 @@
 
 import { readPlacement, type Placement } from '../import/placement';
 import { localDataOffset, parseCentralDirectory, parseEocd } from '../lib/zip';
-import { BadFile, readProjectFile, type ProjectFile } from '../project/file';
+import { BadFile, packed, readProjectFile, type ProjectFile } from '../project/file';
 import { sha256 } from '../splat/sha256';
 import { isHash, isObj, readAsset, type Asset } from './asset';
 
@@ -52,7 +52,8 @@ const FOLDER = 'assets/';
 
 // --- the text -------------------------------------------------------------------
 
-export function writeProject({ project, models, assets }: Project): string {
+export function writeProject({ project: own, models, assets }: Project): string {
+  const project = own.drawing ? { ...own, drawing: packed(own.drawing) } : own;
   const { scanLost: _, partsAside: __, partsDropped: ___, ...known } = project;
   return JSON.stringify(models.length || assets.length ? { ...known, version: 2, models, assets } : known);
 }

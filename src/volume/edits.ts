@@ -6,7 +6,7 @@
 
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts';
 import { carriedPitch } from './pitch';
-import { MAX_LEVELS, byId, carriedBy, carve, pushWall, resize, ringsOf, setRing, topOf, type Block } from './blocks';
+import { LIMITS, MAX_LEVELS, aloft, byId, carriedBy, carve, grounded, pushWall, resize, ringsOf, setRing, topOf, type Block } from './blocks';
 import { ccw, signedArea, type Pt } from './frame';
 import { edge, overlapArea, soundRing, subtract, toSegment, translate } from './shape';
 
@@ -34,12 +34,26 @@ const rebuilt = (b: Block, f: (p: Pt) => Pt, flips = false): Block => {
   return { ...b, outline: turn(b.outline), holes: b.holes.map(turn), ...(b.roof ? { roof: carriedPitch(b.roof, f) } : {}) };
 };
 
-/** A volume lifted or lowered never goes under the lowest floor: basements are not drawn. */
+/**
+ * How far these volumes can go down (0 or less): basements are not drawn. To ±0,00, or to the lowest volume when one is lower
+ * down the slope; a volume that has a platform takes it along.
+ */
+export function lowering(blocks: Block[], ids: number[]): number {
+  const moving = withCarried(blocks, ids);
+  const mine = blocks.filter((b) => moving.has(b.id));
+  const stepped = blocks.some((b) => b.ground);
+  const ground = grounded(blocks);
+  const taken = stepped ? withCarried(blocks, mine.filter((b) => ground.has(b.id)).map((b) => b.id)) : new Set<number>();
+  const floor = Math.min(0, ...blocks.map((b) => b.from));
+  return Math.min(0, Math.max(...mine.map((b) => (taken.has(b.id) ? -LIMITS.low : floor) - b.from)));
+}
+
+/** With several platforms, a volume on the ground stays on it when it is lifted or lowered: its platform comes along. */
 export function moveBy(blocks: Block[], ids: number[], dx: number, dy: number, dz = 0): Block[] {
   const moving = withCarried(blocks, ids);
-  const low = Math.min(...blocks.filter((b) => moving.has(b.id)).map((b) => b.from));
-  const up = Math.max(-low, dz);
-  return blocks.map((b) => (moving.has(b.id) ? { ...b, outline: translate(b.outline, dx, dy), holes: b.holes.map((h) => translate(h, dx, dy)), from: mm(b.from + up) } : b));
+  const up = Math.max(lowering(blocks, ids), dz);
+  const ground = up && blocks.some((b) => b.ground) ? grounded(blocks) : null;
+  return blocks.map((b) => (moving.has(b.id) ? { ...b, ...(ground?.has(b.id) ? { ground: true as const } : {}), outline: translate(b.outline, dx, dy), holes: b.holes.map((h) => translate(h, dx, dy)), from: mm(b.from + up) } : b));
 }
 
 /** Copies in place, with what stands on them; `ids` are the copies of those asked for. */
@@ -180,6 +194,14 @@ export function unite(blocks: Block[], ids: number[]): { blocks: Block[]; ids: n
   const list = ids.flatMap((i) => byId(blocks, i) ?? []);
   if (list.length < 2) return 'Choisissez au moins deux volumes.';
   const { floorH, from } = list[0];
+  // A piece could otherwise rest half on the ground, half on a volume.
+  const ground = grounded(blocks);
+  const feet = list.filter((b) => ground.has(b.id));
+  const marked = list.some((b) => b.ground);
+  const foot = feet[0]?.from ?? 0;
+  if ((marked || blocks.some((b) => b.ground)) && feet.length && (feet.some((b) => Math.abs(b.from - foot) > NEAR) || list.some((b) => !ground.has(b.id) && b.from < foot + NEAR))) {
+    return 'Ces volumes ne posent pas au même niveau. Mettez-les sur la même plateforme.';
+  }
   if (list.some((b) => Math.abs(b.floorH - floorH) > 0.001 || Math.abs((b.from - from) / floorH - Math.round((b.from - from) / floorH)) * floorH > NEAR)) {
     return 'Les étages de ces volumes ne tombent pas aux mêmes hauteurs. Donnez-leur la même hauteur d’étage.';
   }
@@ -202,7 +224,7 @@ export function unite(blocks: Block[], ids: number[]): { blocks: Block[]; ids: n
   const free = nextId(blocks);
   const { group } = list[0];
   const kept = group !== undefined && list.every((b) => b.group === group) ? { group } : {};
-  const made = parts.map((p, i): Block => ({ ...p, ...kept, id: i < list.length ? list[i].id : free + i }));
+  const made = parts.map((p, i): Block => ({ ...p, ...kept, ...(marked && Math.abs(p.from - foot) < NEAR ? { ground: true as const } : {}), id: i < list.length ? list[i].id : free + i }));
   return { blocks: [...blocks.filter((b) => !ids.includes(b.id)), ...made], ids: made.map((b) => b.id) };
 }
 /** Share a piece of wall, on at least one common floor. */
@@ -241,7 +263,7 @@ export function setBack(blocks: Block[], id: number, floors: number, d: number, 
   if (!b || !(d > 0) || !Number.isInteger(floors) || floors < 1 || floors >= b.levels) return null;
   const up = nextId(blocks);
   const cut = blocks.flatMap((o): Block[] => (o !== b ? [o] : [
-    { ...b, levels: b.levels - floors }, { ...b, id: up, from: mm(b.from + (b.levels - floors) * b.floorH), levels: floors }]));
+    { ...b, levels: b.levels - floors }, { ...aloft(b), id: up, from: mm(b.from + (b.levels - floors) * b.floorH), levels: floors }]));
   const next = wall === undefined ? offset(cut, up, -d) : pushWall(cut, up, 0, wall, -d);
   return next && { blocks: next, id: up };
 }

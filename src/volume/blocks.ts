@@ -15,8 +15,10 @@ export interface Block {
   outline: Pt[];
   /** Courtyards and cuts, clockwise. */
   holes: Pt[][];
-  /** Metres above the building's lowest floor. */
+  /** Metres above « Sol fini », the project's ±0,00; below it for a platform lower down the slope, and what stands on it. */
   from: number;
+  /** It stands on the ground at this height, on a platform of its own. At 0 it does without (`grounded`). */
+  ground?: true;
   levels: number;
   floorH: number;
   /** Volumes with the same number are picked and moved together. Absent: alone. */
@@ -27,7 +29,7 @@ export interface Block {
 
 export const MAX_LEVELS = 20;
 /** What a .polis file accepts (project/file.ts reads with the same figures): beyond, a drawing could be saved and never opened again. */
-export const LIMITS = { volumes: 500, corners: 1000, courtyards: 100, /** Metres from the parcel. */ far: 5000, /** Metres above the ground. */ high: 500, /** Corners of the whole drawing: about 1.3 MB of the 2 MB of a file. */ all: 30_000 } as const;
+export const LIMITS = { volumes: 500, corners: 1000, courtyards: 100, /** Metres from the parcel. */ far: 5000, /** Metres above the ground. */ high: 500, /** Metres under ±0,00. */ low: 50, /** Corners of the whole drawing: about 1.3 MB of the 2 MB of a file. */ all: 30_000 } as const;
 const NEAR = 0.02;
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -51,7 +53,8 @@ export function refusal(blocks: Block[], was: Block[] = []): string | null {
     for (const r of rings) corners += r.length;
     if (known.has(b)) continue;
     if (riseOf(b) > 30) return 'Toit trop haut : 30 m au plus de l’égout au faîtage. Réduisez l’angle ou la hauteur du toit.';
-    if (!(b.from >= 0 && b.from <= LIMITS.high)) return `Trop haut : un volume part à ${LIMITS.high} m du sol au plus.`;
+    if (b.from < -LIMITS.low) return `Trop bas : un volume part à ${LIMITS.low} m sous le sol fini au plus.`;
+    if (!(b.from <= LIMITS.high)) return `Trop haut : un volume part à ${LIMITS.high} m du sol au plus.`;
     if (!(Number.isInteger(b.levels) && b.levels >= 1 && b.levels <= MAX_LEVELS && b.floorH >= 2 && b.floorH <= 8)) return `Des étages de 2 à 8 m, ${MAX_LEVELS} au plus.`;
     if (rings.length - 1 > LIMITS.courtyards || rings.some((r) => r.length < 3 || r.length > LIMITS.corners)) return 'Forme trop compliquée pour être enregistrée.';
     if (!rings.every((r) => r.every((p) => Math.abs(p[0]) <= LIMITS.far && Math.abs(p[1]) <= LIMITS.far))) return `Trop loin : le dessin tient à moins de ${LIMITS.far / 1000} km de la parcelle.`;
@@ -75,13 +78,24 @@ const apart = (a: Block, b: Block) => { const [p, q] = [boxOf(a.outline), boxOf(
 const overlap = (a: Block, b: Block) => !apart(a, b) && overlapArea(ringsOf(a), ringsOf(b)) > 0.05;
 const swap = (blocks: Block[], id: number, ...by: Block[]) => blocks.flatMap((b) => (b.id === id ? by : [b]));
 
-/** Blocks standing on this one, and those standing on them. */
+/**
+ * Volumes that stand on the ground: those marked, and those at 0 (every drawing made before platforms). At 0 on the roof of a volume
+ * that starts lower down the slope, one stands on that roof, not on the ground.
+ */
+export function grounded(blocks: Block[]): Set<number> {
+  const lower = blocks.filter((b) => b.from < -NEAR && Math.abs(topOf(b)) <= NEAR);
+  return new Set(blocks.filter((b) => b.ground || (Math.abs(b.from) < 0.005 && !lower.some((o) => overlap(o, b)))).map((b) => b.id));
+}
+/** A piece that starts higher than the volume it is made from: no longer on the ground. */
+export const aloft = <T extends Omit<Block, 'id'>>({ ground: _, ...b }: T): Omit<T, 'ground'> => b;
+
+/** Blocks standing on this one, and those standing on them. One on a platform of its own stands on nothing else. */
 export function carriedBy(blocks: Block[], id: number): Set<number> {
   const found = new Set<number>();
   const queue = blocks.filter((b) => b.id === id);
   for (let b = queue.pop(); b; b = queue.pop()) {
     for (const o of blocks) {
-      if (o.id === id || found.has(o.id) || Math.abs(o.from - topOf(b)) > NEAR || !overlap(o, b)) continue;
+      if (o.id === id || o.ground || found.has(o.id) || Math.abs(o.from - topOf(b)) > NEAR || !overlap(o, b)) continue;
       found.add(o.id);
       queue.push(o);
     }
@@ -105,6 +119,8 @@ export function resize(blocks: Block[], id: number, patch: { levels?: number; fl
   return blocks.map((o) => (o.id === id ? next : carried.has(o.id) ? { ...o, from: mm(o.from + up) } : o));
 }
 
+const raised = (b: Block, floors: number): Block => (floors ? aloft(b) : b);
+
 /** Removes a shape from the floors lying entirely between two heights. */
 export function carve(blocks: Block[], shape: Pt[][], bottom: number, top: number): Block[] {
   let out: Block[] = [];
@@ -119,8 +135,8 @@ export function carve(blocks: Block[], shape: Pt[][], bottom: number, top: numbe
     const [k0, k1] = [cut[0], cut[cut.length - 1] + 1];
     const parts: Omit<Block, 'id'>[] = [
       ...(k0 > 0 ? [{ ...bare(b), levels: k0 }] : []),
-      ...pieces.map((p) => ({ ...(k1 < b.levels ? bare(b) : b), ...p, from: mm(b.from + k0 * b.floorH), levels: k1 - k0, floorH: b.floorH })),
-      ...(k1 < b.levels ? [{ ...b, from: mm(b.from + k1 * b.floorH), levels: b.levels - k1 }] : []),
+      ...pieces.map((p) => ({ ...raised(k1 < b.levels ? bare(b) : b, k0), ...p, from: mm(b.from + k0 * b.floorH), levels: k1 - k0, floorH: b.floorH })),
+      ...(k1 < b.levels ? [{ ...aloft(b), from: mm(b.from + k1 * b.floorH), levels: b.levels - k1 }] : []),
     ];
     out = out.concat(parts.map((p, i) => ({ ...p, id: i ? id++ : b.id })));
   }
@@ -135,7 +151,7 @@ export function pullTop(blocks: Block[], id: number, d: number): Block[] {
   const b = byId(blocks, id);
   if (!b) return blocks;
   const goal = topOf(b) + d;
-  const hosts = blocks.filter((o) => o.id !== id && Math.abs(topOf(o) - b.from) < NEAR && overlap(o, b));
+  const hosts = b.ground ? [] : blocks.filter((o) => o.id !== id && Math.abs(topOf(o) - b.from) < NEAR && overlap(o, b));
   if (hosts.length && !carriedBy(blocks, id).size) {
     const h = hosts[0].floorH;
     const n = Math.round((b.from - goal) / h);
@@ -152,8 +168,8 @@ export function isolate(blocks: Block[], id: number, level: number): Block[] {
   const next = newId(blocks);
   const parts: Block[] = [];
   if (level > 0) parts.push({ ...bare(b), id: next, levels: level });
-  parts.push({ ...(level < b.levels - 1 ? bare(b) : b), from: mm(b.from + level * b.floorH), levels: 1 });
-  if (level < b.levels - 1) parts.push({ ...b, id: next + 1, from: mm(b.from + (level + 1) * b.floorH), levels: b.levels - level - 1 });
+  parts.push({ ...raised(level < b.levels - 1 ? bare(b) : b, level), from: mm(b.from + level * b.floorH), levels: 1 });
+  if (level < b.levels - 1) parts.push({ ...aloft(b), id: next + 1, from: mm(b.from + (level + 1) * b.floorH), levels: b.levels - level - 1 });
   return swap(blocks, id, ...parts);
 }
 
@@ -181,17 +197,31 @@ export function shift(blocks: Block[], id: number, dx: number, dy: number): Bloc
   return blocks.map((b) => (moving.has(b.id) ? { ...b, outline: translate(b.outline, dx, dy), holes: b.holes.map((h) => translate(h, dx, dy)) } : b));
 }
 
-/** Removes a block; what stood on it comes down. */
+/** Removes a block; what stood on it comes down, onto its platform when it had one. */
 export function remove(blocks: Block[], id: number): Block[] {
   const b = byId(blocks, id);
   if (!b) return blocks;
   const carried = carriedBy(blocks, id);
-  return blocks.filter((o) => o.id !== id).map((o) => (carried.has(o.id) ? { ...o, from: mm(o.from - b.levels * b.floorH) } : o));
+  return blocks.filter((o) => o.id !== id).map((o) => {
+    if (!carried.has(o.id)) return o;
+    const from = mm(o.from - b.levels * b.floorH);
+    return { ...o, from, ...(b.ground && Math.abs(from - b.from) < NEAR ? { ground: true as const } : {}) };
+  });
 }
 
-/** A volume that something stands on is flat: its slope goes when another is drawn or put on it. */
-export function settle(blocks: Block[]): Block[] {
-  const under = (b: Block) => !!b.roof && blocks.some((o) => o !== b && Math.abs(o.from - topOf(b)) < NEAR && overlap(o, b));
+/**
+ * With one platform, every volume on the ground has the mark, those at 0 too: a neighbour whose roof comes to that height must not
+ * carry them away. The same list when there is nothing to write.
+ */
+function withMarks(blocks: Block[]): Block[] {
+  if (!blocks.some((b) => b.ground)) return blocks;
+  const on = grounded(blocks);
+  return blocks.every((b) => b.ground || !on.has(b.id)) ? blocks : blocks.map((b) => (on.has(b.id) && !b.ground ? { ...b, ground: true as const } : b));
+}
+/** After each change. A volume that something stands on is flat: its slope goes when another is drawn or put on it. */
+export function settle(all: Block[]): Block[] {
+  const blocks = withMarks(all);
+  const under = (b: Block) => !!b.roof && blocks.some((o) => o !== b && !o.ground && Math.abs(o.from - topOf(b)) < NEAR && overlap(o, b));
   return blocks.some(under) ? blocks.map((b) => (under(b) ? bare(b) : b)) : blocks;
 }
 

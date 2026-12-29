@@ -80,6 +80,8 @@ export function createForm(h: FormHost) {
   const { canvas, camera, orbit } = stage;
   const kept = new WeakMap<Block, Kept>();
   let block: Block | null = null;
+  /** A volume on a lower platform starts under ±0,00. */
+  const low = () => Math.min(0, block?.from ?? 0);
   let mine: Kept | null = null;
   let solid: Solid | null = null; // as drawn: the gesture's while one runs
   let kind: Kind = 'edge';
@@ -428,7 +430,7 @@ export function createForm(h: FormHost) {
     g.label = label;
     solid = move(g.from, g.verts, d);
     // Said while the hand still holds it; every pair of triangles is looked at, so not on a very large shape.
-    g.bad = len(d) && skin().length < 260 ? wrong(solid) : null;
+    g.bad = len(d) && skin().length < 260 ? wrong(solid, low()) : null;
     draw3d();
     refresh();
   }
@@ -493,7 +495,7 @@ export function createForm(h: FormHost) {
     if (g.typed && g.way === null) { h.say('Dans quel sens ? Tapez X, Y ou Z.', true); return false; }
     const { from, d } = g;
     const now = solid!;
-    const no = len(d) ? wrong(now) : null;
+    const no = len(d) ? wrong(now, low()) : null;
     solid = from;
     g = null;
     orbit.enabled = true;
@@ -513,7 +515,7 @@ export function createForm(h: FormHost) {
     if (!picked.size) return 'Choisissez d’abord un sommet, une arête ou une face.';
     const u = axis(way, false);
     const now = move(solid, verts(), [u[0] * by, u[1] * by, u[2] * by]);
-    const no = wrong(now);
+    const no = wrong(now, low());
     if (no) return `${no} Rien n’a changé.`;
     keep(now);
     return null;
@@ -548,7 +550,7 @@ export function createForm(h: FormHost) {
   function makeCut(): void {
     if (!cut || !solid) return void h.say('Pas d’arête ici.', true);
     const got = loopCut(solid, cut.key, cut.t);
-    const no = typeof got === 'string' ? got : wrong(got.solid);
+    const no = typeof got === 'string' ? got : wrong(got.solid, low());
     if (no || typeof got === 'string') return void h.say(no!, true);
     cutting = false;
     cut = null;

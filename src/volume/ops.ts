@@ -4,7 +4,7 @@
  */
 
 import { MAX_LEVELS, byId, pullTop, pushWall, ringsOf, topOf, type Block } from './blocks';
-import { bendWall, copyOf, moveBy, moveCorner, reachAlong, setHeight, stretch, turn, withCarried } from './edits';
+import { bendWall, copyOf, lowering, moveBy, moveCorner, reachAlong, setHeight, stretch, turn, withCarried } from './edits';
 import type { Pt } from './frame';
 import type { Pick } from './model';
 import { catchAngle, catchAxis, catchHeight, catchPlane, catchPoint, catchWall, squareLines, toLimit, type Guide, type Refs } from './refs';
@@ -126,7 +126,8 @@ export function createOp(kind: OpKind, c: OpContext): Op {
   if (kind === 'z') {
     const moving = withCarried(blocks, ids);
     const low = Math.min(...blocks.filter((b) => moving.has(b.id)).map((b) => b.from));
-    const held = (d: number) => Math.max(-low, d);
+    const most = lowering(blocks, ids);
+    const held = (d: number) => Math.max(most, d);
     return {
       ...base, ask: 'Monter de', example: '3 ou -3',
       apply: (d, copy) => whole(copy, (b, i) => moveBy(b, i, 0, 0, held(d.v))),

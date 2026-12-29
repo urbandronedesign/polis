@@ -200,10 +200,10 @@ function pierces(p: P3, q: P3, a: P3, b: P3, c: P3): boolean {
   return u > ON && w > ON && u + w < 1 - ON && t > ON && t < 1 - ON;
 }
 
-/** Why this shape cannot be kept; null when it can. Asked when the hand lets go: it looks at every pair of triangles. */
-export function wrong(s: Solid): string | null {
+/** Why this shape cannot be kept; null when it can. `floor`: as low as it may go. Asked when the hand lets go: it looks at every pair of triangles. */
+export function wrong(s: Solid, floor = 0): string | null {
   if (s.v.some((p) => !p.every(Number.isFinite))) return 'Forme impossible.';
-  if (s.v.some((p) => p[2] < -FLAT)) return 'La forme descendrait sous le sol.';
+  if (s.v.some((p) => p[2] < floor - FLAT)) return 'La forme descendrait sous le sol.';
   const all = edgesOf(s);
   if ([...all.values()].some((l) => l.length !== 2)) return 'La forme ne serait plus fermée.';
   for (const key of all.keys()) { const [a, b] = endsOf(key); if (len(sub(s.v[a], s.v[b])) < ONE) return 'Deux sommets seraient au même endroit.'; }

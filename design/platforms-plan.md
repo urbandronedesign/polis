@@ -1,6 +1,6 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. A plan: nothing here is built. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Step D1 is built** (nothing new on screen yet); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
@@ -22,7 +22,8 @@ Less earth, but walls appear between the platforms: the tool must show both.
 
 - A volume at `from` = 0 stands on the ground without the mark, as today. **Old projects give exactly the same result.**
 - A marked volume may have a **negative** height: −1,50 is a platform a metre and a half under the ±0,00, as on an architect's drawing. Unmarked volumes still stop at 0. Limit: 50 m down.
-- One function, `onGround(b)`, answers for everyone: at 0, or marked. It depends neither on the trial nor on « Aucun / Terrasser ». Without earthworks a marked volume is drawn as one at 0 is today, natural ground around it.
+- One function, `grounded(blocks)`, answers for everyone: at 0, or marked. One exception: a volume that ends up at 0 on the roof of a lower one stands on that roof.
+  To settle in D4: a volume held in the air exactly at 0 cannot be written yet; « En l'air » needs its own mark. The answer depends neither on the trial nor on « Aucun / Terrasser ». Without earthworks a marked volume is drawn as one at 0 is today, natural ground around it.
 - What draws a volume at `baseZ + from` (3D, section, sun, Google view, DXF) places it right without a change. What reads « higher than 0 » as « in the air », or « 0 » as « the lowest », must change: section 5.
 
 **Rejected:**
@@ -84,9 +85,10 @@ The other cards, sliding and turning keep the differences between platforms and 
 | Where | Change for a volume on its own platform |
 |---|---|
 | `refusal` (`blocks.ts`) | negative height allowed with the mark |
-| `moveBy` (`edits.ts`), vertical arrow (`ops.ts`) | the stop at 0 goes, for it and what it carries |
+| `moveBy` (`edits.ts`), vertical arrow (`ops.ts`) | the stop at 0 goes, for it and what it carries. A volume in the air stops at the lowest one of the drawing |
 | `carriedBy`, `settle`, `pullTop` (`blocks.ts`) | never carried by a neighbour whose top happens to be at its floor: today deleting that neighbour would move it, its roof would go, and pulling it down would carve the neighbour |
-| `unite` | refused across platforms, with the reason: a piece could rest half on a volume, half on the ground |
+| `unite` | refused across platforms, and with a volume in the air no higher than the platform: a piece could rest half on a volume, half on the ground |
+| `settle` (after each change) | as soon as one volume has the mark, all those on the ground take it, those at 0 too: otherwise a neighbour whose roof comes to 0 would carry them |
 | `carve`, `isolate`, cut by a line, « Forme » | the piece with the original floor keeps the mark, those above lose it |
 | Copy, duplicate, « A / B » | the mark follows |
 | `middle`, `followed` (`terrain/panel.ts`), the level rule of `model.ts` | today the rule gives one number for the project: it must also give heights, during a drag and at its end |
@@ -112,7 +114,7 @@ The other cards, sliding and turning keep the differences between platforms and 
 
 - Two readers copy a volume field by field and drop what they do not know: `project/file.ts` and `volume/variants-part.ts`. Both learn `ground`.
 - An older Polis refuses a file with a negative height. So the file is written with the lowest platform at 0, and one more figure says where the ±0,00 is; reading puts it back.
-- An older Polis then opens it with each volume at the right altitude, but earthworks only for the lowest ones, and models placed « from the project » too low by that figure. **If it saves, the platforms are lost.** Said in the change list.
+- An older Polis then opens it with each volume at the right altitude, but earthworks only for the lowest ones, models placed « from the project » too low by that figure, and so is the other variant when it has no level of its own. A variant with a platform under ±0,00 is set aside there, unread and unharmed. **If it saves, the platforms are lost.** Said in the change list.
 
 ## 7. What it will not do
 
@@ -125,7 +127,7 @@ The other cards, sliding and turning keep the differences between platforms and 
 
 | | Content | Size | Done when |
 |---|---|---|---|
-| D1 | The mark, `onGround`, all the editing table except the level rule, files | **large** | old projects unchanged; 1,000 random series of actions leave no volume moved that was not asked to |
+| D1 | The mark, `grounded`, all the editing table except the level rule, files | **large** | old projects unchanged; 1,000 random series of actions leave no volume moved that was not asked to |
 | D2 | `grade` with several platforms: ground, volumes of earth, walls counted, check list | **large** | one platform: same numbers to the bit; the table above found again |
 | D3 | Walls between platforms in 3D | medium | a clean face; today's walls are only made along the parcel's limit |
 | D4 | « Niveaux », the level rule, « Au sol / En l'air », « Caler les étages » | **large** | each cell of the table of section 3 tried, mouse and touch |
