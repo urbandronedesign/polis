@@ -67,43 +67,47 @@ const raise = (h: High, high: number, p: Pt, z: number): void => { if (high > h.
 
 /**
  * The highest bank dug and the highest one brought. Each bank is measured by itself, from its foot to its top: earth moved far from
- * the building does not start at the platform. Banks in steps count from the foot of the first to the top of the last. Where less than `WALL` is moved, the ground is only smoothed: that is no bank.
+ * the building does not start at the platform. Between several platforms, each bank belongs to the one it leaves from. Banks in steps count from the foot of the first to the top of the last. Where less than `WALL` is moved, the ground is only smoothed: that is no bank.
  */
 export function bankHeights(g: Finished, { fill, cut, steps }: Rules): { cut: High; fill: High } {
-  const { plot, f, level } = g;
+  const { plot, f, of: from1, platforms } = g;
   const { n, nx, ny, step, where, x0, y1, limit: side } = plot;
+  const level = (i: number): number => platforms[from1[i]].level;
   const w = nx + 1;
   const out = { cut: { high: 0, at: null } as High, fill: { high: 0, at: null } as High };
   // 0: not on a bank; else dug (-1) or brought (1).
-  const kind = (i: number): number => (!where[i] || Math.abs(f[i] - level) < 2e-3 || Math.abs(f[i] - n[i]) < WALL ? 0 : f[i] < n[i] ? -1 : 1);
+  const kind = (i: number): number => (!where[i] || Math.abs(f[i] - level(i)) < 2e-3 || Math.abs(f[i] - n[i]) < WALL ? 0 : f[i] < n[i] ? -1 : 1);
   const of = new Int32Array(f.length);
   const all: { k: number; low: number; top: High }[] = [];
   for (let from = 0; from < of.length; from++) {
     const k = of[from] ? 0 : kind(from);
     if (!k) continue;
-    const one = { k, low: Infinity, top: { high: 0, at: null } as High };
-    const id = all.push(one);
+    const bank = { k, low: Infinity, top: { high: 0, at: null } as High };
+    const id = all.push(bank);
     const slope = step / (k < 0 ? cut : fill);
     const todo = [from];
     of[from] = id;
     while (todo.length) {
       const i = todo.pop()!;
       const [c, r] = [i % w, Math.floor(i / w)];
-      const h = Math.abs(f[i] - level);
-      one.low = Math.min(one.low, h);
+      const h = Math.abs(f[i] - level(i));
+      bank.low = Math.min(bank.low, h);
       // Beside its end, a bank goes on as far as the natural ground. Corners across the limit are read on it, below.
-      if (where[i] === 1) raise(one.top, Math.abs(f[i] - n[i]) <= WALL + slope ? Math.max(h, Math.abs(n[i] - level)) : h, [x0 + c * step, y1 - r * step], f[i]);
-      for (const j of [c > 0 ? i - 1 : i, c < nx ? i + 1 : i, r > 0 ? i - w : i, r < ny ? i + w : i]) if (!of[j] && kind(j) === k) { of[j] = id; todo.push(j); }
+      if (where[i] === 1) raise(bank.top, Math.abs(f[i] - n[i]) <= WALL + slope ? Math.max(h, Math.abs(n[i] - level(i))) : h, [x0 + c * step, y1 - r * step], f[i]);
+      for (const j of [c > 0 ? i - 1 : i, c < nx ? i + 1 : i, r > 0 ? i - w : i, r < ny ? i + w : i]) if (!of[j] && from1[j] === from1[i] && kind(j) === k) { of[j] = id; todo.push(j); }
     }
     // It leaves from the platform: its first corner is a cell away at most.
-    if (one.low <= 1.5 * slope) one.low = 0;
+    if (bank.low <= 1.5 * slope) bank.low = 0;
   }
   // Cut short by the limit: as high as it stands there.
   for (const [p] of side) {
     const [c, r] = [Math.floor((p[0] - x0) / step), Math.floor((y1 - p[1]) / step)];
-    const id = [r * w + c, r * w + c + 1, (r + 1) * w + c, (r + 1) * w + c + 1].map((i) => of[i]).find(Boolean);
+    const around = [r * w + c, r * w + c + 1, (r + 1) * w + c, (r + 1) * w + c + 1];
+    const i = around.find((k) => of[k]);
+    // Where a wall between platforms meets the limit, the grid mixes both sides of it: that is no bank.
+    if (around.some((k) => f[k] !== n[k] && from1[k] !== from1[i!])) continue;
     const z = readGrid(plot, f, p);
-    if (id) raise(all[id - 1].top, Math.abs(z - level), p, z);
+    if (i !== undefined) raise(all[of[i] - 1].top, Math.abs(z - level(i)), p, z);
   }
   // Steps cut in a slope can leave natural ground between two of them: it is one stair all the same, whose earth weighs together.
   if (steps) {
@@ -122,7 +126,7 @@ export function bankHeights(g: Finished, { fill, cut, steps }: Rules): { cut: Hi
  * Pairs of banks (`i * count + j`, both ways) nearer to each other than `reach` corners, going round the platform and not across it.
  * Each one grows by half of it, all at the same pace: those that meet are near.
  */
-function beside({ plot: { nx, ny, where }, f, level }: Finished, of: Int32Array, reach: number): Set<number> {
+function beside({ plot: { nx, ny, where }, f, of: from, platforms }: Finished, of: Int32Array, reach: number): Set<number> {
   const w = nx + 1;
   const count = of.reduce((a, b) => Math.max(a, b), 0);
   const mine = of.slice();
@@ -134,7 +138,7 @@ function beside({ plot: { nx, ny, where }, f, level }: Finished, of: Int32Array,
       const [c, r] = [i % w, Math.floor(i / w)];
       for (const j of [c > 0 ? i - 1 : i, c < nx ? i + 1 : i, r > 0 ? i - w : i, r < ny ? i + w : i]) {
         if (mine[j] && mine[j] !== mine[i]) { out.add((mine[i] - 1) * count + mine[j] - 1); out.add((mine[j] - 1) * count + mine[i] - 1); }
-        if (mine[j] || !where[j] || Math.abs(f[j] - level) < 2e-3) continue;
+        if (mine[j] || !where[j] || Math.abs(f[j] - platforms[from[j]].level) < 2e-3) continue;
         mine[j] = mine[i];
         next.push(j);
       }
@@ -197,6 +201,7 @@ export function checks(g: Finished, rules: Rules, soil: Soil | undefined, risks:
     if (!soil) return ['non déterminé', 'Sol inconnu : aucun talus ne peut être jugé. Choisissez un sol.'];
     const { doubt } = SOILS[soil];
     if (doubt) return ['à justifier', doubt];
+    if (g.platforms.length > 1) return ['à justifier', 'Des plateformes à des niveaux différents pèsent les unes sur les autres : c’est l’ensemble qui doit tenir.'];
     if (alerts.length) return ['à justifier', `Site signalé : ${alerts.map((id) => RISKS[id].name).join(', ')}.`];
     if (silent.length) return ['non déterminé', risks ? `Sans réponse sur : ${silent.map((id) => RISKS[id].name).join(', ')}.` : 'Risques du site en cours de lecture.'];
     return ['plausible', 'Dans la limite, si le sol est bien celui-là.'];
@@ -232,6 +237,18 @@ export function checks(g: Finished, rules: Rules, soil: Soil | undefined, risks:
       why: (many > 1 ? 'Les paliers n’ont pas partout la place de finir avant la limite. ' : '') + (g.walls.high >= value ? `${value} m et plus : hors du guide. Ouvrage à étudier par un bureau d’études.` : 'Étude de sol et calcul nécessaires, avec une semelle et un drain derrière le mur.'),
     });
   }
+  if (g.between.length >= 0.5) {
+    const { value, source } = LIMITS_OF.wallHigh;
+    out.push({
+      id: 'between', title: 'Murs entre plateformes', result: 'à justifier', source, at: g.between.at ?? undefined,
+      measure: `${m(g.between.length, 0)} m, jusqu’à ${m(g.between.high)} m de haut`,
+      why: `La place manque pour un talus entre deux niveaux. ${g.between.high >= value ? `${value} m et plus : hors du guide. Ouvrage à étudier par un bureau d’études.` : 'Étude de sol et calcul nécessaires : la plateforme du dessus pèse sur le mur.'}`,
+    });
+  }
+  if (g.buried.length >= 0.5) out.push({
+    id: 'buried', title: 'Mur enterré entre deux volumes', result: 'à justifier', source: SOURCES.basement, at: g.buried.at ?? undefined,
+    measure: `${m(g.buried.length, 0)} m, jusqu’à ${m(g.buried.high)} m`, why: 'À l’intérieur du bâtiment, ce mur tient la terre du volume le plus haut. Il se calcule comme un soutènement, et se protège de l’eau.',
+  });
   if (g.against.length >= 0.5) out.push({
     id: 'against', title: 'Terre tenue par le bâtiment', result: 'à justifier', source: SOURCES.basement, at: g.against.at ?? undefined,
     measure: `${m(g.against.length, 0)} m en limite, jusqu’à ${m(g.against.high)} m`, why: 'Un mur du bâtiment qui tient la terre se calcule comme un soutènement, et se protège de l’eau.',
@@ -262,4 +279,6 @@ export function checks(g: Finished, rules: Rules, soil: Soil | undefined, risks:
 }
 
 export const NOT_CHECKED = 'Non vérifié : la stabilité, l’eau dans le sol à l’endroit exact, les fondations des voisins, l’accès des engins, la place pour travailler derrière un mur, le PLU et les autorisations.';
+/** Several levels raise one more question. */
+export const notChecked = (g: Finished): string => (g.platforms.length > 1 ? `${NOT_CHECKED.slice(0, -1)}, les escaliers et l’accès en fauteuil entre les niveaux.` : NOT_CHECKED);
 export const ADVICE = 'Aide à la conception, pas un avis géotechnique ni juridique.';

@@ -7,11 +7,11 @@ import { keep } from '../../data/keep';
 import { atLevel, type Model } from '../model';
 import { spacingOf, type Ground } from '../site3d';
 import { trialOn } from '../trials';
-import { cubic, grade, groundWith, LIMITS, meanUnder, plotOf, RULES, standing, type Finished, type Plot, type Rules } from './grade';
+import { cubic, gradeAll, groundWith, LIMITS, meanUnder, platformsOf, plotOf, RULES, standing, type Finished, type Plot, type Rules } from './grade';
 import { BROUGHT, DUG } from './mesh';
 import { createOffer } from './offer';
 import { NONE, readTerrain, SOIL_IDS, STEP_LIMITS, STEPS, terrainSlot, type Steps, type Level, type Soil, type Way } from './part';
-import { ADVICE, checks, held, kindOf, NOT_CHECKED, SOILS, type Check, type Place, type SiteRisks } from './rules';
+import { ADVICE, checks, held, kindOf, notChecked, SOILS, type Check, type Place, type SiteRisks } from './rules';
 
 export interface TerrainHost {
   parcelId: string;
@@ -88,7 +88,7 @@ export function createTerrain(o: TerrainHost) {
     const rules = inUse();
     const had = done.find((d) => d.blocks === blocks && d.z === z && d.rules === rules && d.plot === p);
     if (had) return had.got;
-    const got = grade(p, standing(blocks), z, rules);
+    const got = gradeAll(p, platformsOf(blocks).map((x) => ({ ...x, level: z + x.level })), rules);
     // The variant that waits is not worked out again at every step of the hand.
     const other = model.project.variants?.other;
     done = [{ blocks, z, rules, plot: p, got }, ...done.filter((d) => d.blocks === other && d.rules === rules && d.plot === p).slice(0, 1)];
@@ -328,7 +328,7 @@ export function createTerrain(o: TerrainHost) {
     if (count.textContent !== sum) count.textContent = sum;
     list.append(...all.map(line),
       risks && Object.values(risks).some((k) => k.is === 'fail') ? el('button', { class: 'btn ghost', type: 'button', onclick: () => { asked = false; risks = null; refresh(); } }, 'Redemander les risques') : '',
-      el('p', { class: 'srcline' }, NOT_CHECKED), el('p', { class: 'srcline' }, ADVICE));
+      el('p', { class: 'srcline' }, notChecked(finished()!)), el('p', { class: 'srcline' }, ADVICE));
     // The keyboard stays on its line; when that one is gone, on the summary above.
     if (hand !== null) (list.querySelector<HTMLElement>(`[data-id="${hand}"] > summary`) ?? count).focus({ preventScroll: true });
   }
@@ -352,6 +352,8 @@ export function createTerrain(o: TerrainHost) {
       fact('Écart', Math.abs(gap) < 2.5 ? 'à peu près nul' : `${cubic(gap)} ${gap > 0 ? 'à apporter' : 'à évacuer'}`),
       fact('Creusé au plus', `${m(g.deepest, 1)} m`), fact('Relevé au plus', `${m(g.highest, 1)} m`),
       fact('Murs de soutènement', g.walls.length < 0.5 ? 'aucun' : `${m(g.walls.length, 0)} m, jusqu’à ${m(g.walls.high, 1)} m de haut`),
+      ...(g.between.length < 0.5 ? [] : [fact('Murs entre plateformes', `${m(g.between.length, 0)} m, jusqu’à ${m(g.between.high, 1)} m de haut`)]),
+      ...(g.buried.length < 0.5 ? [] : [fact('Mur enterré entre deux volumes', `${m(g.buried.length, 0)} m, jusqu’à ${m(g.buried.high, 1)} m`)]),
       ...(g.against.length < 0.5 ? [] : [fact('Terre tenue par le bâtiment, en limite', `${m(g.against.length, 0)} m, jusqu’à ${m(g.against.high, 1)} m`)]),
       el('p', { class: 'srcline' }, 'Jusqu’au sol fini seulement, sans fondations ni sous-sol, et dans la parcelle. Les pentes des talus sont des hypothèses.'),
       el('p', { class: 'srcline' }, 'En place, sans le foisonnement des terres. Pour comparer des positions, pas pour un devis.'),

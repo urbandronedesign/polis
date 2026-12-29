@@ -2,11 +2,12 @@
  * The ground that answers to the building (design/adaptive-ground-plan.md §4). The natural ground N is never changed; the finished
  * ground F is worked out from it each time: flat at the building's level, then banks at a given ratio until they meet N, on the
  * parcel only, and without crossing the neighbour's land (ways.ts). Where they do not meet at its limit, the step is a
- * retaining wall. Pure.
+ * retaining wall. Volumes at several levels are as many platforms (design/platforms-plan.md §2): where there is no room for a bank
+ * between two of them, a wall stands. Pure.
  */
 
 import type { Block } from '../blocks';
-import { ringsOf } from '../blocks';
+import { grounded, ringsOf } from '../blocks';
 import { signedArea, type Pt } from '../frame';
 import { growRings, inside, intersectRings } from '../shape';
 import { cellsAround, groundAt, type Ground } from '../site3d';
@@ -53,12 +54,19 @@ export interface Plot {
 /** `at`: where it is highest, at its top. */
 export interface Held { length: number; high: number; at: { p: Pt; z: number } | null }
 
+/** Volumes on the ground at one level, whether they touch or not: their rings, seen from above. */
+export interface Platform { level: number; rings: Pt[][] }
+
 /** The finished ground. Not a `Ground` (see `groundWith`), so that nothing reads one for the other by mistake. */
 export interface Finished {
   kind: 'fini';
   plot: Plot;
-  /** Altitude of the platform. */
+  /** Altitude of the platform; of the lowest one when there are several. */
   level: number;
+  /** Those that touch the parcel, the lowest first. */
+  platforms: Platform[];
+  /** At each corner, the platform (its place in the list) whose flat ground or bank is there. Nothing to read where the ground is untouched. */
+  of: Uint16Array;
   /** Altitudes at the corners of the grid, as if the parcel had no end: to be read on the parcel only. */
   f: Float32Array;
   /** m³, in place. */
@@ -70,6 +78,9 @@ export interface Finished {
   /** Retaining walls along the limit; `against`: where the building itself stands on it and holds the earth. */
   walls: Held;
   against: Held;
+  /** Between two platforms, in the open; `buried`: where two volumes touch, inside the building. */
+  between: Held;
+  buried: Held;
 }
 
 /**
@@ -201,6 +212,29 @@ export function standing(blocks: Block[]): Pt[][] {
 }
 const stood = new WeakMap<Block[], Pt[][]>();
 
+const levels = new WeakMap<Block[], Platform[]>();
+/** What stands on the ground, level by level (from ±0,00, to the centimetre), the lowest first. */
+export function platformsOf(blocks: Block[]): Platform[] {
+  let got = levels.get(blocks);
+  if (!got) {
+    const on = grounded(blocks);
+    const by = new Map<number, Block[]>();
+    for (const b of blocks) if (on.has(b.id)) { const z = Math.round(b.from * 100) / 100 || 0; by.set(z, [...(by.get(z) ?? []), b]); }
+    levels.set(blocks, got = [...by].sort((a, b) => a[0] - b[0]).map(([level, all]) => ({ level, rings: together(all) })));
+  }
+  return got;
+}
+/** The same outlines, the same rings: a platform that did not move keeps what is known of it while another one slides. */
+function together(all: Block[]): Pt[][] {
+  const key = all.flatMap((b) => [b.outline, ...b.holes]);
+  const known = rung.get(key[0]);
+  if (known && known.key.length === key.length && known.key.every((r, i) => r === key[i])) return known.rings;
+  const rings = all.flatMap(ringsOf);
+  rung.set(key[0], { key, rings });
+  return rings;
+}
+const rung = new WeakMap<Pt[], { key: Pt[][]; rings: Pt[][] }>();
+
 /** Mean altitude of the natural ground under rings, to the centimetre; null when nothing stands there. */
 export function meanUnder(ground: Ground, rings: Pt[][]): number | null {
   const one = intersectRings(growRings(rings, 0), [[[-ground.half, -ground.half], [ground.half, -ground.half], [ground.half, ground.half], [-ground.half, ground.half]]]);
@@ -223,8 +257,7 @@ export function meanUnder(ground: Ground, rings: Pt[][]): number | null {
 /** Pieces of the parcel the building stands on: earth does not jump over the land between two pieces. */
 export const touched = (plot: Plot, rings: Pt[][]): number[] => plot.parts.flatMap((p, k) => (intersectRings(rings, p).length ? [k] : []));
 const worked = new WeakMap<Plot, Map<string, Plot | null>>();
-function plotUnder(plot: Plot, rings: Pt[][]): Plot | null {
-  const on = touched(plot, rings);
+function plotUnder(plot: Plot, on: number[]): Plot | null {
   if (on.length === plot.parts.length) return plot;
   if (!on.length) return null;
   const known = worked.get(plot) ?? new Map<string, Plot | null>();
@@ -249,17 +282,23 @@ interface Lay {
   straight: Float64Array;
   round: Float64Array;
 }
-const laidOut = new WeakMap<Pt[][], { on: Plot; lay: Lay | null }>();
-function layOf(all0: Plot, rings: Pt[][]): Lay | null {
-  const known = laidOut.get(rings);
-  if (known?.on === all0) return known.lay;
-  const lay = layOut(all0, rings);
-  laidOut.set(rings, { on: all0, lay });
-  return lay;
+const laidOut = new WeakMap<Pt[][], { on: Plot; pieces: number[]; plot: Plot | null; lay: Lay | null }>();
+/** All on the same pieces of the parcel: those that one of them at least stands on. */
+function laysOf(all0: Plot, on: Platform[]): (Lay | null)[] {
+  const known = on.map(({ rings }) => {
+    let k = laidOut.get(rings);
+    if (k?.on !== all0) laidOut.set(rings, k = { on: all0, pieces: rings.length ? touched(all0, rings) : [], plot: null, lay: null });
+    return k;
+  });
+  const pieces = known.length === 1 ? known[0].pieces : all0.parts.flatMap((_, i) => (known.some((k) => k.pieces.includes(i)) ? [i] : []));
+  const plot = pieces.length ? plotUnder(all0, pieces) : null;
+  return known.map((k, i) => {
+    if (!plot || !k.pieces.length) return null;
+    if (k.plot !== plot) [k.plot, k.lay] = [plot, layOut(plot, on[i].rings)];
+    return k.lay;
+  });
 }
-function layOut(all0: Plot, rings: Pt[][]): Lay | null {
-  const plot = rings.length ? plotUnder(all0, rings) : null;
-  if (!plot) return null;
+function layOut(plot: Plot, rings: Pt[][]): Lay | null {
   const whole = growRings(rings, 0);
   // Round the neighbour's land, only what stands on the parcel counts.
   // Taken a little inside: a wall on the limit, rounded to the other side of it, would be seen from nowhere.
@@ -285,44 +324,139 @@ export function climb(e: number, ratio: number, steps?: Steps): number {
 }
 
 /** Null when no part of the building stands on the parcel. */
-export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, cut, steps }: Rules): Finished | null {
-  const lay = layOf(all0, rings);
-  if (!lay) return null;
-  const { plot, way, edges, box, straight, round } = lay;
-  const { nx, ny, step, x0, y1, n, share, where, foot } = plot;
-  const f = new Float32Array(n.length);
-  /** `d`: from the building's walls. Flat as far as the margin, then the banks. */
-  const clamp = (z: number, d: number) => { const e = Math.max(0, d - margin); return Math.min(Math.max(z, level - climb(e, fill, steps)), level + climb(e, cut, steps)); };
-  for (let r = 0; r <= ny; r++) {
-    const y = y1 - r * step;
-    for (let c = 0; c <= nx; c++) {
-      const x = x0 + c * step;
-      const i = r * (nx + 1) + c;
-      const z = n[i];
-      if (!where[i]) { f[i] = z; continue; }
-      // Never farther than the building itself: what is untouched at that distance is untouched.
-      const near = Math.hypot(Math.max(box[0] - x, 0, x - box[1]), Math.max(box[2] - y, 0, y - box[3]));
-      if (clamp(z, near) === z) { f[i] = z; continue; }
-      let d = straight[i];
-      if (Number.isNaN(d)) {
-        let d2 = Infinity;
-        let under = false;
-        for (const e of edges) {
-          const [px, py] = [x - e.ax, y - e.ay];
-          const t = Math.max(0, Math.min(1, (px * e.dx + py * e.dy) / e.l2));
-          const [qx, qy] = [px - t * e.dx, py - t * e.dy];
-          d2 = Math.min(d2, qx * qx + qy * qy);
-          if (e.ay > y !== e.by > y && px < (py / e.dy) * e.dx) under = !under;
-        }
-        straight[i] = d = under ? -1 : Math.sqrt(d2);
-      }
-      if (d < 0) { f[i] = level; continue; }
-      // Straight is the shortest there is: too far that way, untouched.
-      f[i] = clamp(z, d);
-      if (!way || f[i] === z) continue;
-      if (Number.isNaN(round[i])) round[i] = Math.max(d, (where[i] === 2 ? way(foot[2 * i], foot[2 * i + 1], x, y) : way(x, y, x, y)) - INSIDE);
-      f[i] = clamp(z, round[i]);
+export const grade = (plot: Plot, rings: Pt[][], level: number, rules: Rules): Finished | null => gradeAll(plot, [{ level, rings }], rules);
+
+/** What `groundRule` found at the last point asked: the altitude, the platform it comes from, and which side of a wall it is on (0: none near). */
+interface Found { z: number; of: number; side: number }
+/**
+ * The rule of the ground between platforms (design/platforms-plan.md §2). Each one holds the ground between the bank that goes down
+ * from it and the one that goes up; where two of them cannot both, the nearest platform wins, and a wall stands at equal distance.
+ *
+ * Distances are asked for as late as possible: to the box around the building, then straight, then on the parcel. Each is never
+ * longer than the next, so an answer that does not depend on the platforms left at the first ones is final.
+ *
+ * Between two platforms, the bank that goes up can be made of brought earth, and the one that goes down cut in the ground: each then
+ * keeps the gentler of the two slopes. Elsewhere this changes nothing.
+ */
+function groundRule(lays: Lay[], on: Platform[], { margin, fill, cut, steps }: Rules) {
+  const K = lays.length;
+  const { plot } = lays[0];
+  const [dist, low, high] = [new Float64Array(K), new Float64Array(K), new Float64Array(K)];
+  /** How well each distance is known: 0, 1, 2 as above. */
+  const known = new Uint8Array(K);
+  const last = plot.ways ? 2 : 1;
+  const gentle = Math.max(fill, cut);
+  /** The natural ground at the point asked. */
+  let natural = 0;
+  const found: Found = { z: 0, of: 0, side: 0 };
+  const say = (z: number, of: number, side: number): Found => { found.z = z; found.of = of; found.side = side; return found; };
+  const set = (k: number, d: number): void => {
+    dist[k] = d;
+    // Flat as far as the margin, then the banks.
+    const e = Math.max(0, d - margin);
+    const { level } = on[k];
+    low[k] = level - climb(e, fill, steps);
+    high[k] = level + climb(e, cut, steps);
+    if (K === 1) return;
+    if (gentle > fill && natural > low[k]) low[k] = Math.min(natural, level - climb(e, gentle, steps));
+    if (gentle > cut && natural < high[k]) high[k] = Math.max(natural, level + climb(e, gentle, steps));
+  };
+  /** From the walls of the building, as the crow flies; -1 under it. `i`: the corner of the grid, -1 for any other point. */
+  function straight(k: number, x: number, y: number, i: number): number {
+    const lay = lays[k];
+    if (i >= 0 && !Number.isNaN(lay.straight[i])) return lay.straight[i];
+    let d2 = Infinity;
+    let under = false;
+    for (const e of lay.edges) {
+      const [px, py] = [x - e.ax, y - e.ay];
+      const t = Math.max(0, Math.min(1, (px * e.dx + py * e.dy) / e.l2));
+      const [qx, qy] = [px - t * e.dx, py - t * e.dy];
+      d2 = Math.min(d2, qx * qx + qy * qy);
+      if (e.ay > y !== e.by > y && px < (py / e.dy) * e.dx) under = !under;
     }
+    const d = under ? -1 : Math.sqrt(d2);
+    if (i >= 0) lay.straight[i] = d;
+    return d;
+  }
+  function round(k: number, x: number, y: number, i: number): number {
+    const { way, round: had } = lays[k];
+    if (i >= 0 && !Number.isNaN(had[i])) return had[i];
+    let [qx, qy] = [x, y];
+    if (i >= 0) { if (plot.where[i] === 2) [qx, qy] = [plot.foot[2 * i], plot.foot[2 * i + 1]]; }
+    else if (!odd(plot.land, [x, y])) [qx, qy] = justInside(plot.ways!, x, y).at;
+    const d = Math.max(dist[k], way!(qx, qy, x, y) - INSIDE);
+    if (i >= 0) had[i] = d;
+    return d;
+  }
+  /** One step better. True when the point is under that platform's volumes. */
+  function closer(k: number, x: number, y: number, i: number): boolean {
+    if (known[k] === 0) {
+      const d = straight(k, x, y, i);
+      if (d < 0) return true;
+      known[k] = 1;
+      set(k, d);
+    } else {
+      known[k] = 2;
+      set(k, round(k, x, y, i));
+    }
+    return false;
+  }
+  /** Under a volume, its level; where two overlap on plan, the lower one. */
+  function under(x: number, y: number, i: number): Found {
+    for (let k = 0; ; k++) if (inBox(lays[k].box, x, y) && straight(k, x, y, i) < 0) return say(on[k].level, k, 1 + k);
+  }
+  /** `z`: the natural ground there. The answer is written over by the next one. */
+  function at(x: number, y: number, z: number, i = -1): Found {
+    natural = z;
+    for (let k = 0; k < K; k++) {
+      const { box } = lays[k];
+      known[k] = 0;
+      set(k, Math.hypot(Math.max(box[0] - x, 0, x - box[1]), Math.max(box[2] - y, 0, y - box[3])));
+    }
+    for (;;) {
+      let [a, b] = [0, 0];
+      for (let k = 1; k < K; k++) { if (low[k] > low[a]) a = k; if (high[k] < high[b]) b = k; }
+      if (low[a] <= z && z <= high[b]) return say(z, 0, 0);
+      if (known[a] < last) { if (closer(a, x, y, i)) return under(x, y, i); continue; }
+      if (known[b] < last) { if (closer(b, x, y, i)) return under(x, y, i); continue; }
+      if (low[a] <= high[b]) return z < low[a] ? say(low[a], a, 0) : say(high[b], b, 0);
+      let near = 0;
+      for (let k = 1; k < K; k++) if (dist[k] < dist[near] || (dist[k] === dist[near] && known[k] < known[near])) near = k;
+      if (known[near] < last) { if (closer(near, x, y, i)) return under(x, y, i); continue; }
+      const up = dist[a] <= dist[b];
+      // Beside a third platform, never farther from its level than its own banks go.
+      const f = Math.min(Math.max(up ? low[a] : high[b], low[near]), high[near]);
+      return say(f, f === low[a] ? a : f === high[b] ? b : near, 1 + K + 2 * near + Number(up));
+    }
+  }
+  /** Volumes that are there, or almost: the lowest one of them, -1 for none. */
+  const beside = (x: number, y: number): number => lays.findIndex((l, k) => inBox(l.box, x, y, TOUCH) && straight(k, x, y, -1) <= TOUCH);
+  return { at, beside };
+}
+/** Two volumes nearer than this (m) from the wall between them touch. */
+const TOUCH = 0.05;
+const inBox = (b: number[], x: number, y: number, by = 0): boolean => x >= b[0] - by && x <= b[1] + by && y >= b[2] - by && y <= b[3] + by;
+
+/** Volumes at several levels. Null when none of them stands on the parcel. */
+export function gradeAll(all0: Plot, all: Platform[], rules: Rules): Finished | null {
+  const order = [...all].sort((a, b) => a.level - b.level);
+  const got = laysOf(all0, order);
+  const platforms = order.filter((_, k) => got[k]);
+  const lays = got.filter((l) => l !== null);
+  if (!lays.length) return null;
+  const { plot } = lays[0];
+  const { nx, ny, step, x0, y1, n, share, where } = plot;
+  const f = new Float32Array(n.length);
+  const of = new Uint16Array(n.length);
+  const side = new Uint16Array(n.length);
+  const rule = groundRule(lays, platforms, rules);
+  for (let r = 0; r <= ny; r++) for (let c = 0; c <= nx; c++) {
+    const i = r * (nx + 1) + c;
+    if (!where[i]) { f[i] = n[i]; continue; }
+    const at = rule.at(x0 + c * step, y1 - r * step, n[i], i);
+    f[i] = at.z;
+    of[i] = at.of;
+    side[i] = at.side;
   }
   let [dug, brought, deepest, highest] = [0, 0, 0, 0];
   for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
@@ -340,7 +474,7 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
   }
   const area = (step * step) / 4;
   const [walls, against]: Held[] = [{ length: 0, high: 0, at: null }, { length: 0, high: 0, at: null }];
-  const walled = growRings(rings, 0.05);
+  const walled = growRings(platforms.flatMap((p) => p.rings), 0.05);
   for (const [a, b] of plot.limit) {
     const d = [a, b].map((p) => readGrid(plot, f, p) - readGrid(plot, n, p));
     for (const v of d) { deepest = Math.max(deepest, -v); highest = Math.max(highest, v); }
@@ -354,7 +488,59 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
     const p = Math.abs(d[0]) > Math.abs(d[1]) ? a : b;
     w.at = { p, z: Math.max(readGrid(plot, f, p), readGrid(plot, n, p)) };
   }
-  return { kind: 'fini', plot, level, f, dug: dug * area, brought: brought * area, deepest, highest, walls, against };
+  return { kind: 'fini', plot, level: platforms[0].level, platforms, of, f, dug: dug * area, brought: brought * area, deepest, highest, walls, against, ...wallsBetween(plot, f, side, rule, lays.length) };
+}
+
+/**
+ * Walls between platforms, cell by cell: where two corners are not on the same side, the step between them is looked for by halving,
+ * on the exact ground and not on the grid. The wall goes from one side of the cell to the other.
+ */
+function wallsBetween(plot: Plot, f: Float32Array, side: Uint16Array, rule: ReturnType<typeof groundRule>, count: number): Pick<Finished, 'between' | 'buried'> {
+  const none = (): Held => ({ length: 0, high: 0, at: null });
+  const out = { between: none(), buried: none() };
+  if (count < 2) return out;
+  const { nx, ny, step, x0, y1, n, share } = plot;
+  const w = nx + 1;
+  interface Cross { p: Pt; z: number; high: number; buried: boolean }
+  const crosses = new Map<number, Cross | null>();
+  function cross(i: number, j: number): Cross | null {
+    if (side[i] === side[j] || Math.abs(f[i] - f[j]) <= WALL) return null;
+    const key = 2 * i + Number(j === i + 1);
+    const had = crosses.get(key);
+    if (had !== undefined) return had;
+    const at = (k: number): Pt => [x0 + (k % w) * step, y1 - Math.floor(k / w) * step];
+    let [p, q, zp, zq] = [at(i), at(j), f[i], f[j]];
+    for (let k = 0; k < 7; k++) {
+      const m: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const { z } = rule.at(...m, readGrid(plot, n, m));
+      if (Math.abs(z - zp) > Math.abs(z - zq)) [q, zq] = [m, z]; else [p, zp] = [m, z];
+    }
+    const high = Math.abs(zp - zq);
+    let one: Cross | null = null;
+    if (high > WALL) {
+      const [a, b] = [rule.beside(...p), rule.beside(...q)];
+      one = { p: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], z: Math.max(zp, zq), high, buried: a >= 0 && b >= 0 };
+    }
+    crosses.set(key, one);
+    return one;
+  }
+  for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+    const s = share[r * nx + c];
+    const i = r * w + c;
+    if (!s || (side[i] === side[i + 1] && side[i] === side[i + w] && side[i] === side[i + w + 1])) continue;
+    const ends = [cross(i, i + 1), cross(i, i + w), cross(i + 1, i + w + 1), cross(i + w, i + w + 1)].filter((x) => x !== null);
+    if (!ends.length) continue;
+    // What of it is on the parcel: a wall along the limit, or a jump over the neighbour's land, which is none.
+    const onIt = (p: Pt, q: Pt): number => (s > 1 - 1e-6 ? 1 : [1, 3, 5, 7].filter((k) => odd(plot.land, [p[0] + ((q[0] - p[0]) * k) / 8, p[1] + ((q[1] - p[1]) * k) / 8])).length / 4);
+    // Two ends: straight across. One, the wall stops there; three or four, it branches: each goes to the middle.
+    const mid: Pt = ends.length === 1 ? [x0 + (c + 0.5) * step, y1 - (r + 0.5) * step] : [0, 1].map((k) => ends.reduce((t, e) => t + e.p[k], 0) / ends.length) as Pt;
+    for (const e of ends) {
+      const to = e.buried ? out.buried : out.between;
+      to.length += Math.hypot(e.p[0] - mid[0], e.p[1] - mid[1]) * onIt(e.p, mid);
+      if (e.high > to.high && (s > 1 - 1e-6 || odd(plot.land, e.p))) { to.high = e.high; to.at = { p: e.p, z: e.z }; }
+    }
+  }
+  return out;
 }
 
 /** m³ as they can be read: these compare options, they are no survey. */

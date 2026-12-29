@@ -1,16 +1,18 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. **Step D1 is built** (nothing new on screen yet); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Steps D1 and D2 are built** (nothing new on screen yet); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
-**Why it is worth it.** Same slope of 20 %, same 432 m² of building, 2 m of flat ground around, banks at 2 for 1 (trial calculation, even slope, no parcel limit):
+**Why it is worth it.** Same slope of 20 %, same 432 m² of building, 2 m of flat ground around, banks at 2 for 1 (worked out by Polis since step D2, even slope, far from the limit):
 
 | | Dug | Brought | Wall between platforms |
 |---|---|---|---|
-| One building 36 m long, one level | 1,452 m³ | 1,452 m³ | none |
-| Three volumes that touch, each at its own middle | 333 m³ | 310 m³ | up to 2.4 m high |
+| One building 36 m long, one level | 1,480 m³ | 1,480 m³ | none |
+| Three volumes that touch, each at its own middle | 318 m³ | 324 m³ | up to 2.4 m high |
 | Three volumes 3 m apart | 405 m³ | 378 m³ | up to 3 m high |
+
+On an even slope, dug and brought should be equal: the difference is the grid of 0.5 m beside the walls, up to 4 %.
 
 Less earth, but walls appear between the platforms: the tool must show both.
 
@@ -38,16 +40,18 @@ Volumes on the ground that touch, at the same level, are one platform. Platform 
     high = min( Pᵢ + climb(dᵢ) ), reached for platform b
     under a volume:   F = its level (the lower one, where two overlap on plan)
     low ≤ high:       F = clamp( N, low, high )
-    low > high:       F = low if d_a ≤ d_b, else high
+    low > high:       F = low if d_a ≤ d_b, else high, but never beyond the banks of the nearest platform
 
 In the last case there is no room for a bank: a **wall** stands where the two sides meet.
 
 Tried: three platforms with the highest in the middle, an L around another, one inside a courtyard, one 4 m lower inside a courtyard, with banks in one piece and in steps, then 600 random layouts of 2 to 4 platforms. No jump over 45 cm outside a conflict or the foot of a building, and « Équilibré » still works by halving when all platforms rise together (brought minus dug never fell).
 
 - With one platform, `grade` must return today's numbers, to the bit.
-- Not tried yet: near the parcel's limit, and round the neighbour's land (`reach`, worked out for each platform). First tests of D2.
+- Between two platforms, a bank that goes up may be made of brought earth, and one that goes down cut in the ground. Each then keeps the gentler of the two slopes (found by the review of D2).
+- The last words of the rule were added in D2: without them, a volume caught between a high platform and a low one could have the high one's ground against its wall.
+- Near the parcel's limit and round the neighbour's land (`reach`, worked out for each platform): tested in D2.
 - Walls between platforms are counted apart from walls on the limit. Where two volumes touch, the wall is inside the building: named apart, « mur enterré entre deux volumes ».
-- **To measure first:** the time. Target 16 ms while the hand moves, four platforms, on the Montmartre parcel; otherwise cells of 1 m during the movement. « Proposer » tries some 50 levels, sliding up to 80 places.
+- **Time**, measured in D2, four platforms: 3 ms on 50 × 40 m, 12 to 17 ms on 116 × 116 m (one platform: 1 and 6 ms). Cells of 1 m during the movement are not needed. « Proposer » tries some 50 levels, sliding up to 80 places.
 
 ## 3. What the student does
 
@@ -118,7 +122,7 @@ The other cards, sliding and turning keep the differences between platforms and 
 
 ## 7. What it will not do
 
-- **No opinion on stability.** Walls between platforms load each other: from two platforms, the check list says « à justifier », never « plausible ».
+- **No opinion on stability.** Walls between platforms load each other: from two platforms, the check list says « à justifier », or « non déterminé » when the soil is unknown, never « plausible ».
 - **No basements:** a volume partly in the ground is drawn, its buried walls are not studied.
 - **Access:** steps between levels raise questions of stairs and wheelchair access. Polis does not check them, and says so in one line.
 - No ramps, no stairs outside.
@@ -147,4 +151,4 @@ The other cards, sliding and turning keep the differences between platforms and 
 - **The largest change to the volumes since the workshop was built.** Hence D1 alone first, with nothing new on screen.
 - **Many small platforms** make a landscape of walls. The card gives their number and length.
 - **The grid of 0.5 m** gives a wall half a metre of slope, and smears the light: D3 needs a face of its own.
-- **Time**, see section 2.
+- **Time** for « Proposer », see section 2.
