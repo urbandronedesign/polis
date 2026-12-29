@@ -3,15 +3,17 @@
  * worked out by `grade`, so what a card says is what will be drawn. A plain search: the same drawing gives the same answers. Pure.
  */
 
+import type { Block } from '../blocks';
 import type { Pt } from '../frame';
 import { growRings, intersectRings } from '../shape';
 import { grade, shares, type Finished, type Plot } from './grade';
 import { STEPS, type Rules, type Steps } from './part';
+import type { Move } from './shift';
 import { bankHeights, LIMITS_OF } from './rules';
 
-export type Aim = 'balanced' | 'free' | 'lowest' | 'least' | 'steps';
-/** `aims`: more than one when they come to the same level. `lowest`: no level goes without a wall at the limit. `rules`: those it was worked out with; `steps`: banks in steps, which was not asked. */
-export interface Solution { aims: Aim[]; level: number; g: Finished; rules: Rules; steps?: Steps }
+export type Aim = 'balanced' | 'free' | 'lowest' | 'least' | 'steps' | 'moved' | 'cleared';
+/** `aims`: more than one when they come to the same level. `lowest`: no level goes without a wall at the limit. `rules`: those it was worked out with; `steps`: banks in steps, which was not asked; `move` and `blocks`: the building elsewhere (shift.ts). */
+export interface Solution { aims: Aim[]; level: number; g: Finished; rules: Rules; steps?: Steps; move?: Move; blocks?: Block[] }
 
 /** Two levels nearer than this (m) are one solution. */
 const SAME = 0.1;
@@ -19,9 +21,9 @@ const SAME = 0.1;
 export const FLAT = 0.5;
 const cm = (z: number) => Math.round(z * 100) / 100;
 export const moved = (g: Finished): number => g.dug + g.brought;
-const long = (g: Finished): number => g.walls.length + g.against.length;
-const high = (g: Finished): number => Math.max(g.walls.high, g.against.high);
-const free = (g: Finished): boolean => long(g) < 0.5;
+export const long = (g: Finished): number => g.walls.length + g.against.length;
+export const high = (g: Finished): number => Math.max(g.walls.high, g.against.high);
+export const free = (g: Finished): boolean => long(g) < 0.5;
 
 /**
  * Lowest and highest natural ground where the platform lies, and a little beyond. Lower or higher than that, the building only moves

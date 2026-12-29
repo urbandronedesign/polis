@@ -49,7 +49,8 @@ export interface Model {
   readonly settled: Project;
   /**
    * Shows a change that is neither kept, saved nor undoable. Null, or anything else that changes the drawing, by anyone, takes it
-   * back first. False when a volume is held, or when it could not be saved.
+   * back first. One exception: volumes shown at another place and then drawn on. The hand worked from what it saw, so that place is
+   * kept, as a step of its own, and the change comes after it. False when a volume is held, or when it could not be saved.
    */
   preview(patch: Partial<Project> | null): boolean;
   readonly selected: Pick | null;
@@ -106,6 +107,14 @@ export function createModel(initial: Project): Model {
     under = null;
     return true;
   };
+  /** Volumes shown elsewhere than they are. */
+  const placed = () => !!under && under.blocks !== project.blocks;
+  /** Before a change: what is shown becomes a step when the change was made from it, and goes away otherwise. */
+  const settleShown = (patch: Partial<Project>): void => {
+    if (!placed() || !(patch.blocks || holds.size)) { lift(); return; }
+    push(under!);
+    under = null;
+  };
   let past: Project[] = [];
   let future: Project[] = [];
   const subs = new Set<() => void>();
@@ -130,8 +139,8 @@ export function createModel(initial: Project): Model {
     get project() { return project; },
     get settled() { return under ?? project; },
     preview(patch) {
+      if (holds.size && (patch || placed())) { no = HELD; return false; }
       if (!patch) { if (lift()) tell(); return true; }
-      if (holds.size) { no = HELD; return false; }
       const bad = unsaved(patch);
       if (bad) { no = bad; return false; }
       model.endDrag();
@@ -155,7 +164,7 @@ export function createModel(initial: Project): Model {
       if (next && model.busy() && project.blocks.some((b) => model.isHeld(b.id) && byId(next, b.id) !== b)) { no = HELD; return false; }
       const bad = unsaved(patch);
       if (bad) { no = bad; return false; }
-      lift();
+      settleShown(patch);
       model.endDrag();
       push(project);
       project = levelled({ ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) }, patch);
@@ -165,7 +174,7 @@ export function createModel(initial: Project): Model {
     drag(patch) {
       const bad = unsaved(patch);
       if (bad) { no = bad; return false; }
-      lift();
+      settleShown(patch);
       before ??= project;
       project = levelled({ ...project, ...patch }, patch);
       tell();
@@ -201,7 +210,8 @@ export function createModel(initial: Project): Model {
     hold(block, finger = false) {
       const h = { block, finger };
       holds.add(h);
-      if (lift() || finger) tell();
+      // Volumes shown elsewhere stay under the hand: a touch alone neither keeps them nor sends them back.
+      if ((!placed() && lift()) || finger) tell();
       return () => { if (holds.delete(h) && finger) tell(); };
     },
     busy: () => [...holds].some((h) => h.finger),

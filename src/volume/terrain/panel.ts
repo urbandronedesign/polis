@@ -24,6 +24,8 @@ export interface TerrainHost {
   changed(): void;
   /** What the maps say of the ground here; asked again after a failure. */
   risks(): Promise<SiteRisks>;
+  /** Existing buildings that stay. */
+  kept(): Pt[][];
   /** Brings a place of the model under the eyes. */
   look(at: Place): void;
   /** Where it is drawn in the 3D view, in pixels; null when it is not. */
@@ -263,6 +265,7 @@ export function createTerrain(o: TerrainHost) {
   const offer = createOffer({
     model,
     now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil, steps: lastSteps }; },
+    kept: o.kept,
     wear(r) { worn = r; },
     adopt(steps) { setSteps(steps); o.changed(); },
     due: ({ g, rules: r }) => checks(g, r, soil, risks).filter((c) => c.result === 'à justifier').length,

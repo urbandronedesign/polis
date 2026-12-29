@@ -110,12 +110,13 @@ export function shares(rings: Pt[][], x0: number, y1: number, step: number, nx: 
   return out;
 }
 
-/** Null when the parcel is not on the loaded ground. */
-export function plotOf(ground: Ground, rings: Pt[][]): Plot | null {
+/** Null when the parcel is not on the loaded ground. `grain`: so many cells in one, for quick tries that are never drawn. */
+export function plotOf(ground: Ground, rings: Pt[][], grain = 1): Plot | null {
   const { half } = ground;
   const land = intersectRings(rings, [[[-half, -half], [half, -half], [half, half], [-half, half]]]);
   if (!land.length) return null;
-  const { hole, step, nx, ny, x0, y1 } = cellsAround(ground, land);
+  const { hole, x0, y1, ...cells } = cellsAround(ground, land);
+  const [step, nx, ny] = [cells.step * grain, Math.ceil(cells.nx / grain), Math.ceil(cells.ny / grain)];
   const n = new Float32Array((nx + 1) * (ny + 1));
   for (let r = 0; r <= ny; r++) for (let c = 0; c <= nx; c++) n[r * (nx + 1) + c] = groundAt(ground, [x0 + c * step, y1 - r * step]);
   const share = shares(land, x0, y1, step, nx, ny);

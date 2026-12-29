@@ -2,11 +2,13 @@
 
 import { el } from '../../ui/dom';
 import type { Block } from '../blocks';
+import type { Pt } from '../frame';
 import { atLevel, type Model } from '../model';
 import { cubic, standing, type Finished, type Plot } from './grade';
 import type { Rules, Soil, Steps } from './part';
-import { FLAT, propose, type Aim, type Solution } from './propose';
+import { FLAT, free, propose, type Aim, type Solution } from './propose';
 import { SOILS } from './rules';
+import { around, ROOM, told } from './shift';
 
 export interface OfferHost {
   model: Model;
@@ -14,6 +16,8 @@ export interface OfferHost {
   now(): { plot: Plot; rules: Rules; soil: Soil | undefined; steps: Steps } | null;
   /** Lines of the check list left to justify. */
   due(s: Solution): number;
+  /** Existing buildings that stay: the building does not slide onto them. */
+  kept(): Pt[][];
   /** Banks in steps for as long as the preview lasts; null: those of the settings. The model is told right after. */
   wear(rules: Rules | null): void;
   /** Banks in steps from now on, in the settings. */
@@ -28,6 +32,8 @@ const NAMES: Record<Aim, [string, string]> = {
   lowest: ['Mur le plus bas en limite', 'Aucun niveau n’évite tout mur au bord de la parcelle'],
   least: ['Le moins de terre', 'Le plus petit volume déplacé'],
   steps: ['En paliers', 'Autant de terre creusée qu’apportée, avec des talus coupés de parties plates'],
+  moved: ['En bougeant : moins de terre', 'Moins de terre que la carte « Équilibré », avec autant de terre creusée qu’apportée'],
+  cleared: ['En bougeant : moins de mur', 'Moins de mur que la carte « Équilibré », avec autant de terre creusée qu’apportée'],
 };
 /** Time (ms) a search may take before the hand and the picture get their turn. */
 const SLICE = 10;
@@ -38,18 +44,36 @@ export function createOffer(o: OfferHost) {
   let turn = 0;
   let timer = 0;
   let searching = false;
-  let found: { blocks: Block[]; plot: Plot; rules: Rules; list: Solution[] } | null = null;
+  /** The hand has had enough: what was found so far will do. */
+  let enough = false;
+  /** The search under way can be stopped, from then on: not by the second tap of a hurried finger. */
+  let stops = Infinity;
+  let found: { blocks: Block[]; plot: Plot; rules: Rules; kept: Pt[][]; list: Solution[] } | null = null;
+  /** What was found holds no more. */
+  const stale = (): boolean => {
+    if (!found) return false;
+    const n = o.now();
+    if (!n || found.blocks !== model.settled.blocks || found.plot !== n.plot || found.rules !== n.rules) return true;
+    if (!found.list.some((s) => s.move)) return false;
+    // Buildings taken away or put back: the place of a card may be theirs.
+    const kept = o.kept();
+    return kept.length !== found.kept.length || kept.some((r, i) => r !== found!.kept[i]);
+  };
   /** On the model, but not kept (`Model.preview`). */
   let shown: Solution | null = null;
   const live = () => model.project !== model.settled;
   let cards: { s: Solution; root: HTMLElement; due: HTMLElement; gap: HTMLElement }[] = [];
 
-  const start = el('button', { class: 'btn', type: 'button', onclick: search }, 'Proposer des niveaux');
+  const start = el('button', { class: 'btn', type: 'button', onclick: () => { if (!searching) search(); else if (performance.now() > stops) enough = true; } }, 'Proposer des solutions');
+  const tick = (label: string) => { const box = el('input', { type: 'checkbox' }) as HTMLInputElement; return { box, root: el('label', { class: 'tr-may' }, box, label) }; };
+  const [slide, spin] = [tick(`Le bâtiment peut glisser (${ROOM.slide} m au plus)`), tick(`Le bâtiment peut tourner (${ROOM.turn}° au plus)`)];
+  const may = el('div', { role: 'group', 'aria-label': 'Ce que la recherche peut bouger' }, slide.root, spin.root,
+    el('p', { class: 'srcline' }, 'Tout le dessin bouge d’un bloc, sans aller plus loin hors de la parcelle. Les arbres plantés et les modèles importés restent où ils sont.'));
   const said = el('p', { class: 'srcline', role: 'status' });
-  const list = el('div', { class: 'tr-cards', role: 'group', 'aria-label': 'Niveaux proposés' });
+  const list = el('div', { class: 'tr-cards', role: 'group', 'aria-label': 'Solutions proposées' });
   const keepIt = el('button', { class: 'btn primary', type: 'button', onclick: keep }, 'Garder');
   const act = el('div', { class: 'actions', hidden: true }, keepIt, el('button', { class: 'btn', type: 'button', onclick: () => { const c = pressed(); back(); c?.focus(); } }, 'Revenir'));
-  const root = el('div', { class: 'tr-offer', hidden: true }, start, said, list, act);
+  const root = el('div', { class: 'tr-offer', hidden: true }, may, start, said, list, act);
   const pressed = () => cards.find((c) => c.s === shown)?.root;
 
   function search(): void {
@@ -58,7 +82,16 @@ export function createOffer(o: OfferHost) {
     model.preview(null);
     const { blocks } = model.project;
     const mine = ++turn;
-    const work = propose(n.plot, standing(blocks), n.rules, n.steps);
+    const room = { slide: slide.box.checked ? ROOM.slide : 0, turn: spin.box.checked ? ROOM.turn : 0 };
+    const kept = o.kept();
+    const work = (function* () {
+      const list = yield* propose(n.plot, standing(blocks), n.rules, n.steps);
+      const here = list.find((s) => s.aims.includes('balanced'))?.g;
+      return here ? [...list, ...(yield* around({ plot: n.plot, blocks, rules: n.rules, room, here, freeHere: list.some((s) => free(s.g) && !s.steps), kept, enough: () => enough }))] : list;
+    })();
+    const moves = !!(room.slide || room.turn);
+    enough = false;
+    stops = moves ? performance.now() + 500 : Infinity;
     searching = true;
     found = null;
     said.textContent = 'Recherche…';
@@ -70,9 +103,11 @@ export function createOffer(o: OfferHost) {
       while (!r.done && performance.now() < until) r = work.next();
       if (!r.done) { timer = window.setTimeout(go); return; }
       searching = false;
-      found = { blocks, plot: n.plot, rules: n.rules, list: r.value };
+      found = { blocks, plot: n.plot, rules: n.rules, kept, list: r.value };
       const k = r.value.length;
-      said.textContent = k ? `${k === 1 ? 'Une solution' : `${k} solutions`}, ${k === 1 ? '' : 'sans ordre de préférence, '}pour comparer la terre et les murs seulement. Touchez une carte pour la voir.`
+      const none = !r.value.some((s) => s.move);
+      const still = !moves || !k ? '' : enough ? ` Recherche arrêtée avant la fin${none ? ' : aucune autre place trouvée' : ''}.` : none ? ' La recherche n’a pas trouvé de place qui fasse gagner assez.' : '';
+      said.textContent = k ? `${k === 1 ? 'Une solution' : `${k} solutions`}, ${k === 1 ? '' : 'sans ordre de préférence, '}pour comparer la terre et les murs seulement. Touchez une carte pour la voir.${still}`
         : n.plot.high - n.plot.low < FLAT ? 'Terrain presque plat : rien à proposer.' : 'Aucun volume ne pose sur le sol fini, dans la parcelle.';
       // The drawing may have changed meanwhile: `refresh` takes old answers away.
       o.redraw();
@@ -80,10 +115,12 @@ export function createOffer(o: OfferHost) {
     timer = window.setTimeout(go);
   }
 
+  const change = (s: Solution) => ({ ...atLevel(model.settled, s.level), ...(s.blocks && { blocks: s.blocks }) });
   function show(s: Solution): void {
     if (shown === s) return back();
+    if (stale()) return o.redraw();
     o.wear(s.steps ? s.rules : null);
-    if (!model.preview(atLevel(model.settled, s.level))) {
+    if (!model.preview(change(s))) {
       shown = null;
       o.wear(null); said.textContent = model.why();
       return o.redraw();
@@ -95,14 +132,16 @@ export function createOffer(o: OfferHost) {
   function keep(): void {
     const s = shown;
     if (!s || !live()) return draw();
+    if (stale()) return o.redraw();
     const card = pressed();
     shown = null;
     const freed = o.fix();
-    const done = model.edit(atLevel(model.settled, s.level));
-    // The other cards were worked out for banks in one piece.
-    if (done && s.steps) { found = null; o.adopt(s.steps); }
+    const done = model.preview(null) && model.edit(change(s));
+    // The other cards were worked out for banks in one piece, or for the place it left.
+    if (done && (s.steps || s.blocks)) found = null;
+    if (done && s.steps) o.adopt(s.steps);
     said.textContent = !done ? model.why()
-      : `Solution gardée.${freed ? ' Le niveau est maintenant fixe : il ne suit plus le bâtiment.' : ''} « Annuler » remet la hauteur d’avant${s.steps ? ' ; les paliers se règlent et s’enlèvent plus haut, dans « Talus »' : ''}.`;
+      : `Solution gardée.${freed ? ' Le niveau est maintenant fixe : il ne suit plus le bâtiment.' : ''} « Annuler » remet ${s.blocks ? 'la place et ' : ''}la hauteur d’avant${s.steps ? ' ; les paliers se règlent et s’enlèvent plus haut, dans « Talus »' : ''}.`;
     o.redraw();
     (card?.isConnected ? card : start).focus();
   }
@@ -123,6 +162,7 @@ export function createOffer(o: OfferHost) {
         const [wall, own] = [held(g.walls, 'Mur en limite'), held(g.against, 'Terre tenue par le bâtiment')];
         return { s: x, due, gap, root: el('button', { class: 'tr-card', type: 'button', onclick: () => show(x) },
           el('strong', {}, x.aims.map((a) => NAMES[a][0]).join(' · ')), el('span', { class: 'muted' }, `${x.aims.map((a) => NAMES[a][1]).join('. ')}.${x.steps ? ` Talus de ${m(x.steps.high)} m, plats de ${m(x.steps.flat)} m.` : ''}`),
+          x.move ? el('span', {}, `Le bâtiment ${told(x.move)}. Polis ne vérifie pas les reculs du PLU : à contrôler à cette place.`) : null,
           el('span', { class: 'mono' }, `${m(x.level, 2)} m `, gap),
           el('span', { class: 'mono' }, `− ${cubic(g.dug)} · + ${cubic(g.brought)}`),
           wall, more ? el('span', {}, 'Plus de mur en limite qu’avec des talus d’un seul tenant') : null, own, wall || own ? null : el('span', {}, 'Aucun mur en limite'), due) };
@@ -139,8 +179,8 @@ export function createOffer(o: OfferHost) {
       c.due.textContent = `${due} point${due > 1 ? 's' : ''} à justifier · ${soil ? `sol : ${SOILS[soil].name.toLowerCase()}` : 'sol inconnu, talus non jugés'}`;
     }
     act.hidden = !shown;
-    // Not `disabled`: the keyboard would lose its place.
-    start.setAttribute('aria-disabled', String(searching));
+    const label = searching ? (stops < Infinity ? 'Arrêter la recherche' : 'Recherche…') : 'Proposer des solutions';
+    if (start.textContent !== label) start.textContent = label;
   }
 
   return {
@@ -149,11 +189,16 @@ export function createOffer(o: OfferHost) {
     refresh(on: boolean): void {
       const n = on ? o.now() : null;
       if (shown && !live()) {
+        // Drawn on where it was shown: the model kept that place (`Model.preview`).
+        const kept = shown.blocks && found && model.settled.blocks !== found.blocks;
         shown = null;
         o.wear(null);
-        said.textContent = 'Niveau d’avant remis.';
+        if (kept) {
+          found = null;
+          said.textContent = 'Solution gardée : vous avez dessiné dessus. « Annuler » revient en arrière pas à pas.';
+        } else said.textContent = 'Niveau d’avant remis.';
       }
-      const old = found && (!n || found.blocks !== model.settled.blocks || found.plot !== n.plot || found.rules !== n.rules);
+      const old = stale();
       if (old && shown) {
         shown = null;
         o.wear(null);

@@ -1,6 +1,6 @@
 # Intelligent terracing: plan
 
-*29 December 2026. **Steps A and B are built** (reviewed, corrected), the rest is a plan. It extends the [adaptive ground](./adaptive-ground-plan.md) and uses the limits of the [earthworks rules](./earthworks-rules-plan.md), whose step 1 is built.*
+*29 December 2026. **Steps A, B and C are built** (reviewed, corrected), step D is a plan. It extends the [adaptive ground](./adaptive-ground-plan.md) and uses the limits of the [earthworks rules](./earthworks-rules-plan.md), whose step 1 is built.*
 
 **Goal.** Today the student chooses a level and Polis shows what it costs. The tool turns this round: Polis tries many solutions, keeps the few that differ, and says why each is worth looking at. The student chooses.
 **What it will not do:** give a score, call one solution « the best », or move anything without being asked.
@@ -20,7 +20,8 @@ A button in « Terrain », once « Terrasser » and a soil are chosen. Three car
 - Touching a card **shows** it in the 3D view; « Garder » applies it, one step to undo. Leaving without keeping puts everything back.
 - With an unknown soil the cards still come, marked « sol inconnu ».
 
-**What may change.** The level alone, at first. As an option, ticked by the student: « Le bâtiment peut glisser » up to 3 m, and « peut tourner » along the slope. A solution that leaves the parcel, or meets another volume, is dropped.
+**What may change.** The level, always. As options, ticked by the student: « Le bâtiment peut glisser » (3 m at most) and « peut tourner » (15° at most). They add two cards at most, « moins de terre » and « moins de mur », both with as much earth dug as brought, and none when moving gains next to nothing.
+The whole drawing moves as one piece, so its volumes never meet. A place that leaves the parcel, or covers more of an existing building that stays, is dropped.
 Polis does not check the setbacks of the PLU here: a card whose building has moved says so.
 
 ## 2. Terraces (« en paliers »)
@@ -41,7 +42,7 @@ Each volume on its own platform, following the slope. The method is already writ
 - Every solution is worked out with the function that draws the ground today: what a card says is what will be drawn.
 - About 7 ms each, measured on a parcel in Montmartre, once the distances to the building are kept from one level to the next (46 ms without). Level alone: some 50 tries, 0.4 s.
 - Levels are tried on the ground the building touches, and farther only while the best is at an end.
-- A solution that is shown is a preview of the model (`Model.preview`): never saved, never undoable, and taken back by any other change, by a finger on a volume, by leaving the page or by an export. With sliding and turning: some 300 tries, 2 s, in small pieces so that the hand is never blocked, with a way to stop.
+- A solution that is shown is a preview of the model (`Model.preview`): never saved, never undoable, and taken back by any other change, by leaving the page or by an export. One exception: a building shown at another place and then drawn on stays there, as a step of its own, since the hand worked from what it saw. With sliding and turning: 80 places at most, 0.6 s on the same parcel (3.6 s on a busy computer), in small pieces so that the hand is not blocked, with « Arrêter la recherche ». Places are compared on cells of one metre; what a card says is worked out on the real ones. The search goes step by step around the best place so far: a better one may exist, and the cards never say « best ».
 - « Équilibré » is found by halving: brought minus dug never decreases as the level rises.
 - No artificial intelligence: a search anyone can check, the same answer each time. The chat may explain the cards later, with the figures Polis gives it.
 

@@ -13,7 +13,8 @@ import { MAX_TEXT, NAME_MAX, readVariants, variantsSlot, type Variants } from '.
 /** Words when it cannot be done, else null. */
 type Done = string | null;
 const did = (m: Model, patch: Partial<Project>, pick = true): Done => {
-  if (!m.edit(patch)) return m.why();
+  // Worked out from what is kept: a solution only shown (terrain/offer.ts) has no part in it.
+  if (!m.preview(null) || !m.edit(patch)) return m.why();
   if (pick) m.select(null); // the same number is another volume there
   return null;
 };

@@ -235,10 +235,13 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** Roofs around as measured by IGN, for the sun map only; null until received, or where there are none. */
   let survey: Survey | null = null;
 
+  /** Existing buildings that stay beside the project. */
+  const staying = (): Pt[][] => (seen?.neighbours ?? []).filter((b) => showExisting || !b.onParcel).map((b) => b.ring);
   /** The ground answers to the building (a trial, on unless switched off in Réglages). */
   const terrain = createTerrain({
     parcelId: dossier.parcel.id, model, land, view: sceneBox, ground: () => site?.ground ?? null,
     changed: () => { plantLayer.update(); scene.update(); cut.refresh(); compare.refresh(); groundChanged(); },
+    kept: staying,
     risks: () => loadRisks(dossier.parcel.id, { frame, lon, lat, parcel: polygons(dossier.parcel.geometry, frame), codeInsee: dossier.parcel.codeInsee ?? null }),
     look({ p, z }) {
       if (views.dataset.mode === 'plan') modes[1].click();
@@ -260,7 +263,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
 
   // Trees planted by the student (plant.ts): in every style of the 3D view, on IGN's ground.
   const plantLayer = createPlantLayer(scene.stage, model, (mine) => terrain.ground(mine));
-  planterOf(model).setSite({ land, ground: () => terrain.ground(), buildings: () => (seen?.neighbours ?? []).filter((b) => showExisting || !b.onParcel).map((b) => b.ring) });
+  planterOf(model).setSite({ land, ground: () => terrain.ground(), buildings: staying });
 
   // --- panel -----------------------------------------------------------------
   let day = today();

@@ -20,6 +20,7 @@
 .tr-pin[hidden] { display: none; }
 .tr-offer { margin: var(--sp-12) 0; }
 .tr-offer[hidden] { display: none; }
+.tr-may { display: flex; align-items: center; gap: var(--sp-8); min-height: 32px; }
 .tr-cards { display: grid; gap: var(--sp-8); }
 .tr-card { display: grid; gap: var(--sp-4); width: 100%; min-height: 44px; padding: var(--sp-10) var(--sp-12); text-align: left; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline-2); border-radius: var(--r-card); cursor: pointer; }
 .tr-card:hover { background: var(--surface-2); border-color: var(--faint); }

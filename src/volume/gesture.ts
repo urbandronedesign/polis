@@ -73,8 +73,9 @@ export function createGestures(model: Model, onSay: (live: Live | null) => void)
       const ids = idsOf(ctx.pick);
       if (ids.some((i) => model.isHeld(i))) return false;
       const aim: Aim = { value: op.kind === 'sx' || op.kind === 'sy' ? { v: 1, w: 0 } : ZERO };
+      const letGo = [...withCarried(ctx.blocks, ids)].map((i) => model.hold(i, finger));
       now = {
-        before: model.settled, mine: ownChange(ctx.blocks), letGo: [...withCarried(ctx.blocks, ids)].map((i) => model.hold(i, finger)), mixed: false, done: false,
+        before: model.project, mine: ownChange(ctx.blocks), letGo, mixed: false, done: false,
         live: { op, ctx, aim, copy: false, said: { text: '', copy: false } },
       };
       return true;

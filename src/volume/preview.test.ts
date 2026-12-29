@@ -45,6 +45,43 @@ describe('a change that is only shown', () => {
     m.undo();
     expect(m.project).toBe(start);
   });
+  it('volumes shown elsewhere and drawn on stay there, in one piece, a step apart', () => {
+    const two: Project = { ...start, blocks: [start.blocks[0], { ...start.blocks[0], id: 2, outline: box(20) }] };
+    const east = (p: Project) => p.blocks.map((b) => ({ ...b, outline: b.outline.map(([x, y]): Pt => [x + 3, y]) }));
+    const at = (p: Project) => [p.baseZ, ...p.blocks.map((b) => b.outline[0][0])];
+    const m = createModel(two);
+    const see = () => expect(m.preview({ ...atLevel(m.settled, 101), blocks: east(two) })).toBe(true);
+    // A floor added.
+    see();
+    m.edit({ blocks: m.project.blocks.map((b, i) => (i ? b : { ...b, levels: 3 })) });
+    expect(at(m.project)).toEqual([101, 3, 23]);
+    m.undo();
+    expect([at(m.project), m.project.blocks[0].levels]).toEqual([[101, 3, 23], 2]);
+    m.undo();
+    expect(m.project).toBe(two);
+    // One of them pulled: read, held, moved.
+    see();
+    const read = m.project.blocks;
+    const letGo = m.hold(1);
+    expect(m.preview(null)).toBe(false);
+    m.drag({ blocks: read.map((b, i) => (i ? b : { ...b, outline: box(5) })) });
+    m.endDrag();
+    letGo();
+    expect(at(m.project)).toEqual([101, 5, 23]);
+    m.undo();
+    m.undo();
+    expect(m.project).toBe(two);
+    // Only touched, or another thing changed: nothing is kept.
+    see();
+    m.hold(1)();
+    expect(m.settled).toBe(two);
+    m.edit({ hidden: ['a'] });
+    expect(at(m.project)).toEqual([100, 0, 20]);
+    see();
+    expect(duplicate(m)).toBeNull();
+    expect(at(m.project)).toEqual([100, 0, 20]);
+    expect(m.project.variants!.other).toBe(two.blocks);
+  });
   it('stays out of the other variant', () => {
     const m = createModel(start);
     duplicate(m);
