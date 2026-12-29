@@ -11,7 +11,7 @@ import type { V3, ViewEngine } from '../views/engine';
 export interface Eye { at: V3; /** The way the façade looks. */ n: [number, number]; /** On a wall of the project, which may have moved since. */ own: boolean }
 export interface Station { name: string; eyes: Eye[] }
 /** A crown as the rays know it (simulation/bvh.ts): an egg around `c`. */
-export interface Target { at: Pt; c: V3; r: number; half: number; /** Stands where the project is drawn: gone with it. */ gone: boolean }
+export interface Target { at: Pt; c: V3; /** The same beside the project, when the earth is moved under it. */ later?: V3; r: number; half: number; /** Stands where the project is drawn: gone with it. */ gone: boolean }
 export interface FloorSeen {
   name: string;
   /** Points of the façade that have a view. 0: a blind wall. */
@@ -69,17 +69,19 @@ export function seesTree(engine: ViewEngine, e: Eye, t: Target, leaf: boolean, p
     leaves.pass = 1;
     crownsBefore(w.crowns, x, y, z, dx, dy, dz, far, leaf);
     crownsBefore(project ? w.ownTrees : w.oldTrees, x, y, z, dx, dy, dz, far, leaf);
-    if (leaves.pass < CLEAR || groundAhead(w, x, y, z, dx, dy, dz, far) < far - 0.01) continue;
+    if (leaves.pass < CLEAR || groundAhead(w, x, y, z, dx, dy, dz, far, project) < far - 0.01) continue;
     good++;
   }
   return good >= ENOUGH;
 }
 
+export const beside = (t: Target, project: boolean): Target => (project && t.later ? { ...t, c: t.later } : t);
+
 export async function seenFrom(engine: ViewEngine, s: Station, targets: Target[], leaf: boolean, project: boolean, breathe: Breath): Promise<FloorSeen> {
   const eyes = s.eyes.filter((e) => !engine.refuse({ id: 0, eye: e.at, n: e.own ? e.n : null, leaf, project }));
   const [from, near, eye] = [new Float32Array(targets.length).fill(NaN), new Float32Array(targets.length).fill(Infinity), new Int16Array(targets.length).fill(-1)];
   for (let i = 0; i < targets.length; i++) {
-    const t = targets[i];
+    const t = beside(targets[i], project);
     if (project && t.gone) continue;
     // Nearest first: the first that sees it gives the distance.
     const list = eyes.map((e, k) => ({ e, k, d: Math.hypot(t.at[0] - e.at[0], t.at[1] - e.at[1]) })).filter((q) => q.d <= FAR).sort((a, b) => a.d - b.d);

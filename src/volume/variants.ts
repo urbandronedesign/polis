@@ -27,9 +27,9 @@ export function duplicate(m: Model): Done {
   return tooBig(p.blocks) ?? did(m, { variants: { on: 1, names: ['Variante A', 'Variante B'], other: p.blocks } });
 }
 export function show(m: Model, i: 0 | 1): Done {
-  const { variants: v, blocks } = m.project;
+  const { variants: v, blocks, baseZ } = m.project;
   if (!v || v.on === i) return null;
-  return tooBig(blocks) ?? did(m, { blocks: v.other, variants: { ...v, on: i, other: blocks } });
+  return tooBig(blocks) ?? did(m, { blocks: v.other, baseZ: v.z ?? baseZ, variants: { ...v, on: i, other: blocks, ...(v.z === undefined ? {} : { z: baseZ }) } });
 }
 export function rename(m: Model, i: 0 | 1, name: string): Done {
   const v = m.project.variants;
@@ -42,7 +42,7 @@ export function rename(m: Model, i: 0 | 1, name: string): Done {
 export function drop(m: Model, i: 0 | 1): Done {
   const v = m.project.variants;
   if (!v) return null;
-  return did(m, v.on === i ? { blocks: v.other, variants: undefined } : { variants: undefined }, v.on === i);
+  return did(m, v.on === i ? { blocks: v.other, baseZ: v.z ?? m.project.baseZ, variants: undefined } : { variants: undefined }, v.on === i);
 }
 /** Volumes of A and of B. */
 export const both = (p: Project): [Block[], Block[]] | null => (p.variants ? (p.variants.on ? [p.variants.other, p.blocks] : [p.blocks, p.variants.other]) : null);
@@ -114,7 +114,7 @@ export function variantsSection(model: Model, o: { compare(): void; /** Before a
       el('div', { class: 'actions' },
         el('button', { class: 'btn primary', type: 'button', onclick: () => { say(null); o.compare(); } }, 'Comparer'),
         deliberate(el('button', { class: 'btn', type: 'button', disabled: held }, `Supprimer ${'AB'[v.on]}`), `Supprimer « ${v.names[v.on]} » et garder l’autre`, () => say(drop(model, v.on), 'Variante supprimée. « Annuler » la remet.'))),
-      el('p', { class: 'srcline' }, 'Les mesures, le plan, la coupe et les exports sont ceux de la variante affichée. Sol fini et bâtiments enlevés sont communs aux deux. Les règles confirmées sont celles de la parcelle.'));
+      el('p', { class: 'srcline' }, `Les mesures, le plan, la coupe et les exports sont ceux de la variante affichée. ${v.z === undefined ? 'Sol fini et bâtiments enlevés sont communs aux deux.' : 'Chacune a son sol fini ; les bâtiments enlevés sont communs aux deux.'} Les règles confirmées sont celles de la parcelle.`));
   }
   const unhear = model.subscribe(draw);
   draw();

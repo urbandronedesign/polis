@@ -1,6 +1,7 @@
 /** Two calculations of the same places under two assumptions: which class each gives, and where the class is another. Pure. */
 
 import type { Cells } from '../facades/cells';
+import type { SentLayer } from '../../simulation/worker';
 import type { Receivers } from '../../simulation/receivers';
 import { classIn, type Scale } from '../../simulation/classes';
 
@@ -17,6 +18,8 @@ export interface Surface {
   id: string;
   /** One of the two: a grid on the ground, or the cells of walls. */
   ground?: Receivers;
+  /** The same cells beside the project, once the earth is moved. */
+  moved?: SentLayer['moved'];
   walls?: Cells;
   /** Null: this surface is not there in that state. */
   states: Record<State, Twice | null>;

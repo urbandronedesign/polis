@@ -5,7 +5,7 @@ import { floorsOf } from '../../volume/blocks';
 import { signedArea, type Pt } from '../../volume/frame';
 import type { Tree } from '../../volume/maquette';
 import { inside } from '../../volume/shape';
-import { groundAt } from '../../volume/site3d';
+import { groundAt, type Ground } from '../../volume/site3d';
 import { slices, topOf } from '../facades/cells';
 import type { SiteState } from '../facades/site';
 import type { Band } from '../facades/world';
@@ -26,9 +26,9 @@ export const sized = (trees: Tree[]): Tree[] => trees.filter((t) => t.crown && t
 export function targetsOf(woods: Tree[], n: SiteState, parcel: Pt[]): Target[] {
   const under = [...n.blocks.map((b) => b.outline), ...n.models.map((m) => m.rings[0])];
   return woods.map((t) => {
-    const z = n.site?.ground ? groundAt(n.site.ground, t.at) : n.baseZ;
     const half = t.height * 0.36;
-    return { at: t.at, c: [t.at[0], t.at[1], z + t.height - half], r: t.crown!.radius, half, gone: inside(t.at, parcel) && under.some((r) => inside(t.at, r)) };
+    const over = (g: Ground | null | undefined): Target['c'] => [t.at[0], t.at[1], (g ? groundAt(g, t.at) : n.baseZ) + t.height - half];
+    return { at: t.at, c: over(n.site?.ground), ...(n.finished ? { later: over(n.finished) } : {}), r: t.crown!.radius, half, gone: inside(t.at, parcel) && under.some((r) => inside(t.at, r)) };
   });
 }
 

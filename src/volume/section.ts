@@ -6,6 +6,7 @@ import { profile } from './pitch';
 import type { Solid } from './shade';
 import { sliceRoof } from './lod2';
 import { groundAt, HALF, type Ground } from './site3d';
+import { finishedAt, type Finished } from './terrain/grade';
 
 /** From A (left) to B (right). One looks to the left of the way from A to B: swapping them turns round. */
 export interface Cut { a: Pt; b: Pt }
@@ -70,16 +71,31 @@ export function outlines(list: Slice[]): { from: number; to: number; z0: number;
   return out;
 }
 
-/** `range`: the stretch wanted, in metres from A. Ground every metre, or flat at the project's floor when unknown. */
-export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], project: Project, ground: Ground | null) {
+/** Altitude of a line of ground at its point nearest to `t`. */
+export function nearestOn(earth: Pt[], t: number): number {
+  let [lo, hi] = [0, earth.length - 1];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (earth[m][0] <= t) lo = m; else hi = m; }
+  return earth[t - earth[lo][0] < earth[hi][0] - t ? lo : hi][1];
+}
+
+/**
+ * `range`: the stretch wanted, in metres from A. Ground every metre, or flat at the project's floor when unknown.
+ * `finished`: the ground is then the finished one, and `natural` what it was, at the same distances.
+ */
+export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], project: Project, ground: Ground | null, finished: Finished | null = null) {
   const { u, at } = axes(cut);
-  const steps = Math.max(1, Math.ceil(range[1] - range[0]));
-  const earth = Array.from({ length: steps + 1 }, (_, i): Pt => {
-    const t = range[0] + ((range[1] - range[0]) * i) / steps;
-    return [t, ground ? groundAt(ground, at(t)) : project.baseZ];
-  });
+  const steps = Math.max(1, Math.ceil((range[1] - range[0]) * (finished ? 4 : 1)));
+  const ts = Array.from({ length: steps + 1 }, (_, i) => range[0] + ((range[1] - range[0]) * i) / steps);
+  if (finished) {
+    // Both sides of the limit: a retaining wall is upright.
+    ts.push(...crossings(finished.plot.land, cut.a, u).flat().flatMap((t) => [t - 0.005, t + 0.005]).filter((t) => t > range[0] && t < range[1]));
+    ts.sort((a, b) => a - b);
+  }
+  const line = (z: (p: Pt) => number) => ts.map((t): Pt => [t, z(at(t))]);
+  const natural = line((p) => (ground ? groundAt(ground, p) : project.baseZ));
   return {
-    earth,
+    earth: finished ? line((p) => finishedAt(finished, p)) : natural,
+    natural: finished ? natural : null,
     neighbours: clip(solids.filter((s) => s.top > s.base).flatMap((s): Slice[] => (s.roof
       ? sliceRoof(s.roof, cut).map((r) => ({ from: r.from, to: r.to, z0: s.base, z1: Math.max(r.za, r.zb), za: r.za, zb: r.zb, of: s }))
       : crossings(s.rings, cut.a, u).map(([from, to]) => ({ from, to, z0: s.base, z1: s.top, of: s })))), range),

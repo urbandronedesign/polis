@@ -22,7 +22,8 @@ import { plantMeshes } from '../volume/plant-geo';
 import { planterOf } from '../volume/plant-tool';
 import { createLayer, type Layer } from './layer';
 import { keep } from '../data/keep';
-import { groundAt, type Site3D } from '../volume/site3d';
+import { earthKey } from '../simulation/earth';
+import { groundAt, type Ground, type Site3D } from '../volume/site3d';
 import { FRESH, MAX_MARGIN, areasOf, cornersOf, createHistory, cutKey, hasBuildings, startMargin, startOutlines, storedCut, type Cut, type Outline } from './cut';
 import { createCutEditor, type CutEditor } from './cutEditor';
 import { geoidHeight } from './geoid';
@@ -41,6 +42,8 @@ export interface RealisticInput {
   enclaves: Pt[][];
   /** Buildings and ground around (IGN), once received. */
   site: Promise<Site3D>;
+  /** The ground the project stands on: finished where the earth is moved, else IGN's. */
+  ground?(): Ground | null;
   /** A point of the street side, when known: the view opens from there. */
   street?: Pt;
   /** Along the street, for the gizmo's axes (open data, never the tiles). */
@@ -212,21 +215,27 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     redo.disabled = !steps.canRedo();
     facts.textContent = `H ${heightOf(p).toFixed(2).replace('.', ',')} m · planchers ${floorAreaOf(p).toFixed(0)} m²`;
     if (!kept || closed || n === null) return;
-    if (p.baseZ !== seen.baseZ) return draw();
+    if (p.baseZ !== seen.baseZ) return draw(true);
     layer?.setVolumes(showVolume ? p.blocks : [], model.selected);
     drawTrees();
     tools?.refresh();
+    // The plain ground is long to draw: ten times a second at most.
+    if (soil() !== laid) later();
   }
+  let laid: Ground | null = null;
+  let settling = 0;
+  const later = () => { settling ||= window.setTimeout(() => { settling = 0; drawCut(); }, 100); };
 
-  /** The student's trees, on IGN's ground, never on Google's. In leaf: this view has no date. */
+  /** The student's trees, on IGN's ground or the finished one, never on Google's. In leaf: this view has no date. */
   let grown = '';
   function drawTrees(): void {
     const p = model.project;
     const list = showVolume ? planterOf(model).trees() : [];
-    const key = JSON.stringify([!!site?.ground, p.baseZ, list.map((t) => [t.at, t.height, t.crown?.radius, t.record?.shape])]);
+    const g = soil();
+    const key = JSON.stringify([!!g, earthKey(g), p.baseZ, list.map((t) => [t.at, t.height, t.crown?.radius, t.record?.shape])]);
     if (!layer || key === grown) return;
     grown = key;
-    layer.setTrees(() => (list.length ? plantMeshes(list, site?.ground ?? null, model.project.baseZ, false) : null));
+    layer.setTrees(() => (list.length ? plantMeshes(list, g, model.project.baseZ, false) : null));
   }
 
   /** Keeps only what is near the parcel: Cesium does not download what lies wholly outside. */
@@ -260,7 +269,8 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     viewer.scene.requestRender();
   }
 
-  function draw(): void {
+  /** `moving`: only the level of the building changed, while a hand may be on it. */
+  function draw(moving = false): void {
     if (!kept || closed) return;
     const { C, viewer } = kept;
     seen = { baseZ: model.project.baseZ };
@@ -279,13 +289,14 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       }
     }
     drawVolume();
-    drawCut();
+    if (moving) later(); else drawCut();
     viewer.scene.requestRender();
   }
 
   // --- the cut -----------------------------------------------------------------
   /** Metres above the lowest floor, from IGN's ground; flat until it is received. */
-  const height = (p: Pt) => (site?.ground ? groundAt(site.ground, p) - model.project.baseZ : 0);
+  const soil = (): Ground | null => input.ground?.() ?? site?.ground ?? null;
+  const height = (p: Pt) => { const g = soil(); return g ? groundAt(g, p) - model.project.baseZ : 0; };
 
   let computed: { key: string; list: Outline[] } | null = null;
   function outlines(): Outline[] {
@@ -304,6 +315,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     if (!kept || closed) return;
     const { C, viewer, tiles } = kept;
     const able = C.ClippingPolygonCollection.isSupported(viewer.scene);
+    laid = soil();
     const areas = cut.value.on && able ? areasOf(outlines()) : [];
     if (n !== null) layer?.setGround(areas, height);
     const key = JSON.stringify(areas);
@@ -513,6 +525,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     editor?.dispose(); // ends a drag, so that it is saved
     if (queued) saveCut();
     closed = true;
+    clearTimeout(settling);
     following();
     stop();
     unhear();

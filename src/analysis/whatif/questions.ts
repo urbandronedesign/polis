@@ -13,7 +13,7 @@ import { scaleOf, type Scale } from '../../simulation/classes';
 import { READ_WITHIN, type Job, type Surroundings } from '../../simulation/engine';
 import { groundReceivers } from '../../simulation/receivers';
 import type { SimTree } from '../../simulation/shapes';
-import type { Neighbour } from '../../volume/site3d';
+import type { Ground, Neighbour } from '../../volume/site3d';
 import type { Answer, Surface } from './compare';
 import { onGround, onWalls, stopped, windTwice, type GroundStep, type Share } from './run';
 
@@ -69,12 +69,12 @@ function groundStep(o: Options, n: SiteState, trees: SimTree[], job: Omit<Job, '
   const d = drawnOf(o, n, trees);
   const bare = (list: { tri: Float32Array }[]) => list.map((s) => ({ tri: s.tri, read: false }));
   const site: Surroundings = { ...a, solids: bare(a.solids), existing: bare(a.existing), horizon: null };
-  return { site, project: { solids: bare(d.solids), trees: d.trees, treesBefore: d.treesBefore }, job };
+  return { site, project: { solids: bare(d.solids), trees: d.trees, treesBefore: d.treesBefore, finished: d.finished }, job };
 }
 async function groundAnswer(steps: [GroundStep, GroundStep], m: Measure, project: boolean, signal: AbortSignal, share: Share): Promise<Answer> {
   const { cells, a, b } = await onGround(steps, signal, share);
   const sol: Surface = {
-    id: 'sol', ground: cells,
+    id: 'sol', ground: cells, moved: a.moved,
     states: { avec: project ? { a: a.values, b: b.values } : null, actuel: a.current && b.current ? { a: a.current, b: b.current } : { a: a.values, b: b.values } },
   };
   return { surfaces: [sol], scale: scaleFor(m), least: leastFor(m) };
@@ -178,7 +178,9 @@ async function wind(n: SiteState, winds: [number, number], signal: AbortSignal, 
   const { n: side, step } = x.actuel;
   const h = step / 2;
   // The points of the wind's map, seen as squares: same order, south first.
-  const cells = groundReceivers({ x0: -SHOWN - h, y0: -SHOWN - h, x1: -SHOWN - h + side * step, y1: -SHOWN - h + side * step }, n.site!.ground, n.baseZ, step);
+  const over = (g: Ground | null) => groundReceivers({ x0: -SHOWN - h, y0: -SHOWN - h, x1: -SHOWN - h + side * step, y1: -SHOWN - h + side * step }, g, n.baseZ, step);
+  const cells = over(n.site!.ground);
+  const later = n.finished ? over(n.finished) : null;
   if (cells.w !== side || cells.h !== side || y.actuel.n !== side) throw new Error('les deux grilles ne se superposent pas');
   const names = winds.map((k) => SECTORS[k]);
   return {
@@ -186,7 +188,7 @@ async function wind(n: SiteState, winds: [number, number], signal: AbortSignal, 
     answer: {
       scale: WIND, least: CHANGE,
       surfaces: [{
-        id: 'sol', ground: cells,
+        id: 'sol', ground: cells, moved: later && { pos: later.pos, nrm: later.nrm, position: later.mesh.position },
         states: {
           actuel: { a: x.actuel.ratio, b: y.actuel.ratio, blindA: x.actuel.blind, blindB: y.actuel.blind },
           avec: x.projet && y.projet ? { a: x.projet.ratio, b: y.projet.ratio, blindA: x.projet.blind, blindB: y.projet.blind } : null,

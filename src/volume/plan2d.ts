@@ -9,7 +9,7 @@ import { togglePick } from './commands';
 import { idsOf } from './ops';
 import { testLevels, type Model } from './model';
 import type { Pt } from './frame';
-import type { Site3D } from './site3d';
+import type { Ground, Site3D } from './site3d';
 import type { SunGrid } from './sunhours';
 import { modelLayers, projectLayers, type DrawnModel, shadeGroup, siteLayers } from './drawings';
 import type { Decor, Tree } from './maquette';
@@ -28,6 +28,8 @@ export interface PlanData {
   /** Every ring of it: its other parts, and other people's land inside. */
   land?: Pt[][];
   site: Site3D | null;
+  /** The ground shadows fall on: the finished one where the project stands on it. */
+  soil?(): Ground | null;
   filets: { line: Pt[]; name: string }[];
   /** « Plusieurs » is on: a volume touched is added to those picked. */
   many?(): boolean;
@@ -83,10 +85,11 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   let brought: ReturnType<typeof modelLayers> | null = null;
   /** The sun map needs the plain plan: two readings of the ground would mix. */
   const artOn = () => !!look && !map;
+  const soil = (): Ground | null => data.soil?.() ?? data.site?.ground ?? null;
   const pen = (mm: number) => String(+(mm * 3.2).toFixed(2));
   function drawArt(): void {
     if (!artOn() || !still || !brought) return art.replaceChildren();
-    const p = projectLayers(model.project, look!.solids, data.site?.ground ?? null, look!.sun, pen);
+    const p = projectLayers(model.project, look!.solids, soil(), look!.sun, pen);
     art.innerHTML = still.base + shadeGroup(still.ground + p.ground + brought.ground) + still.roofs + still.ridges + shadeGroup(still.roofShade + p.roofShade + brought.roofShade) + brought.body + p.body;
   }
   const placeArt = () => { for (const g of [art, woods]) g.setAttribute('transform', `matrix(${scale} 0 0 ${-scale} ${X([0, 0])} ${Y([0, 0])})`); };
@@ -563,9 +566,9 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     /** Plan masse look; null for the plain plan. */
     setArt(next: PlanArt | null) {
       look = next;
-      still = next && siteLayers(next.solids, next.decor, next.trees, data.site?.ground ?? null, next.sun, pen, true, { dot: 0, winter: next.winter });
+      still = next && siteLayers(next.solids, next.decor, next.trees, soil(), next.sun, pen, true, { dot: 0, winter: next.winter });
       woodsAt = -1;
-      brought = next && modelLayers(next.models, next.solids, data.site?.ground ?? null, next.sun, pen);
+      brought = next && modelLayers(next.models, next.solids, soil(), next.sun, pen);
       drawArt();
       drawBack();
       drawFront();

@@ -81,18 +81,21 @@ export function crownsBefore(c: Crowns, ox: number, oy: number, oz: number, dx: 
   }
 }
 
-/** Distance to the terrain, or `far`. */
-export function groundAhead(w: World, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number): number {
+/** Distance to the terrain, or `far`. `project`: as it is beside the project. */
+export function groundAhead(w: World, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number, project = false): number {
   const flat = Math.sqrt(dx * dx + dy * dy);
   if (!w.site.ground) { const t = dz < -1e-9 ? (w.site.flatZ - oz) / dz : Infinity; return t > 0 ? Math.min(t, far) : far; }
-  if (flat < 1e-6) { if (dz > 0) return far; const t = oz - w.groundZ([ox, oy]); return t > 0 ? Math.min(far, t) : far; }
+  if (flat < 1e-6) { if (dz > 0) return far; const t = oz - w.groundZ([ox, oy], project); return t > 0 ? Math.min(far, t) : far; }
   if (dz > 0 && oz > w.top) return far;
-  let [t0, over] = [0, oz - w.groundZ([ox, oy])];
-  for (let t = 1 / flat; t0 < far; t += (t * flat < 40 ? 1 : 2.5) / flat) {
+  let [t0, over] = [0, oz - w.groundZ([ox, oy], project)];
+  // Banks and retaining walls are thin: shorter strides where the earth is moved.
+  const fine = project && w.worked;
+  const near = (t: number) => fine && fine.on(ox + dx * t, oy + dy * t);
+  for (let t = (fine ? 0.5 : 1) / flat; t0 < far; t += (near(t) ? 0.5 : t * flat < 40 ? 1 : 2.5) / flat) {
     const at = Math.min(t, far);
     const up = oz + dz * at;
     if (dz >= 0 && up > w.top) return far;
-    const h = up - w.groundZ([ox + dx * at, oy + dy * at]);
+    const h = up - w.groundZ([ox + dx * at, oy + dy * at], project);
     if (h <= 0) return over <= 0 ? at : t0 + ((at - t0) * over) / (over - h);
     [t0, over] = [at, h];
   }

@@ -174,6 +174,14 @@ export const boxAround = (p: Pt[], m: number): Box => ({
   x0: Math.min(...p.map((q) => q[0])) - m, y0: Math.min(...p.map((q) => q[1])) - m, x1: Math.max(...p.map((q) => q[0])) + m, y1: Math.max(...p.map((q) => q[1])) + m,
 });
 
+/** Which way the ground faces, over 5 m: the terrain has one altitude every 2.5 m. */
+export function slopeAt(g: Ground | null, x: number, y: number): [number, number, number] {
+  if (!g) return [0, 0, 1];
+  const [gx, gy] = [(groundAt(g, [x + 2.5, y]) - groundAt(g, [x - 2.5, y])) / 5, (groundAt(g, [x, y + 2.5]) - groundAt(g, [x, y - 2.5])) / 5];
+  const l = Math.hypot(gx, gy, 1);
+  return [-gx / l, -gy / l, 1 / l];
+}
+
 /** The ground around the parcel. `up`: height of the readings above it. */
 export function groundReceivers(b: Box, ground: Ground | null, flatZ: number, cell: number, up = 0.1): Receivers {
   const [w, h] = [Math.ceil((b.x1 - b.x0) / cell), Math.ceil((b.y1 - b.y0) / cell)];
@@ -185,10 +193,7 @@ export function groundReceivers(b: Box, ground: Ground | null, flatZ: number, ce
       const i = 3 * (r * w + c);
       const [x, y] = [b.x0 + (c + 0.5) * cell, b.y0 + (r + 0.5) * cell];
       pos.set([x, y, z(x, y) + up], i);
-      // Slope over 5 m: the terrain has one altitude every 2.5 m.
-      const [gx, gy] = [(z(x + 2.5, y) - z(x - 2.5, y)) / 5, (z(x, y + 2.5) - z(x, y - 2.5)) / 5];
-      const l = Math.hypot(gx, gy, 1);
-      nrm.set([-gx / l, -gy / l, 1 / l], i);
+      nrm.set(slopeAt(ground, x, y), i);
     }
   }
   const position = new Float32Array(3 * (w + 1) * (h + 1));

@@ -11,11 +11,15 @@ import { testLevels, type Model } from './model';
 import { createTools, type Mark, type ToolHooks } from './tools3d';
 import type { Pt } from './frame';
 import { idsOf } from './ops';
-import { HALF, type Site3D, type Neighbour } from './site3d';
+import { groundAt, HALF, type Site3D, type Neighbour } from './site3d';
 import { clipRing } from '../context/geo';
 import { CARD, type Tree } from './maquette';
 import { roofMesh } from './lod2';
-import { boardMesh, capMeshes, dropGroup, reachOf, reliefMesh, treeMeshes, type Woods } from './maquette-scene';
+import { solidMesh } from './forme/mesh';
+import type { Solid as Form } from './forme/solid';
+import { createEarth, drape, withoutHole } from './terrain/mesh';
+import { groundWith, onLand, type Finished, type Plot } from './terrain/grade';
+import { boardMesh, capMeshes, dropGroup, lowestOf, reachOf, reliefMesh, treeMeshes, type Woods } from './maquette-scene';
 import { axes, type Cut } from './section';
 import type { Solid } from './shade';
 import { createSoftLight } from './softlight';
@@ -117,11 +121,15 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   const dark = p0.r + p0.g + p0.b < 1;
   const mats = {
     ground: new THREE.MeshLambertMaterial({ color: colour(dark ? '--hairline-2' : '--surface-2') }),
+    /** Retaining walls: seen from both sides. */
+    retaining: new THREE.MeshLambertMaterial({ color: colour('--faint'), side: THREE.DoubleSide }),
     neighbour: new THREE.MeshLambertMaterial({ color: colour(dark ? '--faint' : '--surface') }),
     existing: new THREE.MeshLambertMaterial({ color: colour(dark ? '--muted' : '--hairline-2') }),
     neighbourRoof: new THREE.MeshLambertMaterial({ color: colour(dark ? '--faint' : '--surface') }),
     existingRoof: new THREE.MeshLambertMaterial({ color: colour(dark ? '--muted' : '--hairline-2') }),
     building: new THREE.MeshLambertMaterial({ color: colour('--accent') }),
+    /** The other volumes, while the shape of one is edited. */
+    behind: new THREE.MeshLambertMaterial({ color: colour('--accent').lerp(colour('--surface'), 0.6) }),
     picked: new THREE.MeshBasicMaterial({ color: colour('--marginal'), polygonOffset: true, polygonOffsetFactor: -2 }),
     line: new THREE.LineBasicMaterial({ color: colour('--accent') }),
     floor: new THREE.LineBasicMaterial({ color: colour('--surface') }),
@@ -139,7 +147,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   const rivals = new THREE.Group();
   rivals.visible = false;
   scene.add(rivals);
-  let rival: { blocks: Block[]; /** The project is on the right. */ right: boolean; names: [string, string] } | null = null;
+  let rival: { blocks: Block[]; /** Altitude of its lowest floor. */ z: number; /** The project is on the right. */ right: boolean; names: [string, string] } | null = null;
   const sides = new Set<(mine: boolean) => void>();
   function paintAll(): void {
     if (!rival) return renderer.render(scene, camera);
@@ -147,7 +155,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     const w = Math.floor(size.x / 2);
     renderer.setScissorTest(true);
     for (const mine of [true, false]) {
-      [project.visible, rivals.visible] = [mine, !mine];
+      [project.visible, rivals.visible, own.group.visible, theirs.group.visible] = [mine, !mine, mine, !mine];
       sides.forEach((f) => f(mine));
       const x = mine === rival.right ? size.x - w : 0;
       renderer.setViewport(x, 0, w, size.y);
@@ -155,7 +163,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       renderer.shadowMap.needsUpdate = true; // each has its own shadows
       renderer.render(scene, camera);
     }
-    [project.visible, rivals.visible] = [true, false];
+    [project.visible, rivals.visible, own.group.visible, theirs.group.visible] = [true, false, true, false];
     sides.forEach((f) => f(true));
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, size.x, size.y);
@@ -196,6 +204,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     requestAnimationFrame(() => {
       queued = false;
       if (posing) return;
+      settleGround();
       // The soft light leaves the shadows of its last direction behind.
       if (soft) renderer.shadowMap.needsUpdate = true;
       paintAll();
@@ -204,7 +213,100 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   }
   orbit.addEventListener('change', () => render());
 
+  // --- the ground that answers to the building -------------------------------
+  let coarse: { mesh: THREE.Mesh; index: THREE.BufferAttribute } | null = null;
+  let soil: { plot(): Plot | null; finished(): Finished | null; /** The same for the other variant. */ rival(): Finished | null } | null = null;
+  /** The parcel's ground for one variant: its surface, its limit, its contour lines and its trees. */
+  function createPiece() {
+    const group = new THREE.Group();
+    const lines = new THREE.Group();
+    const trees = new THREE.Group();
+    group.add(lines, trees);
+    let fine: ReturnType<typeof createEarth> | null = null;
+    let edgeOfLand: THREE.LineSegments | null = null;
+    let now: { plot: Plot; g: Finished | null } | null = null;
+    let planted = '';
+    const ground = () => (now?.g ? groundWith(now.g) : last.site?.ground ?? null);
+    return {
+      group, trees,
+      get finished() { return now?.g ?? null; },
+      tinted(on: boolean): void { fine?.tinted(on); },
+      /** `open`: the fine surface is shown; else IGN's own is there, and only the limit lies on it. */
+      lay(plot: Plot | null, g: Finished | null, open: boolean): void {
+        now = plot && { plot, g };
+        const on = open ? g?.plot ?? plot : null;
+        if (on && (fine?.plot !== on || fine.z0 !== z0)) {
+          if (fine) group.remove(fine.group);
+          fine?.dispose();
+          fine = createEarth(on, z0, mats.ground, mats.retaining);
+          (fine.group.children[0] as THREE.Mesh).renderOrder = GROUND_ORDER;
+          fine.group.children[0].children[0].renderOrder = GROUND_ORDER + 0.5;
+          group.add(fine.group);
+        }
+        if (fine) fine.group.visible = !!on;
+        if (on) { fine!.fill(g); fine!.tinted(!mapped); }
+        if (edgeOfLand) { group.remove(edgeOfLand); edgeOfLand.geometry.dispose(); }
+        edgeOfLand = plot && drape(plot, g, z0, mats.line);
+        if (edgeOfLand) group.add(edgeOfLand);
+        this.contours();
+      },
+      contours(): void {
+        dropGroup(lines);
+        const under = ground();
+        if (now && under && (card || cut)) lines.add(reliefMesh(under, z0, { land: now.plot.land, keep: 'inside' }));
+      },
+      /** Trees on the parcel stand on its ground: none is told to be cut down or saved by the earthworks. */
+      plant(list: Tree[], again: boolean): void {
+        const under = ground();
+        const key = list.map((t) => `${card!.trees.indexOf(t)}:${under ? groundAt(under, t.at).toFixed(2) : ''}`).join();
+        if (!again && key === planted) return;
+        planted = key;
+        dropGroup(trees);
+        if (list.length) trees.add(treeMeshes(list, under, z0, wood));
+      },
+      meshes: (): THREE.Mesh[] => (fine?.group.visible ? meshes(fine.group) : []),
+      dispose(): void {
+        fine?.dispose();
+        edgeOfLand?.geometry.dispose();
+        dropGroup(lines);
+        dropGroup(trees);
+      },
+    };
+  }
+  const [own, theirs] = [createPiece(), createPiece()];
+  theirs.group.visible = false;
+  scene.add(own.group, theirs.group);
+  /** What the ground on screen was drawn from. */
+  let laid: { g: Finished | null; h: Finished | null; plot: Plot | null; open: boolean; pair: boolean; z0: number } = { g: null, h: null, plot: null, open: false, pair: false, z0: 0 };
+  let stale = false;
+  let mapped = false;
+  /** Only the site with the project has a finished ground. */
+  const finishedNow = () => (absent && !rival ? null : soil?.finished() ?? null);
+  /** Once an image, however many times the drawing changed: before anything that shows the ground. */
+  function settleGround(force = false): void {
+    if (!stale && !force) return;
+    stale = false;
+    const plot = soil?.plot() ?? null;
+    const g = plot && finishedNow();
+    const h = plot && rival ? soil!.rival() : null;
+    // Opened for both halves of a comparison, or IGN's cells would stick out of one of them.
+    const open = !!plot && (!!g || !!h || !!last.site?.ground?.patches?.length);
+    const was = laid;
+    const again = force || plot !== was.plot || open !== was.open || z0 !== was.z0;
+    if (!again && g === was.g && h === was.h && !!rival === was.pair) return;
+    laid = { g, h, plot, open, pair: !!rival, z0 };
+    own.lay(plot, g, open);
+    theirs.lay(rival ? plot : null, h, open);
+    if (coarse && again) coarse.mesh.geometry.setIndex(open ? withoutHole(coarse.index.array, last.site!.ground!.n - 1, plot!.hole) : coarse.index);
+    if (again) drawDecor();
+    else { layBoard(); drawTrees(); }
+    renderer.shadowMap.needsUpdate = true;
+  }
+  /** Ground and what surrounds the project: what a pointer can meet. */
+  const around = (): THREE.Mesh[] => [...meshes(context), ...own.meshes()];
+
   function setSite(site: Site3D | null, showExisting: boolean): void {
+    coarse = null;
     spoiled = true;
     last = { site, showExisting };
     emptyGroup(context);
@@ -218,6 +320,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       m.receiveShadow = true;
       m.renderOrder = GROUND_ORDER;
       context.add(m);
+      coarse = { mesh: m, index: geo.index! };
     } else {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), mats.ground);
       m.receiveShadow = true;
@@ -262,29 +365,48 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       context.add(m, new THREE.LineSegments(new THREE.EdgesGeometry(blocks, 30), mats.edges));
     }
     drawDecor();
+    settleGround(true);
     render(true);
   }
 
+  let board: { mesh: THREE.Mesh; low: number } | null = null;
+  /** Goes down with a pit deeper than it is thick. */
+  function layBoard(): void {
+    if (!card && !cut) return;
+    const ground = last.site?.ground ?? null;
+    const low = lowestOf(ground, [laid.g, laid.h]);
+    if (board?.low === low) return;
+    if (board) { decor.remove(board.mesh); board.mesh.geometry.dispose(); (board.mesh.material as THREE.Material).dispose(); }
+    board = { mesh: boardMesh(ground, z0, low), low };
+    decor.add(board.mesh);
+  }
   function drawDecor(): void {
     dropGroup(decor);
     const ground = last.site?.ground ?? null;
-    if (card || cut) decor.add(boardMesh(ground, z0));
-    if (ground && (card || cut)) decor.add(reliefMesh(ground, z0));
+    board = null;
+    layBoard();
+    if (ground && (card || cut)) decor.add(reliefMesh(ground, z0, laid.plot ? { land: laid.plot.land, keep: 'outside' } : undefined));
+    own.contours();
+    theirs.contours();
     planted = '';
     drawTrees();
   }
   let planted = '';
   /** Only the trees, and only when others are shown than before: this runs on every step of a drag. */
   function drawTrees(): void {
-    if (!card) return dropGroup(woods);
+    if (!card) { for (const w of [woods, own.trees, theirs.trees]) dropGroup(w); return; }
     // A tree standing where the project is drawn would stick out of it; one across the section would show as a hollow shell.
     const free = card.trees.filter((t) => (last.showExisting || ![...model.project.blocks, ...(rival?.blocks ?? [])].some((b) => inside(t.at, b.outline)))
       && (!cut || rival || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > reachOf(t)));
-    const now = free.map((t) => card!.trees.indexOf(t)).join();
-    if (now === planted && woods.children.length) return;
+    const again = planted === '' || !woods.children.length;
+    const here = laid.plot ? free.filter((t) => onLand(laid.plot!, t.at)) : [];
+    own.plant(here, again);
+    theirs.plant(rival ? here : [], again);
+    const now = `${here.length} ${free.map((t) => card!.trees.indexOf(t)).join()}`;
+    if (now === planted && !again) return;
     planted = now;
     dropGroup(woods);
-    woods.add(treeMeshes(free, last.site?.ground ?? null, z0, wood));
+    woods.add(treeMeshes(here.length ? free.filter((t) => !here.includes(t)) : free, last.site?.ground ?? null, z0, wood));
   }
 
   // --- the site cut open -----------------------------------------------------
@@ -304,7 +426,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       const plane = new THREE.Plane(new THREE.Vector3(look[0], 0, -look[1]), -(line.a[0] * look[0] + line.a[1] * look[1]) + 0.03);
       cut = { line, plane };
       renderer.clippingPlanes = rival ? [] : [plane];
-      caps.add(capMeshes(line, solids, model.project, last.site?.ground ?? null, z0));
+      settleGround();
+      caps.add(capMeshes(line, solids, model.project, last.site?.ground ?? null, z0, finishedNow()));
     }
     if (was !== !!cut) drawDecor();
     else drawTrees();
@@ -341,11 +464,11 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
     if (cut && cut.plane.distanceToPoint(ray.ray.origin) < 0) ray.near = ray.ray.distanceToPlane(cut.plane) ?? Infinity;
-    const crowns = woods.children.flatMap((g) => g.children).filter((o) => o.userData.trees);
+    const crowns = [...woods.children, ...own.trees.children].flatMap((g) => g.children).filter((o) => o.userData.trees);
     const hit = ray.intersectObjects(crowns, false)[0];
     if (!hit) return null;
     ray.far = hit.distance;
-    if (ray.intersectObjects([...volumes, ...meshes(context)], false).length) return null;
+    if (ray.intersectObjects([...volumes, ...around()], false).length) return null;
     return (hit.object.userData.trees as Tree[])[hit.instanceId!] ?? null;
   }
 
@@ -387,6 +510,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     clearTimeout(still);
     cancelAnimationFrame(softFrame);
     if (posing) return null;
+    settleGround();
     posing = true;
     spoiled = false;
     orbit.enabled = false;
@@ -437,33 +561,46 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
 
   /** The drawn project is put aside while the view shows the site without it. */
   let absent = false;
+  /** A map lies on the ground: its colours are the only ones there. */
+  function setMapped(on: boolean): void {
+    if (mapped === on) return;
+    mapped = on;
+    own.tinted(!on);
+    theirs.tinted(!on);
+    update();
+  }
   function setAbsent(on: boolean): void {
     if (absent === on) return;
     absent = on;
     update();
   }
+  /** The volume whose shape is being edited, drawn in place of its block (forme/session.ts). */
+  let form: { id: number; solid: Form } | null = null;
   function update(): void {
     spoiled = true;
     emptyGroup(project);
     const p = model.project;
     const y = p.baseZ - z0;
-    const build = (into: THREE.Group, blocks: Block[]) => blocks.map((b) => {
-      const m = new THREE.Mesh(blockGeometry(b, y), mats.building);
+    const build = (into: THREE.Group, blocks: Block[], y: number) => blocks.map((b) => {
+      const shaped = form?.id === b.id && into === project ? solidMesh(form.solid, y, mats.building, mats.floor) : null;
+      const m = shaped?.mesh ?? new THREE.Mesh(blockGeometry(b, y), form && into === project ? mats.behind : mats.building);
       m.castShadow = m.receiveShadow = true;
       m.userData.block = b.id;
-      into.add(m, blockLines(b, y, mats.floor));
+      into.add(m, shaped?.edges ?? blockLines(b, y, mats.floor));
       return m;
     });
-    volumes = build(project, absent && !rival ? [] : p.blocks);
-    for (const r of land) project.add(loop(r, y + 0.08, mats.line));
+    stale = true;
+    volumes = build(project, absent && !rival ? [] : p.blocks, y);
+    const flat = soil?.plot() ? [] : land;
+    for (const r of flat) project.add(loop(r, y + 0.08, mats.line));
     emptyGroup(rivals);
     if (rival) {
-      build(rivals, rival.blocks);
-      for (const r of land) rivals.add(loop(r, y + 0.08, mats.line));
+      build(rivals, rival.blocks, rival.z - z0);
+      for (const r of flat) rivals.add(loop(r, rival.z - z0 + 0.08, mats.line));
     }
     for (const t of rival ? [] : testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
     const s = model.selected;
-    for (const id of absent || rival ? [] : idsOf(s)) {
+    for (const id of absent || rival || form ? [] : idsOf(s)) {
       const b = p.blocks.find((x) => x.id === id);
       if (!s || !b || s.corner !== undefined) continue;
       if (s.wall === undefined) project.add(new THREE.Mesh(roofGeometry(b, y), mats.picked));
@@ -537,7 +674,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
     pixelSize: (at) => (2 * camera.position.distanceTo(at) * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight),
     volumes: () => volumes,
-    context: () => meshes(context),
+    context: around,
     base: () => model.project.baseZ - z0,
     holdCamera: (held) => { orbit.enabled = !held; },
     over: host,
@@ -592,8 +729,13 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     stage,
     update,
     setSite,
-    setAbsent,
+    setAbsent, setMapped,
     setRival,
+    /** The ground answers to the building from now on; null: IGN's, as it is. */
+    setSoil(next: typeof soil): void { soil = next; stale = true; update(); },
+    setForm(next: { id: number; solid: Form } | null) { form = next; update(); },
+    /** What can hide the volume being edited. */
+    before: () => [...volumes.filter((m) => m.userData.block !== form?.id), ...around()],
     setSun,
     setCard,
     setWoods,
@@ -610,7 +752,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
       if (cut && cut.plane.distanceToPoint(ray.ray.origin) < 0) ray.near = ray.ray.distanceToPlane(cut.plane) ?? Infinity;
       const faces = caps.children.flatMap((g) => meshes(g as THREE.Group));
-      const hit = ray.intersectObjects([...volumes, ...meshes(context), ...faces], false)[0];
+      const hit = ray.intersectObjects([...volumes, ...around(), ...faces], false)[0];
       if (!hit || hit.object.userData.block !== undefined || hit.object.name === 'projet') return null;
       if (cut && faces.includes(hit.object as THREE.Mesh)) {
         // On a cut face: the building is just behind it, whatever the angle of view.
@@ -638,6 +780,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
     /** Draws now and waits for the graphics card, for speed tests. */
     drawNow(shadows = true) {
+      settleGround();
       renderer.shadowMap.needsUpdate = shadows;
       paintAll();
       const gl = renderer.getContext();
@@ -650,7 +793,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
     /** Sunlit steps at a point, by rays against the meshes on screen (checks the sun-hours map). */
     sunCheck(p: Pt, z: number, suns: [number, number, number][]): number {
-      const solid = [...volumes, ...meshes(context).filter((c) => c.castShadow)];
+      const solid = [...volumes, ...around().filter((c) => c.castShadow)];
       const o = new THREE.Vector3(p[0], z - z0, -p[1]);
       return suns.filter(([x, y, u]) => !new THREE.Raycaster(o, new THREE.Vector3(x, u, -y)).intersectObjects(solid).length).length;
     },
@@ -677,6 +820,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       emptyGroup(context);
       emptyGroup(project);
       emptyGroup(rivals);
+      own.dispose();
+      theirs.dispose();
       for (const m of [...Object.values(mats), ...Object.values(markMats)]) m.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

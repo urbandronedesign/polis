@@ -82,10 +82,11 @@ export const TOUCH_HINT: Partial<Record<Tool, string>> = {
 };
 
 /** Why the tools rest: points are taken on the scan, or one of its crops is drawn on the plan. */
-export type Rest = 'point' | 'crop' | 'compare';
+export type Rest = 'point' | 'crop' | 'compare' | 'form';
 export const REST_HINT: Record<Rest, string> = {
   point: 'Touchez un point du scan. Glisser tourne la vue ; les outils de dessin attendent.',
   crop: 'Découpe du scan : dessinez-la sur le plan. Ici, glisser tourne la vue ; les outils de dessin attendent.',
+  form: 'Modification de la forme : les outils de dessin attendent.',
   compare: 'Comparaison de deux variantes : on regarde, on ne dessine pas.',
 };
 

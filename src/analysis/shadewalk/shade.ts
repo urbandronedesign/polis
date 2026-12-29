@@ -34,9 +34,9 @@ export const loaded = (p: Pt): boolean => Math.max(Math.abs(p[0]), Math.abs(p[1]
 function read(w: World, p: Pt, dir: [number, number, number], pass: Float32Array, project: boolean): number {
   if (!loaded(p)) return UNKNOWN;
   const [x, y] = p;
-  const z = w.groundZ(p) + CHEST;
+  const z = w.groundZ(p, project) + CHEST;
   const [dx, dy, dz] = dir;
-  if (w.blocked(x, y, z, dx, dy, dz)) return WALL;
+  if (w.blocked(x, y, z, dx, dy, dz) || w.earth(x, y, z, dx, dy, dz, project, w.groundZ(p) + CHEST)) return WALL;
   if (project && w.own.any(x, y, z, dx, dy, dz) >= 0) return WALL;
   if ((!project || w.site.stands) && w.existing.any(x, y, z, dx, dy, dz) >= 0) return WALL;
   const light = pass[w.crowns.through(x, y, z, dx, dy, dz)] * pass[(project ? w.ownTrees : w.oldTrees).through(x, y, z, dx, dy, dz)];

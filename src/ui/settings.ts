@@ -15,6 +15,7 @@ import { kb } from '../kb/store';
 import { downloadJson } from '../report/export';
 import { setTheme, theme, type Theme } from './theme';
 import { listModels } from '../llm/ollama';
+import { setTrial, trialOn } from '../volume/trials';
 import type { KbExport } from '../kb/types';
 
 function field(label: string, value: string, hint: string, key: keyof Settings, store: Partial<Settings>): HTMLElement {
@@ -231,6 +232,15 @@ export function openSettings(at?: 'chat'): void {
     canTouch() ? el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
       el('input', { id: 'set-large', type: 'checkbox', checked: largeTargets(), onchange: (e) => setLargeTargets((e.target as HTMLInputElement).checked) }),
       'Écran tactile : garder les grands boutons, même après la souris') : null,
+
+    el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Essais'),
+    el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
+      el('input', { id: 'set-form', type: 'checkbox', checked: trialOn('form'), onchange: (e) => setTrial('form', (e.target as HTMLInputElement).checked) }),
+      'Volume : modifier la forme par ses sommets, arêtes et faces'),
+    el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
+      el('input', { id: 'set-terrain', type: 'checkbox', checked: trialOn('terrain'), onchange: (e) => setTrial('terrain', (e.target as HTMLInputElement).checked) }),
+      'Volume : terrain qui s’adapte au bâtiment'),
+    el('p', { class: 'srcline' }, 'S’applique tout de suite. Les réglages du terrain sont enregistrés avec le projet ; la forme obtenue avec « Forme » ne l’est pas encore.'),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D (Google, par Cesium)'),
     cesium.box,

@@ -24,6 +24,8 @@ export interface WaterData {
   relief: Relief | null;
   /** With the volume drawn by the student as an obstacle. */
   project: boolean;
+  /** The earth moved by the project is counted. */
+  earth?: boolean;
   /** Written with the map: levels and slopes. */
   levels: boolean;
 }
@@ -203,6 +205,7 @@ export const water = theme<WaterData>({
       notes: [
         ...(unchecked(a) ? ['Tracés pas encore vérifiés avec l’erreur du relevé : attendez la fin du calcul avant d’enregistrer.'] : []),
         `${d.project ? 'État dessiné : avec votre projet.' : 'État dessiné : aujourd’hui.'} Altitudes : IGN, ${d.source}, une tous les ${fr((2 * a.half) / (a.n - 1), 1)} m ; sous les bâtiments, le sol est déduit. Erreur prise en compte : ${d.source === 'LiDAR HD' ? '10 cm (annoncée par l’IGN)' : '20 cm (supposée)'}.`,
+        ...(d.earth ? ['Avec le projet : le terrain fini de la parcelle est compté (remblais, déblais, soutènements).'] : []),
         ...NOTES,
       ],
       source: `IGN, altitudes ${d.source} et BD TOPO, Licence Ouverte 2.0. Calcul : Polis.`,

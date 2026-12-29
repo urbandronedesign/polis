@@ -1,0 +1,26 @@
+/* « Forme »: the mode that edits vertices, edges and faces (forme/bar.ts, forme/session.ts). */
+.vw-row[hidden], .vw-tool[hidden], .fm-panel[hidden] { display: none; }
+.act-tools { display: flex; align-items: center; min-width: 0; }
+.fm-row .seg-group { margin-right: var(--sp-6); }
+.fm-row .seg-group button { display: inline-flex; align-items: center; gap: var(--sp-6); }
+.fm-row .seg-group svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.fm-row svg .full { fill: currentColor; stroke: none; }
+.fm-row .fm-back { font-weight: 500; }
+/* Large buttons: the names of the tools do not fit in the line, this one neither. */
+@media (max-width: 1560px) { :root[data-input='touch'] .act-tools > .vw-tool .lab { display: none; } }
+.fm-gap { flex: none; width: 1px; height: 20px; margin: 0 var(--sp-6); background: var(--hairline-2); }
+.fm-lines, .fm .gz-lines { pointer-events: none; }
+.fm-tip { pointer-events: none; }
+.fm-bad { color: var(--nogo); }
+.fm-next { position: absolute; top: 0; left: 0; z-index: 2; pointer-events: auto; }
+.fm-len, .fm-axis { text-anchor: middle; font-size: var(--text-m); font-weight: 600; }
+.fm-len { stroke-width: 4; paint-order: stroke; }
+.fm-axis { font-size: var(--text-xs); }
+.fm-h { cursor: grab; }
+.fm-facts { margin: 0 0 var(--sp-8); font-weight: 500; }
+.vw-row.fm-row .vw-tool.fm-keep .lab { display: inline; }
+.fm-form { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-8); }
+.fm-form .inp { min-width: 0; }
+.fm-form select { grid-column: 1 / 3; }
+.fm-wrong { margin: var(--sp-6) 0 0; color: var(--nogo); }
+.fm-wrong:empty { display: none; }

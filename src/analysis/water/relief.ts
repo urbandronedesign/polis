@@ -6,6 +6,7 @@
 import { joinLines, type Poly } from '../../context/geo';
 import { simplify } from '../../context/themes/environnement/shared';
 import type { Pt } from '../../volume/frame';
+import { inside } from '../../volume/shape';
 import { groundAt, type Ground } from '../../volume/site3d';
 
 export interface Spot { at: Pt; z: number; /** Corner of the parcel, or point of a street. */ on: 'parcelle' | 'rue' }
@@ -67,7 +68,16 @@ export function streetSlopes(ground: Ground, parcel: Poly[], streets: { name: st
 }
 
 export interface Relief { spots: Spot[]; slopes: Slope[] }
-export function reliefOf(ground: Ground, parcel: Poly[], streets: { name: string; line: Pt[] }[]): Relief {
+/** The finished ground stops at the limit: a corner is read a little inside. */
+function inward(at: Pt, parcel: Poly[]): Pt {
+  for (let k = 0; k < 24; k++) {
+    const p: Pt = [at[0] + 0.3 * Math.cos(((k + 0.5) * Math.PI) / 12), at[1] + 0.3 * Math.sin(((k + 0.5) * Math.PI) / 12)];
+    if (parcel.some((q) => inside(p, q.ring) && !q.holes.some((h) => inside(p, h)))) return p;
+  }
+  return at;
+}
+/** `finished`: with the project, the corners of the parcel carry the altitude once the earth is moved. */
+export function reliefOf(ground: Ground, parcel: Poly[], streets: { name: string; line: Pt[] }[], finished: Ground | null = null): Relief {
   const { slopes, spots } = streetSlopes(ground, parcel, streets);
-  return { slopes, spots: [...corners(parcel).map((at): Spot => ({ at, z: groundAt(ground, at), on: 'parcelle' })), ...spots] };
+  return { slopes, spots: [...corners(parcel).map((at): Spot => ({ at, z: finished ? groundAt(finished, inward(at, parcel)) : groundAt(ground, at), on: 'parcelle' })), ...spots] };
 }

@@ -4,6 +4,7 @@ import type { Poly } from '../../context/geo';
 import { paint, type Grid } from '../../context/themes/environnement/shared';
 import type { Paths } from '../../particles/field';
 import type { Pt } from '../../volume/frame';
+import { groundAt, type Ground } from '../../volume/site3d';
 import { blur, flowOf, hollows, random, reaches, reaching, type Flow } from './flow';
 
 /** Half side of the ground looked at, and metres between two altitudes. */
@@ -21,6 +22,20 @@ export const WAYS = [150, 500, 2000];
 export const TRIES = 24;
 /** Errors are alike over about this length (m): a flight line or a filtered area, not each point alone. */
 const ALIKE = 10;
+/** The altitudes looked at, with what the project digs and fills added: the survey stays the same everywhere else. */
+export function withEarth(g: Pick<Ground, 'z' | 'n' | 'half'>, natural: Ground, finished: Ground): Float32Array {
+  const p = finished.patches!.at(-1)!;
+  const z = g.z.slice();
+  const step = (2 * g.half) / (g.n - 1);
+  const [c0, c1] = [p.x0, p.x0 + p.nx * p.step].map((x) => Math.min(g.n - 1, Math.max(0, Math.round((x + g.half) / step))));
+  const [r0, r1] = [p.y1, p.y1 - p.ny * p.step].map((y) => Math.min(g.n - 1, Math.max(0, Math.round((g.half - y) / step))));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const at: Pt = [c * step - g.half, g.half - r * step];
+    z[r * g.n + c] += groundAt(finished, at) - groundAt(natural, at);
+  }
+  return z;
+}
+
 /** Deviation (m) given to the altitudes by source. LiDAR HD: 10 cm announced by IGN. RGE ALTI: varies with its origin, 20 cm taken. */
 export const errorOf = (source: string): number => (source === 'LiDAR HD' ? 0.1 : 0.2);
 /** Metres: a way found again this near is the same way. */

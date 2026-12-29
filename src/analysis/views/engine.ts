@@ -68,7 +68,7 @@ export class ViewEngine {
     let kind = t < far ? BUILT : -1;
     if (!l.project || w.site.stands) { const u = nearest(w.existing, x, y, z, dx, dy, dz, t); if (u < t) [t, kind] = [u, BUILT]; }
     if (l.project) { const u = nearest(w.own, x, y, z, dx, dy, dz, t); if (u < t) [t, kind] = [u, OWN]; }
-    const u = groundAhead(w, x, y, z, dx, dy, dz, t);
+    const u = groundAhead(w, x, y, z, dx, dy, dz, t, l.project);
     if (u < t) [t, kind] = [u, SOIL];
     this.trees(l, x, y, z, dx, dy, dz, t);
     if (kind < 0) kind = dz >= Math.sin((HORIZON * Math.PI) / 180) ? SKY : BEYOND;
@@ -95,7 +95,7 @@ export class ViewEngine {
     if ((!l.project || w.site.stands) && nearest(w.existing, x, y, z, dx, dy, dz, far) < far) return false;
     if (l.project && nearest(w.own, x, y, z, dx, dy, dz, far) < far) return false;
     this.trees(l, x, y, z, dx, dy, dz, far);
-    return leaves.pass >= CLEAR && groundAhead(w, x, y, z, dx, dy, dz, d - Math.min(1.5, d / 2)) >= d - Math.min(1.5, d / 2) - 1e-6;
+    return leaves.pass >= CLEAR && groundAhead(w, x, y, z, dx, dy, dz, d - Math.min(1.5, d / 2), l.project) >= d - Math.min(1.5, d / 2) - 1e-6;
   }
 
   /** Why nobody can stand there; empty when one can. */
@@ -106,7 +106,7 @@ export class ViewEngine {
     if (w.around.inside(x, y, z) || ((!l.project || w.site.stands) && w.existing.inside(x, y, z))) return l.n ? 'Ce mur est collé à un autre bâtiment : pas de vue ici.' : 'Ce point est dans un bâtiment.';
     if (l.project && w.own.inside(x, y, z)) return 'Ce point est maintenant dans le projet.';
     if (l.n && l.project && !w.own.inside(x - 0.4 * l.n[0], y - 0.4 * l.n[1], z)) return 'Le projet a changé : ce mur n’est plus là.';
-    if (z < w.groundZ([x, y]) + 0.3) return 'Cet étage est sous le terrain à cet endroit.';
+    if (z < w.groundZ([x, y], l.project) + 0.3) return 'Cet étage est sous le terrain à cet endroit.';
     return '';
   }
 
@@ -174,7 +174,7 @@ export class ViewEngine {
     for (let r = 0; r < m; r++) {
       for (let c = 0; c < m; c++) {
         const [x, y] = [-HALF + (c + 0.5) * cell, -HALF + (r + 0.5) * cell];
-        if (this.sees(l, x, y, this.world.groundZ([x, y]) + 0.12)) { seen[r * m + c] = 1; spots++; }
+        if (this.sees(l, x, y, this.world.groundZ([x, y], l.project) + 0.12)) { seen[r * m + c] = 1; spots++; }
       }
       await breathe();
     }
@@ -217,7 +217,7 @@ export class ViewEngine {
     over(w.around, w.site.solids, false);
     if (!project || w.site.stands) over(w.existing, w.site.existing, false);
     if (project) over(w.own, w.drawn.solids, true);
-    const g = groundFrom(w, o, d, t);
+    const g = groundFrom(w, o, d, t, project);
     const at = (s: number): V3 => [o[0] + s * d[0], o[1] + s * d[1], o[2] + s * d[2]];
     if (g < t) return { kind: 'sol', at: at(g), n: [0, 0, 1], bands: [], band: -1 };
     const h = hit as { s: Solid; tri: number; own: boolean } | null;
@@ -236,12 +236,12 @@ export class ViewEngine {
 }
 
 /** From a camera that may be outside the loaded square: starts where the line enters it. */
-function groundFrom(w: World, o: V3, d: V3, far: number): number {
+function groundFrom(w: World, o: V3, d: V3, far: number, project: boolean): number {
   if (d[2] >= 0) return far;
   const start = Math.max(0, (w.top + 1 - o[2]) / d[2]);
   if (start >= far) return far;
   const p = [0, 1, 2].map((i) => o[i] + start * d[i]);
-  const t = start + groundAhead(w, p[0], p[1], p[2], d[0], d[1], d[2], far - start);
+  const t = start + groundAhead(w, p[0], p[1], p[2], d[0], d[1], d[2], far - start, project);
   return t < far && Math.max(Math.abs(o[0] + t * d[0]), Math.abs(o[1] + t * d[1])) <= HALF ? t : far;
 }
 

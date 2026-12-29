@@ -26,6 +26,8 @@ export interface VolumeHost {
   /** Why a change was refused. */
   say(text: string): void;
   drawn(): void;
+  /** The level of the lowest floor is set in « Terrain ». */
+  levelElsewhere(): boolean;
 }
 
 export function createVolumePanel(o: VolumeHost) {
@@ -84,11 +86,11 @@ export function createVolumePanel(o: VolumeHost) {
     if (p.blocks.length > 1 && !picked) projectBox.append(el('p', { class: 'srcline' }, 'Choisissez un volume pour le régler au centimètre.'));
     if (picked) restBox.append(blockRest(picked));
     restBox.append(
-      field('Sol fini (NGF)', p.baseZ.toFixed(2), { step: 0.05 }, (v) => {
+      ...(o.levelElsewhere() ? [] : [field('Sol fini (NGF)', p.baseZ.toFixed(2), { step: 0.05 }, (v) => {
         const ok = Number.isFinite(v) && v > -50 && v < 4000;
         if (ok) model.edit({ baseZ: v });
         return ok;
-      }),
+      })]),
       el('div', { class: 'actions' },
         deliberate(el('button', { class: 'btn', disabled: model.busy() }, 'Repartir d’un rectangle'), 'Remplacer tout le dessin par un rectangle', () => model.edit({ blocks: oneBlock(startOutline(parcel), 4, 3) })),
         deliberate(el('button', { class: 'btn', disabled: !p.blocks.length || model.busy() }, 'Tout effacer'), 'Effacer tous les volumes', () => model.edit({ blocks: [] }))));

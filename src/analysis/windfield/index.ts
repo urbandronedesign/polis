@@ -8,6 +8,7 @@ import type { Analysis, AnalysisOptions } from '../contract';
 import { createShell } from '../water/shell';
 import { around } from './around';
 import { CHANGE_WORDS, CHECKS, NOTES, read, streetMap, type View, type WindMap } from './map';
+import { soilOf } from '../facades/site';
 import { SHOWN, TERRAINS, type Job, type Terrain, type Wind } from './site';
 import { LIMIT, streetWind } from './stream';
 import type { Said } from './worker';
@@ -126,9 +127,9 @@ export function createWindfield(o: AnalysisOptions): WindfieldAnalysis {
     }
   }
   function paint(): void {
-    const g = o.now().site?.ground;
+    if (shown) shown.map = { ...shown.map, view: shown.map.projet ? view : 'actuel' };
+    const g = shown && soilOf(o.now(), shown.map.view === 'projet');
     if (on && shown && g) {
-      shown.map = { ...shown.map, view: shown.map.projet ? view : 'actuel' };
       shell.show({ map: streetMap, data: shown.map, at, around: null, warn: `${stale ? 'Le site ou le projet a changé depuis ce calcul. ' : ''}${shown.map.projet && view === 'actuel' ? 'Le volume dessiné n’est pas compté. ' : ''}${LIMIT}` }, g);
     } else if (on && shown) failed = 'La maquette n’a pas encore son terrain : réessayez dans un instant';
     draw();
@@ -216,7 +217,7 @@ export function createWindfield(o: AnalysisOptions): WindfieldAnalysis {
       if (!r) throw new Error('les bâtiments voisins ne sont pas encore là');
       const pair = await run(r, signal);
       const n = o.now();
-      return streetWind(pair.projet ?? pair.actuel, w.speed, n.site?.ground ?? null, n.baseZ, `Calcul de Polis ${pair.projet ? 'avec le projet' : 'sur le site d’aujourd’hui'}, bâtiments IGN BD TOPO`);
+      return streetWind(pair.projet ?? pair.actuel, w.speed, soilOf(n, !!pair.projet), n.baseZ, `Calcul de Polis ${pair.projet ? 'avec le projet' : 'sur le site d’aujourd’hui'}, bâtiments IGN BD TOPO`);
     },
     withKey: shell.keyed,
     dispose(): void { closed = true; clearTimeout(wait); stop(); kept.clear(); shell.dispose(); root.remove(); },

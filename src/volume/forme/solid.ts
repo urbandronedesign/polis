@@ -1,0 +1,404 @@
+/**
+ * A closed solid with flat faces, for the « Forme » mode (design/shape-editing-plan.md, step 1: a trial, never saved).
+ * Every operation takes a solid and returns a new one, or says in words why it cannot. Pure: no screen.
+ * x = east, y = north, z = metres above the building's lowest floor.
+ */
+
+import { ShapeUtils, Vector2 } from 'three';
+import { ringsOf, topOf, type Block } from '../blocks';
+import type { Pt } from '../frame';
+
+export type P3 = [number, number, number];
+/** Rings of vertex numbers: the outside counter-clockwise seen from outside the solid, then its openings the other way round. */
+export type Face = number[][];
+export interface Solid {
+  v: P3[];
+  f: Face[];
+  /** Edges made by a fold, not by the person: shown only while the two sides differ, never picked. */
+  folds: Set<string>;
+}
+
+/** A face is flat when no corner is further than this from its plane (m). */
+export const FLAT = 0.001;
+/** Nearer than this, two points are one (m). */
+const ONE = 0.01;
+const ON = 1e-6;
+
+export const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const len = (a: P3) => Math.hypot(...a);
+const unit = (a: P3): P3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lerp = (a: P3, b: P3, t: number): P3 => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+export const middle = (l: P3[]): P3 => { const s = l.reduce((a, b): P3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0]); return [s[0] / l.length, s[1] / l.length, s[2] / l.length]; };
+
+export const edgeKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+export const endsOf = (key: string) => key.split('-').map(Number) as [number, number];
+
+export function solidOf(b: Block): Solid {
+  const v: P3[] = [];
+  const f: Face[] = [];
+  const [z0, z1] = [b.from, topOf(b)];
+  const low: number[][] = [];
+  const high: number[][] = [];
+  for (const r of ringsOf(b)) {
+    const at = v.length;
+    const n = r.length;
+    r.forEach(([x, y]) => v.push([x, y, z0]));
+    r.forEach(([x, y]) => v.push([x, y, z1]));
+    low.push(r.map((_, i) => at + n - 1 - i));
+    high.push(r.map((_, i) => at + n + i));
+    r.forEach((_, i) => { const j = (i + 1) % n; f.push([[at + i, at + j, at + n + j, at + n + i]]); });
+  }
+  f.push(high, low);
+  return { v, f, folds: new Set() };
+}
+
+/** Unit normal by Newell's method: right for any flat polygon, near enough for one that is not quite. */
+export function normalOf(v: P3[], ring: number[]): P3 {
+  const n: P3 = [0, 0, 0];
+  ring.forEach((a, i) => {
+    const [p, q] = [v[a], v[ring[(i + 1) % ring.length]]];
+    n[0] += (p[1] - q[1]) * (p[2] + q[2]);
+    n[1] += (p[2] - q[2]) * (p[0] + q[0]);
+    n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+  });
+  return unit(n);
+}
+const isFlat = (v: P3[], face: Face): boolean => {
+  const n = normalOf(v, face[0]);
+  const c = middle(face[0].map((i) => v[i]));
+  return face.every((r) => r.every((i) => Math.abs(dot(sub(v[i], c), n)) <= FLAT));
+};
+
+/** Two axes in the plane of a face; counter-clockwise seen from outside stays counter-clockwise. */
+function plane(n: P3): (p: P3) => Pt {
+  const u = unit(Math.abs(n[2]) < 0.9 ? cross([0, 0, 1], n) : cross([0, 1, 0], n));
+  const w = cross(n, u);
+  return (p) => [dot(p, u), dot(p, w)];
+}
+const area2 = (r: Pt[]) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+const holds = (rings: Pt[][], [x, y]: Pt) => {
+  let odd = false;
+  for (const r of rings) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length];
+    if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd;
+  });
+  return odd;
+};
+
+/** Triangles of a face, turned as the face is. `n`: the plane it is laid on, its own when not given. */
+export function triangles(v: P3[], face: Face, n = normalOf(v, face[0])): [number, number, number][] {
+  if (face.length === 1 && face[0].length === 3) return [face[0] as [number, number, number]];
+  const to = plane(n);
+  const flat = face.map((r) => r.map((i) => to(v[i])));
+  const all = face.flat();
+  const pts = flat.flat();
+  const v2 = (r: Pt[]) => r.map(([x, y]) => new Vector2(x, y));
+  return ShapeUtils.triangulateShape(v2(flat[0]), flat.slice(1).map(v2)).map((t): [number, number, number] =>
+    (area2(t.map((k) => pts[k])) < 0 ? [all[t[0]], all[t[2]], all[t[1]]] : [all[t[0]], all[t[1]], all[t[2]]]));
+}
+
+/** The two faces of every edge. In a closed solid there are always two. */
+export function edgesOf(s: Solid): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  s.f.forEach((face, k) => face.forEach((r) => r.forEach((a, i) => {
+    const key = edgeKey(a, r[(i + 1) % r.length]);
+    const l = out.get(key);
+    if (l) l.push(k); else out.set(key, [k]);
+  })));
+  return out;
+}
+/** Edges that people see: a fold between two faces that are level with each other is none. */
+export function seenEdges(s: Solid, all = edgesOf(s)): string[] {
+  return [...all].filter(([key, [a, b]]) => !s.folds.has(key) || (b !== undefined && dot(normalOf(s.v, s.f[a][0]), normalOf(s.v, s.f[b][0])) < 1 - 1e-7)).map(([key]) => key);
+}
+
+export const volumeOf = (s: Solid): number =>
+  s.f.reduce((sum, face) => sum + triangles(s.v, face).reduce((t, [a, b, c]) => t + dot(s.v[a], cross(s.v[b], s.v[c])) / 6, 0), 0);
+
+// --- moving, with folds --------------------------------------------------------
+
+/** Is the straight line between two corners of a ring inside it, touching nothing? */
+function clear(r: Pt[], i: number, j: number): boolean {
+  const [a, b] = [r[i], r[j]];
+  const side = (p: Pt, q: Pt, x: Pt) => (q[0] - p[0]) * (x[1] - p[1]) - (q[1] - p[1]) * (x[0] - p[0]);
+  for (let k = 0; k < r.length; k++) {
+    const m = (k + 1) % r.length;
+    if (k === i || k === j || m === i || m === j) continue;
+    const [p, q] = [r[k], r[m]];
+    if (side(a, b, p) * side(a, b, q) <= 0 && side(p, q, a) * side(p, q, b) <= 0) return false;
+  }
+  return holds([r], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+}
+
+/**
+ * A face whose corners no longer lie in one plane, in flat pieces. What did not move stays one piece when it can;
+ * else the face is cut in triangles, on the plane it had before.
+ */
+function fold(before: P3[], after: P3[], face: Face, moved: (i: number) => boolean): Face[] {
+  const n = normalOf(before, face[0]);
+  const to = plane(n);
+  if (face.length === 1) {
+    const pieces: Face[] = [];
+    let ring = face[0];
+    for (let guard = 0; guard < 50; guard++) {
+      const m = ring.length;
+      const start = ring.findIndex((a, i) => moved(a) && !moved(ring[(i + m - 1) % m]));
+      if (start < 0 || isFlat(after, [ring])) break;
+      let k = 1;
+      while (moved(ring[(start + k) % m])) k++;
+      const [p, q] = [(start + m - 1) % m, (start + k) % m];
+      if (m - k < 3 || !clear(ring.map((i) => to(before[i])), p, q)) break;
+      const run = Array.from({ length: k + 2 }, (_, i) => ring[(p + i) % m]);
+      pieces.push([run]);
+      ring = ring.filter((i) => !run.slice(1, -1).includes(i));
+    }
+    pieces.push([ring]);
+    return pieces.flatMap((q) => (isFlat(after, q) ? [q] : triangles(before, q, n).map((t): Face => [[...t]])));
+  }
+  return triangles(before, face, n).map((t) => [[...t]]);
+}
+
+/**
+ * Vertices moved by one same step. Faces that would twist fold. Always asked from the solid as it was when the gesture
+ * began. Faces keep their numbers: the pieces of a folded one come last.
+ */
+export function move(s: Solid, picked: Iterable<number>, d: P3): Solid {
+  const mine = new Set(picked);
+  if (!mine.size || !len(d)) return s;
+  const v = s.v.map((p, i): P3 => (mine.has(i) ? [p[0] + d[0], p[1] + d[1], p[2] + d[2]] : p));
+  const folds = new Set(s.folds);
+  const more: Face[] = [];
+  const f = s.f.map((face) => {
+    const all = face.flat();
+    const some = all.filter((i) => mine.has(i)).length;
+    if (!some || some === all.length || isFlat(v, face)) return face;
+    const was = new Set(face.flatMap((r) => r.map((a, i) => edgeKey(a, r[(i + 1) % r.length]))));
+    const [first, ...rest] = fold(s.v, v, face, (i) => mine.has(i));
+    for (const q of [first, ...rest]) for (const r of q) r.forEach((a, i) => { const key = edgeKey(a, r[(i + 1) % r.length]); if (!was.has(key)) folds.add(key); });
+    more.push(...rest);
+    return first;
+  });
+  return { v, f: [...f, ...more], folds };
+}
+
+// --- what cannot be built ------------------------------------------------------
+
+/** Does a segment go through a triangle, away from its border? */
+function pierces(p: P3, q: P3, a: P3, b: P3, c: P3): boolean {
+  const d = sub(q, p);
+  const [e1, e2] = [sub(b, a), sub(c, a)];
+  const h = cross(d, e2);
+  const det = dot(e1, h);
+  if (Math.abs(det) < 1e-9) return false;
+  const s = sub(p, a);
+  const u = dot(s, h) / det;
+  const k = cross(s, e1);
+  const w = dot(d, k) / det;
+  const t = dot(e2, k) / det;
+  return u > ON && w > ON && u + w < 1 - ON && t > ON && t < 1 - ON;
+}
+
+/** Why this shape cannot be kept; null when it can. Asked when the hand lets go: it looks at every pair of triangles. */
+export function wrong(s: Solid): string | null {
+  if (s.v.some((p) => !p.every(Number.isFinite))) return 'Forme impossible.';
+  if (s.v.some((p) => p[2] < -FLAT)) return 'La forme descendrait sous le sol.';
+  const all = edgesOf(s);
+  if ([...all.values()].some((l) => l.length !== 2)) return 'La forme ne serait plus fermée.';
+  for (const key of all.keys()) { const [a, b] = endsOf(key); if (len(sub(s.v[a], s.v[b])) < ONE) return 'Deux sommets seraient au même endroit.'; }
+  if (!(volumeOf(s) > 0.01)) return 'La forme serait retournée ou sans épaisseur.';
+  const tri = s.f.flatMap((face) => triangles(s.v, face)).map((t) => {
+    const p = t.map((i) => s.v[i]);
+    return { t, p, lo: [0, 1, 2].map((k) => Math.min(...p.map((x) => x[k]))), hi: [0, 1, 2].map((k) => Math.max(...p.map((x) => x[k]))) };
+  });
+  for (let i = 0; i < tri.length; i++) for (let j = i + 1; j < tri.length; j++) {
+    const [a, b] = [tri[i], tri[j]];
+    if ([0, 1, 2].some((k) => a.hi[k] < b.lo[k] - ON || b.hi[k] < a.lo[k] - ON)) continue;
+    if (cuts(a, b) || cuts(b, a)) return 'La forme se croiserait.';
+  }
+  return null;
+}
+function cuts(a: { t: number[]; p: P3[] }, b: { t: number[]; p: P3[] }): boolean {
+  return [0, 1, 2].some((i) => {
+    const [x, y] = [i, (i + 1) % 3];
+    return !(b.t.includes(a.t[x]) || b.t.includes(a.t[y])) && pierces(a.p[x], a.p[y], b.p[0], b.p[1], b.p[2]);
+  });
+}
+
+// --- cutting around ------------------------------------------------------------
+
+export interface Cut { solid: Solid; /** The new edges. */ edges: string[] }
+
+/**
+ * The cut that goes round the solid from a point of an edge, as Blender's loop does on a box: level when the edge
+ * stands, else upright and square to it. Only the ring that passes by this point, unless a face has an opening:
+ * then the whole plane, or the face would be slit without being parted.
+ */
+export function cutPlane(s: Solid, key: string, t: number): { at: P3; n: P3 } {
+  const [a, b] = endsOf(key).map((i) => s.v[i]);
+  const d = unit(sub(b, a));
+  return { at: lerp(a, b, t), n: Math.abs(d[2]) > Math.SQRT1_2 ? [0, 0, 1] : unit([d[0], d[1], 0]) };
+}
+
+/** Pieces of the ring: pairs of points « a vertex » or « on an edge », with the face each one crosses. */
+type Mark = string; // 'v12', or 'e3-8'
+interface Piece { face: number; a: Mark; b: Mark }
+
+function pieces(s: Solid, at: P3, n: P3): { off: number[]; list: Piece[]; along: [Mark, Mark][]; place(m: Mark): P3 } {
+  const off = s.v.map((p) => { const d = dot(sub(p, at), n); return Math.abs(d) < 1e-4 ? 0 : d; });
+  const place = (m: Mark): P3 => {
+    if (m[0] === 'v') return s.v[Number(m.slice(1))];
+    const [a, b] = endsOf(m.slice(1));
+    return lerp(s.v[a], s.v[b], off[a] / (off[a] - off[b]));
+  };
+  const list: Piece[] = [];
+  const along: [Mark, Mark][] = [];
+  s.f.forEach((face, k) => {
+    const fn = normalOf(s.v, face[0]);
+    const way = cross(n, fn);
+    const marks = new Set<Mark>();
+    const beside = new Set<string>();
+    for (const r of face) r.forEach((a, i) => {
+      const b = r[(i + 1) % r.length];
+      if (off[a] === 0) marks.add(`v${a}`);
+      if (off[a] === 0 && off[b] === 0) { beside.add(`v${a}|v${b}`).add(`v${b}|v${a}`); along.push([`v${a}`, `v${b}`]); }
+      if (off[a] * off[b] < 0) marks.add(`e${edgeKey(a, b)}`);
+    });
+    if (marks.size < 2 || len(way) < 1e-6) return;
+    const to = plane(fn);
+    const rings = face.map((r) => r.map((i) => to(s.v[i])));
+    const row = [...marks].map((m) => ({ m, k: dot(place(m), way) })).sort((x, y) => x.k - y.k);
+    for (let i = 1; i < row.length; i++) {
+      const [a, b] = [row[i - 1].m, row[i].m];
+      if (!beside.has(`${a}|${b}`) && holds(rings, to(lerp(place(a), place(b), 0.5)))) list.push({ face: k, a, b });
+    }
+  });
+  return { off, list, along, place };
+}
+
+/** The pieces of one ring, from one of its points. */
+function ringFrom(s: Solid, got: ReturnType<typeof pieces>, start: Mark): Piece[] {
+  const next = new Map<Mark, Mark[]>();
+  const join = (a: Mark, b: Mark) => { (next.get(a) ?? next.set(a, []).get(a)!).push(b); (next.get(b) ?? next.set(b, []).get(b)!).push(a); };
+  for (const p of got.list) join(p.a, p.b);
+  for (const [a, b] of got.along) join(a, b);
+  const seen = new Set([start]);
+  const queue = [start];
+  for (let m = queue.pop(); m; m = queue.pop()) for (const o of next.get(m) ?? []) if (!seen.has(o)) { seen.add(o); queue.push(o); }
+  const mine = got.list.filter((p) => seen.has(p.a));
+  return mine.some((p) => s.f[p.face].length > 1) ? got.list : mine;
+}
+
+/** The line a cut would draw, to show it before it is made. */
+export function cutLines(s: Solid, key: string, t: number): [P3, P3][] {
+  const { at, n } = cutPlane(s, key, t);
+  const got = pieces(s, at, n);
+  return ringFrom(s, got, `e${key}`).map((p) => [got.place(p.a), got.place(p.b)]);
+}
+
+export function loopCut(s: Solid, key: string, t: number): Cut | string {
+  const { at, n } = cutPlane(s, key, t);
+  const got = pieces(s, at, n);
+  const ring = ringFrom(s, got, `e${key}`);
+  if (ring.length < 3) return 'La coupe ne fait pas le tour ici : essayez une autre arête.';
+  const v = [...s.v];
+  const number = new Map<Mark, number>();
+  const born = new Map<string, number>();
+  for (const m of ring.flatMap((p) => [p.a, p.b])) {
+    if (number.has(m)) continue;
+    if (m[0] === 'v') { number.set(m, Number(m.slice(1))); continue; }
+    const p = got.place(m);
+    if (endsOf(m.slice(1)).some((i) => len(sub(s.v[i], p)) < ONE)) return 'Trop près d’un sommet.';
+    born.set(m.slice(1), v.length);
+    number.set(m, v.length);
+    v.push(p);
+  }
+  const folds = new Set(s.folds);
+  for (const [key, m] of born) if (folds.delete(key)) for (const e of endsOf(key)) folds.add(edgeKey(e, m));
+  const edges: string[] = [];
+  const f: Face[] = [];
+  const more: Face[] = [];
+  s.f.forEach((face, k) => {
+    const rings = face.map((r) => r.flatMap((a, i) => { const m = born.get(edgeKey(a, r[(i + 1) % r.length])); return m === undefined ? [a] : [a, m]; }));
+    const lines = ring.filter((p) => p.face === k).map((p): [number, number] => [number.get(p.a)!, number.get(p.b)!]);
+    if (!lines.length) return void f.push(rings);
+    edges.push(...lines.map(([a, b]) => edgeKey(a, b)));
+    const [first, ...rest] = part(v, rings, lines);
+    f.push(first);
+    more.push(...rest);
+  });
+  return { solid: { v, f: [...f, ...more], folds }, edges };
+}
+
+/** A face parted along lines between points of its rings: each piece is walked round, always turning as far left as it can. */
+function part(v: P3[], face: Face, lines: [number, number][]): Face[] {
+  const to = plane(normalOf(v, face[0]));
+  const at = (i: number) => to(v[i]);
+  const out = new Map<number, number[]>();
+  const add = (a: number, b: number) => { (out.get(a) ?? out.set(a, []).get(a)!).push(b); };
+  for (const r of face) r.forEach((a, i) => add(a, r[(i + 1) % r.length]));
+  for (const [a, b] of lines) { add(a, b); add(b, a); }
+  const walked = new Set<string>();
+  const loops: number[][] = [];
+  for (const [a, l] of out) for (const b of l) {
+    if (walked.has(`${a}>${b}`)) continue;
+    const r: number[] = [];
+    let [from, now] = [a, b];
+    while (!walked.has(`${from}>${now}`)) {
+      walked.add(`${from}>${now}`);
+      r.push(from);
+      const [p, q] = [at(from), at(now)];
+      const back = Math.atan2(p[1] - q[1], p[0] - q[0]);
+      // Clockwise from where we come: the first way out keeps the piece on our left.
+      const turn = (c: number) => { const x = at(c); const g = (back - Math.atan2(x[1] - q[1], x[0] - q[0]) + 4 * Math.PI) % (2 * Math.PI); return g < 1e-9 ? 2 * Math.PI : g; };
+      const next = out.get(now)!.reduce((best, c) => (turn(c) < turn(best) ? c : best));
+      [from, now] = [now, next];
+    }
+    loops.push(r);
+  }
+  const flat = loops.map((r) => r.map(at));
+  const outer = loops.map((r, i) => ({ r, i })).filter(({ i }) => area2(flat[i]) > 0);
+  const pieces: Face[] = outer.map(({ r }) => [r]);
+  loops.forEach((r, i) => {
+    if (area2(flat[i]) > 0) return;
+    const home = outer.map((o, k) => ({ k, a: area2(flat[o.i]), in: holds([flat[o.i]], flat[i][0]) })).filter((o) => o.in).sort((x, y) => x.a - y.a)[0];
+    if (home) pieces[home.k].push(r);
+  });
+  return pieces;
+}
+
+// --- choosing by what an architect means ----------------------------------------
+
+const LEVEL = 0.01;
+/** Everything of the same kind that is as high as what is picked. */
+export function sameHeight(s: Solid, kind: 'vertex' | 'edge', picked: Iterable<string>): string[] {
+  const heights = [...picked].flatMap((k) => (kind === 'vertex' ? [s.v[Number(k)][2]] : endsOf(k).map((i) => s.v[i][2])));
+  const at = (i: number) => heights.some((z) => Math.abs(z - s.v[i][2]) < LEVEL);
+  if (kind === 'vertex') return s.v.flatMap((_, i) => (at(i) ? [String(i)] : []));
+  return seenEdges(s).filter((k) => { const [a, b] = endsOf(k); return at(a) && at(b) && Math.abs(s.v[a][2] - s.v[b][2]) < LEVEL; });
+}
+
+/** The loop of an edge: straight on where four edges meet, as in Blender; where nothing goes on, round the most level face beside it. */
+export function loopOf(s: Solid, key: string): string[] {
+  const faces = edgesOf(s);
+  const seen = seenEdges(s, faces);
+  const at = new Map<number, string[]>();
+  for (const k of seen) for (const i of endsOf(k)) (at.get(i) ?? at.set(i, []).get(i)!).push(k);
+  const out = new Set([key]);
+  const queue: [string, number][] = endsOf(key).map((i) => [key, i]);
+  for (let q = queue.pop(); q; q = queue.pop()) {
+    const [k, i] = q;
+    const around = at.get(i) ?? [];
+    if (around.length !== 4) continue;
+    const next = around.find((o) => o !== k && !faces.get(o)!.some((f) => faces.get(k)!.includes(f)));
+    if (!next || out.has(next)) continue;
+    out.add(next);
+    queue.push([next, endsOf(next).find((j) => j !== i)!]);
+  }
+  if (out.size > 1) return [...out];
+  const [face] = faces.get(key)!.map((f) => ({ f, up: Math.abs(normalOf(s.v, s.f[f][0])[2]) })).sort((a, b) => b.up - a.up);
+  const ring = s.f[face.f].find((r) => r.some((a, i) => edgeKey(a, r[(i + 1) % r.length]) === key))!;
+  const known = new Set(seen);
+  return ring.map((a, i) => edgeKey(a, ring[(i + 1) % ring.length])).filter((k) => known.has(k));
+}

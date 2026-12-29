@@ -1,11 +1,13 @@
 /** The card model's base and trees in the 3D view. Kept out of the drawing tools: nothing here can be picked. */
 
 import * as THREE from 'three';
+import type { Pt } from './frame';
 import { groundAt, HALF as BOARD_HALF, type Ground } from './site3d';
 import { CARD, type Tree } from './maquette';
 import { reliefLines } from './drawings';
 import type { Project } from './model';
-import { axes, onBoard, sliceSite, type Cut } from './section';
+import { axes, nearestOn, onBoard, sliceSite, type Cut } from './section';
+import type { Finished } from './terrain/grade';
 import type { Solid } from './shade';
 import type { Shape } from '../data/trees';
 import { colourOf, isBare, isUnsure, keyOf } from './tree-draw';
@@ -16,12 +18,16 @@ const BOARD = 6;
 /** Altitude of the underside of the board; 0 is its top when the ground is unknown. */
 const bottomOf = (g: Ground | null): number => (g ? g.z.reduce((m, v) => Math.min(m, v), Infinity) : 0) - BOARD;
 
-/** Contour lines lying on the ground. */
-export function reliefMesh(ground: Ground, z0: number): THREE.LineSegments {
+/** The same once the earth is moved: a pit deeper than the board is thick takes it down. */
+export const lowestOf = (g: Ground | null, finished: (Finished | null)[]): number =>
+  finished.reduce((m, f) => (f ? f.f.reduce((a, v) => Math.min(a, v - 1), m) : m), bottomOf(g));
+
+/** Contour lines lying on the ground. `only`: those of the parcel, which follow the building, or the others. */
+export function reliefMesh(ground: Ground, z0: number, only?: { land: Pt[][]; keep: 'inside' | 'outside' }): THREE.LineSegments {
   const pos: number[] = [];
   const shade: number[] = [];
   const [heavy, light] = [new THREE.Color('#a5875a'), new THREE.Color('#d3c4a6')];
-  for (const { z, pts, main } of reliefLines(ground).lines) {
+  for (const { z, pts, main } of reliefLines(ground, only).lines) {
     const c = main ? heavy : light;
     for (let i = 0; i + 1 < pts.length; i++) {
       pos.push(pts[i][0], z - z0 + 0.12, -pts[i][1], pts[i + 1][0], z - z0 + 0.12, -pts[i + 1][1]);
@@ -35,13 +41,14 @@ export function reliefMesh(ground: Ground, z0: number): THREE.LineSegments {
 }
 
 /** The faces a section opens: earth, neighbours, project with its floors. Unlit, as on a drawing. */
-export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: Ground | null, z0: number): THREE.Group {
+export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: Ground | null, z0: number, finished: Finished | null = null): THREE.Group {
   const group = new THREE.Group();
   const range = onBoard(cut);
   if (!range) return group;
   const { at } = axes(cut);
-  const { earth, neighbours, own } = sliceSite(cut, range, solids, project, ground);
-  const low = ground ? bottomOf(ground) : project.baseZ - BOARD;
+  const { earth, natural, neighbours, own } = sliceSite(cut, range, solids, project, ground, finished);
+  // Dug deeper than the board is thick: the earth goes down with it.
+  const low = Math.min(ground ? lowestOf(ground, [finished]) : project.baseZ - BOARD, ...(natural ? earth.map((q) => q[1] - 1) : []));
   const datum = z0;
   const p = (t: number, z: number): number[] => { const [x, y] = at(t); return [x, z - datum, -y]; };
   // They overlap below ground: earth behind, then neighbours, then the project.
@@ -56,7 +63,7 @@ export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: G
     group.add(m);
   };
   face(earth.slice(1).map(([t, z], i) => [earth[i][0], t, low, earth[i][1], z]), '#b3a78f', 2, 'terre');
-  const foot = (t: number) => earth[Math.max(0, Math.min(earth.length - 1, Math.round(((t - range[0]) / (range[1] - range[0])) * (earth.length - 1))))][1];
+  const foot = (t: number) => nearestOn(earth, t);
   face(neighbours.map((b) => [b.from, b.to, Math.min(b.z0, foot(b.from), foot(b.to)), b.za ?? b.z1, b.zb ?? b.z1]), '#4a4740', 1, 'voisins');
   face(own.flatMap((b) => b.line.slice(1).map(([t, z], i): [number, number, number, number, number] => [b.line[i][0], t, b.z0, b.line[i][1], z])), '#dfe8f0', 0, 'projet');
   const lines: number[] = [];
@@ -70,6 +77,14 @@ export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: G
   const edges = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#2f5170' }));
   edges.renderOrder = 1;
   group.add(edges);
+  if (natural) {
+    // The ground as it was, dashed, over what is built.
+    const was = new THREE.BufferGeometry().setFromPoints(natural.map(([t, z]) => new THREE.Vector3(...p(t, z))));
+    const dashes = new THREE.Line(was, new THREE.LineDashedMaterial({ color: '#1c1b16', dashSize: 0.9, gapSize: 0.6 }));
+    dashes.computeLineDistances();
+    dashes.renderOrder = 2;
+    group.add(dashes);
+  }
   return group;
 }
 
@@ -169,12 +184,12 @@ export function treeMeshes(trees: Tree[], ground: Ground | null, z0: number, loo
 }
 
 /** The cut sides of the board, so the site reads as an object and not as a floating sheet. */
-export function boardMesh(ground: Ground | null, z0: number): THREE.Mesh {
+export function boardMesh(ground: Ground | null, z0: number, under = bottomOf(ground)): THREE.Mesh {
   const n = ground?.n ?? 2;
   const HALF = ground?.half ?? BOARD_HALF;
   const top = (c: number, r: number) => (ground ? ground.z[r * n + c] - z0 : 0);
   const at = (i: number) => -HALF + (2 * HALF * i) / (n - 1);
-  const low = bottomOf(ground) - (ground ? z0 : 0);
+  const low = under - (ground ? z0 : 0);
   const pos: number[] = [];
   const side = (p: (i: number) => [number, number, number]) => {
     for (let i = 0; i + 1 < n; i++) {

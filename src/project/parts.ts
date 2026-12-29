@@ -17,6 +17,7 @@ import { synthesisPart } from '../synthesis-sheet/part';
 import type { Asset } from '../library/asset';
 import type { Pt } from '../volume/frame';
 import { plantsPart } from '../volume/plant';
+import { terrainPart } from '../volume/terrain/part';
 import { variantsPart } from '../volume/variants-part';
 
 export interface Part<T = unknown> {
@@ -47,7 +48,7 @@ const cutLine: Part<{ a: Pt; b: Pt }> = {
   },
 };
 
-export const PARTS: Part[] = [cutLine, fieldPart, synthesisPart, documentPart, variantsPart, existingPart, plantsPart];
+export const PARTS: Part[] = [cutLine, fieldPart, synthesisPart, documentPart, variantsPart, existingPart, plantsPart, terrainPart];
 
 const MAX_PARTS = 40;
 /** Together, what is kept without being understood. */

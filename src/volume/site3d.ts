@@ -23,12 +23,27 @@ export interface Neighbour {
   onParcel: boolean;
 }
 
+/** Finer or changed altitudes on a part of the ground, laid over it. Its lines fall on those of the ground beneath. */
+export interface Patch {
+  /** West and north sides, size of a cell, cells across and down. */
+  x0: number;
+  y1: number;
+  step: number;
+  nx: number;
+  ny: number;
+  /** At the (nx + 1) × (ny + 1) corners, from the north-west. */
+  z: Float32Array;
+  /** Where it counts: share of each cell, and the exact outline. Null: everywhere on its square. */
+  on: { share: Float32Array; land: Pt[][] } | null;
+}
 export interface Ground {
   /** n × n altitudes (m NGF), row 0 = north, column 0 = west. */
   z: Float32Array;
   n: number;
   half: number;
   source: string;
+  /** The last one that counts at a point gives its altitude. Read through `groundAt`, `groundNear` and `highestOf`, never `z` alone. */
+  patches?: Patch[];
 }
 
 export interface Site3D {
@@ -100,8 +115,101 @@ export async function fetchGround(f: Frame, reach = HALF, grid = GRID): Promise<
   return null;
 }
 
+/** Cells of the ground around rings, one more on each side, and how fine they can be cut: 0.5 m up to 120 m wide, then 1.25 m, then as they are. */
+export function cellsAround(g: Pick<Ground, 'half' | 'n'>, rings: Pt[][]) {
+  const { half } = g;
+  const last = g.n - 1;
+  const wide = (2 * half) / last;
+  const [xs, ys] = [0, 1].map((k) => rings.flat().map((p) => p[k]));
+  const hole = {
+    c0: Math.max(0, Math.floor((Math.min(...xs) + half) / wide) - 1), c1: Math.min(last, Math.ceil((Math.max(...xs) + half) / wide) + 1),
+    r0: Math.max(0, Math.floor((half - Math.max(...ys)) / wide) - 1), r1: Math.min(last, Math.ceil((half - Math.min(...ys)) / wide) + 1),
+  };
+  const cells = Math.max(hole.c1 - hole.c0, hole.r1 - hole.r0);
+  const split = cells * 5 <= 250 ? 5 : cells * 2 <= 250 ? 2 : 1;
+  return { hole, split, step: wide / split, nx: (hole.c1 - hole.c0) * split, ny: (hole.r1 - hole.r0) * split, x0: hole.c0 * wide - half, y1: half - hole.r0 * wide };
+}
+
+/**
+ * The same ground with the parcel read again as finely as IGN has it: LiDAR HD holds an altitude every 0.5 m, RGE ALTI every
+ * metre. Over the last cells before its edge it goes back to the ground beneath, so that nothing opens there. The ground
+ * itself when IGN does not answer, or when the parcel is too large for finer cells.
+ */
+export async function withFine(f: Frame, g: Ground, land: Pt[][]): Promise<Ground> {
+  const { step, split, nx, ny, x0, y1 } = cellsAround(g, land);
+  const layer = LAYERS.find(([source]) => source === g.source)?.[1];
+  if (split === 1 || !layer) return g;
+  const [w, s] = f.toLonLat([x0 - step / 2, y1 - (ny + 0.5) * step]);
+  const [e, n] = f.toLonLat([x0 + (nx + 0.5) * step, y1 + step / 2]);
+  const q = new URLSearchParams({
+    SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: layer, STYLES: '', CRS: 'EPSG:4326',
+    WIDTH: String(nx + 1), HEIGHT: String(ny + 1), FORMAT: 'image/x-bil;bits=32', BBOX: [s, w, n, e].join(','),
+  });
+  try {
+    const res = await fetch(`https://data.geopf.fr/wms-r/wms?${q}`, { signal: AbortSignal.timeout(WAIT) });
+    const buf = await res.arrayBuffer();
+    if (!res.ok || buf.byteLength !== 4 * (nx + 1) * (ny + 1)) return g;
+    const z = new Float32Array(buf);
+    if (!z.every((v) => v > -50 && v < 5000)) return g;
+    for (let r = 0; r <= ny; r++) for (let c = 0; c <= nx; c++) {
+      const edge = Math.min(c, nx - c, r, ny - r) / split;
+      if (edge < 1) z[r * (nx + 1) + c] = edge * z[r * (nx + 1) + c] + (1 - edge) * coarseAt(g, x0 + c * step, y1 - r * step);
+    }
+    return { ...g, patches: [{ x0, y1, step, nx, ny, z, on: null }] };
+  } catch {
+    return g;
+  }
+}
+
+const inRing = (x: number, y: number, r: Pt[]): boolean => {
+  let odd = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [a, b] = [r[i], r[j]];
+    if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd;
+  }
+  return odd;
+};
+/** The cell of a patch that counts at a point, or -1. */
+function cellOf(p: Patch, x: number, y: number): number {
+  const [u, v] = [(x - p.x0) / p.step, (p.y1 - y) / p.step];
+  if (!(u >= 0 && v >= 0 && u <= p.nx && v <= p.ny)) return -1;
+  const i = Math.min(p.ny - 1, Math.floor(v)) * p.nx + Math.min(p.nx - 1, Math.floor(u));
+  if (!p.on) return i;
+  const s = p.on.share[i];
+  if (s <= 0) return -1;
+  if (s >= 1 - 1e-6) return i;
+  let odd = false;
+  for (const r of p.on.land) if (inRing(x, y, r)) odd = !odd;
+  return odd ? i : -1;
+}
 /** Ground altitude at a local point, interpolated between the four nearest samples. */
 export function groundAt(g: Ground, [x, y]: Pt): number {
+  for (let k = (g.patches?.length ?? 0) - 1; k >= 0; k--) {
+    const p = g.patches![k];
+    const i = cellOf(p, x, y);
+    if (i < 0) continue;
+    const [c, r] = [i % p.nx, Math.floor(i / p.nx)];
+    const [s, t, a, w] = [(x - p.x0) / p.step - c, (p.y1 - y) / p.step - r, r * (p.nx + 1) + c, p.nx + 1];
+    return (p.z[a] * (1 - s) + p.z[a + 1] * s) * (1 - t) + (p.z[a + w] * (1 - s) + p.z[a + w + 1] * s) * t;
+  }
+  return coarseAt(g, x, y);
+}
+/** Altitude of a sample nearby: enough to know what hides behind the ground, and quicker. The point must be on the loaded square. */
+export function groundNear(g: Ground, x: number, y: number): number {
+  for (let k = (g.patches?.length ?? 0) - 1; k >= 0; k--) {
+    const p = g.patches![k];
+    const i = cellOf(p, x, y);
+    if (i >= 0) return p.z[i + Math.floor(i / p.nx)];
+  }
+  const step = (2 * g.half) / (g.n - 1);
+  return g.z[Math.round((g.half - y) / step) * g.n + Math.round((x + g.half) / step)];
+}
+export const highestOf = (g: Ground): number =>
+  [g.z, ...(g.patches ?? []).map((p) => p.z)].reduce((m, l) => l.reduce((a, b) => Math.max(a, b), m), -Infinity);
+/** Space between two altitudes on the parcel (m). */
+export const spacingOf = (g: Ground): number => g.patches?.[0]?.step ?? (2 * g.half) / (g.n - 1);
+
+function coarseAt(g: Ground, x: number, y: number): number {
   const step = (2 * g.half) / (g.n - 1);
   const c = Math.min(g.n - 1.001, Math.max(0, (x + g.half) / step));
   const r = Math.min(g.n - 1.001, Math.max(0, (g.half - y) / step));

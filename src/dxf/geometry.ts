@@ -114,58 +114,158 @@ export function contourStep(g: Ground): number {
   return [1, 2, 5, 10, 20].find((s) => range / s <= 40) ?? 50;
 }
 
-/** Contour lines at whole altitudes. Each cell is cut in two triangles, so a line never has to choose its way. */
-export function contours(g: Ground, step: number): Contour[] {
-  const { n } = g;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const v of g.z) {
-    lo = Math.min(lo, v);
-    hi = Math.max(hi, v);
-  }
-  const out: Contour[] = [];
-  for (let z = Math.ceil(lo / step) * step; z <= hi; z += step) {
-    const at = new Map<string, Pt>();
-    const links = new Map<string, string[]>();
-    const above = (k: number) => g.z[k] >= z;
-    /** Where the line crosses the segment between two samples, named by the pair. */
-    const cut = (a: number, b: number): string => {
-      const [p, q] = a < b ? [a, b] : [b, a];
-      const key = `${p}/${q}`;
-      if (!at.has(key)) {
-        const t = (z - g.z[p]) / (g.z[q] - g.z[p]);
-        const [A, B] = [p, q].map((k) => samplePoint(g, Math.floor(k / n), k % n));
-        at.set(key, [A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])]);
-      }
-      return key;
-    };
-    const link = (a: string, b: string) => {
-      links.set(a, [...(links.get(a) ?? []), b]);
-      links.set(b, [...(links.get(b) ?? []), a]);
-    };
-    for (let r = 0; r < n - 1; r++) {
-      for (let c = 0; c < n - 1; c++) {
-        const k = r * n + c;
-        for (const t of [[k, k + 1, k + n], [k + 1, k + n + 1, k + n]]) {
-          const cuts = [[0, 1], [1, 2], [2, 0]].filter(([i, j]) => above(t[i]) !== above(t[j])).map(([i, j]) => cut(t[i], t[j]));
-          if (cuts.length === 2) link(cuts[0], cuts[1]);
+/** Altitudes at the corners of nx × ny cells, from the north-west. `skip`: cells left to another grid. */
+interface Grid { x0: number; y1: number; step: number; nx: number; ny: number; z: Float32Array; skip?: (c: number, r: number) => boolean }
+
+/** Each cell is cut in two triangles, so a line never has to choose its way. */
+function trace({ x0, y1, step: wide, nx, ny, z: all, skip }: Grid, step: number): Contour[] {
+  const w = nx + 1;
+  const size = w * (ny + 1);
+  const levels = new Map<number, { at: Map<number, Pt>; links: Map<number, number[]> }>();
+  for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+    if (skip?.(c, r)) continue;
+    const k = r * w + c;
+    const [a, b, d, e] = [all[k], all[k + 1], all[k + w], all[k + w + 1]];
+    const last = Math.floor(Math.max(a, b, d, e) / step);
+    for (let i = Math.floor(Math.min(a, b, d, e) / step) + 1; i <= last; i++) {
+      const z = i * step;
+      let l = levels.get(i);
+      if (!l) levels.set(i, (l = { at: new Map(), links: new Map() }));
+      const { at, links } = l;
+      /** Where the line crosses the segment between two samples, named by the pair. */
+      const cut = (m: number, n: number): number => {
+        const [p, q] = m < n ? [m, n] : [n, m];
+        const key = p * size + q;
+        if (!at.has(key)) {
+          const t = (z - all[p]) / (all[q] - all[p]);
+          const [px, py, qx, qy] = [x0 + (p % w) * wide, y1 - Math.floor(p / w) * wide, x0 + (q % w) * wide, y1 - Math.floor(q / w) * wide];
+          at.set(key, [px + t * (qx - px), py + t * (qy - py)]);
         }
+        return key;
+      };
+      const link = (m: number, n: number) => { const had = links.get(m); if (had) had.push(n); else links.set(m, [n]); };
+      for (const [p, q, s] of [[k, k + 1, k + w], [k + 1, k + w + 1, k + w]]) {
+        const [u, v, x] = [all[p] >= z, all[q] >= z, all[s] >= z];
+        if (u === v && v === x) continue;
+        const [m, n] = u === v ? [cut(q, s), cut(s, p)] : v === x ? [cut(p, q), cut(s, p)] : [cut(p, q), cut(q, s)];
+        link(m, n);
+        link(n, m);
       }
     }
-    const seen = new Set<string>();
-    const walk = (from: string, closed: boolean) => {
+  }
+  const out: Contour[] = [];
+  for (const [i, { at, links }] of [...levels].sort((a, b) => a[0] - b[0])) {
+    const seen = new Set<number>();
+    const walk = (from: number, closed: boolean) => {
       const pts: Pt[] = [];
-      for (let k: string | undefined = from; k && !seen.has(k); k = links.get(k)!.find((o) => !seen.has(o))) {
+      for (let k: number | undefined = from; k !== undefined && !seen.has(k); k = links.get(k)!.find((o) => !seen.has(o))) {
         seen.add(k);
         const p = at.get(k)!;
         const last = pts[pts.length - 1];
         if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.001) pts.push(p);
       }
-      if (pts.length > (closed ? 2 : 1)) out.push({ z, pts, closed });
+      if (pts.length > (closed ? 2 : 1)) out.push({ z: i * step, pts, closed });
     };
-    // Lines that end at the edge of the terrain first, then the loops.
+    // Lines that end at the edge of the grid first, then the loops.
     for (const [k, l] of links) if (l.length === 1 && !seen.has(k)) walk(k, false);
     for (const k of links.keys()) if (!seen.has(k)) walk(k, true);
+  }
+  return out;
+}
+
+/** Lines of two grids that meet at their common edge become one again. */
+function joined(lines: Contour[]): Contour[] {
+  const out = lines.filter((l) => l.closed);
+  const open = lines.filter((l) => !l.closed);
+  const same = (a: Pt, b: Pt) => Math.abs(a[0] - b[0]) < 0.005 && Math.abs(a[1] - b[1]) < 0.005;
+  while (open.length) {
+    let l = open.pop()!;
+    for (let i = 0; i < open.length; i++) {
+      const o = open[i];
+      if (o.z !== l.z) continue;
+      const end = l.pts[l.pts.length - 1];
+      const [first, last] = [o.pts[0], o.pts[o.pts.length - 1]];
+      const pts = same(end, first) ? [...l.pts, ...o.pts.slice(1)] : same(end, last) ? [...l.pts, ...o.pts.slice(0, -1).reverse()]
+        : same(l.pts[0], last) ? [...o.pts, ...l.pts.slice(1)] : same(l.pts[0], first) ? [...o.pts.slice(1).reverse(), ...l.pts] : null;
+      if (!pts) continue;
+      l = { ...l, pts };
+      open.splice(i, 1);
+      i = -1;
+    }
+    if (l.pts.length > 3 && same(l.pts[0], l.pts[l.pts.length - 1])) out.push({ ...l, pts: l.pts.slice(0, -1), closed: true });
+    else out.push(l);
+  }
+  return out.sort((a, b) => a.z - b.z);
+}
+
+/** The parts of lines inside rings (courtyards count as outside), or outside them. */
+export function clipLines(lines: Contour[], rings: Pt[][], keep: 'inside' | 'outside'): Contour[] {
+  const all = rings.flat();
+  const [x0, x1, y0, y1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  const sides = rings.flatMap((r) => r.map((a, i): [Pt, Pt] => [a, r[(i + 1) % r.length]]));
+  const within = (p: Pt) => { let odd = false; for (const [a, b] of sides) if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; return odd; };
+  const wanted = keep === 'inside';
+  return lines.flatMap((l): Contour[] => {
+    if (l.pts.every((p) => p[0] < x0) || l.pts.every((p) => p[0] > x1) || l.pts.every((p) => p[1] < y0) || l.pts.every((p) => p[1] > y1)) return wanted ? [] : [l];
+    const pts = l.closed ? [...l.pts, l.pts[0]] : l.pts;
+    const out: Pt[][] = [];
+    let now: Pt[] | null = null;
+    let cuts = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [a, b] = [pts[i], pts[i + 1]];
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const ts = [0, 1];
+      if (Math.max(a[0], b[0]) >= x0 && Math.min(a[0], b[0]) <= x1 && Math.max(a[1], b[1]) >= y0 && Math.min(a[1], b[1]) <= y1) for (const [p, q] of sides) {
+        const [ex, ey] = [q[0] - p[0], q[1] - p[1]];
+        const det = dx * ey - dy * ex;
+        if (Math.abs(det) < 1e-12) continue;
+        const [t, u] = [((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / det, ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / det];
+        if (t > 1e-9 && t < 1 - 1e-9 && u >= 0 && u <= 1) ts.push(t);
+      }
+      cuts += ts.length - 2;
+      ts.sort((m, n) => m - n);
+      const at = (t: number): Pt => (t === 0 ? a : t === 1 ? b : [a[0] + t * dx, a[1] + t * dy]);
+      for (let k = 0; k + 1 < ts.length; k++) {
+        if (within(at((ts[k] + ts[k + 1]) / 2)) !== wanted) { now = null; continue; }
+        if (!now) out.push((now = [at(ts[k])]));
+        now.push(at(ts[k + 1]));
+      }
+    }
+    if (!cuts) return out.length ? [l] : [];
+    // A loop cut elsewhere than where it was begun: its first and last pieces are one.
+    const [first, last] = [out[0], out[out.length - 1]];
+    if (l.closed && out.length > 1 && first[0] === last[last.length - 1]) { out.pop(); out[0] = [...last, ...first.slice(1)]; }
+    return out.map((p) => ({ z: l.z, pts: p, closed: false }));
+  });
+}
+
+const known = new WeakMap<Float32Array, { step: number; lines: Contour[] }>();
+/** The ground as IGN measured it, the parcel finer when it was asked for. Kept: a volume that slides does not change it. */
+function natural(g: Ground, step: number): Contour[] {
+  const fine = g.patches?.find((p) => !p.on);
+  const key = fine?.z ?? g.z;
+  const had = known.get(key);
+  if (had?.step === step) return had.lines;
+  const wide = (2 * g.half) / (g.n - 1);
+  const all: Grid = { x0: -g.half, y1: g.half, step: wide, nx: g.n - 1, ny: g.n - 1, z: g.z };
+  let lines: Contour[];
+  if (!fine) lines = trace(all, step);
+  else {
+    const [c0, r0] = [Math.round((fine.x0 + g.half) / wide), Math.round((g.half - fine.y1) / wide)];
+    const [c1, r1] = [c0 + Math.round((fine.nx * fine.step) / wide), r0 + Math.round((fine.ny * fine.step) / wide)];
+    // At half a metre, the measure trembles: a ring you could step over is no relief.
+    const small = (l: Contour) => l.closed && l.pts.reduce((s, p, i) => s + Math.hypot(p[0] - l.pts[(i + 1) % l.pts.length][0], p[1] - l.pts[(i + 1) % l.pts.length][1]), 0) < 4;
+    lines = joined([...trace({ ...all, skip: (c, r) => c >= c0 && c < c1 && r >= r0 && r < r1 }, step), ...trace(fine, step).filter((l) => !small(l))]);
+  }
+  known.set(key, { step, lines });
+  return lines;
+}
+/** Contour lines at whole altitudes. Where the ground is worked, those of the finished one: they stop at the limit when a wall stands there. */
+export function contours(g: Ground, step: number): Contour[] {
+  let out = natural(g, step);
+  for (const p of g.patches ?? []) if (p.on) {
+    const { share, land } = p.on;
+    out = [...clipLines(out, land, 'outside'), ...clipLines(trace({ ...p, skip: (c, r) => share[r * p.nx + c] === 0 }, step), land, 'inside')];
   }
   return out;
 }

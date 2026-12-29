@@ -4,6 +4,8 @@
  */
 
 import { offerShown, type Shown } from '../../document/facts';
+import { earthKey } from '../../simulation/earth';
+import { readTerrain, terrainSlot } from '../../volume/terrain/part';
 import type { Options, SiteState } from './site';
 
 interface Kept {
@@ -16,6 +18,8 @@ interface Kept {
   /** Imported models are not kept with the drawing: once the workshop is closed nothing proves they are still there. */
   models: boolean;
   now: (() => SiteState) | null;
+  /** How the earth was worked when the workshop closed: saved apart from the drawing. */
+  earth: string;
 }
 const kept = new Map<string, Kept>();
 
@@ -23,7 +27,7 @@ const kept = new Map<string, Kept>();
 export interface Basis { drawn: string; all: string; models: boolean }
 export function basisOf(n: SiteState): Basis {
   const drawn = JSON.stringify([n.baseZ, n.blocks]);
-  return { drawn, all: JSON.stringify([drawn, n.showExisting, n.models]), models: n.models.length > 0 };
+  return { drawn, all: JSON.stringify([drawn, n.showExisting, n.models, earthKey(n.finished)]), models: n.models.length > 0 };
 }
 function savedDrawing(parcelId: string): string | null {
   try {
@@ -33,7 +37,15 @@ function savedDrawing(parcelId: string): string | null {
     return null;
   }
 }
-const holds = (k: Kept): boolean => (k.now ? basisOf(k.now()).all === k.all : !k.models && savedDrawing(k.parcelId) === k.drawn);
+function savedEarth(parcelId: string): string {
+  try {
+    const e = readTerrain(JSON.parse(localStorage.getItem(terrainSlot(parcelId)) ?? 'null'));
+    return e && e.way !== 'aucun' ? JSON.stringify(e) : '';
+  } catch {
+    return '';
+  }
+}
+const holds = (k: Kept): boolean => (k.now ? basisOf(k.now()).all === k.all : !k.models && savedDrawing(k.parcelId) === k.drawn && savedEarth(k.parcelId) === k.earth);
 
 let offered = false;
 export function keepResult(o: Options, basis: Basis, item: Omit<Shown, 'kind' | 'date'>): void {
@@ -41,12 +53,16 @@ export function keepResult(o: Options, basis: Basis, item: Omit<Shown, 'kind' | 
     offered = true;
     offerShown((parcelId) => [...kept.values()].filter((k) => k.parcelId === parcelId && holds(k)).map((k) => k.item));
   }
-  kept.set(item.id, { parcelId: o.dossier.parcel.id, item: { ...item, kind: 'calcul', date: new Date().toLocaleDateString('fr-FR') }, ...basis, now: o.now });
+  kept.set(item.id, { parcelId: o.dossier.parcel.id, item: { ...item, kind: 'calcul', date: new Date().toLocaleDateString('fr-FR') }, ...basis, now: o.now, earth: '' });
 }
 /** The question has changed, or the calculation failed: the old answer no longer goes with what is asked. */
 export function dropResult(id: string): void { kept.delete(id); }
 /** The workshop closes: from now on the saved drawing is what the result is compared with. */
 export function releaseResult(id: string): void {
   const k = kept.get(id);
-  if (k) k.now = null;
+  if (!k) return;
+  // Already out of date for the ground: the drawing alone would not tell it later.
+  if (k.now && !holds(k)) return dropResult(id);
+  k.now = null;
+  k.earth = savedEarth(k.parcelId);
 }

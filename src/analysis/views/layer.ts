@@ -1,8 +1,8 @@
 /** What is seen, laid on the model: ground, walls and roofs in one colour, the limit at eye level, and where the eye stands. */
 
 import * as THREE from 'three';
-import type { Pt } from '../../volume/frame';
 import type { Stage3D } from '../../volume/scene3d';
+import { sheetOf } from '../../volume/sheet';
 import { groundAt, HALF, type Ground } from '../../volume/site3d';
 import type { Cells } from '../facades/cells';
 import { createCells3D } from '../facades/layer';
@@ -36,17 +36,7 @@ export function createView3D(stage: Stage3D) {
     soil = null;
   }
   /** A sheet that follows the terrain, a little over it. */
-  function sheet(ground: Ground | null, flat: number, datum: number): THREE.BufferGeometry {
-    const n = ground?.n ?? 2;
-    const step = (2 * HALF) / (n - 1);
-    const geo = new THREE.PlaneGeometry(2 * HALF, 2 * HALF, n - 1, n - 1).rotateX(-Math.PI / 2);
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const at: Pt = [-HALF + (i % n) * step, HALF - Math.floor(i / n) * step];
-      p.setY(i, (ground ? groundAt(ground, at) : flat) - datum + 0.15);
-    }
-    return geo;
-  }
+  const sheet = (ground: Ground | null, flat: number, datum: number) => sheetOf(ground, flat, HALF).translate(0, 0.15 - datum, 0);
   return {
     show(s: Seen, cells: Cells | null, at: V3, ground: Ground | null, flat: number): void {
       const datum = stage.datum();

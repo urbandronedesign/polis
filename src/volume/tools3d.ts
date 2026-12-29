@@ -300,6 +300,9 @@ export function createTools(h: Stage) {
   /** Holds a face, or the volume with the « Déplacer » tool. The same operations as the gizmo's handles. */
   function grab(hit: Hit, finger: boolean): boolean {
     const id = hit.block.id;
+    /** Level of the point held, over a floor that may follow the building: the plane it slides on stays where it was. */
+    const base = h.base();
+    const z = hit.point.y - base;
     const s = model.selected;
     // One of several volumes picked: they all go.
     const mine = s && s.wall === undefined && s.corner === undefined && idsOf(s).includes(id) ? s : { block: id };
@@ -314,7 +317,7 @@ export function createTools(h: Stage) {
         const raw = read();
         if (!raw) return;
         at = e;
-        guideZ = hit.point.y - h.base();
+        guideZ = z;
         const value: Value = { v: raw[0], w: raw[1] ?? 0 };
         const tol = (gizmo && !gizmo.catching()) || e.ctrlKey ? null : (finger ? 16 : 9) * h.pixelSize(hit.point);
         gestures.to(value, tol, kind === 'free' && (gizmo?.copying() ?? false) !== e.altKey);
@@ -322,10 +325,9 @@ export function createTools(h: Stage) {
       return true;
     };
     if (tool === 'move') {
-      const z = hit.point.y - h.base();
       const u = gizmo?.axisOf(hit.block.outline) ?? longestDir(hit.block.outline);
       return start('free', picked(idsOf(mine)), u, () => {
-        const q = onPlane(z);
+        const q = onPlane(z + base - h.base());
         if (!q) return null;
         const [dx, dy] = [q.x - hit.point.x, hit.point.z - q.z];
         return [dx * u[0] + dy * u[1], -dx * u[1] + dy * u[0]];
@@ -614,7 +616,7 @@ export function createTools(h: Stage) {
     canvas.style.cursor = (isDrawTool() || tool === 'measure' || tool === 'plant') && !aiming() ? 'crosshair' : '';
     h.drawButtons(isDrawTool() && !aiming());
     hooks.onTool(t);
-    hooks.onHint(aiming() ? REST_HINT[(['compare', 'point', 'crop'] as const).find((w) => waits.has(w))!] : idleHint());
+    hooks.onHint(aiming() ? REST_HINT[(['compare', 'form', 'point', 'crop'] as const).find((w) => waits.has(w))!] : idleHint());
     hooks.onMeasure('');
   }
   if (h.over && h.screen && h.onDraw) {

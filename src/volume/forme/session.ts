@@ -1,0 +1,842 @@
+/**
+ * « Forme »: vertices, edges and faces of one volume, as in Blender. Step 1 of design/shape-editing-plan.md: a trial.
+ * The shape lives here only. Nothing is written in the project, so nothing of it is saved.
+ */
+
+import * as THREE from 'three';
+import { createPress, isTouch, slop, usesFingers } from '../../ui/touch';
+import { byId, type Block } from '../blocks';
+import type { Pt } from '../frame';
+import type { Model } from '../model';
+import { readNumber } from '../numbers';
+import { catchAxis, catchPlane, refsOf, type Refs } from '../refs';
+import type { Stage3D } from '../scene3d';
+import type { Neighbour } from '../site3d';
+import { longestDir } from '../snap';
+import { toView } from './mesh';
+import { cutLines, edgeKey, edgesOf, endsOf, len, loopCut, loopOf, middle, move, sameHeight, seenEdges, solidOf, sub, triangles, volumeOf, wrong, type P3, type Solid } from './solid';
+
+export type Kind = 'vertex' | 'edge' | 'face';
+type Axis = 'x' | 'y' | 'z';
+/** `null`: anywhere on the level. */
+type Way = Axis | null;
+
+export interface FormHost {
+  stage: Stage3D;
+  model: Model;
+  parcel: Pt[];
+  land?: Pt[][];
+  neighbours(): Neighbour[];
+  /** Shows this shape in place of the volume; null: the volumes as they are. */
+  show(shape: { id: number; solid: Solid } | null): void;
+  /** What can stand before the shape: ground, neighbours, other volumes. */
+  before(): THREE.Object3D[];
+  /** The drawing tools rest. */
+  rest(on: boolean): void;
+  say(text: string, bad?: boolean): void;
+  /** Something the buttons show has changed. */
+  changed(): void;
+  /** Why the mode cannot open now. */
+  off?(): string | null;
+}
+
+interface Step { solid: Solid; kind: Kind; picked: string[] }
+interface Kept { solid: Solid; undo: Step[]; redo: Step[] }
+interface Gesture {
+  /** The shape when it began. */
+  from: Solid;
+  verts: number[];
+  centre: P3;
+  way: Way;
+  /** Along the building, or along the compass once the same key is pressed again. */
+  compass: boolean;
+  typed: string;
+  /** Where the pointer was: page. */
+  at: [number, number];
+  /** Of the handle, or of the key: a click then ends it. */
+  handle: boolean;
+  touch: boolean;
+  refs: Refs;
+  heights: { z: number; label: string }[];
+  d: P3;
+  label: string;
+  bad: string | null;
+}
+
+const COLOUR: Record<Axis, string> = { x: '#c0392b', y: '#2e7d4f', z: '#2459a8' };
+const PICKED = '#e0a100';
+const INK = '#1c1b16';
+/** Length of a handle on the screen (px). */
+const ARM = 74;
+const m2 = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signed = (v: number) => `${v < 0 ? '−' : '+'}${m2(Math.abs(v))}`;
+const NAMES: Record<Kind, [string, string]> = { vertex: ['sommet', 'sommets'], edge: ['arête', 'arêtes'], face: ['face', 'faces'] };
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export type FormSession = ReturnType<typeof createForm>;
+
+export function createForm(h: FormHost) {
+  const { stage, model } = h;
+  const { canvas, camera, orbit } = stage;
+  const kept = new WeakMap<Block, Kept>();
+  let block: Block | null = null;
+  let mine: Kept | null = null;
+  let solid: Solid | null = null; // as drawn: the gesture's while one runs
+  let kind: Kind = 'edge';
+  let picked = new Set<string>();
+  let over: string | null = null;
+  let many = false;
+  let through = false;
+  let boxing = false;
+  let box: { id: number; a: [number, number]; b: [number, number] } | null = null;
+  let cutting = false;
+  let cut: { key: string; t: number; label: string; lines: [P3, P3][] } | null = null;
+  let g: Gesture | null = null;
+  /** Several things lie under the last tap: « Suivant » goes from one to the next. */
+  let pile: { list: string[]; i: number } | null = null;
+  let pointer: [number, number] | null = null;
+
+  // --- what is drawn over the view ------------------------------------------
+  const root = document.createElement('div');
+  root.className = 'gz fm';
+  root.hidden = true;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'gz-lines');
+  svg.setAttribute('aria-hidden', 'true');
+  const tip = document.createElement('div');
+  tip.className = 'gz-tip fm-tip';
+  tip.hidden = true;
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.className = 'btn fm-next';
+  next.hidden = true;
+  next.onclick = () => {
+    if (!pile) return;
+    picked.delete(pile.list[pile.i]);
+    pile.i = (pile.i + 1) % pile.list.length;
+    picked.add(pile.list[pile.i]);
+    refresh();
+  };
+  /** Where the head of each handle is drawn now. */
+  const heads = new Map<Axis | 'free', [number, number]>();
+  /** The element that has the pointer: hidden, it would lose it. */
+  let holding: HTMLElement | null = null;
+  const handles = (['free', 'x', 'y', 'z'] as const).map((id) => {
+    const el = document.createElement('div');
+    el.className = 'gz-h fm-h';
+    el.title = id === 'free' ? 'Déplacer à plat' : id === 'z' ? 'Monter ou descendre' : 'Déplacer le long de cet axe';
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button || g) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Two handles may overlap: the one whose head is nearest, not the one that lies on top.
+      const [x, y] = local(e.clientX, e.clientY);
+      const [want] = [...heads].sort((a, b) => Math.hypot(a[1][0] - x, a[1][1] - y) - Math.hypot(b[1][0] - x, b[1][1] - y))[0] ?? [id];
+      holding = el;
+      if (!start(want === 'free' ? null : want, [e.clientX, e.clientY], true, isTouch(e))) return;
+      el.setPointerCapture(e.pointerId);
+      orbit.enabled = false;
+    });
+    let pulled = false;
+    el.addEventListener('pointermove', (e) => {
+      if (!g?.handle || !el.hasPointerCapture(e.pointerId)) return;
+      if (e.buttons & 2) return giveUp();
+      pulled ||= Math.hypot(e.clientX - g.at[0], e.clientY - g.at[1]) >= slop(e);
+      if (pulled) follow(e);
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!g?.handle) return;
+      if (pulled) finish();
+      // A click, not a pull: it was meant for what lies under the handle.
+      else { giveUp(); click(e); }
+      pulled = false;
+    });
+    el.addEventListener('pointercancel', () => { if (g?.handle) giveUp(); });
+    return { id, el };
+  });
+  root.append(svg, ...handles.map((x) => x.el), tip, next);
+  stage.host.append(root);
+  // Over a handle the wheel still zooms, and the browser's own menu stays shut.
+  root.addEventListener('wheel', (e) => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
+  root.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // --- from the page to the shape and back ------------------------------------
+  const base = () => model.project.baseZ - stage.datum();
+  const world = (p: P3) => new THREE.Vector3(...toView(p, base()));
+  function screen(p: P3): [number, number] | null {
+    const v = world(p).project(camera);
+    return v.z > 1 ? null : [((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight];
+  }
+  const local = (x: number, y: number): [number, number] => { const b = canvas.getBoundingClientRect(); return [x - b.left, y - b.top]; };
+  const ray = new THREE.Raycaster();
+  function aim([x, y]: [number, number]): THREE.Ray {
+    const [a, b] = local(x, y);
+    ray.setFromCamera(new THREE.Vector2((a / canvas.clientWidth) * 2 - 1, 1 - (b / canvas.clientHeight) * 2), camera);
+    return ray.ray;
+  }
+  const pixel = (p: P3) => (2 * camera.position.distanceTo(world(p)) * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
+
+  let shell: { of: Solid; y: number; tri: { face: number; p: [THREE.Vector3, THREE.Vector3, THREE.Vector3] }[] } | null = null;
+  function skin() {
+    if (shell?.of !== solid || shell!.y !== base()) {
+      shell = { of: solid!, y: base(), tri: solid!.f.flatMap((f, face) => triangles(solid!.v, f).map((t) => ({ face, p: t.map((i) => world(solid!.v[i])) as [THREE.Vector3, THREE.Vector3, THREE.Vector3] }))) };
+    }
+    return shell!.tri;
+  }
+  const hit = new THREE.Vector3();
+  /** Faces crossed by a ray, nearest first. */
+  function crossed(r: THREE.Ray, back: boolean): { face: number; far: number }[] {
+    const out = new Map<number, number>();
+    for (const { face, p } of skin()) {
+      if (!r.intersectTriangle(...p, !back, hit)) continue;
+      const far = hit.distanceTo(r.origin);
+      if (far < (out.get(face) ?? Infinity)) out.set(face, far);
+    }
+    return [...out].map(([face, far]) => ({ face, far })).sort((a, b) => a.far - b.far);
+  }
+  /** Nothing of the shape itself stands before this point. */
+  function seen(p: P3): boolean {
+    const to = world(p);
+    const far = to.distanceTo(camera.position);
+    const r = new THREE.Ray(camera.position.clone(), to.clone().sub(camera.position).normalize());
+    return !skin().some(({ p: t }) => r.intersectTriangle(...t, false, hit) && hit.distanceTo(r.origin) < far - Math.max(0.03, far * 1e-3));
+  }
+  /** A neighbour, the ground or another volume stands before this point. */
+  function behind(p: P3): boolean {
+    const to = world(p);
+    ray.set(camera.position, to.clone().sub(camera.position).normalize());
+    ray.far = to.distanceTo(camera.position) - 0.5;
+    const yes = ray.far > 0 && ray.intersectObjects(h.before(), false).length > 0;
+    ray.far = Infinity;
+    return yes;
+  }
+  /** The dots hidden by what stands around, looked at once the view rests: a town is long to go through. */
+  let around: { key: string; off: Set<number> } = { key: '', off: new Set() };
+  let looking = 0;
+  function lookAround(): void {
+    const key = `${camera.matrixWorld.elements.map((x) => x.toFixed(3)).join()} ${solid!.v.length}`;
+    if (kind !== 'vertex' || through || g || key === around.key) return;
+    clearTimeout(looking);
+    looking = window.setTimeout(() => {
+      if (!solid) return;
+      around = { key, off: new Set(solid.v.flatMap((p, i) => (behind(p) ? [i] : []))) };
+      paint();
+    }, 120);
+  }
+  const v = (k: string | number) => solid!.v[Number(k)];
+  const ends = (key: string) => endsOf(key).map(v) as [P3, P3];
+  /** The part of a segment that is before the eye: `t0` and `t1` say where it begins and ends. Zoomed in, one end is often behind. */
+  function ahead(a: P3, b: P3): { p: [number, number]; q: [number, number]; t0: number; t1: number } | null {
+    const [da, db] = [depth(a), depth(b)];
+    const near = camera.near * 1.01;
+    if (da < near && db < near) return null;
+    const at = (near - da) / (db - da || 1);
+    const [t0, t1] = [da < near ? at : 0, db < near ? at : 1];
+    const [p, q] = [screen(between([a, b], t0)), screen(between([a, b], t1))];
+    return p && q ? { p, q, t0, t1 } : null;
+  }
+  const eye = new THREE.Vector3();
+  const depth = (p: P3) => world(p).sub(camera.position).dot(camera.getWorldDirection(eye));
+  const between = ([a, b]: [P3, P3], t: number): P3 => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+  /** Where along an edge the pointer is nearest, on the screen: distance (px) and place (0 to 1). */
+  function offEdge(key: string, [x, y]: [number, number]): { d: number; t: number } | null {
+    const [a, b] = ends(key);
+    const s0 = ahead(a, b);
+    if (!s0) return null;
+    const { p, q, t0, t1 } = s0;
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+    const s = Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1)));
+    // The middle of the screen's line is not the middle of the edge: perspective.
+    const [wa, wb] = [depth(between([a, b], t0)), depth(between([a, b], t1))];
+    return { d: Math.hypot(p[0] + s * dx - x, p[1] + s * dy - y), t: t0 + ((t1 - t0) * (s * wa)) / (s * wa + (1 - s) * wb) };
+  }
+
+  /** What a click here would take, best first. */
+  function under(at: [number, number], touch: boolean, want: Kind = kind): string[] {
+    const here = local(...at);
+    const reach = touch ? 22 : 14;
+    const r = aim(at);
+    // Another building or the ground before the shape: it hides what is behind.
+    const wall = through ? Infinity : ray.intersectObjects(h.before(), false)[0]?.distance ?? Infinity;
+    const open = (p: P3) => through || (world(p).distanceTo(camera.position) < wall + 0.5 && seen(p));
+    if (want === 'face') return crossed(r, through).filter((f) => f.far < wall).slice(0, through ? 6 : 1).map((f) => String(f.face));
+    if (want === 'vertex') {
+      const used = new Set(seenEdges(solid!).flatMap(endsOf));
+      return [...used].flatMap((i) => { const p = screen(v(i)); const d = p ? Math.hypot(p[0] - here[0], p[1] - here[1]) : Infinity; return d < reach ? [{ i, d }] : []; })
+        .sort((a, b) => a.d - b.d).filter(({ i }) => open(v(i))).map(({ i }) => String(i));
+    }
+    return seenEdges(solid!).flatMap((key) => { const o = offEdge(key, here); return o && o.d < reach ? [{ key, ...o }] : []; })
+      .sort((a, b) => a.d - b.d).filter(({ key, t }) => open(between(ends(key), t))).map(({ key }) => key);
+  }
+
+  // --- the selection ----------------------------------------------------------
+  const vertsOf = (k: Kind, keys: Iterable<string>): number[] =>
+    [...new Set([...keys].flatMap((x) => (k === 'vertex' ? [Number(x)] : k === 'edge' ? endsOf(x) : solid!.f[Number(x)]?.flat() ?? [])))];
+  const verts = () => vertsOf(kind, picked);
+  function setKind(k: Kind): void {
+    if (!solid || g || k === kind) return;
+    const on = new Set(verts());
+    // Downwards everything is kept; upwards only what is complete.
+    picked = new Set(k === 'vertex' ? [...on].map(String)
+      : k === 'edge' ? (kind === 'face' ? [...picked].flatMap((f) => solid!.f[Number(f)].flatMap((r) => r.map((a, i) => edgeKey(a, r[(i + 1) % r.length])))) : seenEdges(solid).filter((e) => endsOf(e).every((i) => on.has(i))))
+        : solid.f.flatMap((f, i) => (f.flat().every((x) => on.has(x)) ? [String(i)] : [])));
+    if (k === 'edge') { const known = new Set(seenEdges(solid)); picked = new Set([...picked].filter((e) => known.has(e))); }
+    kind = k;
+    over = null;
+    pile = null;
+    setCutting(false);
+    h.say(idle());
+    refresh();
+  }
+  const all = (): string[] => (kind === 'vertex' ? [...new Set(seenEdges(solid!).flatMap(endsOf))].map(String) : kind === 'edge' ? seenEdges(solid!) : solid!.f.map((_, i) => String(i)));
+  function pick(keys: string[], add: boolean): void {
+    pile = null;
+    if (!add) picked = new Set(keys);
+    else for (const k of keys) if (picked.has(k)) picked.delete(k); else picked.add(k);
+    h.say(idle());
+    refresh();
+  }
+  const facts = (): string => {
+    if (!solid) return '';
+    if (!picked.size) return `Rien de choisi · ${seenEdges(solid).length} arêtes, ${solid.f.length} faces`;
+    const count = `${picked.size} ${NAMES[kind][picked.size > 1 ? 1 : 0]}`;
+    const zs = verts().map((i) => solid!.v[i][2]);
+    const [lo, hi] = [Math.min(...zs), Math.max(...zs)];
+    const high = hi - lo < 0.005 ? `à ${m2(lo)} m` : `de ${m2(lo)} à ${m2(hi)} m`;
+    const long = kind === 'edge' ? ` · ${m2([...picked].reduce((s, k) => s + len(sub(...ends(k))), 0))} m` : '';
+    return `${count}${long} · ${high}`;
+  };
+
+  // --- in and out ---------------------------------------------------------------
+  function why(): string | null {
+    const s = model.selected;
+    if (model.busy()) return 'Un volume est tenu.';
+    const b = s && byId(model.project.blocks, s.block);
+    if (!b) return 'Choisissez d’abord un volume.';
+    if (b.roof) return 'Essai : la forme se modifie sur un volume à toit plat. Retirez d’abord le toit en pente.';
+    return h.off?.() ?? null;
+  }
+  function enter(): boolean {
+    if (block) return true;
+    const no = why();
+    if (no) { h.say(no, true); return false; }
+    block = byId(model.project.blocks, model.selected!.block)!;
+    model.select({ block: block.id });
+    const found = kept.get(block);
+    mine = found ?? { solid: solidOf(block), undo: [], redo: [] };
+    kept.set(block, mine);
+    solid = mine.solid;
+    picked.clear();
+    root.hidden = false;
+    h.rest(true);
+    canvas.focus({ preventScroll: true });
+    draw3d();
+    h.say(found?.undo.length ? 'Votre forme est revenue. Elle n’est toujours pas enregistrée.' : usesFingers() ? 'Touchez une arête, puis tirez une flèche. Un doigt tourne la vue.' : 'Cliquez une arête, puis tirez une flèche ou tapez G. Échap : revenir aux volumes.');
+    refresh();
+    return true;
+  }
+  function leave(text?: string): void {
+    if (!block) return;
+    if (g) giveUp();
+    const changed = !!mine?.undo.length;
+    block = mine = solid = cut = pile = null;
+    cutting = boxing = false;
+    box = null;
+    over = null;
+    picked.clear();
+    orbit.enabled = true;
+    canvas.style.cursor = '';
+    root.hidden = true;
+    h.show(null);
+    h.rest(false);
+    h.say(text ?? (changed ? 'Essai : le volume simple est de retour. Rouvrez « Forme » pour retrouver votre forme.' : 'Retour aux volumes.'));
+    h.changed();
+  }
+  const unsub = model.subscribe(() => {
+    if (!block) return h.changed();
+    if (byId(model.project.blocks, block.id) !== block) leave('Le volume a changé : la forme est fermée. Ctrl+Z, puis « Forme », pour la retrouver.');
+    else if (model.selected?.block !== block.id) leave();
+  });
+
+  // --- acting -------------------------------------------------------------------
+  const draw3d = () => h.show({ id: block!.id, solid: solid! });
+  function keep(now: Solid, k = kind, keys = [...picked]): void {
+    mine!.undo.push({ solid: mine!.solid, kind, picked: [...picked] });
+    if (mine!.undo.length > 100) mine!.undo.shift();
+    mine!.redo = [];
+    mine!.solid = solid = now;
+    kind = k;
+    picked = new Set(keys);
+    draw3d();
+    refresh();
+  }
+  function step(back: boolean): void {
+    if (!mine) return;
+    if (g) return giveUp();
+    const s = (back ? mine.undo : mine.redo).pop();
+    if (!s) { h.say(back ? 'Rien à annuler dans la forme.' : 'Rien à rétablir dans la forme.'); return; }
+    (back ? mine.redo : mine.undo).push({ solid: mine.solid, kind, picked: [...picked] });
+    mine.solid = solid = s.solid;
+    kind = s.kind;
+    picked = new Set(s.picked);
+    pile = null;
+    draw3d();
+    refresh();
+    h.say(back ? 'Annulé.' : 'Rétabli.');
+  }
+
+  function axis(way: Axis, compass: boolean): P3 {
+    if (way === 'z') return [0, 0, 1];
+    const [x, y] = compass ? [1, 0] : longestDir(block!.outline);
+    return way === 'x' ? [x, y, 0] : [-y, x, 0];
+  }
+  function start(way: Way, at: [number, number], handle: boolean, touch: boolean): boolean {
+    if (!picked.size) { h.say(`Choisissez d’abord ${kind === 'vertex' ? 'un sommet' : kind === 'edge' ? 'une arête' : 'une face'}.`, true); return false; }
+    setCutting(false);
+    pile = null;
+    over = null;
+    const on = verts();
+    const refs = refsOf({ parcel: h.parcel, land: h.land, blocks: model.project.blocks, without: new Set([block!.id]), neighbours: h.neighbours(), baseZ: model.project.baseZ });
+    const moving = new Set(on);
+    const heights = refs.heights.map((x) => ({ z: x.z, label: x.label }));
+    solid!.v.forEach((p, i) => {
+      if (moving.has(i)) return;
+      refs.points.push({ p: [p[0], p[1]], label: 'un sommet de la forme', far: true });
+      heights.push({ z: p[2], label: 'même hauteur' });
+    });
+    g = { from: solid!, verts: on, centre: middle(on.map((i) => solid!.v[i])), way, compass: false, typed: '', at, handle, touch, refs, heights, d: [0, 0, 0], label: '', bad: null };
+    if (!handle) h.say('X, Y ou Z : un seul axe. Tapez une valeur. Clic ou Entrée : valider. Échap : annuler.');
+    refresh();
+    return true;
+  }
+  /** Distance along a line of the point nearest to the pointer. */
+  function along(at: [number, number], o: THREE.Vector3, u: THREE.Vector3): number | null {
+    const r = aim(at);
+    const w = o.clone().sub(r.origin);
+    const b = u.dot(r.direction);
+    const den = 1 - b * b;
+    return den < 0.01 ? null : (b * r.direction.dot(w) - u.dot(w)) / den;
+  }
+  function onLevel(at: [number, number], z: number): Pt | null {
+    const q = aim(at).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(base() + z)), new THREE.Vector3());
+    return q && q.distanceTo(camera.position) < 900 ? [q.x, -q.z] : null;
+  }
+  const typedNow = () => (g?.typed ? readNumber(g.typed)?.v ?? null : null);
+  function apply(d: P3, label = ''): void {
+    if (!g) return;
+    g.d = d;
+    g.label = label;
+    solid = move(g.from, g.verts, d);
+    // Said while the hand still holds it; every pair of triangles is looked at, so not on a very large shape.
+    g.bad = len(d) && skin().length < 260 ? wrong(solid) : null;
+    draw3d();
+    refresh();
+  }
+  function follow(e: { clientX: number; clientY: number; ctrlKey?: boolean; shiftKey?: boolean }): void {
+    if (!g || typedNow() !== null) return;
+    const now: [number, number] = [e.clientX, e.clientY];
+    const c = g.centre;
+    const tol = e.ctrlKey ? 0 : (g.touch ? 16 : 9) * pixel(c);
+    const grain = e.shiftKey ? 0.01 : 0.05;
+    const round = (x: number) => Math.round(x / grain) * grain;
+    const corners = g.verts.map((i): Pt => [g!.from.v[i][0], g!.from.v[i][1]]);
+    if (g.way === null) {
+      const [a, b] = [onLevel(g.at, c[2]), onLevel(now, c[2])];
+      if (!a || !b) return;
+      const d: Pt = [b[0] - a[0], b[1] - a[1]];
+      const got = tol ? catchPlane(corners, d, g.refs, tol) : null;
+      return apply(got ? [got.d[0], got.d[1], 0] : [round(d[0]), round(d[1]), 0], got?.label);
+    }
+    const u = axis(g.way, g.compass);
+    const [o, w] = [world(c), new THREE.Vector3(u[0], u[2], -u[1])];
+    const [a, b] = [along(g.at, o, w), along(now, o, w)];
+    if (a === null || b === null) return;
+    let d = round(b - a);
+    let label = '';
+    if (tol && g.way === 'z') {
+      let best = tol;
+      for (const z of new Set(g.verts.map((i) => g!.from.v[i][2]))) for (const x of g.heights) { const k = Math.abs(z + b - a - x.z); if (k < best) { best = k; d = x.z - z; label = x.label; } }
+    } else if (tol) {
+      const got = catchAxis(corners, [u[0], u[1]], b - a, g.refs, tol);
+      if (got) { d = got.d; label = got.label; }
+    }
+    apply([u[0] * d, u[1] * d, u[2] * d], label);
+  }
+  /** The value typed so far, along the axis chosen. */
+  function typing(): void {
+    if (!g) return;
+    const x = typedNow();
+    if (g.way === null || x === null) { if (!g.typed && pointer) follow({ clientX: pointer[0], clientY: pointer[1] }); return paint(); }
+    const u = axis(g.way, g.compass);
+    apply([u[0] * x, u[1] * x, u[2] * x]);
+  }
+  function setWay(w: Axis): void {
+    if (!g) return;
+    if (g.way === w) g.compass = w !== 'z' && !g.compass;
+    else { g.way = w; g.compass = false; }
+    if (typedNow() !== null) typing();
+    else if (pointer) follow({ clientX: pointer[0], clientY: pointer[1] });
+    paint();
+  }
+  function giveUp(): void {
+    if (!g) return;
+    solid = g.from;
+    g = null;
+    orbit.enabled = true;
+    draw3d();
+    h.say(idle());
+    refresh();
+  }
+  function finish(): boolean {
+    if (!g) return false;
+    if (g.typed && typedNow() === null) { h.say('Nombre incompris. Exemple : 1,5 ou −0,30.', true); return false; }
+    if (g.typed && g.way === null) { h.say('Dans quel sens ? Tapez X, Y ou Z.', true); return false; }
+    const { from, d } = g;
+    const now = solid!;
+    const no = len(d) ? wrong(now) : null;
+    solid = from;
+    g = null;
+    orbit.enabled = true;
+    if (no) {
+      draw3d();
+      h.say(`${no} La forme est restée comme avant.`, true);
+      refresh();
+      return false;
+    }
+    if (len(d)) { keep(now); h.say(`Déplacé. ${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}`); }
+    else { draw3d(); refresh(); h.say(idle()); }
+    return true;
+  }
+  /** « Déplacer de » in the panel: the same without any gesture. Says why not. */
+  function shift(way: Axis, by: number): string | null {
+    if (!solid || g) return null;
+    if (!picked.size) return 'Choisissez d’abord un sommet, une arête ou une face.';
+    const u = axis(way, false);
+    const now = move(solid, verts(), [u[0] * by, u[1] * by, u[2] * by]);
+    const no = wrong(now);
+    if (no) return `${no} Rien n’a changé.`;
+    keep(now);
+    return null;
+  }
+
+  function setCutting(on: boolean): void {
+    if (!solid || on === cutting || (on && g)) return;
+    if (boxing) setBoxing(false);
+    cutting = on;
+    cut = null;
+    canvas.style.cursor = on ? 'crosshair' : '';
+    h.say(on ? (usesFingers() ? 'Touchez une arête : la coupe fait le tour du volume à cet endroit.' : 'Passez sur une arête, puis cliquez : la coupe fait le tour. Elle s’accroche au milieu et aux étages.') : idle());
+    refresh();
+  }
+  function aimCut(at: [number, number], touch: boolean, free: boolean): void {
+    cut = null;
+    const key = under(at, touch, 'edge')[0];
+    if (!key) return;
+    const e = ends(key);
+    let { t } = offEdge(key, local(...at))!;
+    const long = len(sub(...e));
+    const tol = free ? 0 : ((touch ? 26 : 12) * pixel(between(e, t))) / long;
+    const marks = [{ t: 0.5, label: 'milieu' }];
+    const rise = e[1][2] - e[0][2];
+    if (Math.abs(rise) / long > 0.9) for (let k = 1; k < block!.levels; k++) marks.push({ t: (block!.from + k * block!.floorH - e[0][2]) / rise, label: `plancher ${k === 1 ? 'du 1er étage' : `du ${k}e étage`}` });
+    let label = '';
+    let best = tol;
+    for (const m of marks) if (m.t > 0 && m.t < 1 && Math.abs(m.t - t) < best) { best = Math.abs(m.t - t); label = m.label; }
+    if (label) t = marks.find((m) => m.label === label)!.t;
+    cut = { key, t, label: `${label ? `${label} · ` : ''}${m2(t * long)} | ${m2((1 - t) * long)} m`, lines: cutLines(solid!, key, t) };
+  }
+  function makeCut(): void {
+    if (!cut || !solid) return void h.say('Pas d’arête ici.', true);
+    const got = loopCut(solid, cut.key, cut.t);
+    const no = typeof got === 'string' ? got : wrong(got.solid);
+    if (no || typeof got === 'string') return void h.say(no!, true);
+    cutting = false;
+    cut = null;
+    canvas.style.cursor = '';
+    keep(got.solid, 'edge', got.edges);
+    h.say('Coupé : tout le tour est choisi. Pour un faîtage, choisissez seulement l’arête du haut, puis montez-la.');
+  }
+
+  // --- pointer ------------------------------------------------------------------
+  const press = createPress();
+  const onDown = (e: PointerEvent) => {
+    if (!block) return;
+    canvas.focus({ preventScroll: true });
+    pointer = [e.clientX, e.clientY];
+    if (g && e.button === 2) { giveUp(); e.stopImmediatePropagation(); return; }
+    if (boxing && e.button === 0 && e.isPrimary) {
+      box = { id: e.pointerId, a: local(e.clientX, e.clientY), b: local(e.clientX, e.clientY) };
+      canvas.setPointerCapture(e.pointerId);
+      e.stopImmediatePropagation();
+      return;
+    }
+    press.down(e);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!block) return;
+    pointer = [e.clientX, e.clientY];
+    if (box?.id === e.pointerId) { box.b = local(e.clientX, e.clientY); return paint(); }
+    if (g && !g.handle) return follow(e);
+    if (g || isTouch(e) || e.buttons) return;
+    if (cutting) { aimCut(pointer, false, e.ctrlKey); return paint(); }
+    const now = under(pointer, false)[0] ?? null;
+    canvas.style.cursor = now ? 'pointer' : '';
+    if (now !== over) { over = now; paint(); }
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!block) return;
+    if (box?.id === e.pointerId) return endBox(e.shiftKey || many);
+    if (press.up(e)) click(e);
+  };
+  function click(e: PointerEvent): void {
+    const at: [number, number] = [e.clientX, e.clientY];
+    const touch = isTouch(e);
+    if (g) { if (!g.handle) finish(); return; }
+    if (cutting) { aimCut(at, touch, e.ctrlKey); return makeCut(); }
+    const list = under(at, touch);
+    const add = e.shiftKey || many;
+    if (!list.length) { if (!add) pick([], false); return; }
+    pick(e.altKey && kind === 'edge' ? loopOf(solid!, list[0]) : [list[0]], add);
+    if (touch && list.length > 1 && !add) { pile = { list, i: 0 }; refresh(); }
+  }
+  const onLeave = () => { if (over || cut) { over = null; cut = null; paint(); } };
+  const onCancel = () => { if (box) { box = null; paint(); } };
+  const onMenu = (e: Event) => { if (block) e.preventDefault(); };
+  function endBox(add: boolean): void {
+    const { a, b } = box!;
+    box = null;
+    setBoxing(false);
+    const [x0, x1, y0, y1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+    if (x1 - x0 < 5 && y1 - y0 < 5) return refresh();
+    const inBox = (p: P3) => { const q = screen(p); return !!q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1; };
+    const good = all().filter((k) => {
+      const pts = vertsOf(kind, [k]).map(v);
+      return pts.every(inBox) && (through || (!behind(middle(pts)) && (kind === 'vertex' ? seen(pts[0]) : kind === 'edge' ? seen(middle(pts)) : crossedFront(Number(k)))));
+    });
+    if (add) good.forEach((k) => picked.add(k)); else picked = new Set(good);
+    pile = null;
+    refresh();
+    h.say(good.length ? `${good.length} ${NAMES[kind][good.length > 1 ? 1 : 0]} dans le cadre.` : 'Rien d’entier dans ce cadre.');
+  }
+  /** One of its triangles is seen from here. */
+  const crossedFront = (f: number) => triangles(solid!.v, solid!.f[f]).some((t) => seen(middle(t.map(v))) && facing(t));
+  const facing = (t: number[]) => {
+    const [a, b, c] = t.map((i) => world(v(i)));
+    return b.sub(a).cross(c.clone().sub(a)).dot(camera.position.clone().sub(a)) > 0;
+  };
+  function setBoxing(on: boolean): void {
+    if (!block || (on && g)) return;
+    if (on) setCutting(false);
+    boxing = on;
+    orbit.enabled = !on;
+    canvas.style.cursor = on ? 'crosshair' : '';
+    if (on) h.say('Tracez un cadre autour de ce qu’il faut choisir. Échap : renoncer.');
+    refresh();
+  }
+  canvas.addEventListener('pointerdown', onDown, { capture: true });
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onCancel);
+  canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('contextmenu', onMenu);
+
+  // --- keys ---------------------------------------------------------------------
+  const focused = () => document.activeElement === canvas;
+  /** True when the key was one of ours. While the mode is on, no letter reaches the tools behind it. */
+  function key(e: KeyboardEvent): boolean {
+    const on = e.target as Element;
+    if (on.closest?.('input, textarea, select, [contenteditable]')) return false;
+    const k = e.key.toLowerCase();
+    if (k === 'tab') {
+      if (!focused() || e.ctrlKey || e.altKey || e.shiftKey || g) return !!g;
+      if (block) { leave(); return true; }
+      if (!model.selected) return false;
+      enter(); // or says why not
+      return true;
+    }
+    if (!block) return false;
+    if (e.ctrlKey || e.metaKey) {
+      if (k === 'z') step(!e.shiftKey);
+      else if (k === 'y') step(false);
+      else if (k === 'r') setCutting(!cutting); // the browser would reload the page, and the shape would be lost
+      else if (k === 'd' || k === 'g' || k === 'a') h.say('Revenez aux volumes pour cela (Échap).', true);
+      else return false;
+      return true;
+    }
+    if (e.altKey) { if (k !== 'z') return false; through = !through; refresh(); return true; }
+    if (g) {
+      if (k === 'x' || k === 'y' || k === 'z') setWay(k);
+      else if (k === 'enter') finish();
+      else if (k === 'escape') giveUp();
+      else if (k === 'backspace') { g.typed = g.typed.slice(0, -1); typing(); }
+      else {
+        // The number row of a French keyboard gives « & é " » without Maj: the figure on the key is what is meant, except for its « - ».
+        const c = /^[\d,.\-−]$/.test(k) ? k : /^Digit\d$/.test(e.code) ? e.code.slice(5) : '';
+        if (c === '-' || c === '−') g.typed = g.typed.startsWith('-') ? g.typed.slice(1) : `-${g.typed}`;
+        else if (c) g.typed += c;
+        if (c) typing();
+      }
+      return true;
+    }
+    if (k === 'enter' || k === ' ') return false; // a button may have the keyboard
+    if (e.code === 'Digit1') setKind('vertex');
+    else if (e.code === 'Digit2') setKind('edge');
+    else if (e.code === 'Digit3') setKind('face');
+    else if (k === 'g') begin();
+    else if (k === 'a') pick(picked.size === all().length ? [] : all(), false);
+    else if (k === 'b') setBoxing(!boxing);
+    else if (k === 'escape') {
+      if (box || boxing) { box = null; setBoxing(false); h.say(idle()); }
+      else if (cutting) setCutting(false);
+      else if (picked.size) pick([], false);
+      else leave();
+    } else if (k === 'delete' || k === 'backspace') h.say('Essai : on ne supprime pas encore dans la forme.', true);
+    else if (k === 'n') nextOne(e.shiftKey ? -1 : 1);
+    else if (k.startsWith('page')) h.say('Revenez aux volumes pour cela (Échap).', true);
+    else return k.length === 1; // no tool behind may answer
+    return true;
+  }
+  /** N, Maj+N: from one to the next, for whoever has no pointer. */
+  function nextOne(way: 1 | -1): void {
+    const list = all();
+    const i = picked.size === 1 ? list.indexOf([...picked][0]) : -1;
+    pick([list[(i < 0 ? (way > 0 ? 0 : list.length - 1) : i + way + list.length) % list.length]], false);
+  }
+  /** G, or « Déplacer »: follows the pointer until a click. Fingers have the arrows and the field. */
+  function begin(): void {
+    if (g || !solid) return;
+    const c = picked.size ? screen(middle(verts().map(v))) : null;
+    const b = canvas.getBoundingClientRect();
+    start(null, pointer ?? (c ? [b.left + c[0], b.top + c[1]] : [b.left, b.top]), false, false);
+  }
+  const idle = () => (!block ? '' : picked.size ? (usesFingers() ? 'Tirez une flèche, ou donnez une valeur dans le panneau.' : 'Tirez une flèche, ou G puis X, Y ou Z et une valeur.') : `Choisissez ${kind === 'vertex' ? 'un sommet' : kind === 'edge' ? 'une arête' : 'une face'}. Glisser tourne la vue.`);
+
+  // --- drawing ------------------------------------------------------------------
+  const line = (a: P3, b: P3) => { const s = ahead(a, b); return s ? `M${s.p[0].toFixed(1)} ${s.p[1].toFixed(1)}L${s.q[0].toFixed(1)} ${s.q[1].toFixed(1)}` : ''; };
+  /** White under every line: what is behind can be any colour. */
+  const stroke = (d: string, colour: string, w: number, more = '') => (d ? `<path d="${d}" stroke="#fff" stroke-width="${w + 3}" opacity=".85"/><path d="${d}" stroke="${colour}" stroke-width="${w}" ${more}/>` : '');
+  function faceShape(f: number, fill: string, edge: number): string {
+    const d = solid!.f[f].map((r) => {
+      const p = r.flatMap((i, k) => { const s = ahead(v(i), v(r[(k + 1) % r.length])); return s ? [s.p, s.q] : []; });
+      return p.length > 2 ? `M${p.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('L')}Z` : '';
+    }).join('');
+    return `<path d="${d}" fill="${fill}" fill-rule="evenodd"/>${edge ? stroke(d, PICKED, edge) : ''}`;
+  }
+  function paint(): void {
+    if (!block || !solid) return;
+    lookAround();
+    let out = '';
+    const dot = (p: P3, r: number, fill: string, ring = INK) => { const q = screen(p); if (q) out += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${r}" fill="${fill}" stroke="#fff" stroke-width="4"/><circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${r}" fill="${fill}" stroke="${ring}" stroke-width="1.5"/>`; };
+    const known = edgesOf(solid);
+    if (kind === 'face') {
+      for (const f of picked) if (solid.f[Number(f)]) out += faceShape(Number(f), 'rgb(224 161 0 / 45%)', 3);
+      if (over && !picked.has(over) && solid.f[Number(over)]) out += faceShape(Number(over), 'rgb(224 161 0 / 22%)', 0);
+    } else if (kind === 'edge') {
+      if (over && !picked.has(over) && known.has(over)) out += stroke(line(...ends(over)), INK, 3);
+      for (const k of picked) if (known.has(k)) out += stroke(line(...ends(k)), PICKED, 4);
+      if (picked.size === 1) {
+        const [k] = picked;
+        const p = known.has(k) && !g ? screen(middle(ends(k))) : null;
+        if (p) out += `<text class="fm-len" fill="${INK}" stroke="#fff" x="${p[0].toFixed(1)}" y="${(p[1] + 26).toFixed(1)}">${m2(len(sub(...ends(k))))} m</text>`;
+      }
+    } else {
+      for (const i of new Set(seenEdges(solid, known).flatMap(endsOf))) if (!picked.has(String(i)) && (through || (!around.off.has(i) && seen(solid.v[i])))) dot(solid.v[i], 3, INK);
+      if (over && !picked.has(over)) dot(v(over), 6, '#fff');
+      for (const k of picked) dot(v(k), 6, PICKED);
+    }
+    if (cut) {
+      out += stroke(cut.lines.map(([a, b]) => line(a, b)).join(''), PICKED, 2.5, 'stroke-dasharray="7 4"');
+      dot(between(ends(cut.key), cut.t), 5, PICKED);
+    }
+    if (box) out += `<rect fill="rgb(224 161 0 / 15%)" stroke="${INK}" stroke-width="1.5" stroke-dasharray="5 3" x="${Math.min(box.a[0], box.b[0])}" y="${Math.min(box.a[1], box.b[1])}" width="${Math.abs(box.a[0] - box.b[0])}" height="${Math.abs(box.a[1] - box.b[1])}"/>`;
+
+    // The handles: at the middle of what is picked. While one is held, the others wait.
+    const on = verts();
+    const free = on.length > 0 && !cutting && !boxing && (!g || g.handle);
+    const c = on.length ? middle(on.map(v)) : null;
+    const o = c && screen(c);
+    heads.clear();
+    const apart = usesFingers() ? 48 : 30;
+    for (const { id, el } of handles) {
+      let at: [number, number] | null = null;
+      if (free && c && o && (!g || (g.way ?? 'free') === id)) {
+        if (id === 'free') at = o;
+        else {
+          const u = axis(id, false);
+          // Two axes can look alike from here: the second one is then drawn longer.
+          for (const more of [1, 1.7, 2.4]) {
+            const k = ARM * (usesFingers() ? 1.35 : 1) * more * pixel(c);
+            at = screen([c[0] + u[0] * k, c[1] + u[1] * k, c[2] + u[2] * k]);
+            if (!at || ![...heads].some(([, q]) => Math.hypot(q[0] - at![0], q[1] - at![1]) < apart)) break;
+          }
+          if (at && Math.hypot(at[0] - o[0], at[1] - o[1]) < 20) at = null; // seen end on
+          if (at) out += `<path d="M${o[0].toFixed(1)} ${o[1].toFixed(1)}L${at[0].toFixed(1)} ${at[1].toFixed(1)}" stroke="#fff" stroke-width="6"/><path d="M${o[0].toFixed(1)} ${o[1].toFixed(1)}L${at[0].toFixed(1)} ${at[1].toFixed(1)}" stroke="${COLOUR[id]}" stroke-width="3"/><circle cx="${at[0].toFixed(1)}" cy="${at[1].toFixed(1)}" r="8" fill="${COLOUR[id]}" stroke="#fff" stroke-width="2"/><text class="fm-axis" fill="#fff" x="${at[0].toFixed(1)}" y="${(at[1] + 3.5).toFixed(1)}">${id.toUpperCase()}</text>`;
+        }
+        if (id === 'free') out += `<rect x="${(o[0] - 7).toFixed(1)}" y="${(o[1] - 7).toFixed(1)}" width="14" height="14" rx="2" fill="${INK}" stroke="#fff" stroke-width="2"/>`;
+      }
+      if (at) heads.set(id, at);
+      el.hidden = !at && !(g?.handle && el === holding);
+      if (at) el.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -50%)`;
+    }
+    if (g && !g.handle && g.way && c) {
+      const u = axis(g.way, g.compass);
+      const far = 400 * pixel(c);
+      out += stroke(line([c[0] - u[0] * far, c[1] - u[1] * far, c[2] - u[2] * far], [c[0] + u[0] * far, c[1] + u[1] * far, c[2] + u[2] * far]), COLOUR[g.way], 1.5);
+    }
+    svg.innerHTML = out;
+
+    const says = g ? sayMove() : cut ? { head: 'Couper autour', rest: cut.label, bad: '' } : null;
+    tip.hidden = !says;
+    const by = g ? o : cut ? screen(between(ends(cut.key), cut.t)) : null;
+    if (says && by) {
+      tip.innerHTML = `<strong>${esc(says.head)}</strong><span>${esc(says.rest)}</span>${says.bad ? `<span class="fm-bad">${esc(says.bad)}</span>` : ''}`;
+      const [w, hh] = [tip.offsetWidth, tip.offsetHeight];
+      const x = by[0] + 26 + w > canvas.clientWidth - 8 ? by[0] - 26 - w : by[0] + 26;
+      tip.style.transform = `translate(${Math.max(8, x)}px, ${Math.min(canvas.clientHeight - hh - 8, Math.max(8, by[1] + 22))}px)`;
+    }
+    next.hidden = !(pile && pile.list.length > 1 && !g && !cutting);
+    if (!next.hidden) {
+      next.textContent = `Suivant (${pile!.i + 1}/${pile!.list.length})`;
+      if (o) next.style.transform = `translate(${Math.min(canvas.clientWidth - 150, Math.max(8, o[0] + 40))}px, ${Math.min(canvas.clientHeight - 56, Math.max(8, o[1] + 44))}px)`;
+    }
+  }
+  function sayMove(): { head: string; rest: string; bad: string } {
+    const { way, compass, d, typed, label, bad } = g!;
+    const names = compass ? { x: 'X (est)', y: 'Y (nord)', z: 'Z' } : { x: 'X', y: 'Y', z: 'Z' };
+    const by = way ? signed(d[0] * axis(way, compass)[0] + d[1] * axis(way, compass)[1] + d[2] * axis(way, compass)[2]) : m2(Math.hypot(d[0], d[1]));
+    return { head: `${way ? `${names[way]} · ` : ''}${typed && typedNow() === null ? typed : by} m`, rest: typed && !way ? 'X, Y ou Z ?' : typed ? 'valeur tapée' : label || 'Déplacer', bad: bad ?? '' };
+  }
+  function refresh(): void {
+    paint();
+    h.changed();
+  }
+  const undraw = stage.onDraw(() => { if (block) paint(); });
+
+  return {
+    enter, leave, key, why, setKind, begin, step, shift, setCutting, setBoxing,
+    on: () => !!block,
+    focus: () => canvas.focus({ preventScroll: true }),
+    loop: () => { if (solid && !g && kind === 'edge' && picked.size) pick([...picked].flatMap((k) => loopOf(solid!, k)).filter((k, i, l) => l.indexOf(k) === i), false); },
+    level: () => { if (solid && !g && kind !== 'face' && picked.size) pick(sameHeight(solid, kind, picked), false); },
+    setMany: (x: boolean) => { many = x; h.changed(); },
+    setThrough: (x: boolean) => { through = x; refresh(); },
+    state: () => ({
+      on: !!block, kind, count: picked.size, many, through, boxing, cutting, moving: !!g, facts: facts(),
+      canUndo: !!mine?.undo.length, canRedo: !!mine?.redo.length, volume: solid ? volumeOf(solid) : 0, solid, picked: [...picked],
+    }),
+    /** Where a point of the shape is on the page (browser tests). */
+    pixel: (p: P3) => { const q = screen(p); const b = canvas.getBoundingClientRect(); return q && [b.left + q[0], b.top + q[1]]; },
+    dispose() {
+      clearTimeout(looking);
+      unsub();
+      undraw();
+      canvas.removeEventListener('pointerdown', onDown, { capture: true });
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('contextmenu', onMenu);
+      root.remove();
+    },
+  };
+}

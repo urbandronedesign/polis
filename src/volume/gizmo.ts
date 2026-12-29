@@ -337,10 +337,15 @@ export function createGizmo(h: GizmoHost) {
       ...(id === 'sx' || id === 'sy' ? { grip: STRETCH * size(p) } : {}) };
   }
   function reader(id: Id, c: OpContext, p: Place): (e: PointerEvent) => Value | null {
-    const line = (o: Pt, z: number, d: THREE.Vector3) => (e: PointerEvent): Value | null => {
-      h.aim(e);
-      const t = h.along(v3(o, z), d);
-      return t === null ? null : { v: t, w: 0 };
+    // Where the hand slides is kept as it was: read again from a level that follows the building, the drag would feed on itself.
+    const base = stage.base();
+    const line = (o: Pt, z: number, d: THREE.Vector3) => {
+      const from = v3(o, z);
+      return (e: PointerEvent): Value | null => {
+        h.aim(e);
+        const t = h.along(from, d);
+        return t === null ? null : { v: t, w: 0 };
+      };
     };
     const kind = opOf(id);
     const way = (d: Pt) => new THREE.Vector3(d[0], 0, -d[1]);
@@ -355,7 +360,7 @@ export function createGizmo(h: GizmoHost) {
     const z = id === 'a' || id === 'b' ? topOf(byId(c.blocks, c.pick.block)!) : p.z;
     const flatly = (e: PointerEvent): Pt | null => {
       h.aim(e);
-      const q = h.onPlane(z);
+      const q = h.onPlane(z + base - stage.base());
       return q && q.distanceTo(h.ray.ray.origin) < 900 ? [q.x - c.origin[0], -q.z - c.origin[1]] : null;
     };
     if (kind === 'turn' || kind === 'bend') return (e) => { const q = flatly(e); return q && { v: (Math.atan2(q[1], q[0]) * 180) / Math.PI, w: 0 }; };

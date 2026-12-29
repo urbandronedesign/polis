@@ -1,6 +1,6 @@
 # Editing vertices, edges and faces: plan
 
-*29 December 2026. A proposal: nothing is built. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
+*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »). The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
 the code by an independent reviewer (Blender and solid geometry); their corrections are in.*
 
 **Goal.** A student who knows Blender edits a Polis volume by its vertices, edges and faces with the gestures they already have. A student who does not

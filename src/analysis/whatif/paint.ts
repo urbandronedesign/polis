@@ -22,9 +22,12 @@ export function createPainter(stage: Stage3D) {
   let arrow: THREE.ArrowHelper | null = null;
   let now: Answer | null = null;
   let turn = 0;
+  /** The project is shown: its ground may be elsewhere. */
+  let beside = false;
   const noArrow = () => { if (arrow) { stage.scene.remove(arrow); arrow.dispose(); arrow = null; } };
 
   function show(x: Answer, state: State, view: View, from: number | null, ground: Ground | null, flatZ: number): void {
+    beside = state === 'avec';
     if (x !== now) { now = x; turn++; floor.forget(); }
     const colours = view === 'change' ? CHANGE_COLOURS : x.scale.colours;
     // Colours only: the classes, then the second stripe, then what is not known.
@@ -37,7 +40,7 @@ export function createPainter(stage: Stage3D) {
       if (!t || !r) return [];
       const wide = Math.max(2, Math.round(3 / r.cell));
       const values = Float32Array.from(t.a, (_, i) => paintOf(codeOf(x, t, view, i), Math.floor(((i % r.w) + Math.floor(i / r.w)) / wide) % 2 === 1));
-      return [{ group: 'sol' as const, key: `et-si ${turn}`, receivers: r, values, before: null, current: null, calm: null }];
+      return [{ group: 'sol' as const, key: `et-si ${turn}`, receivers: r, values, before: null, current: null, calm: null, moved: state === 'avec' ? s.moved ?? null : null }];
     });
     if (flat.length) floor.show(flat, palette, 'avec'); else floor.hide();
 
@@ -73,7 +76,8 @@ export function createPainter(stage: Stage3D) {
       const s = spot && now?.surfaces.find((x) => x.id === spot.surface);
       const [r, c] = [s?.ground, s?.walls];
       const i = spot?.cell ?? 0;
-      floor.mark(r ? [r.pos[3 * i], r.pos[3 * i + 1], r.pos[3 * i + 2]] : null);
+      const at = (beside && s?.moved?.pos) || r?.pos;
+      floor.mark(at ? [at[3 * i], at[3 * i + 1], at[3 * i + 2]] : null);
       walls.outline(c ? rimOf(c.tri, c.of, (k) => k === i) : null);
     },
     hide(): void { now = null; noArrow(); floor.forget(); floor.hide(); walls.hide(); },

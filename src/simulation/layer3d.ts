@@ -2,14 +2,14 @@
 
 import * as THREE from 'three';
 import type { Stage3D } from '../volume/scene3d';
-import { classIn, valueIn, type Scale, type View } from './classes';
+import { classIn, isGap, valueIn, type Scale, type View } from './classes';
 import type { Group } from './engine';
 import type { Receivers } from './receivers';
 import type { SentLayer as Sent } from './worker';
 
 export interface Hit { group: Group; value: number; calm: number | null; p: [number, number, number]; n: [number, number, number] }
 
-interface Shown { key: string; layer: Sent; r: Receivers; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tex: THREE.DataTexture }
+interface Shown { key: string; layer: Sent; r: Receivers; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tex: THREE.DataTexture; /** Altitudes on screen. */ laid: Float32Array }
 
 export function createLayer3D(stage: Stage3D) {
   const root = new THREE.Group();
@@ -29,6 +29,18 @@ export function createLayer3D(stage: Stage3D) {
   };
 
   const valueOf = (l: Sent, i: number): number => valueIn(l, view, i);
+  /** Once the earth is moved, the ground's cells are read where they then are; without the project, where they were. */
+  const movedIn = (l: Sent) => (view === 'avec' || isGap(view) ? l.moved : null);
+  function lay(s: Shown): void {
+    const from = movedIn(s.layer)?.position ?? s.r.mesh.position;
+    if (s.laid === from) return;
+    s.laid = from;
+    const at = s.mesh.geometry.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setY(i, from[3 * i + 2] - datum);
+    at.needsUpdate = true;
+    // Kept by three.js from the first pointer on.
+    s.mesh.geometry.boundingSphere = null;
+  }
 
   function paint(s: Shown): void {
     const data = s.tex.image.data as Uint8Array;
@@ -67,7 +79,7 @@ export function createLayer3D(stage: Stage3D) {
     tex.magFilter = tex.minFilter = THREE.NearestFilter;
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     root.add(mesh);
-    return { key: l.key, layer: l, r, mesh, tex };
+    return { key: l.key, layer: l, r, mesh, tex, laid: position };
   }
 
   /** Where the pointer is on something solid. The trees are looked through. */
@@ -88,7 +100,7 @@ export function createLayer3D(stage: Stage3D) {
       const v = i < 0 ? NaN : valueOf(s.layer, i);
       if (Number.isNaN(v)) return null;
       const three = (a: Float32Array): [number, number, number] => [a[3 * i], a[3 * i + 1], a[3 * i + 2]];
-      return { group, value: v, calm: s.layer.calm ? valueIn(s.layer.calm, view, i) : null, p: three(s.r.pos), n: three(s.r.nrm) };
+      return { group, value: v, calm: s.layer.calm ? valueIn(s.layer.calm, view, i) : null, p: three(movedIn(s.layer)?.pos ?? s.r.pos), n: three(movedIn(s.layer)?.nrm ?? s.r.nrm) };
     }
     return null;
   }
@@ -122,6 +134,7 @@ export function createLayer3D(stage: Stage3D) {
           shown.set(l.group, now);
         }
         now.layer = l;
+        lay(now);
         // Walls that are not there in this view have nothing to show.
         now.mesh.visible = v === 'avec' || !!(v.endsWith('actuel') ? l.current : l.before);
         paint(now);

@@ -25,6 +25,9 @@ export interface Project {
   plants?: Planted;
 }
 
+/** Another level for the drawing shown. The other variant keeps the one it had. */
+export const atLevel = (p: Project, z: number): Partial<Project> => ({ baseZ: z, ...(p.variants && p.variants.z === undefined && z !== p.baseZ ? { variants: { ...p.variants, z: p.baseZ } } : {}) });
+
 /** What is picked: a block, and possibly one of its floors and one wall of one of its rings. */
 export interface Pick {
   block: number;
@@ -36,6 +39,9 @@ export interface Pick {
   /** Other whole volumes picked with this one. */
   also?: number[];
 }
+
+/** `start`: the volumes when the drag under way began. */
+export type LevelRule = (blocks: Block[], start?: Block[]) => number | null;
 
 export interface Model {
   readonly project: Project;
@@ -63,6 +69,8 @@ export interface Model {
   redo(): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
+  /** The lowest floor follows the volumes, inside each change: sliding a building and its new level are one step. Null: it stays. */
+  follow(rule: LevelRule | null): void;
   /** Returns how to stop listening. */
   subscribe(fn: () => void): () => void;
 }
@@ -89,6 +97,14 @@ export function createModel(initial: Project): Model {
   let no = '';
   const HELD = 'Quelqu’un tient ce volume.';
   const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : p.blocks ? refusal(p.blocks, project.blocks) : null);
+  let rule: LevelRule | null = null;
+  /** After a change of the volumes only: a level given with them is kept. */
+  const levelled = (p: Project, patch: Partial<Project>): Project => {
+    const z = rule && patch.blocks && patch.baseZ === undefined ? rule(p.blocks, before?.blocks) : null;
+    return z === null || z === p.baseZ ? p : { ...p, ...atLevel(p, z) };
+  };
+  /** A level written down for the other variant while the hand moved changes nothing for it. */
+  const sameOther = (a: Project, b: Project): boolean => a.variants === b.variants || (!!a.variants && !!b.variants && a.variants.other === b.variants.other && a.variants.on === b.variants.on && a.variants.names === b.variants.names && (a.variants.z ?? a.baseZ) === (b.variants.z ?? b.baseZ));
   const holds = new Set<{ block: number; finger: boolean }>();
   const tell = () => subs.forEach((f) => f());
   const push = (p: Project) => {
@@ -114,7 +130,7 @@ export function createModel(initial: Project): Model {
       if (bad) { no = bad; return false; }
       model.endDrag();
       push(project);
-      project = { ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) };
+      project = levelled({ ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) }, patch);
       tell();
       return true;
     },
@@ -122,7 +138,7 @@ export function createModel(initial: Project): Model {
       const bad = unsaved(patch);
       if (bad) { no = bad; return false; }
       before ??= project;
-      project = { ...project, ...patch };
+      project = levelled({ ...project, ...patch }, patch);
       tell();
       return true;
     },
@@ -131,7 +147,7 @@ export function createModel(initial: Project): Model {
       before = null;
       if (!from || from === project) return;
       // Brought back to where it was: nothing to undo.
-      if ((Object.keys({ ...from, ...project }) as (keyof Project)[]).every((k) => (k === 'blocks' ? project.blocks.length === from.blocks.length && project.blocks.every((b, i) => b === from.blocks[i]) : project[k] === from[k]))) {
+      if ((Object.keys({ ...from, ...project }) as (keyof Project)[]).every((k) => (k === 'blocks' ? project.blocks.length === from.blocks.length && project.blocks.every((b, i) => b === from.blocks[i]) : k === 'variants' ? sameOther(project, from) : project[k] === from[k]))) {
         project = from;
         tell();
         return;
@@ -139,6 +155,8 @@ export function createModel(initial: Project): Model {
       push(from);
       const flat = settle(project.blocks);
       if (flat !== project.blocks) project = { ...project, blocks: flat };
+      // What stands on the lowest floor may have changed: read again once the hand has let go. A level given by hand is kept.
+      if (project.blocks !== from.blocks) project = levelled(project, { blocks: project.blocks });
       tell(); // there is now something to undo
     },
     forgetDrag() { before = null; },
@@ -146,7 +164,7 @@ export function createModel(initial: Project): Model {
       const from = before;
       if (!from) return;
       const same = back.length === from.blocks.length && back.every((b, i) => b === from.blocks[i]);
-      project = same ? from : { ...project, blocks: back };
+      project = same ? from : levelled({ ...project, blocks: back }, { blocks: back });
       if (same) before = null;
       else model.endDrag();
       tell();
@@ -189,6 +207,7 @@ export function createModel(initial: Project): Model {
       tell();
       return true;
     },
+    follow(f) { rule = f; },
     canUndo: () => past.length > 0 && !model.busy(),
     canRedo: () => future.length > 0 && !model.busy(),
     subscribe(f) { subs.add(f); return () => { subs.delete(f); }; },

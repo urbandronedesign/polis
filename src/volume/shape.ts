@@ -221,6 +221,14 @@ export function startOutline(parcel: Pt[]): Pt[] {
   return parcel;
 }
 
+export const intersectRings = (a: Pt[][], b: Pt[][]): Pt[][] => fromPaths(intersectD(toPaths(a), toPaths(b), FillRule.NonZero, PREC));
+export const subtractRings = (a: Pt[][], b: Pt[][]): Pt[][] => fromPaths(differenceD(toPaths(a), toPaths(b), FillRule.NonZero, PREC));
+/** Rings made one, then pushed out by `d` metres (in when negative) with square corners: courtyards shrink, and close when they are too narrow. */
+export function growRings(rings: Pt[][], d: number): Pt[][] {
+  const one = differenceD(toPaths(rings), [], FillRule.NonZero, PREC);
+  return fromPaths(d ? inflatePathsD(one, d, JoinType.Miter, EndType.Polygon, 2, PREC) : one);
+}
+
 /** Outlines pushed out by `d` metres with square corners; parts that then touch become one. */
 export function widen(rings: Pt[][], d: number): Pt[][] {
   const paths: PathsD = rings.map((r) => r.map(([x, y]) => ({ x, y })));

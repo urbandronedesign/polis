@@ -16,10 +16,11 @@ import { treeCard } from '../../volume/tree-panel';
 import { HALF as WALK, why } from '../access/load';
 import { BANDS, walkMap } from '../access/map';
 import { SPEEDS, minutesFor } from '../access/places';
+import { earthKey } from '../../simulation/earth';
 import { basisOf, dropResult, keepResult, releaseResult, type Basis } from '../facades/offer';
 import { chips, fr, keyed, redraw, watchView } from '../facades/kit';
 import { rayAt } from '../facades/layer';
-import { aroundOf, drawnOf, sideOf, the, treesFor, type Options, type Trees } from '../facades/site';
+import { aroundOf, drawnOf, sideOf, the, soilOf, treesFor, type Options, type Trees } from '../facades/site';
 import { SCREEN } from '../form/draw';
 import { createOverlay } from '../form/overlay';
 import { button, chart, notes, onPaper } from '../form/parts';
@@ -30,7 +31,7 @@ import { createReader, type Loaded } from '../ground/load';
 import { pct } from '../ground/map';
 import { CANOPY, createTrees3D, SEEN } from './layer';
 import { loadParks, type Park, type Parks } from './parks';
-import { ENOUGH, FAR, type FloorSeen } from './seen';
+import { beside, ENOUGH, FAR, type FloorSeen } from './seen';
 import { floorStations, GAP, neighbourBands, placeStations, sized, targetsOf, type Place } from './stations';
 import type { Answer, Ask } from './worker';
 
@@ -118,7 +119,7 @@ export function createTreesAnalysis(o0: AnalysisOptions): Analysis & { withKey(b
     const { got } = woodsOf;
     if (n.site !== siteRef) { siteRef = n.site; siteCount++; }
     const site = JSON.stringify([siteCount, n.showExisting, got.trees.length, n.site.neighbours.filter((b) => b.roof).length, n.site.ground ? 0 : n.baseZ]);
-    const drawn = JSON.stringify([n.baseZ, n.blocks, n.models]);
+    const drawn = JSON.stringify([n.baseZ, n.blocks, n.models, earthKey(n.finished)]);
     if (site === siteSent && drawn === drawnSent) return false;
     const all = treesFor(o, got);
     if (site !== siteSent) post({ type: 'site', site: aroundOf(o, n, all, true) });
@@ -259,18 +260,19 @@ export function createTreesAnalysis(o0: AnalysisOptions): Analysis & { withKey(b
   function paint(): void {
     if (!on) return;
     const n = o.now();
-    const ground = n.site?.ground ?? null;
+    const ground = soilOf(n, state === 'avec');
+    const here = targets.map((t) => beside(t, state === 'avec'));
     const f = shown()?.[floor];
     const seen = f ? seenOn(f) : [];
     const groups = new Map<string, number[]>();
     for (const i of seen) { const r = woods[i].record; if (r?.taxon && !r.doubtful) { const [e] = essences([r]); groups.set(e.name, [...(groups.get(e.name) ?? []), i]); } }
     layer.show({
-      targets, seen, hidden: f ? hiddenOn(f) : [], eyes: f?.eyes ?? [],
-      sights: sights && f ? seen.map((i) => [f.eyes[f.eye[i]], targets[i].c]) : [],
+      targets: here, seen, hidden: f ? hiddenOn(f) : [], eyes: f?.eyes ?? [],
+      sights: sights && f ? seen.map((i) => [f.eyes[f.eye[i]], here[i].c]) : [],
       // One name a species, on the nearest tree of it.
       labels: names && f ? [...groups].sort((a, b) => b[1].length - a[1].length).slice(0, NAMES).map(([name, l]) => {
         const i = l.reduce((a, b) => (f.from[b] < f.from[a] ? b : a));
-        const { c, half } = targets[i];
+        const { c, half } = here[i];
         return { at: [c[0], c[1], c[2] + half + 1.5], text: l.length > 1 ? `${name} × ${l.length}` : name };
       }) : [],
       canopy: edge && cover.is === 'on' ? cover.got.counted.dates[cover.got.editions.length - 1].areas.arbres : null,

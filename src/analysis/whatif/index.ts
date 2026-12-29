@@ -10,7 +10,8 @@ import { createPress } from '../../ui/touch';
 import { classIn } from '../../simulation/classes';
 import type { Analysis, AnalysisOptions } from '../contract';
 import { chips, fr, keyed, redraw } from '../facades/kit';
-import type { Options } from '../facades/site';
+import { earthKey } from '../../simulation/earth';
+import { soilOf, type Options } from '../facades/site';
 import { codeOf, LESS, NOTHING, sharesOf, UNKNOWN, type State, type View } from './compare';
 import { CHANGE_COLOURS, createPainter, NOT_KNOWN, type Spot } from './paint';
 import { answer, MEASURES, measuresFor, NOT_COVERED, NothingToCompare, QUESTIONS, type Choice, type Outcome } from './questions';
@@ -49,7 +50,7 @@ export function createWhatIf(options: AnalysisOptions): WhatIfAnalysis {
   /** What a result depends on, apart from what is chosen. */
   function siteKey(): string {
     const n = o.now();
-    return JSON.stringify([n.baseZ, n.blocks, n.models, n.showExisting, n.site?.neighbours.length ?? -1, n.site?.neighbours.filter((b) => b.roof).length ?? -1, !!n.site?.ground]);
+    return JSON.stringify([n.baseZ, n.blocks, n.models, earthKey(n.finished), n.showExisting, n.site?.neighbours.length ?? -1, n.site?.neighbours.filter((b) => b.roof).length ?? -1, !!n.site?.ground]);
   }
 
   // --- the calculation -------------------------------------------------------
@@ -103,7 +104,7 @@ export function createWhatIf(options: AnalysisOptions): WhatIfAnalysis {
     const n = o.now();
     const { answer: x, winds } = shown.out;
     tell();
-    painter.show(x, stateNow(), view, winds && view !== 'change' ? winds[view === 'a' ? 0 : 1] * 22.5 : null, n.site?.ground ?? null, n.baseZ);
+    painter.show(x, stateNow(), view, winds && view !== 'change' ? winds[view === 'a' ? 0 : 1] * 22.5 : null, soilOf(n, stateNow() === 'avec'), n.baseZ);
     painter.mark(spot);
   }
 

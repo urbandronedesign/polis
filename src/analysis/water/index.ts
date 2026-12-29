@@ -7,13 +7,15 @@ import type { Paths } from '../../particles/field';
 import { clear, el } from '../../ui/dom';
 import type { Pt } from '../../volume/frame';
 import { overlapArea, pathsArea } from '../../volume/shape';
+import { earthKey } from '../../simulation/earth';
 import { groundAt, type Ground } from '../../volume/site3d';
+import { soilOf } from '../facades/site';
 import type { Analysis, AnalysisOptions } from '../contract';
 import { keepProof } from '../form/proof';
 import { loadAround } from './load';
 import { about, fr, NOTES, proofOf, sentences, water, where, type WaterData } from './map';
 import { reliefOf } from './relief';
-import { cellAt, placeOf, STEADY, toPaths, type Answer, type Job } from './site';
+import { cellAt, placeOf, STEADY, toPaths, withEarth, type Answer, type Job } from './site';
 import { createShell } from './shell';
 import type { Said } from './worker';
 
@@ -87,11 +89,13 @@ export function createWater(o: AnalysisOptions): WaterAnalysis {
     const { ground, around } = loaded!;
     const list = walls();
     // Moving a volume and putting it back asks for nothing.
-    const key = JSON.stringify([project, project ? list.slice(-60) : 0, list.length]);
+    const n = o.now();
+    const finished = project ? n.finished ?? null : null;
+    const key = JSON.stringify([project, project ? list.slice(-60) : 0, list.length, earthKey(finished)]);
     if (key === sent && data) return paint();
     sent = key;
     const job: Job = {
-      z: ground.z, n: ground.n, half: ground.half, source: ground.source, walls: list, rivers: around.water.ok ? around.water.items : [], parcel: shell.parcel,
+      z: finished ? withEarth(ground, n.site!.ground!, finished) : ground.z, n: ground.n, half: ground.half, source: ground.source, walls: list, rivers: around.water.ok ? around.water.items : [], parcel: shell.parcel,
       streets: around.streets.ok ? around.streets.items.flatMap((s) => (s.name ? [{ name: s.name, line: s.line }] : [])) : [],
     };
     busy = 'Calcul du chemin de l’eau…';
@@ -107,7 +111,7 @@ export function createWater(o: AnalysisOptions): WaterAnalysis {
       timing[said.type] = Math.round(said.ms);
       if (said.type === 'map') {
         const site = o.now().site!.ground!;
-        data = { a: said.answer, source: ground.source, relief: reliefOf(site, shell.parcel, job.streets), project, levels };
+        data = { a: said.answer, source: ground.source, relief: reliefOf(site, shell.parcel, job.streets, finished), project, levels, earth: !!finished };
         busy = 'Vérification : le même calcul avec l’erreur du relevé, 24 fois…';
       } else if (data) {
         data = { ...data, a: { ...data.a, ways: data.a.ways.map((w, i) => ({ ...w, sure: said.sure[i] })), catchment: { ...data.a.catchment, range: said.range } } };
@@ -120,7 +124,7 @@ export function createWater(o: AnalysisOptions): WaterAnalysis {
     mine.postMessage(job);
   }
   function paint(): void {
-    const g = o.now().site?.ground;
+    const g = data && soilOf(o.now(), data.project);
     if (!on || !data || !g) return draw();
     shell.show({ map: water, data, at: received, around: loaded!.around, warn: WARN }, g);
     tell();
@@ -176,6 +180,7 @@ export function createWater(o: AnalysisOptions): WaterAnalysis {
       const chip = (v: boolean, text: string) => el('button', { class: `chip${project === v ? ' on' : ''}`, type: 'button', 'aria-pressed': String(project === v), onclick: () => { if (project !== v) { project = v; void start(); } } }, text);
       body.append(el('div', { class: 'an-row', role: 'group', 'aria-label': 'État calculé' }, chip(false, 'Aujourd’hui'), chip(true, 'Avec le projet')));
     }
+    if (project && o.now().finished) body.append(el('p', { class: 'srcline' }, 'Le terrain fini de la parcelle est compté : remblais, déblais et soutènements.'));
     if (busy) body.append(el('p', { class: 'srcline', role: 'status' }, busy));
     if (failed) body.append(el('div', { class: 'missing', role: 'alert' }, `${failed}. `.replace('..', '.'), el('button', { class: 'btn', type: 'button', onclick: () => void start() }, 'Réessayer')));
     if (data && shell.shown) {

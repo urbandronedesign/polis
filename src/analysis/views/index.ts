@@ -12,7 +12,8 @@ import { groundAt, HALF } from '../../volume/site3d';
 import type { Cells } from '../facades/cells';
 import { chips, createTrees, fr, keyed, redraw, watchView } from '../facades/kit';
 import { rayAt } from '../facades/layer';
-import { aroundOf, counted, drawnOf, sideOf, the, treesFor, type Options } from '../facades/site';
+import { aroundOf, counted, drawnOf, sideOf, the, soilOf, treesFor, type Options } from '../facades/site';
+import { earthKey } from '../../simulation/earth';
 import { basisOf, dropResult, keepResult, releaseResult, type Basis } from '../facades/offer';
 import type { Band } from '../facades/world';
 import { KINDS, UP, type Look, type Seen, type V3 } from './engine';
@@ -92,7 +93,7 @@ export const createViews: CreateAnalysis = (o0) => {
     if (!n.site) return null;
     if (n.site !== siteRef) { siteRef = n.site; siteCount++; }
     const site = JSON.stringify([siteCount, n.showExisting, trees.version, n.site.neighbours.filter((b) => b.roof).length, n.site.ground ? 0 : n.baseZ]);
-    const drawn = JSON.stringify([n.baseZ, n.blocks, n.models]);
+    const drawn = JSON.stringify([n.baseZ, n.blocks, n.models, earthKey(n.finished)]);
     if (site === siteSent && drawn === drawnSent) return false;
     const all = treesFor(o, trees.got);
     if (site !== siteSent) post({ type: 'site', site: aroundOf(o, n, all, true) });
@@ -100,7 +101,7 @@ export const createViews: CreateAnalysis = (o0) => {
     [siteSent, drawnSent] = [site, drawn];
     return owed = true;
   }
-  const soilAt = (p: Pt): number => { const n = o.now(); return n.site?.ground ? groundAt(n.site.ground, p) : n.baseZ; };
+  const soilAt = (p: Pt): number => { const n = o.now(); const g = soilOf(n, project); return g ? groundAt(g, p) : n.baseZ; };
   function ask(): void {
     clearTimeout(timer);
     if (!on || closed || !place) return draw();
@@ -139,7 +140,7 @@ export const createViews: CreateAnalysis = (o0) => {
     status = s.coarse ? 'Première réponse, à gros traits : le détail arrive…' : '';
     const n = o.now();
     if (!s.coarse) offer(s);
-    layer.show(s, cells?.key === s.walls.key ? cells.cells : null, eye, n.site?.ground ?? null, n.baseZ);
+    layer.show(s, cells?.key === s.walls.key ? cells.cells : null, eye, soilOf(n, told!.project), n.baseZ);
     draw();
   }
   function wipe(): void { seen = told = null; layer.hide(); }

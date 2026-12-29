@@ -57,7 +57,7 @@ export function baked(group: THREE.Group): { geo: THREE.BufferGeometry; colour: 
  * The trees in the workshop's 3D view, in a layer of their own: they are there in « Étude » as in « Maquette ».
  * `update` before the view redraws its shadows (scene.update).
  */
-export function createPlantLayer(stage: Stage3D, model: Model, ground: () => Ground | null) {
+export function createPlantLayer(stage: Stage3D, model: Model, ground: (mine: boolean) => Ground | null) {
   const mine = new THREE.Group();
   const other = new THREE.Group();
   other.visible = false;
@@ -69,11 +69,11 @@ export function createPlantLayer(stage: Stage3D, model: Model, ground: () => Gro
   /** Numbers for lists of trees, so that nothing is rebuilt while a volume is dragged elsewhere. */
   const mark = (p: Plant): number => { if (!same.has(p)) { if (same.size > 5000) same.clear(); same.set(p, ++count); } return same.get(p)!; };
   let count = 0;
-  let last: Ground | null = null;
   function fill(g: THREE.Group, plants: Plant[]): boolean {
-    const land = ground();
-    const key = `${winter} ${stage.datum()} ${plants.map(mark).join()}`;
-    if (seen.get(g) === key && land === last) return false;
+    const land = plants.length ? ground(g === mine) : null;
+    // Their foot, not the ground itself: it is another one at every step of a volume that slides.
+    const key = `${winter} ${stage.datum()} ${plants.map((p) => `${mark(p)}:${land ? groundAt(land, p.at).toFixed(2) : ''}`).join()}`;
+    if (seen.get(g) === key) return false;
     seen.set(g, key);
     dropGroup(g);
     if (plants.length) g.add(...plantMeshes(plants.map(treeOf), land, stage.datum(), winter).children);
@@ -84,7 +84,6 @@ export function createPlantLayer(stage: Stage3D, model: Model, ground: () => Gro
     const v = p.variants;
     const a = fill(mine, absent ? [] : standing(plantsOf(p), p.blocks));
     const b = fill(other, v ? standing(p.plants?.[1 - v.on] ?? [], v.other) : []);
-    last = ground();
     if (a || b) stage.render();
   }
   const unside = stage.onSide((project) => { [mine.visible, other.visible] = [project, !project]; });

@@ -11,6 +11,7 @@ import { chips, createTip, createTrees, fr, keyed, redraw, watchView } from './k
 import { createCells3D, rimOf } from './layer';
 import { clearLight, measuredLight, type Light } from './light';
 import { aroundOf, counted, drawnOf, sideOf, the, treesFor, WITHIN, type Options } from './site';
+import { earthKey } from '../../simulation/earth';
 import { basisOf, dropResult, keepResult, releaseResult, type Basis } from './offer';
 import type { Answer, Ask, Sent, SentLayer } from './worker';
 import type { Who } from './world';
@@ -83,7 +84,7 @@ function createFaces(o: Options, subject: Subject): Analysis & { withKey(b: Blob
     if (!n.site) return null;
     if (n.site !== siteRef) { siteRef = n.site; siteCount++; }
     const site = JSON.stringify([siteCount, n.showExisting, trees.version, n.site.neighbours.filter((b) => b.roof).length, n.site.ground ? 0 : n.baseZ]);
-    const drawn = JSON.stringify([n.baseZ, n.blocks, n.models]);
+    const drawn = JSON.stringify([n.baseZ, n.blocks, n.models, earthKey(n.finished)]);
     if (site === siteSent && drawn === drawnSent) return false;
     const all = treesFor(o, trees.got);
     if (site !== siteSent) { cells.clear(); post({ type: 'site', site: aroundOf(o, n, all) }); }

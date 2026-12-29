@@ -131,7 +131,7 @@ export class FaceEngine {
     const keep = new Uint8Array(c.area.length);
     for (let i = 0; i < keep.length; i++) {
       const [x, y, z, nx, ny, nz] = [c.pos[3 * i], c.pos[3 * i + 1], c.pos[3 * i + 2], c.nrm[3 * i], c.nrm[3 * i + 1], c.nrm[3 * i + 2]];
-      keep[i] = +!(z < this.world.groundZ([x, y]) || around.inside(x, y, z) || (nz < 0.5 && around.inside(x + TOUCH * nx, y + TOUCH * ny, z)));
+      keep[i] = +!(z < this.world.groundZ([x, y], who === 'projet') || around.inside(x, y, z) || (nz < 0.5 && around.inside(x + TOUCH * nx, y + TOUCH * ny, z)));
       if ((i & 255) === 255) await breathe();
     }
     const f: Field = { cells: pick(c, (i) => !!keep[i]), notes: new Map() };
@@ -142,9 +142,11 @@ export class FaceEngine {
 
   /** What the neighbours, the terrain and their trees leave of each direction, kept: only the project's part is redone while it is drawn. */
   private async trace(p: Points, rays: Rays, notes: Map<string, Uint8Array> | null, breathe: Breath): Promise<Uint8Array> {
-    const known = notes?.get(rays.key);
-    if (known) return known;
     const w = this.world;
+    // Taken without the parcel's ground when it is worked: other notes.
+    const key = w.worked ? `${rays.key} sans ${w.worked.key}` : rays.key;
+    const known = notes?.get(key);
+    if (known) return known;
     const n = p.pos.length / 3;
     const out = new Uint8Array(n * rays.n);
     for (let k = 0; k < rays.n; k++) {
@@ -161,7 +163,7 @@ export class FaceEngine {
     if (notes) {
       const days = [...notes.keys()].filter((x) => x.startsWith('jour'));
       if (rays.key.startsWith('jour') && days.length > 1) notes.delete(days[0]);
-      notes.set(rays.key, out);
+      notes.set(key, out);
     }
     return out;
   }
@@ -197,8 +199,8 @@ export class FaceEngine {
             if (!today) old = hit;
           }
           const crowns = w.ownTrees.through(x, y, z, dx, dy, dz);
-          if (today) before[i] += v * pass[same ? crowns : w.oldTrees.through(x, y, z, dx, dy, dz)];
-          if (free && (today || !w.site.stands)) now[i] += v * pass[crowns];
+          if (today && !w.earth(x, y, z, dx, dy, dz, false)) before[i] += v * pass[same ? crowns : w.oldTrees.through(x, y, z, dx, dy, dz)];
+          if (free && (today || !w.site.stands) && !w.earth(x, y, z, dx, dy, dz, true)) now[i] += v * pass[crowns];
         }
         await breathe();
       }
@@ -223,7 +225,8 @@ export class FaceEngine {
         /** Covered, or almost touched, by what stands on the parcel. */
         const under = (m: typeof w.own) => m.count > 0 && (m.inside(x, y, z) || m.inside(x + 0.3 * nx, y + 0.3 * ny, z + 0.3 * nz));
         const old = who !== 'parcelle' && under(w.existing);
-        if (under(w.own) || (w.site.stands && old)) now[i] = NaN;
+        const buried = w.worked && who !== 'projet' && z < w.groundZ([x + 0.3 * nx, y + 0.3 * ny], true);
+        if (under(w.own) || (w.site.stands && old) || buried) now[i] = NaN;
         if (who === 'projet' || old) before[i] = NaN;
       }
       layers.push({ who, key: this.key(who, job.subject, coarse), cells: f.cells, now, before });

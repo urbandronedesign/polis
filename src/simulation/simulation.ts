@@ -9,7 +9,7 @@ import type { Pt, Frame } from '../volume/frame';
 import type { Block } from '../volume/blocks';
 import type { Tree } from '../volume/maquette';
 import type { Stage3D } from '../volume/scene3d';
-import { groundAt, HALF, type Neighbour, type Site3D } from '../volume/site3d';
+import { groundAt, HALF, type Ground, type Neighbour, type Site3D } from '../volume/site3d';
 import type { SunReading } from '../volume/handle';
 import { BREAKS, classOf, type SunGrid } from '../volume/sunhours';
 import { el, clear } from '../ui/dom';
@@ -40,6 +40,8 @@ export interface SiteNow {
   blocks: Block[];
   /** Imported models, as prisms. */
   models: { rings: Pt[][]; base: number; top: number }[];
+  /** The ground once the project is built, when the earth is moved (volume/terrain/); null when it is left as it is. */
+  finished?: Ground | null;
 }
 export interface SimulationOptions {
   frame: Frame;
@@ -60,6 +62,8 @@ export interface SimulationOptions {
   busy?(): boolean;
   /** A map goes on: a theme of the model (src/dataviz3d) must leave it. */
   onMap?(): void;
+  /** Is a map on the ground? */
+  onShown?(on: boolean): void;
 }
 
 const MAPS: [MapKind | '', string][] = [
@@ -152,7 +156,11 @@ export function createSimulation(o: SimulationOptions) {
     const all = treesAround(n.site!.ground, n.baseZ);
     const treesBefore = all.filter((t) => !t.planted && inside(t.at, o.parcel));
     const under = [...n.blocks.map((b) => b.outline), ...n.models.map((m) => m.rings[0])];
-    return { solids: [...projectSolidsOf(n.blocks, n.baseZ), ...models], treesBefore, trees: [...treesBefore.filter((t) => !under.some((r) => inside(t.at, r))), ...all.filter((t) => t.planted)] };
+    // With the project, its trees stand on the finished ground.
+    const later = n.finished ? treesAround(n.finished, n.baseZ) : all;
+    return {
+      finished: n.finished?.patches?.at(-1) ?? null, solids: [...projectSolidsOf(n.blocks, n.baseZ), ...models], treesBefore, trees: later.filter((t) => t.planted || (inside(t.at, o.parcel) && !under.some((r) => inside(t.at, r)))),
+    };
   }
   /** Sends what has changed. False while the site is not there. */
   function sync(): boolean {
@@ -418,6 +426,7 @@ export function createSimulation(o: SimulationOptions) {
     if (v) o.onMap?.();
     map = v;
     mapBox.value = v;
+    o.onShown?.(!!v);
     tellState();
     put();
     if (!v) { clearTimeout(idle); worker?.postMessage({ type: 'stop' } satisfies Ask); working = failed = ''; draw(); return; }
@@ -494,7 +503,7 @@ export function createSimulation(o: SimulationOptions) {
         el('p', { class: 'sm-foot' }, isGap(view) ? '' : 'Pourcentages : sol libre de la parcelle. ', footWords()));
     }
     if (!lastJob?.live || !has) drawNotes();
-    if (pin) layer.mark(pin.p);
+    if (pin) layer.mark(pinAt());
   }
   /** What must be read with the map, on the screen as under an exported picture. */
   function footWords(): string {
@@ -542,7 +551,7 @@ export function createSimulation(o: SimulationOptions) {
     text.push(`« Parcelle vide » : sans projet, sans bâtiment existant sur la parcelle${n.site?.neighbours.some((b) => b.onParcel) ? ' et sans ceux que vous avez retirés. « État actuel » : ces bâtiments debout, sans projet' : ''} ; avec ses arbres.${n.showExisting && hasOld() ? ' « Avec le projet » compte aussi les bâtiments revus, puisqu’ils sont affichés.' : ''}`);
     if (map !== 'ciel') text.push(`Bâtiments au-delà de ${HALF} m non comptés : soleil bas surestimé sur un site dégagé.`);
     text.push(`Bâtiments : ${roofed} avec leur toit mesuré, les autres en blocs à toit plat (IGN BD TOPO, LiDAR HD).${flat ? ` ${flat} sans hauteur connue : sans ombre.` : ''}`);
-    text.push(n.site?.ground ? 'Terrain IGN compté.' : 'Terrain non récupéré : sol plat.',
+    text.push(n.site?.ground ? (n.finished ? 'Terrain IGN compté ; avec le projet, le terrain fini.' : 'Terrain IGN compté.') : 'Terrain non récupéré : sol plat.',
       horizon === undefined ? `Relief au-delà de ${HALF} m : en cours de lecture.` : horizon ? 'Relief compté jusqu’à 8 km.' : `Relief au-delà de ${HALF} m : non récupéré, donc non compté.`);
     if (!withTrees) text.push('Arbres non comptés.');
     else if (!grown) text.push(failedTrees ? 'Arbres : non récupérés, donc non comptés.' : 'Arbres : en cours de lecture, pas encore comptés.');
@@ -616,9 +625,16 @@ export function createSimulation(o: SimulationOptions) {
   let pin: { p: Hit['p']; n: Hit['n']; group: Hit['group'] } | null = null;
   let asked = 0;
   let reading: PointReading | null = null;
+  /** On the ground of the state shown: the earth moved under it. */
+  const pinAt = (): Hit['p'] | null => {
+    if (!pin || pin.group !== 'sol') return pin?.p ?? null;
+    const { site, finished } = o.now();
+    const g = (view === 'avec' || isGap(view) ? finished : null) ?? site?.ground;
+    return g ? [pin.p[0], pin.p[1], groundAt(g, [pin.p[0], pin.p[1]]) + 0.1] : pin.p;
+  };
   const setPin = (h: typeof pin) => {
     pin = h;
-    layer.mark(h?.p ?? null);
+    layer.mark(pinAt());
     readPoint();
   };
   function pinMiddle(): void {
@@ -636,7 +652,7 @@ export function createSimulation(o: SimulationOptions) {
       const d = Math.hypot(x, y) + (near(p) ? 1000 : 0);
       if (d < best) [c, best] = [p, d];
     }
-    const z = (n.site.ground ? groundAt(n.site.ground, c) : n.baseZ) + 0.1;
+    const z = (n.site.ground ? groundAt(n.finished ?? n.site.ground, c) : n.baseZ) + 0.1;
     setPin({ p: [c[0], c[1], z], n: [0, 0, 1], group: 'sol' });
   }
   function readPoint(): void {
@@ -646,7 +662,7 @@ export function createSimulation(o: SimulationOptions) {
     const real = m.state === 'ok' && pin.group === 'sol' ? dayFor(m.w, m.real, day) : null;
     const hours = real && m.state === 'ok' ? Array.from({ length: 24 }, (_, h) => { const min = h * 60 + 30; const x = hourOf(m.w, real.day, day, min, lon, lat); return x && { ...x, min }; }) : null;
     asked = ++id;
-    post({ type: 'point', id: asked, q: { p: pin.p, n: pin.n, day, ground, hours } });
+    post({ type: 'point', id: asked, q: { p: pin.p, n: pin.n, floor: pin.group === 'sol', day, ground, hours } });
   }
   function showPoint(r: PointReading): void {
     reading = r;
@@ -659,7 +675,7 @@ export function createSimulation(o: SimulationOptions) {
     const carpet = yearCarpet(r.year, day, minutes);
     pointMoves.push((_, m) => bars.at(m), carpet.at);
     pointBody.replaceChildren(
-      kv(`${face}${whose}`, `${fr(pin.p[2], 1)} m NGF`), kv('Part de ciel visible', `${fr(100 * r.sky)} %`),
+      kv(`${face}${whose}`, `${fr(pinAt()![2], 1)} m NGF`), kv('Part de ciel visible', `${fr(100 * r.sky)} %`),
       el('p', { class: 'eyebrow' }, `Soleil direct possible le ${dayText(day)}, calculé`), bars.node, ...(r.within ? [el('p', { class: 'srcline' }, 'Dans l’état actuel, un bâtiment occupe ce point.')] : []),
       ...(covered ? [el('p', { class: 'srcline' }, 'Ce point est maintenant sous le bâtiment, ou contre lui : plus rien à lire ici.')] : [el('p', { class: 'eyebrow' }, 'Soleil direct possible dans l’année, calculé'), carpet.node]));
     if (covered) { /* neither sun nor weather there */ } else if (r.felt) {

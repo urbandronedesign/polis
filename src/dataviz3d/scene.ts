@@ -8,6 +8,7 @@ import type { Pt } from '../volume/frame';
 import { CARD } from '../volume/maquette';
 import { boardMesh, dropGroup } from '../volume/maquette-scene';
 import { colour, GROUND_ORDER, type Stage3D } from '../volume/scene3d';
+import { sheetOf } from '../volume/sheet';
 import { groundAt, HALF, type Ground } from '../volume/site3d';
 import { facesOf, type Block } from './blocks';
 import { hatchOf } from './legend';
@@ -93,29 +94,31 @@ export function createLayer(stage: Stage3D) {
   };
   /** `skip`: half side of the middle left to the finer ground; one more row of squares slips under it. */
   function sheet(g: Ground, half: number, z0: number, skip = 0): THREE.Mesh {
+    const geo = skip ? around(g, half, z0, skip) : sheetOf(g, 0, g.half, half).translate(0, -z0, 0);
+    const m = new THREE.Mesh(geo, draped);
+    m.receiveShadow = true;
+    m.renderOrder = ORDER;
+    return m;
+  }
+  function around(g: Ground, half: number, z0: number, skip: number): THREE.BufferGeometry {
     const geo = new THREE.PlaneGeometry(2 * g.half, 2 * g.half, g.n - 1, g.n - 1).rotateX(-Math.PI / 2);
     const [pos, uv] = [geo.attributes.position, geo.attributes.uv];
     const step = (2 * g.half) / (g.n - 1);
     for (let i = 0; i < pos.count; i++) {
       const [x, y] = [pos.getX(i), -pos.getZ(i)];
       const r = Math.max(Math.abs(x), Math.abs(y));
-      pos.setY(i, (skip && Math.abs(r - skip) < 0.01 && grounds ? groundAt(grounds.near, [x, y]) : g.z[i] - (skip && r < skip - 0.01 ? 1 : 0)) - z0);
+      pos.setY(i, (Math.abs(r - skip) < 0.01 && grounds ? groundAt(grounds.near, [x, y]) : g.z[i] - (r < skip - 0.01 ? 1 : 0)) - z0);
       uv.setXY(i, 0.5 + x / (2 * half), 0.5 + y / (2 * half));
     }
-    if (skip) {
-      const all = geo.index!.array;
-      const keep: number[] = [];
-      for (let i = 0; i < all.length; i += 3) {
-        const mid = [0, 1, 2].map((k) => [pos.getX(all[i + k]), pos.getZ(all[i + k])]);
-        if (Math.max(Math.abs(mid.reduce((s, m) => s + m[0], 0) / 3), Math.abs(mid.reduce((s, m) => s + m[1], 0) / 3)) > skip - step) keep.push(all[i], all[i + 1], all[i + 2]);
-      }
-      geo.setIndex(keep);
+    const all = geo.index!.array;
+    const keep: number[] = [];
+    for (let i = 0; i < all.length; i += 3) {
+      const mid = [0, 1, 2].map((k) => [pos.getX(all[i + k]), pos.getZ(all[i + k])]);
+      if (Math.max(Math.abs(mid.reduce((s, m) => s + m[0], 0) / 3), Math.abs(mid.reduce((s, m) => s + m[1], 0) / 3)) > skip - step) keep.push(all[i], all[i + 1], all[i + 2]);
     }
+    geo.setIndex(keep);
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, draped);
-    m.receiveShadow = true;
-    m.renderOrder = ORDER;
-    return m;
+    return geo;
   }
   const emptyOut = (g: THREE.Group) => { g.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); g.clear(); };
 

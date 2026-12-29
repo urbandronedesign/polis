@@ -14,8 +14,9 @@ import type { Frame, Pt } from '../volume/frame';
 import { plantsOf, sizeOf, standing } from '../volume/plant';
 import { floorAreaOf, footprintOf, heightOf, type Project } from '../volume/model';
 import { subtract } from '../volume/shape';
-import { groundAt, type Neighbour, type Site3D } from '../volume/site3d';
-import { contourStep, contours, labelPoint, samplePoint, solid } from './geometry';
+import { groundAt, type Neighbour, type Patch, type Site3D } from '../volume/site3d';
+import { cubic, groundWith, type Finished } from '../volume/terrain/grade';
+import { clipLines, contourStep, contours, labelPoint, samplePoint, solid } from './geometry';
 import { placing } from './lambert';
 import { createDxf, type Layer, type P3 } from './writer';
 
@@ -26,6 +27,8 @@ export interface DxfSite {
   parcel: { ring: Pt[]; holes: Pt[][] }[];
   site: Site3D;
   project: Project;
+  /** The ground once the project is built, when it is worked (terrain/). */
+  finished?: Finished | null;
   /** Day the data was read. */
   date: Date;
 }
@@ -43,6 +46,7 @@ export const LAYERS = {
   // In the same place as the project: off at first, like in the workshop.
   ownVolume: { name: 'Existant sur la parcelle ou enlevé - volume 3D', color: 30, off: true },
   terrain: { name: 'Terrain - maillage 3D', color: 34 },
+  terrainFine: { name: 'Terrain - parcelle, maillage fin 3D', color: 34 },
   contour: { name: 'Terrain - courbes de niveau', color: 34 },
   contourText: { name: 'Terrain - altitudes NGF (texte)', color: 34 },
   projectFootprint: { name: 'Projet - emprise 2D', color: 5 },
@@ -51,6 +55,8 @@ export const LAYERS = {
   projectFloors: { name: 'Projet - planchers 3D', color: 5 },
   plants: { name: 'Projet - arbres plantés 2D', color: 3 },
   plantVolumes: { name: 'Projet - arbres plantés 3D', color: 3 },
+  finished: { name: 'Projet - terrain fini, maillage 3D', color: 40 },
+  finishedContour: { name: 'Projet - terrain fini, courbes de niveau', color: 40 },
   marks: { name: 'Repères - origine et nord', color: 7 },
   info: { name: 'Informations et sources', color: 7 },
 } satisfies Record<string, Layer>;
@@ -79,7 +85,7 @@ function welded(tri: Float32Array, place: (p: Pt) => Pt): { pts: P3[]; faces: nu
   return { pts, faces };
 }
 
-export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSite): string {
+export function siteDxf({ parcelId, frame, parcel, site, project, finished, date }: DxfSite): string {
   const { neighbours, ground } = site;
   const { blocks, baseZ } = project;
   const put = placing(frame, ground?.half);
@@ -128,14 +134,26 @@ export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSit
 
   // --- terrain ---------------------------------------------------------------
   let step = 0;
+  const fine = ground?.patches?.find((p) => !p.on);
+  const sheet = (layer: Layer, p: Pick<Patch, 'x0' | 'y1' | 'step' | 'nx' | 'ny'>, z: (i: number) => number) => dxf.grid(layer, p.ny + 1, p.nx + 1, Array.from({ length: (p.nx + 1) * (p.ny + 1) }, (_, i): P3 =>
+    [...put.place([p.x0 + (i % (p.nx + 1)) * p.step, p.y1 - Math.floor(i / (p.nx + 1)) * p.step]), z(i) - baseZ]));
   if (ground) {
     dxf.grid(L.terrain, ground.n, ground.n, [...ground.z].map((z, k): P3 => [...put.place(samplePoint(ground, Math.floor(k / ground.n), k % ground.n)), z - baseZ]));
+    if (fine) sheet(L.terrainFine, fine, (i) => fine.z[i]);
     step = contourStep(ground);
     for (const c of contours(ground, step)) {
       const pts = at(c.pts);
       dxf.polyline(L.contour, pts, c.z - baseZ, c.closed);
       if (pts.length > 12) dxf.text(L.contourText, pts[Math.floor(pts.length / 2)], 1.5, String(c.z), true);
     }
+  }
+
+  // Beside the natural ground, never in its place: both are needed to count the earth moved.
+  if (finished) {
+    const { plot, f } = finished;
+    // On the parcel only. A wall at its limit is a slope over one cell.
+    sheet(L.finished, plot, (i) => (plot.where[i] === 1 ? f[i] : plot.n[i]));
+    for (const c of clipLines(contours(groundWith(finished), step), plot.land, 'inside')) dxf.polyline(L.finishedContour, at(c.pts), c.z - baseZ, c.closed);
   }
 
   // --- the student's volume --------------------------------------------------
@@ -155,7 +173,7 @@ export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSit
   const plants = standing(plantsOf(project), blocks);
   for (const p of plants) {
     const { height, crown } = sizeOf(p);
-    const z = ground ? groundAt(ground, p.at) - baseZ : 0;
+    const z = ground ? groundAt(finished ? groundWith(finished) : ground, p.at) - baseZ : 0;
     const around = (r: number, k = 16): Pt[] => at(Array.from({ length: k }, (_, i): Pt => [p.at[0] + r * Math.cos((2 * Math.PI * i) / k), p.at[1] + r * Math.sin((2 * Math.PI * i) / k)]));
     dxf.polyline(L.plants, around(crown / 2, 32));
     dxf.polyline(L.plants, around(0.2, 8));
@@ -215,6 +233,8 @@ export function siteDxf({ parcelId, frame, parcel, site, project, date }: DxfSit
     ...(neighbours.length >= MAX_NEIGHBOURS ? ['Limite de réception atteinte : il manque peut-être des bâtiments.'] : []),
     ...(neighbours.some((b) => b.onParcel) ? ['Existant sur la parcelle ou enlevé dans Polis : calques séparés, volume 3D masqué à l’ouverture.'] : []),
     ground ? `Terrain : IGN ${ground.source}, un point tous les ${n((2 * ground.half) / (ground.n - 1), 0)} m, courbes tous les ${step} m, altitudes NGF.` : 'Terrain : non reçu de l’IGN, absent du fichier.',
+    ...(fine ? [`Parcelle : un point tous les ${n(fine.step, 1)} m, calque « ${L.terrainFine.name} ». Il remplace le terrain général à cet endroit : n’en garder qu’un des deux.`] : []),
+    ...(finished ? [`Terrain fini (hypothèse d’étude) : calques à part, le terrain naturel reste. Déblai ${cubic(finished.dug)}, remblai ${cubic(finished.brought)}, en place. Un mur de soutènement y est une pente de ${n(finished.plot.step, 1)} m de large.`] : []),
     'Parcelle : plan cadastral (DGFiP), par l’API Carto de l’IGN.',
     'Licence des données IGN et DGFiP : Licence Ouverte / Open Licence 2.0 (Etalab). Citer la source et la date.',
     '',

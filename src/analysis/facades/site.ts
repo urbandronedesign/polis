@@ -8,7 +8,7 @@ import { riseOf } from '../../volume/pitch';
 import type { Roof } from '../../volume/lod2';
 import type { Pt } from '../../volume/frame';
 import { inside } from '../../volume/shape';
-import { groundAt, type Neighbour } from '../../volume/site3d';
+import { groundAt, type Ground, type Neighbour } from '../../volume/site3d';
 import { slices, topOf } from './cells';
 import type { Around, Band, Drawn, Solid } from './world';
 
@@ -81,8 +81,16 @@ export function drawnOf(o: Options, n: SiteState, trees: SimTree[]): Drawn {
   const models = n.models.map((m): Solid => ({ tri: prismTriangles(m.rings, m.base, m.top, true), who: 'projet', walls: true, roof: true, bands: slices(m.base, m.top) }));
   const treesBefore = trees.filter((t) => !t.planted && inside(t.at, o.parcel));
   const under = [...n.blocks.map((b) => b.outline), ...n.models.map((m) => m.rings[0])];
-  return { solids: [...drawn, ...models], treesBefore, trees: [...treesBefore.filter((t) => !under.some((r) => inside(t.at, r))), ...trees.filter((t) => t.planted)] };
+  // Beside the project, trees stand on the finished ground.
+  const later = (t: SimTree): SimTree => (n.finished ? { ...t, z: groundAt(n.finished, t.at) } : t);
+  return {
+    solids: [...drawn, ...models], treesBefore, finished: n.finished?.patches?.at(-1) ?? null,
+    trees: [...treesBefore.filter((t) => !under.some((r) => inside(t.at, r))), ...trees.filter((t) => t.planted)].map(later),
+  };
 }
+
+/** The ground a state stands on: finished beside the project, else as IGN measured it. */
+export const soilOf = (n: SiteState, project: boolean): Ground | null => (project && n.finished) || (n.site?.ground ?? null);
 
 /** What the figures leave out of the site, in words. */
 export function counted(n: SiteState): { blocks: number; roofs: number; sure: number; near: number; parcel: boolean } {

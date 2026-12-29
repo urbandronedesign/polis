@@ -7,15 +7,18 @@ import { ACCENT, HAIRLINE, INK, MUTED, PAPER } from '../context/classes';
 import { layout, scaleBar, type Format, type Poly } from '../context/geo';
 import { glue, streetNames, text, wrap } from '../context/sheet';
 import type { Pt } from './frame';
-import { contours, contourStep } from '../dxf/geometry';
+import { clipLines, contours, contourStep } from '../dxf/geometry';
 import { CARD, type Decor, type Tree } from './maquette';
 import { heightText, PRIVATE_TREES, sourcesOf } from '../data/trees';
 import type { Project } from './model';
 import { castOnGround, onGround, onRoof, projectSolids, runOf, type Solid } from './shade';
 import { inside } from './shape';
 import { roofLines, type P3 } from './lod2';
-import { axes, crossings, onBoard, outlines, sliceSite, type Cut } from './section';
-import { groundAt, HALF, type Ground } from './site3d';
+import { axes, crossings, nearestOn, onBoard, outlines, sliceSite, type Cut } from './section';
+import { cubic, type Finished } from './terrain/grade';
+import { BROUGHT, DUG } from './terrain/mesh';
+import { groundAt, HALF, spacingOf, type Ground } from './site3d';
+import { groundWith } from './terrain/grade';
 import { codesOf, colourOf, DOUBT, habitsOf, isBare, isUnsure, joined, existing, keyOf, LIDAR, plantMarks, named, oneInk, paler, rootOf, ROOTS_NOTE, runsOf, silhouette, speciesList, roadsOf, symbol, treeMarks, type LegendSpecies, type Road } from './tree-draw';
 
 export const DRAWING_SCALES = [200, 500, 1000] as const;
@@ -41,19 +44,23 @@ export const CONVENTION: [number, number, number] = [-0.5, 0.5, Math.SQRT1_2];
 
 const disc = ([x, y]: Pt, r: number): string => `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z`;
 
+/** What the project stands on: the finished ground where there is one. */
+const soilOf = (o: Pick<DrawingInput, 'ground' | 'finished'>): Ground | null => (o.finished ? groundWith(o.finished) : o.ground);
 const known = new WeakMap<Ground, ReturnType<typeof linesOf>>();
 /** Kept with the terrain: they take a tenth of a second and never change. */
-export function reliefLines(ground: Ground): ReturnType<typeof linesOf> {
+export function reliefLines(ground: Ground, only?: Only): ReturnType<typeof linesOf> {
+  if (only) return linesOf(ground, only);
   const found = known.get(ground) ?? linesOf(ground);
   known.set(ground, found);
   return found;
 }
 /** Contour lines for drawings: every half metre where the land is nearly flat. `main`: the heavier ones. */
-function linesOf(ground: Ground): { step: number; lines: { z: number; pts: Pt[]; main: boolean }[] } {
+type Only = { land: Pt[][]; keep: 'inside' | 'outside' };
+function linesOf(ground: Ground, only?: Only): { step: number; lines: { z: number; pts: Pt[]; main: boolean }[] } {
   const range = ground.z.reduce((m, v) => Math.max(m, v), -Infinity) - ground.z.reduce((m, v) => Math.min(m, v), Infinity);
   const step = range <= 8 ? 0.5 : contourStep(ground);
   const every = step < 1 ? 2 : 5;
-  return { step, lines: contours(ground, step).map(({ z, pts, closed }) => ({ z, pts: closed ? [...pts, pts[0]] : pts, main: Math.round(z / step) % every === 0 })) };
+  return { step, lines: (only ? clipLines(contours(ground, step), only.land, only.keep) : contours(ground, step)).map(({ z, pts, closed }) => ({ z, pts: closed ? [...pts, pts[0]] : pts, main: Math.round(z / step) % every === 0 })) };
 }
 
 function relief(ground: Ground | null, pen: Pen): string {
@@ -140,7 +147,10 @@ export interface DrawingInput {
   solids: Solid[];
   decor: Decor | null;
   trees: Tree[];
+  /** Natural, as measured. */
   ground: Ground | null;
+  /** The ground once the project is built (terrain/): the section shows both, everything else stands on this one. */
+  finished?: Finished | null;
   sun: [number, number, number];
   /** "27/12/2026 à 12:00, heure légale". Null: shadows by convention, not the sun's. */
   hour: string | null;
@@ -373,13 +383,13 @@ function planAround(o: DrawingInput, map: Area): Around {
   const trees = o.trees.filter((t) => t.at[0] > reach.x0 && t.at[0] < reach.x1 && t.at[1] > reach.y0 && t.at[1] < reach.y1);
   // At 1:1000 outlines are blots: one mass of crowns per group, from 2 mm across; smaller ones keep their trunk alone.
   const far = o.scale >= 1000;
-  const s = siteLayers(solids, o.decor, trees, o.ground, o.sun, pen, false, { mass: far, least: far ? 1 / mm : 0, dot: (0.3 * k) / mm, trunk: o.scale <= 200 ? (0.2 * k) / mm : undefined, roots: o.roots, winter: o.winter && o.hour !== null });
+  const s = siteLayers(solids, o.decor, trees, soilOf(o), o.sun, pen, false, { mass: far, least: far ? 1 / mm : 0, dot: (0.3 * k) / mm, trunk: o.scale <= 200 ? (0.2 * k) / mm : undefined, roots: o.roots, winter: o.winter && o.hour !== null });
   const all = trees.filter((t) => { const [x, y] = put(t.at); return x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h; });
   const onSheet = existing(all);
   const planted = all.filter((t) => t.planted);
-  const p = projectLayers(o.project, solids, o.ground, o.sun, pen);
+  const p = projectLayers(o.project, solids, soilOf(o), o.sun, pen);
   const models = o.models ?? [];
-  const m = modelLayers(models, solids, o.ground, o.sun, pen);
+  const m = modelLayers(models, solids, soilOf(o), o.sun, pen);
   const [ox, oy] = put([0, 0]);
   const parcel = rings(o.parcel);
   const own = projectSolids(o.project);
@@ -391,7 +401,7 @@ function planAround(o: DrawingInput, map: Area): Around {
   })() : '';
   const names = streetNames({ format: o.format, scale: o.scale }, (o.decor?.streets ?? []).flatMap((r) => (r.name ? [{ name: r.name, line: r.line }] : [])), put,
     { x0: cx - map.w / 2 / mm, x1: cx + map.w / 2 / mm, y0: cy - map.h / 2 / mm, y1: cy + map.h / 2 / mm });
-  const { step, lines } = o.ground ? reliefLines(o.ground) : { step: 0, lines: [] };
+  const { step, lines } = o.ground ? reliefLines(soilOf(o)!) : { step: 0, lines: [] };
   // Altitudes on the heavier lines, along the middle of the longest ones shown.
   const taken: Pt[] = top ? [put([(top.box[0] + top.box[2]) / 2, (top.box[1] + top.box[3]) / 2])] : [];
   const open = (p: Pt) => solids.every((b) => p[0] < b.box[0] || p[0] > b.box[2] || p[1] < b.box[1] || p[1] > b.box[3] || !inside(p, b.rings[0]));
@@ -414,7 +424,7 @@ function planAround(o: DrawingInput, map: Area): Around {
     if (!shown(at) || taken.some((q) => Math.hypot(at[0] - q[0], at[1] - q[1]) < 11 * k)) return [];
     taken.push(at);
     return [`<path d="M${n(at[0] - k)} ${n(at[1])}h${n(2 * k)}M${n(at[0])} ${n(at[1] - k)}v${n(2 * k)}" stroke="${INK}" stroke-width="${n(0.2 * k)}"/>`
-      + halo(at[0] + 1.3 * k, at[1] - 0.8 * k, 1.9 * k, fr(groundAt(o.ground!, p), 1))];
+      + halo(at[0] + 1.3 * k, at[1] - 0.8 * k, 1.9 * k, fr(groundAt(soilOf(o)!, p), 1))];
   }).join('');
   const coded = treeCodes(onSheet, codesOf(o.trees), put, k, o.scale, map, textBoxes(names + level), roadsOf(o.decor?.streets ?? []));
   const gone = o.gone ?? [];
@@ -553,12 +563,12 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const board = onBoard(cut);
   const range: [number, number] = [Math.max(0, board?.[0] ?? 0), Math.min(length, board?.[1] ?? length)];
   if (!board || range[1] - range[0] < 1) return text(area.x + area.w / 2, area.y + area.h / 2, 3 * k, 'La ligne de coupe est hors du terrain chargé.', 'text-anchor="middle"');
-  const { earth, neighbours, own } = sliceSite(cut, range, o.solids, o.project, o.ground);
+  const { earth, natural, neighbours, own } = sliceSite(cut, range, o.solids, o.project, o.ground, o.finished);
   const floor = o.project.baseZ;
-  const lowest = Math.min(floor, ...earth.map((p) => p[1]));
+  const lowest = Math.min(floor, ...[...earth, ...(natural ?? [])].map((p) => p[1]));
   const drawn = (o.models ?? []).flatMap((m) => m.slice(cut.a, u)).filter(([p, q]) => Math.min(p[0], q[0]) >= range[0] && Math.max(p[0], q[0]) <= range[1]);
   const peak = drawn.reduce((z, [p, q]) => Math.max(z, p[1], q[1]), -Infinity);
-  const highest = Math.max(floor, peak, ...earth.map((p) => p[1]), ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1));
+  const highest = Math.max(floor, peak, ...[...earth, ...(natural ?? [])].map((p) => p[1]), ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1));
   // The drawing sits in the middle, on five metres of earth, or what the names of the streets need.
   const tall = (highest - lowest) * mm * ex;
   const soilH = Math.min(area.h * 0.3, Math.max(5 * mm * ex, 15 * k));
@@ -567,7 +577,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const Y = (z: number) => ground0 - (z - lowest) * mm * ex;
   const deep = ground0 + soilH;
   const rect = (a: number, b: number, z0: number, z1: number) => `M${n(X(a))} ${n(Y(z0))}H${n(X(b))}V${n(Y(z1))}H${n(X(a))}Z`;
-  const zAt = (t: number) => earth[Math.max(0, Math.min(earth.length - 1, Math.round(((t - range[0]) / (range[1] - range[0])) * (earth.length - 1))))][1];
+  const zAt = (t: number) => nearestOn(earth, t);
   const local = (p: Pt): Pt => [(p[0] - cut.a[0]) * u[0] + (p[1] - cut.a[1]) * u[1], (p[0] - cut.a[0]) * look[0] + (p[1] - cut.a[1]) * look[1]];
 
   const mine = new Set([...projectSolids(o.project), ...(o.models ?? []).flatMap((m) => m.solids())]);
@@ -620,7 +630,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const codes = codesOf(o.trees);
   const behind = o.solids.filter((s) => s.top > s.base).map((s) => { const ring = s.rings[0].map(local); return { ring, near: Math.max(0, Math.min(...ring.map((p) => p[1]))) }; });
   const grown = beside0.map(({ t, a, b }) => {
-    const z = o.ground ? groundAt(o.ground, t.at) : floor;
+    const z = o.ground ? groundAt(soilOf(o)!, t.at) : floor;
     const side = silhouette(t);
     const c = t.planted ? ACCENT : colourOf(t);
     const ink = c === '#ffffff' ? MUTED : c;
@@ -641,7 +651,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     const h = !t.known ? 'h ?' : t.planted ? `${fr(t.height, 1)} m${t.planted.supposed.height ? ' supposés' : ''}` : t.record?.height && t.height !== t.lidar ? heightText(t.record.height.value) : `${fr(t.height, 0)} m`;
     const code = t.planted ? 'planté' : codes.get(keyOf(t));
     const s = code ? `${code} ${h}` : h;
-    const [x, y, half] = [X(a), Y((o.ground ? groundAt(o.ground, t.at) : floor) + silhouette(t).high) - 0.8 * k, s.length * 0.5 * k];
+    const [x, y, half] = [X(a), Y((o.ground ? groundAt(soilOf(o)!, t.at) : floor) + silhouette(t).high) - 0.8 * k, s.length * 0.5 * k];
     if (x - half < X(range[0]) || x + half > X(range[1]) || y < area.y + 3 * k || written.some((w) => w[0] < x + half && w[2] > x - half && w[1] < y && w[3] > y - 2 * k)) return '';
     written.push([x - half, y - 2 * k, x + half, y]);
     return halo(x, y, 1.75 * k, s, 'text-anchor="middle"');
@@ -653,6 +663,26 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     [...standing, ...grown].sort((a, b) => b.near - a.near).map((x) => x.svg).join('')}</g>`;
   const surface = earth.map(([t, z]) => `${n(X(t))} ${n(Y(z))}`).join('L');
   const soil = `<path d="M${n(X(range[0]))} ${n(deep)}L${surface}L${n(X(range[1]))} ${n(deep)}Z" fill="#cfc9bb"/><path d="M${n(X(range[0]))} ${n(deep)}H${n(X(range[1]))}" stroke="${MUTED}" stroke-width="${pen(0.18)}" stroke-dasharray="${n(4 * k)} ${n(k)} ${n(0.5 * k)} ${n(k)}"/><path d="M${surface}" fill="none" stroke="${INK}" stroke-width="${pen(0.7)}" stroke-linejoin="round"/>`;
+  // Dug and brought between the two grounds, the natural one (TN) dashed over everything, the finished one (TF) in full.
+  const moved = !natural ? '' : (() => {
+    const id = `${ends0}-t`;
+    const part = (way: 1 | -1) => natural.slice(1).flatMap(([t, z], i) => {
+      const [a, b] = [(earth[i][1] - natural[i][1]) * way, (earth[i + 1][1] - z) * way];
+      return a + b > 0.04 ? [`M${n(X(natural[i][0]))} ${n(Y(natural[i][1]))}L${n(X(t))} ${n(Y(z))}L${n(X(t))} ${n(Y(earth[i + 1][1]))}L${n(X(natural[i][0]))} ${n(Y(earth[i][1]))}Z`] : [];
+    }).join('');
+    const hatch = (name: string, ink: string, lean: number) => `<pattern id="${id}${name}" width="${n(1.6 * k)}" height="${n(1.6 * k)}" patternUnits="userSpaceOnUse" patternTransform="rotate(${lean})"><rect width="${n(1.6 * k)}" height="${n(1.6 * k)}" fill="${ink}" fill-opacity="0.22"/><path d="M0 0V${n(1.6 * k)}" stroke="${ink}" stroke-width="${pen(0.35)}"/></pattern>`;
+    return `<defs>${hatch('d', DUG, 45)}${hatch('r', BROUGHT, -45)}</defs><path d="${part(-1)}" fill="url(#${id}d)"/><path d="${part(1)}" fill="url(#${id}r)"/>`;
+  })();
+  const was = !natural ? '' : (() => {
+    const line = `<path d="M${natural.map(([t, z]) => `${n(X(t))} ${n(Y(z))}`).join('L')}" fill="none" stroke="${INK}" stroke-width="${pen(0.35)}" stroke-dasharray="${n(2 * k)} ${n(1.2 * k)}"/>`;
+    // Named where they are farthest apart, and away from the building when they can be.
+    const gap = (i: number) => Math.abs(earth[i][1] - natural[i][1]) * (own.some((b) => natural[i][0] > b.from - 0.5 && natural[i][0] < b.to + 0.5) ? 0.01 : 1);
+    const i = natural.reduce((best, _, j) => (gap(j) > gap(best) ? j : best), 0);
+    if (Math.abs(earth[i][1] - natural[i][1]) < 0.15) return line;
+    const up = natural[i][1] > earth[i][1];
+    const x = X(natural[i][0]);
+    return line + halo(x, Y(up ? natural[i][1] : earth[i][1]) - k, 2.3 * k, up ? 'TN' : 'TF', 'text-anchor="middle" font-weight="600"') + halo(x, Y(up ? earth[i][1] : natural[i][1]) + 2.8 * k, 2.3 * k, up ? 'TF' : 'TN', 'text-anchor="middle" font-weight="600"');
+  })();
   const cuts = `<path d="${outlines(neighbours).map((b) => { const z = n(Y(Math.min(b.z0, zAt(b.from), zAt(b.to)) - 0.3)); return `M${n(X(b.from))} ${z}${b.top.map(([t, h]) => `L${n(X(t))} ${n(Y(h))}`).join('')}L${n(X(b.to))} ${z}Z`; }).join('')}" fill="#4a4740" stroke-linejoin="round" stroke="${INK}" stroke-width="${pen(0.5)}"/>`;
   const old = sliceSite(cut, range, o.gone ?? [], { ...o.project, blocks: [] }, o.ground).neighbours;
   const gone = old.length ? `<path d="${old.map((b) => rect(b.from, b.to, Math.min(b.z0, zAt(b.from), zAt(b.to)), b.z1)).join('')}" fill="${GONE_FILL}" fill-opacity="0.6" stroke="${GONE}" stroke-width="${pen(0.35)}" stroke-dasharray="${n(1.6 * k)} ${n(k)}"/>` : '';
@@ -774,7 +804,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const side = X(range[0]) - area.x > 14 * k ? `<path d="${scale}" stroke="${INK}" stroke-width="${pen(0.18)}" fill="none"/>${figures}${text(rule - 1.8 * k, Y(highest) - 3 * k, 1.9 * k, 'm NGF', 'text-anchor="end"')}` : '';
   const head = Math.max(area.y + 5 * k, Y(highest) - 6 * k);
   const ends = halo(X(range[0]) + 2 * k, head, 3.4 * k, 'A', 'font-weight="600"') + halo(X(range[1]) - 2 * k, head, 3.4 * k, 'A’', 'text-anchor="end" font-weight="600"');
-  return beyond + soil + gone + cuts + ours + model + limits + levels + labels() + roofs + size + streets + side + ends;
+  return beyond + soil + moved + gone + cuts + ours + model + was + limits + levels + labels() + roofs + size + streets + side + ends;
 }
 
 /** Trees a section shows: up to 25 m behind the line, and those before it whose crown it cuts. `a`: along it, `b`: behind it, m. */
@@ -788,14 +818,14 @@ function treesBeyond(trees: Tree[], cut: Cut, range: [number, number]): { t: Tre
 }
 
 /** Is a tree, `half` metres each side of its trunk, behind what is cut or behind a building standing before it? */
-function hides(o: Pick<DrawingInput, 'solids' | 'ground' | 'project'>, cut: Cut, sliced: { from: number; to: number; z1: number }[]): (t: Tree, a: number, b: number, half: number) => boolean {
+function hides(o: Pick<DrawingInput, 'solids' | 'ground' | 'finished' | 'project'>, cut: Cut, sliced: { from: number; to: number; z1: number }[]): (t: Tree, a: number, b: number, half: number) => boolean {
   const { u, look } = axes(cut);
   const fronts = o.solids.filter((s) => s.top > s.base).map((s) => ({
     z1: s.top,
     ring: s.rings[0].map((p): Pt => { const [x, y] = [p[0] - cut.a[0], p[1] - cut.a[1]]; return [x * u[0] + y * u[1], x * look[0] + y * look[1]]; }),
   })).filter((f) => f.ring.some((p) => p[1] > 0));
   return (t, a, b, half) => {
-    const top = (o.ground ? groundAt(o.ground, t.at) : o.project.baseZ) + silhouette(t).high;
+    const top = (o.ground ? groundAt(soilOf(o)!, t.at) : o.project.baseZ) + silhouette(t).high;
     return sliced.some((f) => f.from <= a - half && f.to >= a + half && f.z1 >= top)
       || fronts.some((f) => f.z1 >= top && [a - half, a, a + half].every((x) => wallAt(f.ring, x) < b));
   };
@@ -862,7 +892,7 @@ function sectionAround(o: DrawingInput, cut: Cut, ex: number, map: Area): Around
   const mm = 1000 / o.scale;
   const { u, look, length } = axes(cut);
   const spare = length * mm > map.w ? ['La ligne de coupe est plus longue que la feuille : ses bouts sont coupés.'] : [];
-  const { neighbours, own, earth } = sliceSite(cut, onBoard(cut) ?? [0, 0], o.solids, o.project, o.ground);
+  const { neighbours, own, earth } = sliceSite(cut, onBoard(cut) ?? [0, 0], o.solids, o.project, o.ground, o.finished);
   const rise = Math.max(...(o.models ?? []).map((m) => m.top()), ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1), ...earth.map((p) => p[1])) - Math.min(...earth.map((p) => p[1]));
   const sky = map.h - rise * mm * ex;
   const covered = hides(o, cut, [...neighbours, ...own]);
@@ -876,16 +906,17 @@ function sectionAround(o: DrawingInput, cut: Cut, ex: number, map: Area): Around
     [box('#4a4740', INK), 'Voisins coupés (intérieur inconnu)'],
     [box(PAPER, MUTED), `Voisins au-delà, jusqu’à ${DEPTH} m`],
     [`<path d="M0 1.9h7" stroke="${ACCENT}" stroke-width="0.25" stroke-dasharray="3 1 0.6 1"/>`, 'Limite de parcelle'],
-    [box('#cfc9bb'), 'Terrain naturel'],
+    ...(o.finished ? [[box('#cfc9bb', INK, 0.7), 'Terrain fini (TF)'], [`<path d="M0 1.9h7" stroke="${INK}" stroke-width="0.35" stroke-dasharray="2 1.2"/>`, 'Terrain naturel (TN)'], [box(DUG), 'Déblai (−)'], [box(BROUGHT), 'Remblai (+)']] as [string, string][] : [[box('#cfc9bb'), 'Terrain naturel'] as [string, string]]),
     ...(o.gone?.length ? [[`<rect width="7" height="3.8" fill="${GONE_FILL}" stroke="${GONE}" stroke-width="0.35" stroke-dasharray="1.6 1"/>`, 'Existant, supprimé dans ce dessin'] as [string, string]] : []),
   ];
   const notes = [
     ...(ex > 1 ? [`HAUTEURS MULTIPLIÉES PAR ${ex} : l’échelle verticale est 1:${o.scale / ex}. Les pentes paraissent plus fortes qu’elles ne sont.`] : []),
     `A ${atThe(windOf([-u[0], -u[1]]))}, A’ ${atThe(windOf(u))}, regard ${towards(windOf(look))}. Altitudes en mètres NGF. ±0,00 du projet = ${fr(o.project.baseZ)} NGF.`,
     ...(o.decor?.streets.length ? ['Sous une rue : la distance le long du trait entre ce qui la borde (façade ou limite de la parcelle), jardins et cours compris. Ce n’est pas la largeur légale de la rue.'] : []),
+    ...(o.finished ? [`Terrain fini : hypothèse d’étude, talus et murs non calculés. Sur toute la parcelle : déblai ${cubic(o.finished.dug)}, remblai ${cubic(o.finished.brought)}, en place, sans foisonnement.`] : []),
     ...spare,
     ...(rise * mm * ex + 24 * k > map.h ? ['LE DESSIN DÉPASSE LA FEUILLE EN HAUTEUR : choisissez une échelle plus petite ou des hauteurs moins multipliées.'] : []),
-    `${o.solids.some((s) => s.roof) ? 'Toits voisins : pans calculés d’après le relevé IGN LiDAR HD, sans cheminées ni lucarnes ; plats et à la hauteur IGN là où la forme n’a pas pu être lue.' : 'Hauteurs voisines : IGN, à la gouttière, approximatives ; toits dessinés plats.'} ${o.ground ? `Terrain : IGN ${o.ground.source}, un point tous les ${fr((2 * o.ground.half) / (o.ground.n - 1), 1)} m, reconstitué sous les bâtiments.` : 'Terrain non récupéré : dessiné plat.'} Sous-sols non connus.`,
+    `${o.solids.some((s) => s.roof) ? 'Toits voisins : pans calculés d’après le relevé IGN LiDAR HD, sans cheminées ni lucarnes ; plats et à la hauteur IGN là où la forme n’a pas pu être lue.' : 'Hauteurs voisines : IGN, à la gouttière, approximatives ; toits dessinés plats.'} ${o.ground ? `Terrain : IGN ${o.ground.source}, un point tous les ${fr((2 * o.ground.half) / (o.ground.n - 1), 1)} m${spacingOf(o.ground) < 2 ? ` (${fr(spacingOf(o.ground), 2)} m sur la parcelle)` : ''}, reconstitué sous les bâtiments.` : 'Terrain non récupéré : dessiné plat.'} Sous-sols non connus.`,
     ...(woods.length ? ['Arbres : jusqu’à 25 m derrière la coupe, et devant quand elle traverse leur couronne ; forme selon le genre, schématique. « h ? » : hauteur inconnue ; trait haut interrompu : limite d’une classe de hauteur.'] : []),
     ...(planted.length ? [plantText(planted)] : []),
     NOT_CHECKED,

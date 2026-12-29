@@ -8,6 +8,7 @@ import { loadExtract, loadOsm, loadWays, placesOf, why } from '../access/load';
 import { createNet, type Net } from '../access/network';
 import { walkTo, type FamilyId, type Reached } from '../access/places';
 import { createTrees } from '../facades/kit';
+import { earthKey } from '../../simulation/earth';
 import { basisOf, type Basis } from '../facades/offer';
 import { aroundOf, drawnOf, treesFor, type Options } from '../facades/site';
 import { neighbourTriangles } from '../../simulation/shapes';
@@ -139,7 +140,7 @@ export function createWalk(o: Options, day0: string, changed: () => void) {
   function signature(): string {
     const n = o.now();
     if (n.site !== siteRef) { siteRef = n.site; siteCount++; }
-    return JSON.stringify([siteCount, n.showExisting, n.baseZ, n.blocks, n.models, n.site?.neighbours.filter((b) => b.roof).length ?? 0, !!n.site?.ground]);
+    return JSON.stringify([siteCount, n.showExisting, n.baseZ, n.blocks, n.models, earthKey(n.finished), n.site?.neighbours.filter((b) => b.roof).length ?? 0, !!n.site?.ground]);
   }
 
   const row = (): Uint8Array | null => {

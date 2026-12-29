@@ -229,5 +229,5 @@ export function createToolbar(model: Model, parcel: Pt[], land?: Pt[][], frame?:
     return true;
   }
 
-  return { root, row, list, trees: trees.root, /** For fingers, in a corner of the view: the tools above are full. */ turn, hooks, key, connect(t: Tools) { tools = t; }, /** Volumes are being picked one after the other, here or in a list. */ many: () => tools?.many() ?? false, busy: () => tools?.busy() ?? false, dispose() { stops.forEach((f) => f()); } };
+  return { root, row, list, say, trees: trees.root, /** For fingers, in a corner of the view: the tools above are full. */ turn, hooks, key, connect(t: Tools) { tools = t; }, /** Volumes are being picked one after the other, here or in a list. */ many: () => tools?.many() ?? false, busy: () => tools?.busy() ?? false, dispose() { stops.forEach((f) => f()); } };
 }
