@@ -9,9 +9,9 @@
 /* The way into the mode always says its name. Where the line is short, two words that are said elsewhere make room for it. */
 .act-tools > .vw-tool { flex: none; margin-left: var(--sp-6); border-color: var(--hairline-2); }
 .vw-bar:has(.fm-row:not([hidden])) h1 { display: none; }
-@media (max-width: 1560px) { .vw-row .vw-measure > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .vw-row .vw-measure .inp { width: 60px; } }
+@media (max-width: 1720px) { .vw-row .vw-measure > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .vw-row .vw-measure .inp { width: 60px; } }
 /* Shorter still: the title goes, the step is lit in the list of steps. */
-@media (max-width: 1340px) { .vw-bar h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .act-tools > .vw-tool .lab, .vw-row.fm-row .vw-tool.fm-keep .lab { display: none; } .fm-row { gap: 0; } .fm-row .seg-group, .fm-gap { margin: 0; } .fm-row .seg-group svg { display: none; } }
+@media (max-width: 1360px) { .vw-bar h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .act-tools > .vw-tool .lab, .vw-row.fm-row .vw-tool.fm-keep .lab { display: none; } .fm-row { gap: 0; } .fm-row .seg-group, .fm-gap { margin: 0; } .fm-row .seg-group svg { display: none; } }
 .fm-gap { flex: none; width: 1px; height: 20px; margin: 0 var(--sp-6); background: var(--hairline-2); }
 .fm-lines, .fm .gz-lines { pointer-events: none; }
 .fm-tip { pointer-events: none; }

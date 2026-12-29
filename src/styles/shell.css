@@ -211,7 +211,7 @@ a.tb { text-decoration: none; }
 .vw-panel .vw-more-row .vw-tool[aria-pressed='true'] { background: var(--accent-tint); border-color: var(--accent); }
 /* In the dark the paper is dimmed, not redrawn: same drawing, no glare. */
 :root[data-theme='dark'] .vw-view.paper::before { content: ''; position: absolute; inset: 0; z-index: 1; background: rgb(0 0 0 / .14); pointer-events: none; }
-@media (max-width: 1560px) { .vw-row .vw-tool:not(.on) .lab { display: none; } .vw-row .vw-tool { padding: 0 7px; } }
+@media (max-width: 1720px) { .vw-row .vw-tool:not(.on) .lab { display: none; } .vw-row .vw-tool { padding: 0 7px; } }
 @media (max-width: 820px) { .vw { grid-template: var(--act) minmax(0, 1fr) 34vh / minmax(0, 1fr); grid-template-areas: 'act' 'mid' 'details'; } .vw-list { display: none; } .vw-bar { overflow-x: auto; } }
 
 .vw-views > .sm-bar { flex-wrap: nowrap; min-height: 40px; padding: var(--sp-4) var(--sp-10); background: var(--surface-2); border-top-color: var(--hairline-2); }

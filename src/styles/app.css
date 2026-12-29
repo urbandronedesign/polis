@@ -369,7 +369,7 @@ select.inp {
   padding: var(--sp-8) var(--sp-14); background: var(--surface); border-bottom: 1px solid var(--hairline);
 }
 .vw-bar .btn[aria-pressed='true'] { background: var(--accent-tint); border-color: var(--accent); }
-@media (max-width: 1340px) { .vw-word { display: none; } }
+@media (max-width: 1360px) { .vw-word { display: none; } }
 .vw-open { border: 1px dashed var(--muted); border-radius: var(--r-chip); padding: var(--sp-2) var(--sp-8); font-size: var(--text-s); color: var(--muted); }
 .vw-notice:not(:empty) { order: 1; flex-basis: 100%; border-left: 3px solid var(--nogo); background: var(--nogo-tint); padding: var(--sp-6) var(--sp-10); font-size: var(--text-m); }
 .vw-bar .btn, .vw-panel .btn { min-height: 32px; padding: var(--sp-4) var(--sp-10); font-size: var(--text-m); }
