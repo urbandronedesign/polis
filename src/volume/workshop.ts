@@ -100,7 +100,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const views = el('div', { class: 'vw-views', 'data-mode': 'both' }, planBox, sceneBox);
   const panel = el('aside', { class: 'vw-panel', 'aria-label': 'Détails de l’objet choisi' });
   const list = el('aside', { class: 'vw-list list-scroll', 'aria-label': 'Objets de l’atelier' });
-  /** « Forme »: one volume by its vertices, edges and faces (a trial, off unless asked for in Réglages). */
+  /** « Forme »: one volume by its vertices, edges and faces (a trial, on unless switched off in Réglages). */
   let form: FormSession | null = null;
   /** A building of the site is being chosen, to take it away or read its roof. */
   let picking = false;
@@ -232,7 +232,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** Roofs around as measured by IGN, for the sun map only; null until received, or where there are none. */
   let survey: Survey | null = null;
 
-  /** The ground answers to the building (a trial, off unless asked for in Réglages). */
+  /** The ground answers to the building (a trial, on unless switched off in Réglages). */
   const terrain = createTerrain({
     parcelId: dossier.parcel.id, model, land, view: sceneBox, ground: () => site?.ground ?? null,
     changed: () => { plantLayer.update(); scene.update(); cut.refresh(); compare.refresh(); groundChanged(); },

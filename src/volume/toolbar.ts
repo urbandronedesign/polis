@@ -150,7 +150,7 @@ export function createToolbar(model: Model, parcel: Pt[], land?: Pt[][], frame?:
     if (go && asked) { go.disabled = !!asked.off(model); go.title = asked.off(model) ?? ''; }
   }
   for (const b of [floor, many, erase]) b.classList.add('small');
-  const row = el('div', { class: 'vw-row', role: 'toolbar', 'aria-label': 'Outils de dessin 3D' }, ...picks.map((x) => x.b), floor, many, frame ? null : more, erase, el('label', { class: 'vw-measure' }, 'Mesure', measure));
+  const row = el('div', { class: 'vw-row', role: 'toolbar', 'aria-label': 'Outils de dessin 3D' }, ...picks.map((x) => x.b), floor, many, frame ? null : more, erase, el('label', { class: 'vw-measure', title: 'Mesure' }, el('span', {}, 'Mesure'), measure));
   const root = el('div', { class: 'vw-tools' }, frame ? null : row, frame ? null : trees.root, frame ? null : list, ends, hint);
 
   let project = model.project;

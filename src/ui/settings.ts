@@ -240,7 +240,7 @@ export function openSettings(at?: 'chat'): void {
     el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
       el('input', { id: 'set-terrain', type: 'checkbox', checked: trialOn('terrain'), onchange: (e) => setTrial('terrain', (e.target as HTMLInputElement).checked) }),
       'Volume : terrain qui s’adapte au bâtiment'),
-    el('p', { class: 'srcline' }, 'S’applique tout de suite. Les réglages du terrain sont enregistrés avec le projet ; la forme obtenue avec « Forme » ne l’est pas encore.'),
+    el('p', { class: 'srcline' }, 'Allumés au départ, décochez pour les cacher. S’applique tout de suite. Les réglages du terrain sont enregistrés avec le projet ; la forme obtenue avec « Forme » ne l’est pas encore.'),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D (Google, par Cesium)'),
     cesium.box,
