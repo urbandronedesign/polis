@@ -1,6 +1,6 @@
 # Earthworks that follow French construction rules: plan
 
-*29 December 2026. A plan, nothing is built. Reviewed by an independent agent (construction and soils, Sonnet 5.6): « go with changes »; the changes are in. It extends [`adaptive-ground-plan.md`](./adaptive-ground-plan.md).*
+*29 December 2026. **Step 1 is built** (reviewed, corrected), the rest is a plan. Reviewed by an independent agent (construction and soils, Sonnet 5.6): « go with changes »; the changes are in. It extends [`adaptive-ground-plan.md`](./adaptive-ground-plan.md).*
 
 **Goal.** What a student draws with « Terrasser » must stay within limits taken from French texts and trade guides, and Polis must say on which text each limit rests.
 **What Polis will never say:** « conforme au DTU ». Stability depends on the soil and the water, which only a geotechnical study knows. Polis says « plausible », « à justifier » or « non déterminé ».
@@ -105,6 +105,13 @@ The list ends with what was **not** checked (stability, water in the ground, acc
 | 6 | Guide in French and English; check by a teacher or a geotechnical engineer | small |
 
 Step 1 comes first: it changes what students draw most.
+
+**Built in step 1, and decided on the way:**
+- The bank typed is kept apart from what the soil allows: back to « Inconnu », it returns. One typed too steep is refused, with the reason.
+- « Plausible » also needs an answer from every risk source: silence gives « non déterminé ». A low clay exposure is no alert, the decree speaks of medium and high.
+- Floods are read from the regulatory plans and from the hazard studies: one of them is enough.
+- A bank is measured by itself, from foot to top, and only where 0.2 m of earth or more is moved.
+- A new project starts with 2/1 banks; a saved one keeps its own.
 
 ## 6. Not included
 Stability calculation, sizing of steel or footings, ground water, earthquakes, piles, cost.

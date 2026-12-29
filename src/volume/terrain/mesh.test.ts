@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Pt } from '../frame';
 import type { Ground } from '../site3d';
-import { grade, plotOf, RULES } from './grade';
+import { grade, plotOf } from './grade';
+
+const RULES = { margin: 2, fill: 1.5, cut: 1 };
 import { createEarth, withoutHole } from './mesh';
 
 const slope: Ground = { n: 161, half: 200, source: 'test', z: Float32Array.from({ length: 161 * 161 }, (_, i) => 50 + 0.15 * (i % 161) * 2.5) };

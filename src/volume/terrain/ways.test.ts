@@ -1,7 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import type { Frame, Pt } from '../frame';
 import { groundAt, groundNear, highestOf, spacingOf, withFine, type Ground } from '../site3d';
-import { finishedAt, grade, groundWith, plotOf, RULES } from './grade';
+import { finishedAt, grade, groundWith, plotOf } from './grade';
+
+const RULES = { margin: 2, fill: 1.5, cut: 1 };
 import { reach, waysOf } from './ways';
 
 const ground = (z: (x: number, y: number) => number): Ground => ({

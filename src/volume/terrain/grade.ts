@@ -50,6 +50,9 @@ export interface Plot {
   foot: Float64Array;
 }
 
+/** `at`: where it is highest, at its top. */
+export interface Held { length: number; high: number; at: { p: Pt; z: number } | null }
+
 /** The finished ground. Not a `Ground` (see `groundWith`), so that nothing reads one for the other by mistake. */
 export interface Finished {
   kind: 'fini';
@@ -65,8 +68,8 @@ export interface Finished {
   deepest: number;
   highest: number;
   /** Retaining walls along the limit; `against`: where the building itself stands on it and holds the earth. */
-  walls: { length: number; high: number };
-  against: { length: number; high: number };
+  walls: Held;
+  against: Held;
 }
 
 /**
@@ -291,7 +294,7 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
     brought += more * s;
   }
   const area = (step * step) / 4;
-  const [walls, against] = [{ length: 0, high: 0 }, { length: 0, high: 0 }];
+  const [walls, against]: Held[] = [{ length: 0, high: 0, at: null }, { length: 0, high: 0, at: null }];
   const walled = growRings(rings, 0.05);
   for (const [a, b] of plot.limit) {
     const d = [a, b].map((p) => readGrid(plot, f, p) - readGrid(plot, n, p));
@@ -301,7 +304,10 @@ export function grade(all0: Plot, rings: Pt[][], level: number, { margin, fill, 
     const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const w = odd(walled, mid) ? against : walls;
     w.length += Math.hypot(b[0] - a[0], b[1] - a[1]);
-    w.high = Math.max(w.high, most);
+    if (most <= w.high) continue;
+    w.high = most;
+    const p = Math.abs(d[0]) > Math.abs(d[1]) ? a : b;
+    w.at = { p, z: Math.max(readGrid(plot, f, p), readGrid(plot, n, p)) };
   }
   return { kind: 'fini', plot, level, f, dug: dug * area, brought: brought * area, deepest, highest, walls, against };
 }

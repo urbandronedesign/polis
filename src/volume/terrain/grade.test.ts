@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createModel, oneBlock } from '../model';
 import type { Pt } from '../frame';
 import { groundAt, type Ground } from '../site3d';
-import { cubic, finishedAt, grade, meanUnder, plotOf, readGrid, RULES, shares, standing } from './grade';
+import { cubic, finishedAt, grade, meanUnder, plotOf, readGrid, shares, standing } from './grade';
+
+const RULES = { margin: 2, fill: 1.5, cut: 1 };
 
 const ground = (z: (x: number, y: number) => number): Ground => ({
   n: 161, half: 200, source: 'test', z: Float32Array.from({ length: 161 * 161 }, (_, i) => z(-200 + (i % 161) * 2.5, 200 - Math.floor(i / 161) * 2.5)),

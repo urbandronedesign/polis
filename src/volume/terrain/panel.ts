@@ -9,7 +9,8 @@ import { spacingOf, type Ground } from '../site3d';
 import { trialOn } from '../trials';
 import { cubic, grade, groundWith, LIMITS, meanUnder, plotOf, RULES, standing, type Finished, type Plot, type Rules } from './grade';
 import { BROUGHT, DUG } from './mesh';
-import { NONE, readTerrain, terrainSlot, type Level, type Way } from './part';
+import { NONE, readTerrain, SOIL_IDS, terrainSlot, type Level, type Soil, type Way } from './part';
+import { ADVICE, checks, held, kindOf, NOT_CHECKED, SOILS, type Check, type Place, type SiteRisks } from './rules';
 
 export interface TerrainHost {
   parcelId: string;
@@ -18,8 +19,14 @@ export interface TerrainHost {
   ground(): Ground | null;
   /** The 3D view, for the words near the hand. */
   view: HTMLElement;
-  /** Another way, margin or bank was chosen: the views must follow. */
+  /** Another way, margin, bank or soil was chosen: the views must follow. */
   changed(): void;
+  /** What the maps say of the ground here; asked again after a failure. */
+  risks(): Promise<SiteRisks>;
+  /** Brings a place of the model under the eyes. */
+  look(at: Place): void;
+  /** Where it is drawn in the 3D view, in pixels; null when it is not. */
+  seen(at: Place): { x: number; y: number } | null;
 }
 
 /** Two readings of the same ground are never equal to the centimetre: under this (m), the level has not moved. */
@@ -33,7 +40,11 @@ export function createTerrain(o: TerrainHost) {
   const { model } = o;
   let way: Way = 'aucun';
   let level: Level = 'fixe';
+  /** As typed; `rules`: what the soil allows of it. */
+  let typed: Rules = RULES;
+  let soil: Soil | undefined;
   let rules: Rules = RULES;
+  const hold = () => { rules = held(typed, soil); };
   /** « Au milieu » moves the level from now on; before IGN's ground has come, it is only written. */
   let following = false;
   const slot = terrainSlot(o.parcelId);
@@ -41,11 +52,12 @@ export function createTerrain(o: TerrainHost) {
   function open(): void {
     let kept = null;
     try { kept = readTerrain(JSON.parse(localStorage.getItem(slot) ?? 'null')); } catch { /* damaged: left where it is */ }
-    const { way: w, level: l, margin, fill, cut } = kept ?? NONE;
-    [way, level, rules] = [w, l, { margin, fill, cut }];
+    const { way: w, level: l, margin, fill, cut, soil: s } = kept ?? NONE;
+    [way, level, typed, soil] = [w, l, { margin, fill, cut }, s];
+    hold();
   }
   function store(): void {
-    const now = { way, level, ...rules };
+    const now = { way, level, ...typed, ...(soil && { soil }) };
     if (localStorage.getItem(slot) === null && JSON.stringify(now) === JSON.stringify(NONE)) return;
     full = !keep(slot, JSON.stringify(now));
   }
@@ -175,27 +187,93 @@ export function createTerrain(o: TerrainHost) {
     const [min, max] = LIMITS[key];
     return { key, ...input(label, unit, { min, max, step: 0.5 }, (v) => {
       if (v < min || v > max) { queueMicrotask(() => { note = `« ${label} » : de ${m(min, 1)} à ${m(max, 1)}.`; refresh(); }); return false; }
-      rules = { ...rules, [key]: v };
+      typed = { ...typed, [key]: v };
+      hold();
+      // Refused: not kept in silence for the day the soil is unknown again.
+      typed = { ...typed, [key]: rules[key] };
+      if (rules[key] !== v) queueMicrotask(() => { note = `${SOILS[soil!].name} : pas plus raide que ${rules[key].toLocaleString('fr-FR')} m pour 1 m de haut.`; refresh(); });
       store();
       o.changed();
       return true;
     }) };
   };
   const fields = [rule('margin', 'Plat autour du bâtiment', 'm'), rule('fill', 'Talus de remblai : pour 1 m de haut', 'm'), rule('cut', 'Talus de déblai : pour 1 m de haut', 'm')];
-  const banks = el('div', { hidden: true }, ...fields.map((f) => f.root));
+  const soils = el('select', { id: 'vw-tr-soil', class: 'inp', onchange: () => {
+    soil = SOIL_IDS.find((s) => s === soils.value);
+    note = '';
+    const was = rules;
+    hold();
+    store();
+    if (was !== rules) o.changed();
+    refresh(true);
+  } }, el('option', { value: '' }, 'Inconnu'), ...SOIL_IDS.map((s) => el('option', { value: s }, SOILS[s].name)));
+  const banks = el('div', { hidden: true }, el('div', { class: 'vw-field tr-soil' }, el('label', { for: 'vw-tr-soil' }, 'Sol (hypothèse)'), soils), ...fields.map((f) => f.root));
   const words = el('p', { class: 'srcline', role: 'status' });
   const results = el('div', {});
+  const list = el('div', {});
+  const count = el('p', { class: 'srcline', role: 'status', tabindex: -1 });
+  const verdict = el('div', { class: 'tr-checks', hidden: true }, el('p', { class: 'eyebrow' }, 'Vraisemblance du terrassement'), count, list);
   const root = el('section', { class: 'tr', hidden: true }, el('p', { class: 'eyebrow' }, 'Terrain · essai'),
     el('p', { class: 'tr-ask' }, 'Comment le bâtiment rencontre-t-il la pente ?'), ways.root, banks,
-    el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, words, results);
+    el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, words, results, verdict);
 
   /** RGE ALTI is asked at half a metre like the LiDAR, but holds one altitude a metre. */
   const precision = (g: Ground) => `Terrain IGN ${g.source} : un point tous les ${m(g.source === 'RGE ALTI' ? Math.max(1, spacingOf(g)) : spacingOf(g), 1)} m sur la parcelle${spacingOf(g) > 1 ? ' (le relevé fin n’est pas venu, ou la parcelle est trop grande)' : ''}. Il ne voit pas un muret.`;
+  // --- « Vraisemblance » -----------------------------------------------------
+  let risks: SiteRisks | null = null;
+  let asked = false;
+  function ask(): void {
+    if (asked) return;
+    asked = true;
+    void o.risks().then((r) => { risks = r; refresh(); }, () => { asked = false; });
+  }
+  const unfolded = new Set<string>();
+  let places = new Map<string, Place | undefined>();
+  let pinned = '';
+  let pin: Place | null = null;
+  let said = '';
+  const MARK = { plausible: 'ok', 'à justifier': 'due', 'non déterminé': 'none' };
+  function line(c: Check): HTMLElement {
+    const { source } = c;
+    return el('details', { class: 'rule tr-check', 'data-id': c.id, open: unfolded.has(c.id) }, el('summary', { onclick: () => {
+      const opens = !unfolded.delete(c.id);
+      if (opens) unfolded.add(c.id);
+      pinned = opens ? c.id : '';
+      pin = places.get(pinned) ?? null;
+      if (pin) o.look(pin);
+      place();
+    } }, el('span', {}, c.title), el('span', { class: `rstatus tr-${MARK[c.result]}` }, c.result)),
+    el('p', { class: 'tr-measure' }, c.measure), c.why ? el('p', {}, c.why) : null,
+    el('p', { class: 'srcline' }, `${kindOf(source)} · `, source.url ? el('a', { href: source.url, target: '_blank', rel: 'noopener' }, source.name) : source.name));
+  }
+  function judge(g: Finished | null): void {
+    const all = g ? checks(g, rules, soil, risks) : [];
+    places = new Map(all.map((c) => [c.id, c.at]));
+    pin = places.get(pinned) ?? null;
+    // The same words: the lines stay, with what is open and where the keyboard is.
+    const now = JSON.stringify(all.map(({ at, ...c }) => c));
+    if (now === said) return;
+    said = now;
+    const hand = list.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>('[data-id]')?.dataset.id ?? '' : null;
+    clear(list);
+    verdict.hidden = !all.length;
+    if (!all.length) return;
+    const many = (r: Check['result'], one: string, more = one) => { const n = all.filter((c) => c.result === r).length; return n ? [`${n} ${n > 1 ? more : one}`] : []; };
+    const sum = [...many('à justifier', 'à justifier'), ...many('non déterminé', 'non déterminé', 'non déterminés'), ...many('plausible', 'plausible', 'plausibles')].join(' · ');
+    if (count.textContent !== sum) count.textContent = sum;
+    list.append(...all.map(line),
+      risks && Object.values(risks).some((k) => k.is === 'fail') ? el('button', { class: 'btn ghost', type: 'button', onclick: () => { asked = false; risks = null; refresh(); } }, 'Redemander les risques') : '',
+      el('p', { class: 'srcline' }, NOT_CHECKED), el('p', { class: 'srcline' }, ADVICE));
+    // The keyboard stays on its line; when that one is gone, on the summary above.
+    if (hand !== null) (list.querySelector<HTMLElement>(`[data-id="${hand}"] > summary`) ?? count).focus({ preventScroll: true });
+  }
+
   function draw(): void {
     clear(results);
     const p = plotNow();
+    const g = way === 'aucun' || !p ? null : finished();
+    judge(g && (p!.high - p!.low >= 0.5 || g.dug >= 5 || g.brought >= 5) ? g : null);
     if (way === 'aucun' || !p) return;
-    const g = finished();
     if (!g) return results.append(el('p', { class: 'srcline' }, 'Aucun volume ne pose sur le sol fini, dans la parcelle : le terrain n’est pas touché.'));
     // A few centimetres are not a result.
     const flat = p.high - p.low < 0.5;
@@ -230,12 +308,17 @@ export function createTerrain(o: TerrainHost) {
         note = 'Niveau changé : il ne suit plus le bâtiment.';
       }
     }
+    if (way !== 'aucun' && ground) ask();
     ways.show(way, !ground);
+    soils.value = soil ?? '';
     levels.show(level, !ground);
     banks.hidden = way === 'aucun';
     const put = (box: HTMLInputElement, v: string) => { if (force || document.activeElement !== box) box.value = v; };
     put(floor.box, model.project.baseZ.toFixed(2));
-    for (const f of fields) put(f.box, String(rules[f.key]));
+    for (const f of fields) {
+      if (f.key !== 'margin') f.box.min = String(held({ margin: 0, fill: LIMITS.fill[0], cut: LIMITS.cut[0] }, soil)[f.key]);
+      put(f.box, String(rules[f.key]));
+    }
     words.textContent = full ? 'Réglages du terrain non enregistrés : mémoire du navigateur pleine.'
       : note || (!ground ? 'Terrain IGN non reçu : rien à terrasser.' : variants ? 'Chaque variante a son niveau ; la façon de terrasser et les talus sont les mêmes pour les deux.' : '');
     draw();
@@ -243,7 +326,14 @@ export function createTerrain(o: TerrainHost) {
 
   // --- words near the hand ---------------------------------------------------
   const tip = el('div', { class: 'vw-tip mono tr-tip', hidden: true, 'aria-hidden': 'true' });
-  o.view.append(tip);
+  const ring = el('div', { class: 'tr-pin', hidden: true, 'aria-hidden': 'true' });
+  o.view.append(tip, ring);
+  /** The ring on the place of the line that was touched last. */
+  function place(): void {
+    const at = pin && root.offsetParent ? o.seen(pin) : null;
+    ring.hidden = !at;
+    if (at) ring.style.transform = `translate(${at.x}px, ${at.y}px)`;
+  }
   let hand: { x: number; y: number; touch: boolean } | null = null;
   let from: Block[] | null = null;
   const stop = new AbortController();
@@ -253,6 +343,7 @@ export function createTerrain(o: TerrainHost) {
   for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, () => { hand = null; tip.hidden = true; }, { capture: true, signal: stop.signal });
   /** After each image: figures of the ground on screen. */
   function tell(): void {
+    place();
     const g = hand && model.project.blocks !== from ? finished() : null;
     tip.hidden = !g;
     if (!g || !hand) return;
@@ -277,7 +368,8 @@ export function createTerrain(o: TerrainHost) {
     toggle(): void {
       note = '';
       if (trialOn('terrain')) return open();
-      [way, level, rules] = ['aucun', 'fixe', RULES];
+      [way, level, typed, soil] = ['aucun', 'fixe', RULES, undefined];
+      hold();
       follow(false);
     },
     dispose(): void { stop.abort(); model.follow(null); },

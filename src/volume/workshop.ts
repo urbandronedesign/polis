@@ -14,6 +14,7 @@ import { formBar } from './forme/bar';
 import { createForm, type FormSession } from './forme/session';
 import { groundWith } from './terrain/grade';
 import { createTerrain } from './terrain/panel';
+import { loadRisks } from './terrain/risks';
 import './terrain/terrain.css';
 import { TRIAL_EVENT, trialOn } from './trials';
 import { tool } from '../ui/shell';
@@ -236,6 +237,22 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const terrain = createTerrain({
     parcelId: dossier.parcel.id, model, land, view: sceneBox, ground: () => site?.ground ?? null,
     changed: () => { plantLayer.update(); scene.update(); cut.refresh(); compare.refresh(); groundChanged(); },
+    risks: () => loadRisks(dossier.parcel.id, { frame, lon, lat, parcel: polygons(dossier.parcel.geometry, frame), codeInsee: dossier.parcel.codeInsee ?? null }),
+    look({ p, z }) {
+      if (views.dataset.mode === 'plan') modes[1].click();
+      const { camera, orbit, datum, render } = scene.stage;
+      const from = camera.position.clone().sub(orbit.target);
+      orbit.target.set(p[0], z - datum(), -p[1]);
+      camera.position.copy(orbit.target).add(from.clampLength(orbit.minDistance, 60));
+      orbit.update();
+      render();
+    },
+    seen({ p, z }) {
+      if (!standsHere()) return null;
+      const { camera, orbit, datum } = scene.stage;
+      const v = orbit.target.clone().set(p[0], z - datum(), -p[1]).project(camera);
+      return Math.abs(v.z) < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: ((v.x + 1) / 2) * sceneBox.clientWidth, y: ((1 - v.y) / 2) * sceneBox.clientHeight } : null;
+    },
   });
   const unfollow = scene.stage.onDraw(terrain.follow);
 
