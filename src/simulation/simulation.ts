@@ -39,7 +39,7 @@ export interface SiteNow {
   baseZ: number;
   blocks: Block[];
   /** Imported models, as prisms. */
-  models: { rings: Pt[][]; base: number; top: number }[];
+  models: { rings: Pt[][]; base: number; top: number; model?: string; standing?: boolean }[];
   /** The ground once the project is built, when the earth is moved (volume/terrain/); null when it is left as it is. */
   finished?: Ground | null;
 }

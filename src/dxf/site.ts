@@ -8,7 +8,7 @@
  * measures 12.00. Flat layers are at Z = 0, the level of the project's lowest floor.
  */
 
-import { allRings, areaOf, ringsOf, topOf } from '../volume/blocks';
+import { allRings, areaOf, grounded, ringsOf, signedLevel, topOf } from '../volume/blocks';
 import { pitchTriangles } from '../volume/pitch-geo';
 import type { Frame, Pt } from '../volume/frame';
 import { plantsOf, sizeOf, standing } from '../volume/plant';
@@ -212,6 +212,11 @@ export function siteDxf({ parcelId, frame, parcel, site, project, finished, date
   arrow(turn, 30, 'Nord géographique');
 
   const side = Math.abs(put.convergence) < 0.005 ? 'confondu avec Y' : `${n(Math.abs(put.convergence))}° à ${put.convergence < 0 ? 'droite' : 'gauche'} de Y (sens ${put.convergence < 0 ? 'horaire' : 'antihoraire'})`;
+  // One mark for each platform.
+  const stepped = blocks.some((b) => b.ground);
+  const feet = blocks.filter((b) => stepped && grounded(blocks).has(b.id));
+  for (const b of feet) dxf.text(L.projectFloors, labelPoint(ringsOf(b).map(at)), 1, `${levelKnown ? `${n(baseZ + b.from)} NGF ` : ''}(${signedLevel(b.from)})`, true);
+  const steps = [...new Set(feet.map((b) => b.from))].sort((p, q) => p - q);
   const area = blocks.reduce((s, b) => s + areaOf(b) * (topOf(b) - b.from), 0);
   const notes = [
     `POLIS - Parcelle ${parcelId} - données lues le ${day}`,
@@ -219,7 +224,7 @@ export function siteDxf({ parcelId, frame, parcel, site, project, finished, date
     'Cadastre indicatif : ce n’est pas un bornage.',
     '',
     `Origine du dessin (0, 0) = Lambert-93 (EPSG:2154) E ${E}  N ${N}`,
-    `Z = 0 : sol fini du projet = ${level}. Les calques 2D sont à Z = 0.`,
+    `Z = 0 : ${stepped ? '±0,00' : 'sol fini'} du projet = ${level}. Les calques 2D sont à Z = 0.`,
     `Pour replacer en Lambert-93 / NGF : déplacer tout de (${E}, ${N}, ${levelKnown ? baseZ.toFixed(3) : 'altitude à fixer'}), sans tourner.`,
     `Axe Y = nord du quadrillage Lambert-93. Nord géographique : ${side}. À utiliser pour le soleil.`,
     `Longueurs réelles, non réduites à l’échelle Lambert-93 (ici ${n(put.scale, 6)}) : écart de position au bord du site, ${n(put.error)} m au plus.`,
@@ -234,12 +239,13 @@ export function siteDxf({ parcelId, frame, parcel, site, project, finished, date
     ...(neighbours.some((b) => b.onParcel) ? ['Existant sur la parcelle ou enlevé dans Polis : calques séparés, volume 3D masqué à l’ouverture.'] : []),
     ground ? `Terrain : IGN ${ground.source}, un point tous les ${n((2 * ground.half) / (ground.n - 1), 0)} m, courbes tous les ${step} m, altitudes NGF.` : 'Terrain : non reçu de l’IGN, absent du fichier.',
     ...(fine ? [`Parcelle : un point tous les ${n(fine.step, 1)} m, calque « ${L.terrainFine.name} ». Il remplace le terrain général à cet endroit : n’en garder qu’un des deux.`] : []),
-    ...(finished ? [`Terrain fini (hypothèse d’étude) : calques à part, le terrain naturel reste. Déblai ${cubic(finished.dug)}, remblai ${cubic(finished.brought)}, en place. Un mur de soutènement y est une pente de ${n(finished.plot.step, 1)} m de large.`] : []),
+    ...(finished ? [`Terrain fini (hypothèse d’étude) : calques à part, le terrain naturel reste. Déblai ${cubic(finished.dug)}, remblai ${cubic(finished.brought)}, en place. Un mur de soutènement${stepped ? ', en limite ou entre deux plateformes,' : ''} y est une pente de ${n(finished.plot.step, 1)} m de large.`] : []),
+    ...(stepped ? [`Plateformes, une par niveau : ${steps.map((z) => `${levelKnown ? `${n(baseZ + z)} m NGF ` : ''}(${signedLevel(z)})`).join(', ')}.`] : []),
     'Parcelle : plan cadastral (DGFiP), par l’API Carto de l’IGN.',
     'Licence des données IGN et DGFiP : Licence Ouverte / Open Licence 2.0 (Etalab). Citer la source et la date.',
     '',
     blocks.length
-      ? `Projet : hauteur ${n(heightOf(project))} m, emprise ${n(footprintOf(project), 1)} m², planchers ${n(floorAreaOf(project), 1)} m², volumes ${n(area, 0)} m³. Surfaces brutes du dessin.`
+      ? `Projet : hauteur ${n(heightOf(project))} m${stepped ? ' depuis la plateforme la plus basse' : ''}, emprise ${n(footprintOf(project), 1)} m², planchers ${n(floorAreaOf(project), 1)} m², volumes ${n(area, 0)} m³. Surfaces brutes du dessin.`
       : 'Projet : aucun volume dessiné.',
     ...(blocks.some((b) => b.roof) ? ['Toit en pente : hauteur au faîtage ; volume (m³) et planchers comptés jusqu’à l’égout, sans les combles.'] : []),
     ...(plants.length ? [`Arbres plantés par l’auteur du projet : ${plants.length}, forme simplifiée${plants.some((p) => p.h === undefined || p.d === undefined) ? ' ; taille supposée quand elle n’a pas été donnée' : ''}. Les arbres existants ne sont pas dans ce fichier.`] : []),

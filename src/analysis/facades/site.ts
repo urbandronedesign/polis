@@ -66,7 +66,7 @@ export function aroundOf(o: Options, n: SiteState, trees: SimTree[], everywhere 
 }
 
 export function drawnOf(o: Options, n: SiteState, trees: SimTree[]): Drawn {
-  const named = new Map(floorsOf(n.blocks).map((f) => [f.z, f.name]));
+  const named = new Map(floorsOf(n.blocks).map((f) => [f.z, f.plain]));
   const drawn = projectSolidsOf(n.blocks, n.baseZ).map((s, i): Solid => {
     const b = n.blocks[i];
     const bands = Array.from({ length: b.levels }, (_, k): Band => {

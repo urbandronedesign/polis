@@ -6,7 +6,7 @@
 
 import type * as CesiumNS from 'cesium';
 import * as THREE from 'three';
-import { ringsOf, topOf, type Block } from '../volume/blocks';
+import { grounded, ringsOf, topOf, type Block } from '../volume/blocks';
 import type { Frame } from '../volume/frame';
 import { flatFace, loop, wallFace } from '../volume/mesh3d';
 import { blockGeometry, blockLines, roofGeometry } from '../volume/pitch-geo';
@@ -95,8 +95,9 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
     last = { blocks, pick };
     solid.removeAll();
     meshes.forEach((m) => m.geometry.dispose());
+    const on = grounded(blocks);
     meshes = blocks.map((b) => {
-      const m = new THREE.Mesh(blockGeometry(b, 0));
+      const m = new THREE.Mesh(blockGeometry(b, 0, !on.has(b.id)));
       m.userData.block = b.id;
       return m;
     });

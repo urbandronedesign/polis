@@ -3,6 +3,7 @@
 import { mainSectors, roseOf, SECTORS, windAt, type Rose, type WindData } from '../../data/wind';
 import type { VectorField } from '../../particles/field';
 import { clear, el } from '../../ui/dom';
+import { uneven } from '../../volume/blocks';
 import type { Pt } from '../../volume/frame';
 import type { Analysis, AnalysisOptions } from '../contract';
 import { createShell } from '../water/shell';
@@ -130,7 +131,7 @@ export function createWindfield(o: AnalysisOptions): WindfieldAnalysis {
     if (shown) shown.map = { ...shown.map, view: shown.map.projet ? view : 'actuel' };
     const g = shown && soilOf(o.now(), shown.map.view === 'projet');
     if (on && shown && g) {
-      shell.show({ map: streetMap, data: shown.map, at, around: null, warn: `${stale ? 'Le site ou le projet a changé depuis ce calcul. ' : ''}${shown.map.projet && view === 'actuel' ? 'Le volume dessiné n’est pas compté. ' : ''}${LIMIT}` }, g);
+      shell.show({ map: streetMap, data: shown.map, at, around: null, warn: `${stale ? 'Le site ou le projet a changé depuis ce calcul. ' : ''}${shown.map.projet && view === 'actuel' ? 'Le volume dessiné n’est pas compté. ' : ''}${view !== 'actuel' && shown.map.projet && uneven(o.now().blocks) ? 'Calcul sur un terrain plat : chaque volume y est compté depuis son propre sol, sans les murs ni les marches entre plateformes. ' : ''}${LIMIT}` }, g);
     } else if (on && shown) failed = 'La maquette n’a pas encore son terrain : réessayez dans un instant';
     draw();
   }

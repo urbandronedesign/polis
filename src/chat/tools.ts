@@ -37,7 +37,8 @@ import { CLAY_MISSING, RISKS_MISSING, RISKS_NONE, STOPS_MISSING } from '../site/
 import type { WorkshopHandle } from '../volume/handle';
 import { eavesOf, floorAreaOf, footprintOf, heightOf } from '../volume/model';
 import { pitchText } from '../volume/pitch';
-import { byId, floorsOf, resize, setRing, topOf, type Block } from '../volume/blocks';
+import { byId, floorsOf, grounded, lowOf, resize, setRing, signedLevel, topOf, uneven, type Block } from '../volume/blocks';
+import { footingOf } from '../volume/terrain/stages';
 import { edge, setWallLength } from '../volume/shape';
 import { BREAKS } from '../volume/sunhours';
 import { ANALYSES, NOT_YET, whereToStart } from './analyses';
@@ -422,6 +423,11 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const w = workshopFor(ctx, need());
         const p = w.model.project;
         const foot = footprintOf(p);
+        const stepped = p.blocks.some((b) => b.ground);
+        const on = grounded(p.blocks);
+        const ngf = (z: number) => `${fr(p.baseZ + z, 2)} m NGF (${signedLevel(z)})`;
+        const from = stepped ? ', depuis la plateforme la plus basse' : '';
+        const stands = (b: Block) => { const f = footingOf(p.blocks, b); return f.on === 'sol' ? `au sol, sur sa plateforme à ${ngf(b.from)}` : f.on === 'volume' ? `sur le volume ${f.which}` : `en l’air, à ${ngf(b.from)}`; };
         const out = w.outside();
         const sun = w.sun();
         const hours = sun.state === 'off' ? 'non calculé : dites à l’utilisateur de choisir « Heures de soleil possibles, ce jour » dans « Soleil et climat (simulation) », à droite de l’atelier, puis de reposer la question'
@@ -438,13 +444,16 @@ export function createTools(ctx: AppContext): PolisTool[] {
           data: {
             volumes: p.blocks.length ? p.blocks.map((b, i) => ({
               volume: i + 1, niveaux: b.levels, ...(p.blocks.length === 1 ? { niveaux_au_dessus_du_rez: `R+${b.levels - 1}` } : {}), hauteur_etage: `${fr(b.floorH, 2)} m`,
-              du_bas_au_haut: `de ${fr(b.from, 2)} m à ${fr(topOf(b), 2)} m au-dessus du sol fini`, cours_ou_percements: b.holes.length,
+              ...(stepped ? { pose: stands(b), du_bas_au_haut: `de ${ngf(b.from)} à ${ngf(topOf(b))}` } : { du_bas_au_haut: `de ${fr(b.from, 2)} m à ${fr(topOf(b), 2)} m au-dessus du sol fini` }), cours_ou_percements: b.holes.length,
               ...(b.roof ? { toit_en_pente: pitchText(b) } : {}),
               murs: b.outline.map((_, k) => `mur ${k + 1} : ${fr(edge(b.outline, k).len, 2)} m`),
             })) : 'aucun volume dessiné',
             planchers: floorsOf(p.blocks).map((f) => `${f.name} : ${fr(f.area)} m²`),
-            hauteur_totale: p.blocks.some((b) => b.roof) ? `${fr(heightOf(p), 2)} m au point le plus haut (faîtage compris), ${fr(eavesOf(p), 2)} m en haut des murs (égout). Un règlement peut compter l’une ou l’autre : ne pas choisir sans sa définition.` : `${fr(heightOf(p), 2)} m`, emprise_dessinee: `${fr(foot)} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(p))} m²`,
-            sol_fini: `${fr(p.baseZ, 2)} m NGF`,
+            hauteur_totale: p.blocks.some((b) => b.roof) ? `${fr(heightOf(p), 2)} m au point le plus haut (faîtage compris), ${fr(eavesOf(p), 2)} m en haut des murs (égout)${from}. Un règlement peut compter l’une ou l’autre : ne pas choisir sans sa définition.` : `${fr(heightOf(p), 2)} m${from}`, emprise_dessinee: `${fr(foot)} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(p))} m²`,
+            ...(stepped ? {
+              zero_du_projet: `±0,00 = ${fr(p.baseZ, 2)} m NGF`, plateformes: [...new Set(p.blocks.filter((b) => on.has(b.id)).map((b) => b.from))].sort((a, b) => a - b).map(ngf),
+              reference_des_hauteurs: `Plateforme la plus basse, à ${ngf(lowOf(p.blocks))}. Un règlement peut compter la hauteur autrement : ne pas conclure sans sa définition.`,
+            } : { sol_fini: `${fr(p.baseZ, 2)} m NGF` }),
             ...(p.hidden?.length ? { batiments_voisins_retires_de_l_etude: p.hidden.length } : {}),
             depassement_de_la_parcelle: out > 0.05 ? `${fr(out)} m²` : 'aucun',
             heures_de_soleil: hours,
@@ -519,7 +528,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const change = (list: Block[]) => steps.reduce<Block[] | null>((l, f) => l && f(l), list);
         const planned = change(p.blocks);
         if (!planned) throw new ToolError('Cette modification donne un bâtiment impossible.');
-        details.push(`Hauteur totale${planned.some((b) => b.roof) ? ' (faîtage compris)' : ''} : ${fr(heightOf(p), 2)} m → ${fr(heightOf({ ...p, blocks: planned }), 2)} m`);
+        details.push(`Hauteur totale${planned.some((b) => b.roof) ? ' (faîtage compris)' : ''} : ${fr(heightOf(p), 2)} m → ${fr(heightOf({ ...p, blocks: planned }), 2)} m${uneven(planned) || uneven(p.blocks) ? ', depuis la plateforme la plus basse' : ''}`);
         /** The volume, and those standing on it. */
         const moved = p.blocks.filter((o) => byId(planned, o.id) !== o);
         const held = () => moved.some((o) => w.model.isHeld(o.id));

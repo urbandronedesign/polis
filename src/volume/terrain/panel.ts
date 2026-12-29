@@ -1,7 +1,7 @@
 /** « Terrain » of the workshop (a trial, src/volume/trials.ts): how the building meets the slope, at what level, and what it moves. */
 
 import { clear, el } from '../../ui/dom';
-import { byId, grounded, ringsOf, type Block } from '../blocks';
+import { byId, grounded, ringsOf, signedLevel, type Block } from '../blocks';
 import type { Pt } from '../frame';
 import { keep } from '../../data/keep';
 import { atLevel, type LevelRule, type Model, type Project } from '../model';
@@ -38,8 +38,7 @@ export interface TerrainHost {
 const NEAR = 0.05;
 
 const m = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
-/** From ±0,00, as on an architect's drawing. */
-const off = (v: number) => `${Math.abs(v) < 0.005 ? '±' : v > 0 ? '+' : '−'}${m(Math.abs(v))}`;
+const off = signedLevel;
 const fact = (k: string, v: string, swatch?: string) => el('div', { class: 'kv' },
   el('span', { class: 'k' }, swatch ? el('span', { class: `tr-mark${swatch === DUG ? ' dug' : ''}`, style: `--mark:${swatch}` }) : null, k), el('span', { class: 'v' }, v));
 

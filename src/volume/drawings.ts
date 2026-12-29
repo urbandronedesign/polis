@@ -6,6 +6,7 @@
 import { ACCENT, HAIRLINE, INK, MUTED, PAPER } from '../context/classes';
 import { layout, scaleBar, type Format, type Poly } from '../context/geo';
 import { glue, streetNames, text, wrap } from '../context/sheet';
+import { grounded, lowOf, signedLevel } from './blocks';
 import type { Pt } from './frame';
 import { clipLines, contours, contourStep } from '../dxf/geometry';
 import { CARD, type Decor, type Tree } from './maquette';
@@ -175,6 +176,8 @@ export interface DrawingInput {
   roots?: boolean;
 }
 
+/** Volumes on a platform; none when the project has a single level. */
+const platformsIn = ({ blocks }: Project) => { const on = grounded(blocks); return blocks.some((b) => b.ground) ? blocks.filter((b) => on.has(b.id)) : []; };
 const fr = (v: number, d = 2): string => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const halo = (x: number, y: number, size: number, s: string, more = ''): string =>
   text(x, y, size, s, `${more.replace(/ ?fill="[^"]*"/, '')} fill="${PAPER}" stroke="${PAPER}" stroke-width="${n(size * 0.32)}" stroke-linejoin="round"`) + text(x, y, size, s, more);
@@ -397,8 +400,17 @@ function planAround(o: DrawingInput, map: Area): Around {
   const level = top ? (() => {
     const r = top.rings[0];
     const at = put([r.reduce((a, q) => a + q[0], 0) / r.length, r.reduce((a, q) => a + q[1], 0) / r.length]);
-    return halo(at[0], at[1], 2.4 * k, `+${fr(top.top - o.project.baseZ)}`, 'text-anchor="middle" font-weight="600"') + halo(at[0], at[1] + 3 * k, 2 * k, `${fr(top.top)} NGF`, 'text-anchor="middle"');
+    return halo(at[0], at[1], 2.4 * k, signedLevel(top.top - o.project.baseZ), 'text-anchor="middle" font-weight="600"') + halo(at[0], at[1] + 3 * k, 2 * k, `${fr(top.top)} NGF`, 'text-anchor="middle"');
   })() : '';
+  // One level mark for each platform, clear of the one at the highest point.
+  const kept0: Pt[] = top ? [put([(top.box[0] + top.box[2]) / 2, (top.box[1] + top.box[3]) / 2])] : [];
+  const steps = platformsIn(o.project).map((b) => {
+    const [x, y0] = put([b.outline.reduce((a, q) => a + q[0], 0) / b.outline.length, b.outline.reduce((a, q) => a + q[1], 0) / b.outline.length]);
+    let y = y0;
+    while (kept0.some((q) => Math.abs(q[0] - x) < 22 * k && y > q[1] - 4 * k && y < q[1] + 6.5 * k)) y += k;
+    kept0.push([x, y]);
+    return halo(x, y, 2 * k, `sol ${fr(o.project.baseZ + b.from)} (${signedLevel(b.from)})`, 'text-anchor="middle"');
+  }).join('');
   const names = streetNames({ format: o.format, scale: o.scale }, (o.decor?.streets ?? []).flatMap((r) => (r.name ? [{ name: r.name, line: r.line }] : [])), put,
     { x0: cx - map.w / 2 / mm, x1: cx + map.w / 2 / mm, y0: cy - map.h / 2 / mm, y1: cy + map.h / 2 / mm });
   const { step, lines } = o.ground ? reliefLines(soilOf(o)!) : { step: 0, lines: [] };
@@ -426,12 +438,12 @@ function planAround(o: DrawingInput, map: Area): Around {
     return [`<path d="M${n(at[0] - k)} ${n(at[1])}h${n(2 * k)}M${n(at[0])} ${n(at[1] - k)}v${n(2 * k)}" stroke="${INK}" stroke-width="${n(0.2 * k)}"/>`
       + halo(at[0] + 1.3 * k, at[1] - 0.8 * k, 1.9 * k, fr(groundAt(soilOf(o)!, p), 1))];
   }).join('');
-  const coded = treeCodes(onSheet, codesOf(o.trees), put, k, o.scale, map, textBoxes(names + level), roadsOf(o.decor?.streets ?? []));
+  const coded = treeCodes(onSheet, codesOf(o.trees), put, k, o.scale, map, textBoxes(names + level + steps), roadsOf(o.decor?.streets ?? []));
   const gone = o.gone ?? [];
   const cutMark = o.cut ? cutSign(o.cut, put, map, k) : '';
   const body = `<g transform="matrix(${n(mm)} 0 0 ${n(-mm)} ${n(ox)} ${n(oy)})">${s.base}${shadeGroup(s.ground + p.ground + m.ground)}${s.roofs}${s.ridges}${shadeGroup(s.roofShade + p.roofShade + m.roofShade)}`
     + (gone.length ? `<path d="${gone.map((g) => rings(g.rings)).join('')}" fill="${GONE_FILL}" fill-opacity="0.6" fill-rule="evenodd" stroke="${GONE}" stroke-width="${pen(0.35)}" stroke-dasharray="${pen(1.6)} ${pen(1)}"/>` : '')
-    + `<path d="${parcel}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.35)}" stroke-dasharray="${pen(3)} ${pen(1)} ${pen(0.6)} ${pen(1)}"/>${m.body}${p.body}${s.trees}${plantMarks(planted, (0.25 * k) / mm, ACCENT)}</g>${coded.svg}${names}${heights}${spots}${level}${cutMark}`;
+    + `<path d="${parcel}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.35)}" stroke-dasharray="${pen(3)} ${pen(1)} ${pen(0.6)} ${pen(1)}"/>${m.body}${p.body}${s.trees}${plantMarks(planted, (0.25 * k) / mm, ACCENT)}</g>${coded.svg}${names}${heights}${spots}${level}${steps}${cutMark}`;
   const flat = o.solids.filter((x) => x.top <= x.base).length;
   const rows: [string, string][] = [
     ...(own.length ? [[box(OURS, ACCENT, 0.5), 'Projet'] as [string, string]] : []),
@@ -565,10 +577,14 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   if (!board || range[1] - range[0] < 1) return text(area.x + area.w / 2, area.y + area.h / 2, 3 * k, 'La ligne de coupe est hors du terrain chargé.', 'text-anchor="middle"');
   const { earth, natural, neighbours, own } = sliceSite(cut, range, o.solids, o.project, o.ground, o.finished);
   const floor = o.project.baseZ;
-  const lowest = Math.min(floor, ...[...earth, ...(natural ?? [])].map((p) => p[1]));
+  // With several platforms: from the lowest one under the volumes that are cut, even when the line passes beside it.
+  const several = o.project.blocks.some((b) => b.ground);
+  const under = own.flatMap((b) => b.level ?? []);
+  const foot = several ? (under.length ? Math.min(...under) : floor + lowOf(o.project.blocks)) : floor;
+  const lowest = Math.min(foot, ...[...earth, ...(natural ?? [])].map((p) => p[1]));
   const drawn = (o.models ?? []).flatMap((m) => m.slice(cut.a, u)).filter(([p, q]) => Math.min(p[0], q[0]) >= range[0] && Math.max(p[0], q[0]) <= range[1]);
   const peak = drawn.reduce((z, [p, q]) => Math.max(z, p[1], q[1]), -Infinity);
-  const highest = Math.max(floor, peak, ...[...earth, ...(natural ?? [])].map((p) => p[1]), ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1));
+  const highest = Math.max(foot, peak, ...[...earth, ...(natural ?? [])].map((p) => p[1]), ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1));
   // The drawing sits in the middle, on five metres of earth, or what the names of the streets need.
   const tall = (highest - lowest) * mm * ex;
   const soilH = Math.min(area.h * 0.3, Math.max(5 * mm * ex, 15 * k));
@@ -581,8 +597,9 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const local = (p: Pt): Pt => [(p[0] - cut.a[0]) * u[0] + (p[1] - cut.a[1]) * u[1], (p[0] - cut.a[0]) * look[0] + (p[1] - cut.a[1]) * look[1]];
 
   const mine = new Set([...projectSolids(o.project), ...(o.models ?? []).flatMap((m) => m.solids())]);
+  const aloft = (b: Solid) => mine.has(b) && (b.aloft ?? b.base > floor + 0.5);
   // A known roof is seen in elevation: each slope hides what is behind it.
-  const elevation = (faces: P3[][], base: number, own = false): { near: number; svg: string } | null => {
+  const elevation = (faces: P3[][], base: number, own = false, up = false): { near: number; svg: string } | null => {
     const seen = faces.flatMap((ring) => {
       const q = ring.map((p): P3 => { const [t, d] = local([p[0], p[1]]); return [t, d, p[2]]; });
       const pts = q.flatMap((p, i): P3[] => {
@@ -601,7 +618,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     const pencil = `stroke="${own ? ACCENT : near > DEPTH / 2 ? EDGE : MUTED}" stroke-width="${pen(near > DEPTH / 2 ? 0.13 : 0.18)}" stroke-linejoin="round"`;
     const fill = own ? OURS : PAPER;
     const xy = (p: P3) => `${n(X(p[0]))} ${n(Y(p[2]))}`;
-    const low = n(Y(own && base > floor + 0.5 ? base : Math.min(base, lowest) - 1));
+    const low = n(Y(up ? base : Math.min(base, lowest) - 1));
     // Walls show at the two ends of the building only: a line under every slope would read as glass.
     const all = seen.flatMap((f) => f.pts);
     const ends = [all.reduce((m, p) => (p[0] < m[0] ? p : m)), all.reduce((m, p) => (p[0] > m[0] ? p : m))];
@@ -612,7 +629,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     }).join('') + `<path d="M${xy(ends[0])}V${low}M${xy(ends[1])}V${low}" ${pencil}/>` };
   };
   const standing = [...o.solids, ...mine].filter((b) => b.top > b.base).flatMap((b) => {
-    if (b.roof) return elevation(b.roof.faces.map((f) => f.ring), b.base, mine.has(b)) ?? [];
+    if (b.roof) return elevation(b.roof.faces.map((f) => f.ring), b.base, mine.has(b), aloft(b)) ?? [];
     // Only the part standing behind the cut.
     const q = b.rings[0].map(local);
     const pts = q.flatMap((p, i): Pt[] => {
@@ -623,7 +640,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     if (pts.length < 2) return [];
     const near = Math.min(...pts.map((p) => p[1]));
     const [t0, t1] = [Math.max(range[0], Math.min(...pts.map((p) => p[0]))), Math.min(range[1], Math.max(...pts.map((p) => p[0])))];
-    return near < DEPTH && t1 - t0 > 0.05 ? [{ near, svg: `<path d="${rect(t0, t1, mine.has(b) && b.base > floor + 0.5 ? b.base : lowest - 1, b.top)}" fill="${mine.has(b) ? OURS : PAPER}" stroke="${mine.has(b) ? ACCENT : near > DEPTH / 2 ? EDGE : MUTED}" stroke-width="${pen(near > DEPTH / 2 ? 0.13 : 0.18)}"/>` }] : [];
+    return near < DEPTH && t1 - t0 > 0.05 ? [{ near, svg: `<path d="${rect(t0, t1, aloft(b) ? b.base : lowest - 1, b.top)}" fill="${mine.has(b) ? OURS : PAPER}" stroke="${mine.has(b) ? ACCENT : near > DEPTH / 2 ? EDGE : MUTED}" stroke-width="${pen(near > DEPTH / 2 ? 0.13 : 0.18)}"/>` }] : [];
   });
   const beside0 = treesBeyond(o.trees, cut, range);
   const covered = hides(o, cut, [...neighbours, ...own]);
@@ -704,26 +721,35 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const roofs = outlines(neighbours).filter((b) => (b.to - b.from) * mm > 12 * k).map((b) => halo(X((b.from + b.to) / 2), Y(b.z1) - 1.1 * k, 2 * k, fr(b.z1, 1), 'text-anchor="middle"')).join('');
   const high = own.length ? Math.max(...own.map((b) => b.z1)) : 0;
   const mid = own.length ? (Math.min(...own.map((b) => b.from)) + Math.max(...own.map((b) => b.to))) / 2 : 0;
+  // With several platforms the altitude stands over the highest volume.
+  const crown = several ? own.find((b) => b.z1 === high) : undefined;
+  const peakAt = crown ? (crown.from + crown.to) / 2 : mid;
   // Beside the building when there is room; else on it: the next wall is often one metre away.
   const [left, right] = [Math.min(...own.map((b) => b.from)), Math.max(...own.map((b) => b.to))];
   const need = (12 * k) / mm;
-  const free = (from: number, to: number) => from > range[0] && to < range[1] && neighbours.every((b) => b.to < from || b.from > to || b.z1 < floor + 1);
+  const free = (from: number, to: number) => from > range[0] && to < range[1] && neighbours.every((b) => b.to < from || b.from > to || b.z1 < foot + 1);
   const beside = free(right, right + need) ? 1 : free(left - need, left) ? -1 : 0;
   const dx = X(beside > 0 ? right : left) + beside * 3 * k;
-  const dim = `${fr(high - floor)} m`;
+  const dim = `${fr(high - foot)} m`;
   const tick = (y: number) => `M${n(dx - k)} ${n(y)}h${n(2 * k)}M${n(dx - 0.7 * k)} ${n(y + 0.7 * k)}l${n(1.4 * k)} ${n(-1.4 * k)}`;
   const size = own.length ? (beside
-    ? `<path d="M${n(dx)} ${n(Y(floor))}V${n(Y(high))}${tick(Y(floor))}${tick(Y(high))}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` + halo(dx + beside * 1.4 * k, (Y(floor) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, `text-anchor="${beside > 0 ? 'start' : 'end'}" font-weight="600"`)
-    : halo(X(mid), (Y(floor) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, 'text-anchor="middle" font-weight="600"')) + halo(X(mid), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 'text-anchor="middle"') : '';
+    ? `<path d="M${n(dx)} ${n(Y(foot))}V${n(Y(high))}${tick(Y(foot))}${tick(Y(high))}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` + halo(dx + beside * 1.4 * k, (Y(foot) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, `text-anchor="${beside > 0 ? 'start' : 'end'}" font-weight="600"`)
+    : halo(X(mid), (Y(foot) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, 'text-anchor="middle" font-weight="600"')) + halo(X(peakAt), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 'text-anchor="middle"') : '';
   // The height of the project is written first: the names of the trees keep off it.
   const keep = (x: number, y: number, size: number, s: string, side: -1 | 0 | 1) => {
     const wide = s.length * 0.6 * size;
     const x0 = x - (side < 0 ? wide : side ? 0 : wide / 2);
     written.push([x0 - 0.4 * k, y - size, x0 + wide + 0.4 * k, y + 0.3 * k]);
   };
+  // One mark for each platform cut, on its floor line.
+  const steps = [...new Map(own.filter((b) => several && b.foot).map((b) => [b.z0.toFixed(2), b])).values()].map((b) => {
+    const x = X((b.from + b.to) / 2);
+    keep(x, Y(b.z0) - 0.8 * k, 1.9 * k, `${fr(b.z0)} (${signedLevel(b.z0 - floor)})`, 0);
+    return halo(x, Y(b.z0) - 0.8 * k, 1.9 * k, `${fr(b.z0)} (${signedLevel(b.z0 - floor)})`, 'text-anchor="middle"');
+  }).join('');
   if (own.length) {
-    keep(beside ? dx + beside * 1.4 * k : X(mid), (Y(floor) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, beside);
-    keep(X(mid), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 0);
+    keep(beside ? dx + beside * 1.4 * k : X(mid), (Y(foot) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, beside);
+    keep(X(peakAt), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 0);
   }
   /*
    * Streets: named under the ground, with a distance and what it is measured between. It is not « the width of the street »:
@@ -804,7 +830,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const side = X(range[0]) - area.x > 14 * k ? `<path d="${scale}" stroke="${INK}" stroke-width="${pen(0.18)}" fill="none"/>${figures}${text(rule - 1.8 * k, Y(highest) - 3 * k, 1.9 * k, 'm NGF', 'text-anchor="end"')}` : '';
   const head = Math.max(area.y + 5 * k, Y(highest) - 6 * k);
   const ends = halo(X(range[0]) + 2 * k, head, 3.4 * k, 'A', 'font-weight="600"') + halo(X(range[1]) - 2 * k, head, 3.4 * k, 'A’', 'text-anchor="end" font-weight="600"');
-  return beyond + soil + moved + gone + cuts + ours + model + was + limits + levels + labels() + roofs + size + streets + side + ends;
+  return beyond + soil + moved + gone + cuts + ours + model + was + limits + levels + labels() + roofs + size + steps + streets + side + ends;
 }
 
 /** Trees a section shows: up to 25 m behind the line, and those before it whose crown it cuts. `a`: along it, `b`: behind it, m. */
@@ -911,7 +937,7 @@ function sectionAround(o: DrawingInput, cut: Cut, ex: number, map: Area): Around
   ];
   const notes = [
     ...(ex > 1 ? [`HAUTEURS MULTIPLIÉES PAR ${ex} : l’échelle verticale est 1:${o.scale / ex}. Les pentes paraissent plus fortes qu’elles ne sont.`] : []),
-    `A ${atThe(windOf([-u[0], -u[1]]))}, A’ ${atThe(windOf(u))}, regard ${towards(windOf(look))}. Altitudes en mètres NGF. ±0,00 du projet = ${fr(o.project.baseZ)} NGF.`,
+    `A ${atThe(windOf([-u[0], -u[1]]))}, A’ ${atThe(windOf(u))}, regard ${towards(windOf(look))}. Altitudes en mètres NGF. ±0,00 du projet = ${fr(o.project.baseZ)} NGF.${platformsIn(o.project).length ? ' Hauteur cotée depuis la plateforme la plus basse des volumes coupés (à défaut, du projet).' : ''}`,
     ...(o.decor?.streets.length ? ['Sous une rue : la distance le long du trait entre ce qui la borde (façade ou limite de la parcelle), jardins et cours compris. Ce n’est pas la largeur légale de la rue.'] : []),
     ...(o.finished ? [`Terrain fini : hypothèse d’étude, talus et murs non calculés. Sur toute la parcelle : déblai ${cubic(o.finished.dug)}, remblai ${cubic(o.finished.brought)}, en place, sans foisonnement.`] : []),
     ...spare,

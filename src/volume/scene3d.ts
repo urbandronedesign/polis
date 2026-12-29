@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ringsOf, topOf, type Block } from './blocks';
+import { grounded, ringsOf, topOf, type Block } from './blocks';
 import { blockGeometry, blockLines, roofGeometry } from './pitch-geo';
 import { emptyGroup, flatFace, loop, prism, wallFace } from './mesh3d';
 import { edge, inside } from './shape';
@@ -581,9 +581,9 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     emptyGroup(project);
     const p = model.project;
     const y = p.baseZ - z0;
-    const build = (into: THREE.Group, blocks: Block[], y: number) => blocks.map((b) => {
+    const build = (into: THREE.Group, blocks: Block[], y: number, on = grounded(blocks)) => blocks.map((b) => {
       const shaped = form?.id === b.id && into === project ? solidMesh(form.solid, y, mats.building, mats.floor) : null;
-      const m = shaped?.mesh ?? new THREE.Mesh(blockGeometry(b, y), form && into === project ? mats.behind : mats.building);
+      const m = shaped?.mesh ?? new THREE.Mesh(blockGeometry(b, y, !on.has(b.id)), form && into === project ? mats.behind : mats.building);
       m.castShadow = m.receiveShadow = true;
       m.userData.block = b.id;
       into.add(m, shaped?.edges ?? blockLines(b, y, mats.floor));

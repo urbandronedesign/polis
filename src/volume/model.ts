@@ -4,7 +4,7 @@
  */
 
 import type { Pt } from './frame';
-import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, refusal, ringsOf, settle, summitOf, topOf, type Block } from './blocks';
+import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, lowOf, refusal, ringsOf, settle, summitOf, topOf, type Block } from './blocks';
 import { withGroups } from './edits';
 import type { Variants } from './variants-part';
 import { followVariants, type Planted } from './plant';
@@ -259,9 +259,9 @@ export function createModel(initial: Project): Model {
   return model;
 }
 
-/** To the ridge when a roof slopes. */
-export const heightOf = (p: Project) => Math.max(0, ...p.blocks.map(summitOf));
-export const eavesOf = (p: Project) => Math.max(0, ...p.blocks.map(topOf));
+/** To the ridge when a roof slopes. From the lowest platform when there are several. */
+export const heightOf = (p: Project) => Math.max(0, ...p.blocks.map(summitOf).map((z) => z - lowOf(p.blocks)));
+export const eavesOf = (p: Project) => Math.max(0, ...p.blocks.map(topOf).map((z) => z - lowOf(p.blocks)));
 /** Ground covered by the volumes, overhangs included. */
 export const footprintOf = (p: Project) => coverOf(p.blocks);
 export const floorAreaOf = (p: Project) => floorsOf(p.blocks).reduce((s, f) => s + f.area, 0);
@@ -276,11 +276,12 @@ export interface TestLevel {
   excess: number;
 }
 
-/** Each level is checked with the setback required at the height of its TOP. */
+/** Each level is checked with the setback required at the height of its TOP, from the lowest platform. A real rule may start from the natural ground, lower still. */
 export function testLevels(p: Project, parcel: Pt[]): TestLevel[] {
   if (!p.testRule || !p.testSides.length) return [];
+  const low = lowOf(p.blocks);
   return floorsOf(p.blocks).map(({ name, z, top, rings }) => {
-    const setback = testSetback(top);
+    const setback = testSetback(top - low);
     const region = setbackRegion(parcel, p.testSides, setback);
     return { name, z, top, setback, region, excess: areaOutsideAll(rings, region) };
   });

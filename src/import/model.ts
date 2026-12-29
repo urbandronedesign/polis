@@ -24,7 +24,7 @@ export type CutSegment = [[number, number], [number, number]];
 /**
  * `standing`: it touches the ground, so the ground under it is built. Otherwise light passes below it, from `base`.
  */
-export interface ModelSolid extends Solid { standing: boolean }
+export interface ModelSolid extends Solid { standing: boolean; /** The model this layer belongs to. */ model: string }
 
 export interface ImportedModel {
   readonly id: string;
@@ -198,7 +198,7 @@ export function createModel(id: string, name: string, baked: Baked, first: Place
         if (end - start < 0.01) return [];
         const { ring, holes } = place(s);
         const [xs, ys] = [ring.map((q) => q[0]), ring.map((q) => q[1])];
-        return [{ rings: [ring, ...holes], base: z + start, top: z + end, own: true, standing: z + start <= (ground ? highestGround(ground, ring) : datum) + STEP, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }];
+        return [{ rings: [ring, ...holes], base: z + start, top: z + end, own: true, model: id, standing: z + start <= (ground ? highestGround(ground, ring) : datum) + STEP, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }];
       }));
     },
     slice(o, u) {

@@ -64,15 +64,17 @@ const above = (b: Sloped): P3[] =>
 /** The view's axes: x east, y up, z south. */
 const toView = (list: P3[], y: number): number[] => list.flatMap(([x, n, z]) => [x, y + z, -n]);
 
-/** One volume, its lowest floor drawn at `y`. Walls first, two triangles each, as `faceOf` reads them; the underside last. */
-export function blockGeometry(b: Block, y: number): THREE.BufferGeometry {
-  const [z0, z1, under] = [y + b.from, y + topOf(b), b.from > 0];
-  if (!sloped(b)) return prism(b.outline, z0, z1, b.holes, under);
+/** One volume, its lowest floor drawn at `y`. Walls first, two triangles each, as `faceOf` reads them; the underside last, when it is not on the ground (`under`). */
+export function blockGeometry(b: Block, y: number, under: boolean): THREE.BufferGeometry {
+  const [z0, z1] = [y + b.from, y + topOf(b)];
   const rings = ringsOf(b);
-  return fromPositions([
+  const g = !sloped(b) ? prism(b.outline, z0, z1, b.holes, under) : fromPositions([
     ...rings.flatMap((r) => r.flatMap((a, i) => quad(a, r[(i + 1) % r.length], z0, z1))),
     ...toView(above(b), z1), ...(under ? cap(rings, z0, true) : []),
   ]);
+  // Read again when a face is picked: it must be the same answer.
+  g.userData.under = under;
+  return g;
 }
 /** Its roof alone, `off` metres above itself. */
 export const roofGeometry = (b: Block, y: number, off = 0): THREE.BufferGeometry =>

@@ -2,7 +2,7 @@
 
 import { deliberate } from '../ui/deliberate';
 import { clear, el } from '../ui/dom';
-import { type Block, areaOf, byId, floorsOf, isolate, outsideOf, remove, resize, ringsOf, setRing, tangled, topOf } from './blocks';
+import { type Block, areaOf, byId, floorsOf, isolate, lowOf, outsideOf, remove, resize, ringsOf, setRing, standsAt, summitOf, tangled, topOf } from './blocks';
 import { togglePick } from './commands';
 import type { Pt } from './frame';
 import { MAX_LEVELS, type createModel, eavesOf, floorAreaOf, footprintOf, heightOf, oneBlock, testLevels } from './model';
@@ -54,6 +54,8 @@ export function createVolumePanel(o: VolumeHost) {
     const outside = outsideOf(p.blocks, o.land);
     const floors = floorsOf(p.blocks);
     const picked = model.selected ? byId(p.blocks, model.selected.block) : p.blocks.length === 1 ? p.blocks[0] : undefined;
+    const stepped = p.blocks.some((b) => b.ground);
+    const foot = stepped && picked ? standsAt(p.blocks).get(picked.id) : undefined;
     clear(projectBox);
     clear(restBox);
     projectBox.append(
@@ -61,6 +63,10 @@ export function createVolumePanel(o: VolumeHost) {
       el('p', { class: 'srcline' }, 'Volume non vérifié au PLU'),
       ...(picked ? [blockTop(picked)] : []),
       ...(p.blocks.some((b) => b.roof) ? [fact('Hauteur au point le plus haut', `${n(heightOf(p))} m`), fact('Haut des murs (égout)', `${n(eavesOf(p))} m`)] : [fact('Hauteur', `${n(heightOf(p))} m`)]),
+      ...(stepped ? [
+        ...(picked && foot !== undefined && p.blocks.length > 1 ? [fact('Ce volume, depuis son sol', `${n(summitOf(picked) - foot)} m`)] : []),
+        el('p', { class: 'srcline' }, `Hauteur du bâtiment : depuis la plateforme la plus basse, à ${n(p.baseZ + lowOf(p.blocks))} m NGF. Un règlement peut la compter autrement.`),
+      ] : []),
       fact('Emprise dessinée', `${n(footprintOf(p), 1)} m²`),
       fact('Somme des planchers', `${n(floorAreaOf(p), 1)} m²`),
       el('p', { class: 'srcline' }, 'Surfaces brutes du dessin : ce n’est ni la surface de plancher réglementaire, ni une capacité.'),
@@ -105,6 +111,7 @@ export function createVolumePanel(o: VolumeHost) {
       el('button', { class: 'btn', onclick: () => model.edit({ testRule: !p.testRule }) }, p.testRule ? 'Masquer' : 'Afficher'),
     );
     if (p.testRule && !p.testSides.length) test.append(el('p', { class: 'srcline' }, 'Cliquez une limite de la parcelle sur le plan pour y appliquer le recul.'));
+    if (tests.length && stepped) test.append(el('p', { class: 'srcline' }, 'H compté depuis la plateforme la plus basse. Un règlement peut partir du terrain naturel, parfois plus bas.'));
     for (const t of tests) test.append(fact(`${t.name} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
     restBox.append(test);
 

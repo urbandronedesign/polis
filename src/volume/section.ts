@@ -1,5 +1,6 @@
 /** What a vertical cut through the site meets. Shared by the drawing, the live strip and the cut 3D view. */
 
+import { grounded, standsAt } from './blocks';
 import type { Pt } from './frame';
 import type { Project } from './model';
 import { profile } from './pitch';
@@ -92,6 +93,8 @@ export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], pr
     ts.push(...[...crossings(finished.plot.land, cut.a, u).flat(), ...met(finished, cut.a, u)].flatMap((t) => [t - 0.005, t + 0.005]).filter((t) => t > range[0] && t < range[1]));
     ts.sort((a, b) => a - b);
   }
+  const on = grounded(project.blocks);
+  const feet = standsAt(project.blocks);
   const line = (z: (p: Pt) => number) => ts.map((t): Pt => [t, z(at(t))]);
   const natural = line((p) => (ground ? groundAt(ground, p) : project.baseZ));
   return {
@@ -100,11 +103,12 @@ export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], pr
     neighbours: clip(solids.filter((s) => s.top > s.base).flatMap((s): Slice[] => (s.roof
       ? sliceRoof(s.roof, cut).map((r) => ({ from: r.from, to: r.to, z0: s.base, z1: Math.max(r.za, r.zb), za: r.za, zb: r.zb, of: s }))
       : crossings(s.rings, cut.a, u).map(([from, to]) => ({ from, to, z0: s.base, z1: s.top, of: s })))), range),
+    /** `foot`: it stands on the ground, on a platform when there are several. `level`: altitude of the platform that carries it, if any. */
     own: project.blocks.flatMap((b) => clip(crossings([b.outline, ...b.holes], cut.a, u)
       .map(([from, to]) => ({ from, to, z0: project.baseZ + b.from, z1: project.baseZ + b.from + b.levels * b.floorH })), range).map((s) => {
         // `eaves`: top of the walls; `line`: the roof, from left to right.
         const line = profile(b, cut.a, u, s.from, s.to).map(([t, h]): Pt => [t, s.z1 + h]);
-        return { ...s, z1: Math.max(...line.map((p) => p[1])), eaves: s.z1, line, levels: b.levels };
+        return { ...s, z1: Math.max(...line.map((p) => p[1])), eaves: s.z1, line, levels: b.levels, foot: on.has(b.id), level: feet.has(b.id) ? project.baseZ + feet.get(b.id)! : undefined };
       })),
   };
 }

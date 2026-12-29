@@ -14,6 +14,7 @@ import { cesiumSection } from '../ui/settings';
 import { moveOldKey, readKey } from './key';
 import { LASTS_MS, countOpening, limit, opened, usageText } from './quota';
 import type { Frame, Pt } from '../volume/frame';
+import { lowOf, uneven } from '../volume/blocks';
 import { floorAreaOf, heightOf, type Model } from '../volume/model';
 import { createPad } from '../volume/pad';
 import { createToolbar } from '../volume/toolbar';
@@ -213,7 +214,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     const steps = editor ? cut : model;
     undo.disabled = !steps.canUndo();
     redo.disabled = !steps.canRedo();
-    facts.textContent = `H ${heightOf(p).toFixed(2).replace('.', ',')} m · planchers ${floorAreaOf(p).toFixed(0)} m²`;
+    facts.textContent = `H ${heightOf(p).toFixed(2).replace('.', ',')} m${uneven(p.blocks) ? ' depuis la plateforme la plus basse' : ''} · planchers ${floorAreaOf(p).toFixed(0)} m²`;
     if (!kept || closed || n === null) return;
     if (p.baseZ !== seen.baseZ) return draw(true);
     layer?.setVolumes(showVolume ? p.blocks : [], model.selected);
@@ -434,7 +435,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   function frameCamera(): void {
     const { C, viewer } = kept!;
     const s = input.street;
-    const h = model.project.baseZ + (n ?? 45) + heightOf(model.project) / 2;
+    const h = model.project.baseZ + (n ?? 45) + lowOf(model.project.blocks) + heightOf(model.project) / 2;
     const target = C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0, h);
     viewer.camera.lookAt(target, new C.HeadingPitchRange(s && Math.hypot(...s) > 1 ? Math.atan2(-s[0], -s[1]) : C.Math.toRadians(20), C.Math.toRadians(-50), 130));
     viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);

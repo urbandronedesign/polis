@@ -176,6 +176,20 @@ describe('actions', () => {
     w.model.undo();
     expect([w.model.project.blocks[0].levels, w.model.project.blocks[0].floorH]).toEqual([4, 3]);
   });
+  it('says what each volume stands on when they are at several levels', async () => {
+    const w = workshop();
+    const at = (x: number) => square.map(([a, b]): Pt => [a + x, b]);
+    const floor = { holes: [], levels: 2, floorH: 3 };
+    w.model.edit({ baseZ: 100, blocks: [{ ...floor, id: 1, outline: square, from: -3, ground: true }, { ...floor, id: 2, outline: at(20), from: 1.5, ground: true }, { ...floor, id: 3, outline: square, from: 3 }, { ...floor, id: 4, outline: at(40), from: 0, air: true }] });
+    const { call } = await setup({ workshop: () => w });
+    const { text } = await call('volume_dessine');
+    for (const t of ['au sol, sur sa plateforme à 97 m NGF (−3,00)', 'sur le volume 1', 'en l’air, à 100 m NGF (±0,00)', '12 m, depuis la plateforme la plus basse', '±0,00 = 100 m NGF']) expect(text).toContain(t);
+    expect(text).not.toContain('sol_fini');
+    w.model.edit({ blocks: oneBlock(square, 4, 3) });
+    const one = (await call('volume_dessine')).text;
+    expect(one).toContain('sol_fini');
+    expect(one).not.toMatch(/plateforme/i);
+  });
   it('changes nothing when refused, out of bounds, or edited meanwhile', async () => {
     const w = workshop();
     const s = await setup({ workshop: () => w });

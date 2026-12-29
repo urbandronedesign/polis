@@ -5,7 +5,7 @@
 
 import { Earcut } from 'three/src/extras/Earcut.js';
 import type { Pt } from '../volume/frame';
-import { ringsOf, topOf, type Block } from '../volume/blocks';
+import { grounded, ringsOf, topOf, type Block } from '../volume/blocks';
 import { roofMesh } from '../volume/lod2';
 import { pitchTriangles } from '../volume/pitch-geo';
 import type { Neighbour } from '../volume/site3d';
@@ -75,5 +75,11 @@ export function neighbourTriangles(b: Neighbour): Triangles | null {
   return prismTriangles([b.ring, ...b.holes], b.groundZ - DOWN, b.groundZ + b.height);
 }
 
-export const projectSolidsOf = (blocks: Block[], baseZ: number): SimSolid[] =>
-  blocks.map((b) => ({ read: true, tri: b.roof ? pitchTriangles(b, baseZ, b.from > 0.01 ? 0 : DOWN, b.from > 0.01) : prismTriangles(ringsOf(b), baseZ + b.from - (b.from > 0.01 ? 0 : DOWN), baseZ + topOf(b), b.from > 0.01) }));
+/** Those on the ground go down into it; the others have an underside. */
+export function projectSolidsOf(blocks: Block[], baseZ: number): SimSolid[] {
+  const on = grounded(blocks);
+  return blocks.map((b) => {
+    const up = !on.has(b.id);
+    return { read: true, tri: b.roof ? pitchTriangles(b, baseZ, up ? 0 : DOWN, up) : prismTriangles(ringsOf(b), baseZ + b.from - (up ? 0 : DOWN), baseZ + topOf(b), up) };
+  });
+}

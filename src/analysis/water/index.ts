@@ -6,6 +6,7 @@ import { inAny } from '../../context/themes/risques/shapes';
 import type { Paths } from '../../particles/field';
 import { clear, el } from '../../ui/dom';
 import type { Pt } from '../../volume/frame';
+import { overGround } from '../../volume/clear';
 import { overlapArea, pathsArea } from '../../volume/shape';
 import { earthKey } from '../../simulation/earth';
 import { groundAt, type Ground } from '../../volume/site3d';
@@ -71,8 +72,8 @@ export function createWater(o: AnalysisOptions): WaterAnalysis {
     const all = loaded!.around.buildings;
     const old = all.ok ? all.items.filter((b) => !b.light).flatMap((b) => b.polys).filter((p) => (project ? n.showExisting : true) || !own([p.ring])) : [];
     if (!project) return old;
-    return [...old, ...n.blocks.filter((b) => b.from < 0.5).map((b) => ({ ring: b.outline, holes: b.holes })),
-      ...n.models.filter((m) => m.base - n.baseZ < 0.5).map((m) => ({ ring: m.rings[0], holes: m.rings.slice(1) }))];
+    const over = overGround(n);
+    return [...old, ...[...over.blocks, ...over.models].filter((x) => x.base === 0).map(({ rings }) => ({ ring: rings[0], holes: rings.slice(1) }))];
   }
   async function start(): Promise<void> {
     if (!on) { on = true; o.onStart(); }

@@ -4,7 +4,7 @@
  */
 
 import { el } from '../ui/dom';
-import { outsideOf, type Block } from './blocks';
+import { grounded, lowOf, outsideOf, uneven, type Block } from './blocks';
 import type { Pt } from './frame';
 import type { SunReading } from './handle';
 import { eavesOf, floorAreaOf, footprintOf, heightOf, type Model, type Project } from './model';
@@ -48,6 +48,10 @@ export function differences(p: Project, [a, b]: [Block[], Block[]], land: Pt[][]
   const [pa, pb] = [{ ...p, blocks: a, baseZ: za }, { ...p, blocks: b, baseZ: zb }];
   const [ma, mb] = [moved(a, za), moved(b, zb)];
   const row = (label: string, unit: string, digits: number, f: (q: Project) => number | null): Row => ({ label, unit, digits, a: f(pa), b: f(pb) });
+  // Platforms: how many levels, and the lowest one, from which the heights are counted.
+  const steps = uneven(a) || uneven(b) || lowOf(a) !== 0 || lowOf(b) !== 0;
+  const from = steps ? ', depuis la plateforme la plus basse' : '';
+  const count = (q: Project) => { const on = grounded(q.blocks); return new Set(q.blocks.filter((x) => on.has(x.id)).map((x) => x.from.toFixed(2))).size; };
   const pitched = [...a, ...b].some((x) => x.roof);
   const out = (q: Project) => { const v = outsideOf(q.blocks, land); return v > OUT_M2 ? v : 0; };
   const [sa, sb] = [sun(a, p.plants?.[0], za), sun(b, p.plants?.[1], zb)];
@@ -57,9 +61,10 @@ export function differences(p: Project, [a, b]: [Block[], Block[]], land: Pt[][]
   return {
     day: same ? (sa ?? sb)?.day ?? null : null, limits: same ? (sa ?? sb)?.limits ?? '' : '',
     rows: [
-      row(pitched ? 'Hauteur au point le plus haut (faîtage compris)' : 'Hauteur', 'm', 2, heightOf),
-      ...(pitched ? [row('Hauteur en haut des murs (égout)', 'm', 2, eavesOf)] : []),
-      ...(za !== zb ? [row('Sol fini', 'm NGF', 2, (q) => q.baseZ)] : []),
+      row(pitched ? `Hauteur au point le plus haut (faîtage compris)${from}` : `Hauteur${from}`, 'm', 2, heightOf),
+      ...(pitched ? [row(`Hauteur en haut des murs (égout)${from}`, 'm', 2, eavesOf)] : []),
+      ...(za !== zb ? [row(steps ? '±0,00 du projet' : 'Sol fini', 'm NGF', 2, (q) => q.baseZ)] : []),
+      ...(steps ? [row('Plateforme la plus basse', 'm NGF', 2, (q) => (count(q) ? q.baseZ + lowOf(q.blocks) : null)), row('Niveaux de plateforme', '', 0, count)] : []),
       row('Emprise', 'm²', 1, footprintOf),
       row('Somme des planchers', 'm²', 1, floorAreaOf),
       ...(p.plants?.some((l) => l.length) ? [{ label: 'Arbres plantés', unit: '', digits: 0, a: p.plants[0].length, b: p.plants[1].length }] : []),

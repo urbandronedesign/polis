@@ -1,7 +1,7 @@
 /** What the wind goes round, from the model of the workshop. Kept apart from site.ts so that the worker loads no drawing code. Pure. */
 
 import type { SiteNow } from '../../simulation/simulation';
-import { ringsOf, topOf } from '../../volume/blocks';
+import { overGround } from '../../volume/clear';
 import { pathsArea } from '../../volume/shape';
 import type { Prism } from './grid';
 import { REACH, type Terrain } from './site';
@@ -28,10 +28,8 @@ export function around(n: SiteNow): Around | null {
   }
   // The Eurocode's own words for category IV: 15 % built, and higher than 15 m on average.
   const terrain: Terrain = area > 0.15 * Math.PI * REACH ** 2 && volume / area > 15 ? 'IV' : 'III';
-  const lifted = (base: number) => (base < 0.5 ? 0 : base);
-  const project = [
-    ...n.blocks.map((b): Prism => ({ rings: ringsOf(b), base: lifted(b.from), top: topOf(b) })),
-    ...n.models.map((m): Prism => ({ rings: m.rings, base: lifted(m.base - n.baseZ), top: m.top - n.baseZ })),
-  ];
+  // The calculation is flat, and counts each neighbour from its own ground: so is each volume of the project.
+  const over = overGround(n);
+  const project: Prism[] = [...over.blocks, ...over.models].filter((p) => p.top > 0.1);
   return { prisms: [...others, ...own], project: project.length ? [...others, ...(n.showExisting ? own : []), ...project] : null, terrain, unknown };
 }

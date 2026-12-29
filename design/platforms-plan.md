@@ -1,6 +1,6 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. **Steps D1 to D4 are built** (D4 is on screen; it goes out with D5, see section 8); the rest is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Steps D1 to D5 are built**; D6 and D7 are a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
@@ -114,6 +114,14 @@ The other cards, sliding and turning keep the differences between platforms and 
 
 **Never said:** that a height respects the PLU. Each règlement measures it in its own way; Polis shows its figures and the ground they start from.
 
+**Settled while building D5** (30 December 2026, reviewed; seven findings, all fixed with tests in `reading.test.ts`):
+
+- **Wind and water** are flat calculations: each volume counts from its own ground (`src/volume/clear.ts`), what it carries from the same foot, all the layers of an imported model from one ground. Walls and steps between platforms are not in the wind, and the screen says so. A volume carried by two platforms goes down to the lower roof, so no false passage opens under it.
+- **Sun, water, contour lines and DXF** still read a wall between platforms as a slope half a metre wide; the DXF says it.
+- **The section** measures from the lowest platform under the volumes that are cut, even when the line passes beside that platform.
+- **No height is called « the strictest case »**: a règlement may count from the natural ground, lower than any platform.
+- **A floor seen from one volume** (façades, views) has its height only; « (RDC du volume 2) » is for lists of the whole project.
+
 ## 6. Files
 
 - Two readers copy a volume field by field and drop what they do not know: `project/file.ts` and `volume/variants-part.ts`. Both learn `ground`.
@@ -150,5 +158,5 @@ The other cards, sliding and turning keep the differences between platforms and 
 
 - **The largest change to the volumes since the workshop was built.** Hence D1 alone first, with nothing new on screen.
 - **Many small platforms** make a landscape of walls. The card gives their number and length.
-- **The grid of 0.5 m** gave a wall half a metre of slope: solved in D3 for the 3D view and the section. The sun, the water, contour lines and the DXF still read the plain grid: to be looked at in D5. A cell where three platforms meet can keep a slope.
+- **The grid of 0.5 m** gave a wall half a metre of slope: solved in D3 for the 3D view and the section. The sun, the water, contour lines and the DXF still read the plain grid: accepted in D5. A cell where three platforms meet can keep a slope.
 - **Time** for « Proposer », see section 2.

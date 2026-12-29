@@ -95,7 +95,7 @@ export function createTools(h: Stage) {
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(h.base() + z)), new THREE.Vector3());
   }
   /** Triangles of a volume with a sloped roof; none is an underside when it stands on the ground. */
-  const facesOf = (b: Block, m: THREE.Mesh) => (!b.roof ? undefined : b.from > 0 ? m.geometry.attributes.position.count / 3 : Infinity);
+  const facesOf = (b: Block, m: THREE.Mesh) => (!b.roof ? undefined : m.geometry.userData.under ? m.geometry.attributes.position.count / 3 : Infinity);
   function volumeHit(hidden = true): Hit | null {
     const hit = ray.intersectObjects([...h.volumes(), ...(hidden ? h.context() : [])], false)[0];
     const block = hit && byId(model.project.blocks, hit.object.userData.block as number);

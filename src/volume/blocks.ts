@@ -124,6 +124,21 @@ export function footings(blocks: Block[]): number[][] {
   return [...sets.values()];
 }
 
+/** The level each volume stands on, from ±0,00: its own platform, or the lowest that carries it. Those in the air are not there. */
+export function standsAt(blocks: Block[]): Map<number, number> {
+  const at = new Map<number, number>();
+  const on = grounded(blocks);
+  for (const b of blocks) if (on.has(b.id)) for (const i of [b.id, ...carriedBy(blocks, b.id)]) at.set(i, Math.min(at.get(i) ?? Infinity, b.from));
+  return at;
+}
+const feet = (blocks: Block[]): number[] => { const on = grounded(blocks); return blocks.filter((b) => on.has(b.id)).map((b) => b.from); };
+/** The lowest platform, from ±0,00: heights of the project are counted from there. 0 with a single level. */
+export const lowOf = (blocks: Block[]): number => { const z = blocks.some((b) => b.ground) ? feet(blocks) : []; return z.length ? Math.min(...z) : 0; };
+/** Platforms at different levels. */
+export const uneven = (blocks: Block[]): boolean => { const z = blocks.some((b) => b.ground) ? feet(blocks) : []; return z.length > 1 && Math.max(...z) - Math.min(...z) > 0.005; };
+/** From ±0,00, as on an architect's drawing: « +2,45 », « −0,55 », « ±0,00 ». */
+export const signedLevel = (v: number): string => `${Math.abs(v) < 0.005 ? '±' : v > 0 ? '+' : '−'}${Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 export function addBlock(blocks: Block[], outline: Pt[], from = 0, floorH = 3, levels = 1): { blocks: Block[]; id: number } {
   const id = newId(blocks);
   return { blocks: [...blocks, { id, outline, holes: [], from: mm(from), levels, floorH }], id };
@@ -288,6 +303,8 @@ export function ownChange(start: Block[]): ((now: Block[], next: Block[]) => { b
 export interface Floor {
   /** "RDC", "R+1"… or a height when the volumes' floors do not line up. */
   name: string;
+  /** The same without « (RDC du volume 1) »: for a floor of one volume, which is not the ground floor of another. */
+  plain: string;
   z: number;
   top: number;
   rings: Pt[][];
@@ -305,10 +322,19 @@ export function floorsOf(blocks: Block[]): Floor[] {
     }
   }
   const list = [...at].sort((a, b) => a[0] - b[0]);
-  const aligned = list.every(([z], i) => (i ? Math.abs(list[i - 1][1].top - z) < NEAR : Math.abs(z) < NEAR));
-  return list.map(([z, f], i) => ({
-    name: !aligned ? `+${z.toFixed(2).replace('.', ',')} m` : i ? `R+${i}` : 'RDC', z, top: f.top, rings: f.rings, area: unionArea(f.rings),
-  }));
+  // From the platform when there is one level; with several, « R+1 » of one is not that of the other: each floor by its height.
+  const several = uneven(blocks);
+  const low = lowOf(blocks);
+  const aligned = !several && list.every(([z], i) => (i ? Math.abs(list[i - 1][1].top - z) < NEAR : Math.abs(z - low) < NEAR));
+  const on = several ? grounded(blocks) : new Set<number>();
+  const first = (z: number): string => {
+    const own = blocks.flatMap((b, i) => (on.has(b.id) && Math.abs(b.from - z) < 0.006 ? [i + 1] : []));
+    return !own.length ? '' : own.length > 1 ? ` (RDC des volumes ${own.slice(0, -1).join(', ')} et ${own[own.length - 1]})` : ` (RDC du volume ${own[0]})`;
+  };
+  return list.map(([z, f], i) => {
+    const plain = !aligned ? `${several || z < 0 ? signedLevel(z) : `+${z.toFixed(2).replace('.', ',')}`} m` : i ? `R+${i}` : 'RDC';
+    return { name: plain + first(z), plain, z, top: f.top, rings: f.rings, area: unionArea(f.rings) };
+  });
 }
 
 /** Two volumes run through each other with floors at different heights: summed floor areas then count the shared part twice. */

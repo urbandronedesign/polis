@@ -1,7 +1,7 @@
 /** Shadows in plan, between flat roofs and the ground: exact for blocks, whatever the hour. */
 
 import { FillRule, intersectD, unionD, type PathsD } from 'clipper2-ts';
-import { ringsOf, summitOf, topOf } from './blocks';
+import { grounded, ringsOf, summitOf, topOf } from './blocks';
 import { asRoof, slopeSides } from './pitch-geo';
 import { signedArea, type Pt } from './frame';
 import type { Project } from './model';
@@ -11,6 +11,8 @@ import type { P3, Roof } from './lod2';
 
 /** A block standing between two altitudes (m NGF). Outline counter-clockwise, courtyards clockwise. */
 export interface Solid { rings: Pt[][]; base: number; top: number; own: boolean; box: [number, number, number, number]; roof?: Roof;
+  /** Of the project: is there air, or another volume, under it? */
+  aloft?: boolean;
   /** A drawn sloped roof: top of the walls, and what stands above them, for its exact shadow. */
   slope?: { eaves: number; sides: P3[][][] } }
 
@@ -31,8 +33,10 @@ export function solidsOf(site: Site3D | null, showExisting: boolean): Solid[] {
     return n.roof && n.roof.method !== 'bloc' ? { ...s, roof: n.roof } : s;
   });
 }
-export const projectSolids = (p: Project): Solid[] =>
-  p.blocks.map((b): Solid => ({ ...solid(ringsOf(b), p.baseZ + b.from, p.baseZ + summitOf(b), true), ...(b.roof ? { roof: asRoof(b, p.baseZ), slope: { eaves: p.baseZ + topOf(b), sides: slopeSides(b, p.baseZ) } } : {}) })).sort((a, b) => a.top - b.top);
+export function projectSolids(p: Project): Solid[] {
+  const on = p.blocks.some((b) => b.ground) ? grounded(p.blocks) : null;
+  return p.blocks.map((b): Solid => ({ ...solid(ringsOf(b), p.baseZ + b.from, p.baseZ + summitOf(b), true), aloft: on ? !on.has(b.id) : b.from > 0.5, ...(b.roof ? { roof: asRoof(b, p.baseZ), slope: { eaves: p.baseZ + topOf(b), sides: slopeSides(b, p.baseZ) } } : {}) })).sort((a, b) => a.top - b.top);
+}
 
 /** Horizontal run of a shadow for one metre of height; null when the sun is too low. */
 export function runOf([x, y, z]: [number, number, number]): Pt | null {
