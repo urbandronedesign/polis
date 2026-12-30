@@ -131,6 +131,17 @@ Polis does not calculate noise: it shows the producers’ strategic maps (calcul
 - **Plan shadows**: exact for flat-roofed blocks, not drawn below 4° of sun.
 - **DXF export**: real lengths near the origin, with the move to Lambert-93 and the largest offset written in the file.
 
+## Earthworks and platforms {#methods-earth}
+
+- **Question**: how much earth moves, and where is a wall needed, to set the building at this level?
+- **Input**: IGN terrain, outline of the volumes on the ground and their level, parcel boundary, bank settings.
+- **Method**: on a grid of 0.5 m (wider on a very large parcel), the ground is flat under and around the building, then rises or falls at the chosen slope until it meets the natural ground. Nothing changes outside the parcel. Where a bank cannot end before the boundary, or between two platforms, the remaining step is a wall; under 20 cm it is not counted.
+- **Assumptions**: bank slopes proposed by Polis, to be checked by a teacher or a geotechnical engineer; the same soil everywhere; earth counted in place, without the swelling once it is dug; no foundations, basement or site access.
+- **« Proposer »** (propose): tries many levels and keeps the best for earth and for walls. The building slides by 3 m and turns by 15° at most. The search goes step by step: a better place may exist.
+- **Error**: IGN’s terrain does not see a low wall. Beside a wall, the grid can make dug and brought earth differ by a few per cent.
+- **In the other calculations**: sun, water, sections and DXF take the finished ground « avec le projet » (with the project). For wind the ground is flat: walls and steps between platforms are not in it.
+- **Not to be used as**: a quotation, a soil study, or proof of stability.
+
 ## Existing buildings {#methods-existing}
 
 « Garder ou démolir ? » (keep or demolish) gathers the published values of each building, telling measured, declared, estimated and calculated apart. Estimated volume: footprint × eaves height, without attic or basement. Two sources that disagree are both shown. Polis gives no opinion.

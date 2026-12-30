@@ -32,6 +32,9 @@ Les problèmes courants et leur remède, le clavier, vos données, les mots du m
 | Message ou signe | Cause | Que faire |
 |---|---|---|
 | « La vue 3D n’a pas pu démarrer : WebGL est indisponible » | Navigateur ou carte graphique | Mettez à jour, essayez un autre navigateur |
+| « Terrain IGN non reçu : rien à terrasser. » | Le terrain n’est pas arrivé | Vérifiez internet, puis rouvrez l’atelier |
+| « Le dessin ou les réglages ont changé : cherchez à nouveau. » | Les solutions valaient pour l’ancien dessin | Relancez la recherche |
+| « Choisissez d’abord le volume à couper. » | Plusieurs volumes, aucun choisi | Touchez le volume, puis relancez |
 | « Format non reconnu » | Extension non lue | Exportez en `.glb`, `.obj` ou `.3dm` |
 | « Blender n’est pas installé » | Un `.blend` demande Blender | Exportez en `.glb` depuis Blender |
 | « Aucun volume lisible » (Rhino) | Pas de maillage de rendu | Affichez en Ombré, enregistrez sans « Save small » |
@@ -125,6 +128,13 @@ Pour sauvegarder : « Sauvegarder sur un autre disque » dans « Projets ». La 
 | RNU | Règlement national, sans PLU local | National planning rules |
 | Plan masse | Vue de dessus du projet et de ses abords | Site plan |
 | Coupe | Vue d’une tranche verticale | Section |
+| Terrassement | Travail de la terre pour poser le bâtiment | Earthworks |
+| Déblai, remblai | Terre creusée, terre apportée | Cut, fill |
+| Talus | Pente de terre entre deux niveaux | Bank |
+| Palier | Partie plate entre deux talus | Step in a bank |
+| Mur de soutènement | Mur qui retient la terre | Retaining wall |
+| Plateforme | Sol plat où se pose un volume | Platform |
+| ±0,00 | Niveau de départ des hauteurs du projet | Project datum |
 | NGF | Référence officielle des altitudes | French levelling datum |
 | GPU | Géoportail de l’urbanisme | National planning portal |
 | IGN | Institut national de l’information géographique et forestière | National mapping agency |

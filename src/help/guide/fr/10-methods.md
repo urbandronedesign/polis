@@ -131,6 +131,17 @@ Polis ne calcule pas le bruit : il affiche les cartes stratégiques des producte
 - **Ombres en plan** : exactes pour des blocs à toit plat, non dessinées sous 4° de soleil.
 - **Export DXF** : longueurs réelles près de l’origine, avec le déplacement vers Lambert-93 et l’écart maximal écrits dans le fichier.
 
+## Terrassement et plateformes {#methods-earth}
+
+- **Question** : combien de terre bouge, et où faut-il un mur, pour poser le bâtiment à ce niveau ?
+- **Entrées** : terrain IGN, contour des volumes au sol et leur niveau, limite de la parcelle, réglages du talus.
+- **Méthode** : sur une grille de 0,5 m (plus large sur une très grande parcelle), le sol est plat sous le bâtiment et autour, puis monte ou descend à la pente choisie jusqu’au terrain naturel. Rien ne change hors de la parcelle. Là où un talus ne peut pas finir avant la limite, ou entre deux plateformes, l’écart restant est un mur ; sous 20 cm, il n’est pas compté.
+- **Hypothèses** : pentes de talus proposées par Polis, à faire vérifier par un enseignant ou un géotechnicien ; sol le même partout ; terre comptée en place, sans l’augmentation de volume une fois creusée ; ni fondations, ni sous-sol, ni accès de chantier.
+- **« Proposer »** : essaie de nombreux niveaux et garde les meilleurs pour la terre et pour les murs. Le bâtiment glisse de 3 m et tourne de 15° au plus. La recherche avance pas à pas : une meilleure place peut exister.
+- **Erreur** : le terrain de l’IGN ne voit pas un muret. À côté d’un mur, la grille peut faire différer déblai et remblai de quelques pour cent.
+- **Dans les autres calculs** : soleil, eau, coupes et DXF prennent le terrain fini « avec le projet ». Pour le vent, le sol est plat : les murs et les marches entre plateformes n’y sont pas.
+- **À ne pas en faire** : un devis, une étude de sol, ou une preuve de stabilité.
+
 ## Bâtiments existants {#methods-existing}
 
 « Garder ou démolir ? » rassemble les valeurs publiées de chaque bâtiment, en distinguant mesuré, déclaré, estimé et calculé. Volume estimé : emprise × hauteur à la gouttière, sans combles ni sous-sol. Deux sources qui divergent sont montrées toutes les deux. Polis ne donne pas d’avis.

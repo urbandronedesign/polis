@@ -73,11 +73,78 @@ Un toit en pente ne compte pas les combles dans la somme des planchers, et le ve
 
 ## Les mesures {#volume-figures}
 
-Le détail donne, par volume, « Niveaux », « Hauteur d’étage », les « Murs » réglables au centimètre, « Décroché » sur un mur et « Séparer le dernier étage ». Pour l’ensemble : « Hauteur », « Emprise dessinée », « Somme des planchers », le détail par étage et « Sol fini (NGF) ».
+Le détail donne, par volume, « Niveaux », « Hauteur d’étage », les « Murs » réglables au centimètre, « Décroché » sur un mur et « Séparer le dernier étage ». Pour l’ensemble : « Hauteur », « Emprise dessinée », « Somme des planchers », le détail par étage et « Sol fini (NGF) ». Avec [plusieurs plateformes](#volume-levels), la hauteur part de la plus basse.
 
 Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire, ni une capacité. Polis signale un bâtiment qui dépasse la parcelle. « Repartir d’un rectangle » et « Tout effacer » demandent une confirmation.
 
 « Cas d’essai de recul » applique une règle inventée pour essayer l’outil. Ce n’est pas le PLU de la parcelle : ne la reprenez nulle part.
+
+## Le bâtiment et la pente {#volume-terrain}
+
+« Terrain · essai » est dans le détail du projet, à droite, au-dessus de « Modifier ». Il montre combien de terre votre bâtiment déplace, et quels murs il demande. C’est un essai : « Réglages », « Essais » permet de le cacher.
+
+1. À « Comment le bâtiment rencontre-t-il la pente ? », choisissez « Terrasser ». « Aucun » laisse le terrain naturel.
+2. Choisissez le « Sol (hypothèse) ». Il limite la raideur des talus. « Inconnu » ne limite rien, et aucun talus n’est alors jugé.
+3. Déplacez le bâtiment : le sol, les talus et les mètres cubes suivent.
+
+Polis rend le sol plat sous le bâtiment et autour, puis rejoint le terrain naturel par des talus. Là où un talus n’a pas la place de finir avant la limite de la parcelle, un mur apparaît. Sur la maquette, la terre creusée (« Déblai ») est en jaune, la terre apportée (« Remblai ») en rouge, avec des hachures en sens contraire.
+
+| Réglage | Effet |
+|---|---|
+| « Plat autour du bâtiment » | Largeur de sol plat au pied des murs |
+| « Talus de remblai », « Talus de déblai » | Longueur du talus pour 1 m de haut : plus le nombre est grand, plus la pente est douce |
+| « D’un seul tenant », « En paliers » | Une seule pente, ou de petits talus séparés par des parties plates, qui prennent plus de place |
+| « Fixe », « Au milieu » | Le niveau ne change pas, ou suit le milieu du terrain sous le bâtiment |
+| « Sol fini (NGF) » | Le niveau, tapé à la main |
+
+### Un niveau par volume {#volume-levels}
+
+Un bâtiment en plusieurs volumes peut descendre la pente en gradins. À « Niveaux », « Un par volume » donne à chaque volume sa plateforme, au milieu de son terrain. « Un seul » les remet tous au même niveau.
+
+- **Lire les niveaux** : l’altitude de chaque plateforme est écrite sur la maquette et dans la liste des volumes, avec l’écart depuis le ±0,00 du projet, par exemple « −1,50 ».
+- **« Caler les étages »** : entre deux volumes qui se touchent et qui ont la même hauteur d’étage, l’écart devient un nombre entier d’étages ou de demi-étages. « Libre » laisse chaque plateforme exactement au milieu.
+- **Régler un seul volume** : choisissez-le, puis « Au milieu », « Au sol, fixe » ou « En l’air » (sur pilotis), ou tapez « Son sol (NGF) ». Une hauteur tapée ne suit plus la pente.
+- **Volumes groupés**, ou qui portent le même volume : ils gardent un seul niveau.
+
+Avec des niveaux différents, moins de terre bouge, mais des murs apparaissent entre les plateformes. Regardez toujours les deux.
+
+### Proposer des solutions {#volume-propose}
+
+« Proposer des solutions » cherche des niveaux pour le dessin tel qu’il est. Chaque carte donne la terre creusée et apportée, les murs et le nombre de points à justifier. Touchez une carte pour voir la solution sur la maquette, puis « Garder » ou « Revenir ». Une solution gardée s’annule d’un geste, et son niveau devient fixe.
+
+| Carte | Ce qu’elle cherche |
+|---|---|
+| « Équilibré » | Autant de terre creusée qu’apportée |
+| « Sans mur en limite », ou « Mur le plus bas en limite » | Pas de mur au bord de la parcelle, sinon le plus bas |
+| « Le moins de terre » | Le plus petit volume déplacé |
+| « En paliers » | L’équilibre, avec des talus coupés de parties plates |
+| « En gradins » | Chaque volume au milieu de son terrain, puis le tout ajusté |
+| « En bougeant : moins de terre », « En bougeant : moins de mur » | Une autre place, si vous avez coché « Le bâtiment peut glisser » ou « Le bâtiment peut tourner » |
+
+Deux cartes qui reviennent au même sont réunies, et une carte sans intérêt n’apparaît pas. L’ordre des cartes n’est pas un classement. Elles comparent la terre et les murs seulement : ni la lumière, ni l’usage, ni les règles du PLU.
+
+### Couper un volume en gradins {#volume-slices}
+
+Un bâtiment long tout d’un bloc demande beaucoup de terre. Choisissez-le, puis « Couper un volume en gradins » : Polis montre ce volume en 2, 3 ou 4 morceaux égaux, coupés d’équerre, chacun à son niveau. Les cartes s’utilisent comme les autres, et la phrase au-dessus donne la terre du volume sans le couper.
+
+- Un morceau mesure 6 m de long au moins : c’est une hypothèse de Polis. Pour une autre coupe, utilisez « Scinder ».
+- Les autres volumes ne bougent pas. Les morceaux quittent leur groupe.
+- Un volume avec une cour, un toit en pente ou un autre volume posé dessus n’est pas coupé : Polis dit pourquoi.
+- Si la pente est trop faible pour des étages calés, essayez « Libre » dans « Caler les étages ».
+
+### Vérifier que c’est vraisemblable {#volume-earth-check}
+
+« Vraisemblance du terrassement » passe en revue talus, murs, limites de la parcelle et risques connus du site. Touchez une ligne : elle dit pourquoi, nomme sa source et montre l’endroit sur la maquette.
+
+| Mot | Sens |
+|---|---|
+| « plausible » | Dans les limites que Polis connaît, si le sol est bien celui que vous avez choisi |
+| « à justifier » | À étudier avant d’aller plus loin ; ce n’est pas une interdiction |
+| « non déterminé » | Il manque une donnée, souvent le sol |
+
+« Plausible » ne veut pas dire stable. Polis ne vérifie ni la stabilité, ni l’eau dans le sol à l’endroit exact, ni les fondations des voisins, ni les escaliers et l’accès en fauteuil entre les niveaux. Un mur ou un haut talus demande une étude de sol. La [méthode](#methods-earth) dit ce qui est compté.
+
+> L’erreur courante : lire la hauteur du bâtiment depuis le ±0,00 et la comparer au PLU. Avec plusieurs plateformes, la hauteur de l’ensemble part de la plus basse. Un règlement peut partir d’ailleurs, par exemple du terrain naturel : lisez sa définition de la hauteur.
 
 ## Variantes et arbres {#volume-variants}
 
@@ -85,7 +152,7 @@ Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire
 
 « Variantes » : « Dupliquer en variante B » garde A et vous laisse modifier la copie. Deux variantes au plus. « Comparer » coupe la vue en deux avec la même caméra, la même date et la même heure, et un tableau des écarts B − A. Les heures de soleil n’y sont que si elles ont été calculées pour les deux, le même jour ; sinon « non calculé ».
 
-Sol fini, bâtiments enlevés et règles sont communs aux deux.
+Chaque variante a son niveau de sol fini et ses plateformes. Les bâtiments enlevés, les règles et la façon de terrasser sont communs aux deux.
 
 ### Arbres {#volume-trees}
 

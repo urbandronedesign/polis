@@ -32,6 +32,9 @@ Common problems and what to do, the keyboard, your data, the words of the trade 
 | Message or sign | Cause | What to do |
 |---|---|---|
 | « La vue 3D n’a pas pu démarrer : WebGL est indisponible » (3D could not start) | Browser or graphics card | Update, try another browser |
+| « Terrain IGN non reçu : rien à terrasser. » (terrain not received) | The terrain has not arrived | Check the internet, then open the workshop again |
+| « Le dessin ou les réglages ont changé : cherchez à nouveau. » (drawing or settings changed, search again) | The solutions were for the old drawing | Start the search again |
+| « Choisissez d’abord le volume à couper. » (pick the volume to cut first) | Several volumes, none picked | Tap the volume, then start again |
 | « Format non reconnu » (format not recognised) | Extension not read | Export to `.glb`, `.obj` or `.3dm` |
 | « Blender n’est pas installé » (Blender not installed) | A `.blend` needs Blender | Export to `.glb` from Blender |
 | « Aucun volume lisible » (no readable volume, Rhino) | No render mesh | Show in Shaded mode, save without « Save small » |
@@ -125,6 +128,13 @@ To back up: « Sauvegarder sur un autre disque » (back up to another disk) in �
 | RNU | National rules, where there is no local PLU | National planning rules |
 | Plan masse | View from above of the project and its surroundings | Site plan |
 | Coupe | View of a vertical slice | Section |
+| Terrassement | Working the earth to set the building | Earthworks |
+| Déblai, remblai | Earth dug, earth brought in | Cut, fill |
+| Talus | Slope of earth between two levels | Bank |
+| Palier | Flat part between two banks | Step in a bank |
+| Mur de soutènement | Wall that holds back earth | Retaining wall |
+| Plateforme | Flat ground a volume stands on | Platform |
+| ±0,00 | Level the project’s heights start from | Project datum |
 | NGF | Official altitude reference | French levelling datum |
 | GPU | Géoportail de l’urbanisme | National planning portal |
 | IGN | National geographic and forest information institute | National mapping agency |

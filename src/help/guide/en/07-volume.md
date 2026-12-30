@@ -63,11 +63,78 @@ The sum of floors ignores attics. A volume on top flattens a pitched roof.
 
 ## The figures {#volume-figures}
 
-Per volume: « Niveaux » (levels), « Hauteur d’étage » (storey height), « Murs » (walls, to the centimetre), « Décroché » (wall step), « Séparer le dernier étage » (separate the top storey). For the whole: « Hauteur », « Emprise dessinée » (drawn footprint), « Somme des planchers » (sum of floors), each storey and « Sol fini (NGF) » (ground level).
+Per volume: « Niveaux » (levels), « Hauteur d’étage » (storey height), « Murs » (walls, to the centimetre), « Décroché » (wall step), « Séparer le dernier étage » (separate the top storey). For the whole: « Hauteur », « Emprise dessinée » (drawn footprint), « Somme des planchers » (sum of floors), each storey and « Sol fini (NGF) » (ground level). With [several platforms](#volume-levels), the height starts from the lowest one.
 
 These are gross areas of the drawing: neither the regulatory floor area nor a capacity. Polis flags a building that goes beyond the parcel. « Repartir d’un rectangle » (start again from a rectangle) and « Tout effacer » (erase all) ask for confirmation.
 
 « Cas d’essai de recul » (setback test case) applies a rule invented to try the tool. It is not the parcel’s PLU.
+
+## The building and the slope {#volume-terrain}
+
+« Terrain · essai » (ground, on trial) is in the detail of the project, on the right, above « Modifier ». It shows how much earth your building moves, and which walls it needs. It is a trial: « Réglages » (settings), « Essais » (trials) can hide it.
+
+1. Under « Comment le bâtiment rencontre-t-il la pente ? » (how does the building meet the slope), choose « Terrasser » (earthworks). « Aucun » (none) leaves the natural ground.
+2. Choose the « Sol (hypothèse) » (soil, an assumption). It limits how steep the banks can be. « Inconnu » (unknown) limits nothing, and no bank is judged then.
+3. Move the building: the ground, the banks and the cubic metres follow.
+
+Polis makes the ground flat under and around the building, then joins the natural ground with banks. Where a bank has no room to end before the parcel boundary, a wall appears. On the model, earth dug (« Déblai ») is yellow and earth brought in (« Remblai ») is red, hatched in opposite directions.
+
+| Setting | Effect |
+|---|---|
+| « Plat autour du bâtiment » (flat around the building) | Width of flat ground at the foot of the walls |
+| « Talus de remblai », « Talus de déblai » (fill bank, cut bank) | Length of the bank for 1 m of height: the larger the number, the gentler the slope |
+| « D’un seul tenant » (in one piece), « En paliers » (in steps) | One slope, or small banks with flat parts between them, which take more room |
+| « Fixe » (fixed), « Au milieu » (in the middle) | The level does not change, or follows the middle of the ground under the building |
+| « Sol fini (NGF) » (finished ground) | The level, typed by hand |
+
+### One level per volume {#volume-levels}
+
+A building made of several volumes can step down the slope. Under « Niveaux » (levels), « Un par volume » (one per volume) gives each volume its own platform, at the middle of its ground. « Un seul » (only one) puts them all back on the same level.
+
+- **Reading the levels**: the altitude of each platform is written on the model and in the list of volumes, with its distance from the project’s ±0,00, for example « −1,50 ».
+- **« Caler les étages »** (line up the storeys): between two volumes that touch and have the same storey height, the difference becomes a whole number of storeys or half storeys. « Libre » (free) leaves each platform exactly in the middle.
+- **Setting one volume**: pick it, then « Au milieu », « Au sol, fixe » (on the ground, fixed) or « En l’air » (in the air, on columns), or type « Son sol (NGF) » (its ground). A typed height no longer follows the slope.
+- **Grouped volumes**, or volumes that carry the same one: they keep a single level.
+
+With different levels less earth moves, but walls appear between the platforms. Always look at both.
+
+### Asking for solutions {#volume-propose}
+
+« Proposer des solutions » (propose solutions) looks for levels for the drawing as it is. Each card gives the earth dug and brought in, the walls and the number of points to justify. Tap a card to see the solution on the model, then « Garder » (keep) or « Revenir » (go back). A solution you keep is undone in one step, and its level becomes fixed.
+
+| Card | What it looks for |
+|---|---|
+| « Équilibré » (balanced) | As much earth dug as brought in |
+| « Sans mur en limite » (no wall on the boundary), or « Mur le plus bas en limite » (lowest wall) | No wall at the edge of the parcel, or else the lowest one |
+| « Le moins de terre » (least earth) | The smallest volume moved |
+| « En paliers » (in steps) | Balance, with banks broken by flat parts |
+| « En gradins » (stepped platforms) | Each volume at the middle of its ground, then the whole adjusted |
+| « En bougeant : moins de terre », « En bougeant : moins de mur » (by moving: less earth, less wall) | Another place, if you ticked « Le bâtiment peut glisser » (may slide) or « Le bâtiment peut tourner » (may turn) |
+
+Two cards that come to the same are merged, and a card with nothing to offer does not appear. The order of the cards is not a ranking. They compare earth and walls only: not daylight, use, or the PLU rules.
+
+### Cutting a volume into steps {#volume-slices}
+
+A long building in one piece needs a lot of earth. Pick it, then « Couper un volume en gradins » (cut a volume into steps): Polis shows the volume in 2, 3 or 4 equal pieces, cut square, each on its own level. The cards work like the others, and the sentence above them gives the earth for the volume left whole.
+
+- A piece is at least 6 m long: this is an assumption by Polis. For another cut, use « Scinder ».
+- The other volumes do not move. The pieces leave their group.
+- A volume with a courtyard, a pitched roof or another volume on top is not cut: Polis says why.
+- If the slope is too gentle for lined-up storeys, try « Libre » in « Caler les étages ».
+
+### Checking that it is believable {#volume-earth-check}
+
+« Vraisemblance du terrassement » (is the earthwork believable) goes through banks, walls, parcel boundaries and the known risks of the site. Tap a line: it says why, names its source and shows the place on the model.
+
+| Word | Meaning |
+|---|---|
+| « plausible » | Within the limits Polis knows, if the soil really is the one you chose |
+| « à justifier » (to justify) | To be studied before going further; it is not a ban |
+| « non déterminé » (not determined) | Something is missing, often the soil |
+
+« Plausible » does not mean stable. Polis checks neither stability, nor water in the ground at the exact place, nor the neighbours’ foundations, nor stairs and wheelchair access between levels. A wall or a high bank needs a soil study. The [method](#methods-earth) says what is counted.
+
+> The usual mistake: reading the height of the building from ±0,00 and comparing it with the PLU. With several platforms, the height of the whole starts from the lowest one. Regulations may start elsewhere, for example from the natural ground: read how they define height.
 
 ## Variants and trees {#volume-variants}
 
@@ -75,7 +142,7 @@ These are gross areas of the drawing: neither the regulatory floor area nor a ca
 
 « Variantes » (variants): « Dupliquer en variante B » (duplicate as variant B) keeps A and lets you change the copy. Two variants at most. « Comparer » (compare) cuts the view in two with the same camera, date and hour, and a table of the B − A differences. Sun hours appear only if they were calculated for both, on the same day; otherwise « non calculé » (not calculated).
 
-Finished ground level, removed buildings and rules are shared by both.
+Each variant has its own finished ground level and platforms. Removed buildings, rules and the way earth is worked are shared by both.
 
 ### Trees {#volume-trees}
 
