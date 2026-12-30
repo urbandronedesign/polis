@@ -1,11 +1,12 @@
 /**
- * A closed solid with flat faces, for the « Forme » mode (design/shape-editing-plan.md, step 1: a trial, never saved).
+ * A closed solid with flat faces, for the « Forme » mode (design/shape-editing-plan.md). The project keeps it as shaped.ts writes it.
  * Every operation takes a solid and returns a new one, or says in words why it cannot. Pure: no screen.
  * x = east, y = north, z = metres above the building's lowest floor.
  */
 
-import { ShapeUtils, Vector2 } from 'three';
-import { ringsOf, topOf, type Block } from '../blocks';
+import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
+import { Vector2 } from 'three/src/math/Vector2.js';
+import type { Block } from '../blocks';
 import type { Pt } from '../frame';
 
 export type P3 = [number, number, number];
@@ -38,10 +39,10 @@ export const endsOf = (key: string) => key.split('-').map(Number) as [number, nu
 export function solidOf(b: Block): Solid {
   const v: P3[] = [];
   const f: Face[] = [];
-  const [z0, z1] = [b.from, topOf(b)];
+  const [z0, z1] = [b.from, Math.round((b.from + b.levels * b.floorH) * 1000) / 1000];
   const low: number[][] = [];
   const high: number[][] = [];
-  for (const r of ringsOf(b)) {
+  for (const r of [b.outline, ...b.holes]) {
     const at = v.length;
     const n = r.length;
     r.forEach(([x, y]) => v.push([x, y, z0]));
@@ -117,6 +118,8 @@ export function seenEdges(s: Solid, all = edgesOf(s)): string[] {
 export const volumeOf = (s: Solid): number =>
   s.f.reduce((sum, face) => sum + triangles(s.v, face).reduce((t, [a, b, c]) => t + dot(s.v[a], cross(s.v[b], s.v[c])) / 6, 0), 0);
 
+export const topAbove = (s: Solid): number => Math.max(...s.f.flatMap((f) => f[0].map((i) => s.v[i][2])));
+
 // --- moving, with folds --------------------------------------------------------
 
 /** Is the straight line between two corners of a ring inside it, touching nothing? */
@@ -176,6 +179,7 @@ export function move(s: Solid, picked: Iterable<number>, d: P3): Solid {
     if (!some || some === all.length || isFlat(v, face)) return face;
     const was = new Set(face.flatMap((r) => r.map((a, i) => edgeKey(a, r[(i + 1) % r.length]))));
     const [first, ...rest] = fold(s.v, v, face, (i) => mine.has(i));
+    if (!first) return face; // without surface: `wrong` refuses it
     for (const q of [first, ...rest]) for (const r of q) r.forEach((a, i) => { const key = edgeKey(a, r[(i + 1) % r.length]); if (!was.has(key)) folds.add(key); });
     more.push(...rest);
     return first;
@@ -200,6 +204,37 @@ function pierces(p: P3, q: P3, a: P3, b: P3, c: P3): boolean {
   return u > ON && w > ON && u + w < 1 - ON && t > ON && t < 1 - ON;
 }
 
+/** Nearer than this, two sides of a face touch (m). */
+const TOUCH = 1e-4;
+/** A face laid flat: its sides meet at their ends only, and its openings lie inside it, apart from each other. */
+function badFace(v: P3[], face: Face): string | null {
+  const n = normalOf(v, face[0]);
+  const to = plane(n);
+  const rs = face.map((r) => r.map((i) => to(v[i])));
+  if (!(area2(rs[0]) > 1e-5)) return 'Une face serait sans surface.';
+  if (face.length === 1 && face[0].length === 3) return null;
+  const CROSS = 'Une face se croiserait elle-même.';
+  const sides = rs.flatMap((r, k) => r.map((a, i) => ({ k, i, m: r.length, a, b: r[(i + 1) % r.length] })));
+  const near = (p: Pt, a: Pt, b: Pt) => {
+    const [x, y] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1)));
+    return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y) < TOUCH;
+  };
+  const turn = (a: Pt, b: Pt, p: Pt) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  for (let i = 0; i < sides.length; i++) for (let j = i + 1; j < sides.length; j++) {
+    const [p, q] = [sides[i], sides[j]];
+    const next = p.k === q.k && (q.i === p.i + 1 || (p.i === 0 && q.i === q.m - 1));
+    if (next) {
+      // Back along itself?
+      const [first, then] = q.i === p.i + 1 ? [p, q] : [q, p];
+      if (near(then.b, first.a, first.b) || near(first.a, then.a, then.b)) return CROSS;
+    } else if (near(p.a, q.a, q.b) || near(p.b, q.a, q.b) || near(q.a, p.a, p.b) || near(q.b, p.a, p.b)
+      || (turn(p.a, p.b, q.a) > 0 !== turn(p.a, p.b, q.b) > 0 && turn(q.a, q.b, p.a) > 0 !== turn(q.a, q.b, p.b) > 0)) return CROSS;
+  }
+  const holes = rs.slice(1);
+  return holes.some((h, i) => !(area2(h) < 0) || !holds([rs[0]], h[0]) || holes.some((o, j) => j !== i && holds([o], h[0]))) ? 'Une cour sortirait de sa face.' : null;
+}
+
 /** Why this shape cannot be kept; null when it can. `floor`: as low as it may go. Asked when the hand lets go: it looks at every pair of triangles. */
 export function wrong(s: Solid, floor = 0): string | null {
   if (s.v.some((p) => !p.every(Number.isFinite))) return 'Forme impossible.';
@@ -207,6 +242,7 @@ export function wrong(s: Solid, floor = 0): string | null {
   const all = edgesOf(s);
   if ([...all.values()].some((l) => l.length !== 2)) return 'La forme ne serait plus fermée.';
   for (const key of all.keys()) { const [a, b] = endsOf(key); if (len(sub(s.v[a], s.v[b])) < ONE) return 'Deux sommets seraient au même endroit.'; }
+  for (const face of s.f) { const no = badFace(s.v, face); if (no) return no; }
   if (!(volumeOf(s) > 0.01)) return 'La forme serait retournée ou sans épaisseur.';
   const tri = s.f.flatMap((face) => triangles(s.v, face)).map((t) => {
     const p = t.map((i) => s.v[i]);

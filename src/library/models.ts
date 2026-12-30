@@ -57,7 +57,7 @@ export async function modelsOf(parcelId: string, progress?: Progress): Promise<M
 async function readsBack(blob: Blob, wanted: Project): Promise<boolean> {
   try {
     const back = await openPolis(blob);
-    return !back.lost && !back.project.scanLost && back.models.length === wanted.models.length;
+    return !back.lost && !back.project.scanLost && !back.project.shapesLost && back.models.length === wanted.models.length;
   } catch {
     return false;
   }

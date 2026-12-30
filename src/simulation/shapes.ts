@@ -80,6 +80,6 @@ export function projectSolidsOf(blocks: Block[], baseZ: number): SimSolid[] {
   const on = grounded(blocks);
   return blocks.map((b) => {
     const up = !on.has(b.id);
-    return { read: true, tri: b.roof ? pitchTriangles(b, baseZ, up ? 0 : DOWN, up) : prismTriangles(ringsOf(b), baseZ + b.from - (up ? 0 : DOWN), baseZ + topOf(b), up) };
+    return { read: true, tri: b.roof || b.shape ? pitchTriangles(b, baseZ, up ? 0 : DOWN, up) : prismTriangles(ringsOf(b), baseZ + b.from - (up ? 0 : DOWN), baseZ + topOf(b), up) };
   });
 }

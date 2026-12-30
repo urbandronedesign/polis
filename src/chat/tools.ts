@@ -37,7 +37,7 @@ import { CLAY_MISSING, RISKS_MISSING, RISKS_NONE, STOPS_MISSING } from '../site/
 import type { WorkshopHandle } from '../volume/handle';
 import { eavesOf, floorAreaOf, footprintOf, heightOf } from '../volume/model';
 import { pitchText } from '../volume/pitch';
-import { byId, floorsOf, grounded, lowOf, resize, setRing, signedLevel, topOf, uneven, type Block } from '../volume/blocks';
+import { byId, floorsOf, grounded, lowOf, resize, setRing, signedLevel, summitOf, topOf, uneven, type Block } from '../volume/blocks';
 import { footingOf } from '../volume/terrain/stages';
 import { edge, setWallLength } from '../volume/shape';
 import { BREAKS } from '../volume/sunhours';
@@ -446,6 +446,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
               volume: i + 1, niveaux: b.levels, ...(p.blocks.length === 1 ? { niveaux_au_dessus_du_rez: `R+${b.levels - 1}` } : {}), hauteur_etage: `${fr(b.floorH, 2)} m`,
               ...(stepped ? { pose: stands(b), du_bas_au_haut: `de ${ngf(b.from)} à ${ngf(topOf(b))}` } : { du_bas_au_haut: `de ${fr(b.from, 2)} m à ${fr(topOf(b), 2)} m au-dessus du sol fini` }), cours_ou_percements: b.holes.length,
               ...(b.roof ? { toit_en_pente: pitchText(b) } : {}),
+              ...(b.shape ? { forme_libre: `oui, point le plus haut à ${fr(summitOf(b), 2)} m du sol fini ; les murs donnés sont ceux du volume simple de départ ; elle se déplace, se tourne et s’étire, rien d’autre` } : {}),
               murs: b.outline.map((_, k) => `mur ${k + 1} : ${fr(edge(b.outline, k).len, 2)} m`),
             })) : 'aucun volume dessiné',
             planchers: floorsOf(p.blocks).map((f) => `${f.name} : ${fr(f.area)} m²`),

@@ -71,6 +71,27 @@ Choisissez un volume : les commandes sont à droite, sous « Modifier » (touche
 
 Un toit en pente ne compte pas les combles dans la somme des planchers, et le vent ne voit pas la pente. Un volume posé dessus remet le toit à plat.
 
+## Modifier la forme {#volume-shape}
+
+« Forme » (touche `Tab`) modifie un volume par ses sommets, ses arêtes et ses faces, comme dans Blender. L’outil est à l’essai : « Réglages », « Essais » peut le cacher. Choisissez un volume, dans la vue « 3D » ou « 2D + 3D », puis cliquez « Forme ».
+
+| Outil | Touche | Geste |
+|---|---|---|
+| « Sommets », « Arêtes », « Faces » | `1`, `2`, `3` | Ce que l’on choisit ; `N` passe au suivant |
+| « Déplacer » | `G` | Puis `X`, `Y` ou `Z` pour l’axe, un nombre, et `Entrée`. Ou tirez une flèche |
+| « Couper » | `Ctrl + R` | Ajoute des arêtes tout autour du volume |
+| « Boucle » | `Alt` + clic | Choisit les arêtes qui font le tour |
+| « Cadre » | `B` | Choisit dans un rectangle |
+
+« ‹ Volumes », `Tab` ou `Échap` ramène aux volumes. Exemple, un faîtage : coupez le toit au milieu, puis montez l’arête nouvelle.
+
+**La forme fait partie du projet.** Elle est enregistrée avec lui, dans le fichier `.polis` et dans chaque variante. « Annuler » et « Rétablir » marchent comme ailleurs. Une version de Polis plus ancienne refuse d’ouvrir un projet qui contient une forme, et demande la mise à jour.
+
+- Le plan, les coupes, les ombres, le DXF et les surfaces lisent la vraie forme. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté.
+- Le vent et l’eau la voient comme un bloc droit. Le terrain suit le contour du volume simple.
+- Une forme se déplace, se tourne, s’étire, se copie et se retourne en miroir. Les autres commandes (étages, cour, scinder, unir, toit en pente) sont refusées, avec la raison.
+- « Revenir au volume simple » reprend les étages droits. « Annuler » rend la forme.
+
 ## Les mesures {#volume-figures}
 
 Le détail donne, par volume, « Niveaux », « Hauteur d’étage », les « Murs » réglables au centimètre, « Décroché » sur un mur et « Séparer le dernier étage ». Pour l’ensemble : « Hauteur », « Emprise dessinée », « Somme des planchers », le détail par étage et « Sol fini (NGF) ». Avec [plusieurs plateformes](#volume-levels), la hauteur part de la plus basse.

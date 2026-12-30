@@ -65,12 +65,20 @@ export function capMeshes(cut: Cut, solids: Solid[], project: Project, ground: G
   face(earth.slice(1).map(([t, z], i) => [earth[i][0], t, low, earth[i][1], z]), '#b3a78f', 2, 'terre');
   const foot = (t: number) => nearestOn(earth, t);
   face(neighbours.map((b) => [b.from, b.to, Math.min(b.z0, foot(b.from), foot(b.to)), b.za ?? b.z1, b.zb ?? b.z1]), '#4a4740', 1, 'voisins');
-  face(own.flatMap((b) => b.line.slice(1).map(([t, z], i): [number, number, number, number, number] => [b.line[i][0], t, b.z0, b.line[i][1], z])), '#dfe8f0', 0, 'projet');
+  face(own.flatMap(({ line, z0: z }) => (line ?? []).slice(1).map(([t, q], i): [number, number, number, number, number] => [line![i][0], t, z, line![i][1], q])), '#dfe8f0', 0, 'projet');
+  for (const b of own) if (!b.line) {
+    const g = new THREE.BufferGeometry();
+    const [ring, ...holes] = [b.ring, ...(b.holes ?? [])].map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
+    const all = [b.ring, ...(b.holes ?? [])].flat();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(THREE.ShapeUtils.triangulateShape(ring, holes).flat().flatMap((i) => p(...all[i])), 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#dfe8f0', side: THREE.DoubleSide }));
+    m.name = 'projet';
+    group.add(m);
+  }
   const lines: number[] = [];
   for (const b of own) {
-    for (let i = 0; i <= b.levels; i++) { const z = b.z0 + ((b.eaves - b.z0) * i) / b.levels; lines.push(...p(b.from, z), ...p(b.to, z)); }
-    lines.push(...p(b.from, b.z0), ...p(...b.line[0]), ...p(b.to, b.z0), ...p(...b.line[b.line.length - 1]));
-    b.line.slice(1).forEach((q, i) => lines.push(...p(...b.line[i]), ...p(...q)));
+    for (const [t0, t1, z] of b.floors) lines.push(...p(t0, z), ...p(t1, z));
+    for (const r of [b.ring, ...(b.holes ?? [])]) r.forEach((q, i) => lines.push(...p(...q), ...p(...r[(i + 1) % r.length])));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));

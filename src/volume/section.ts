@@ -1,11 +1,13 @@
 /** What a vertical cut through the site meets. Shared by the drawing, the live strip and the cut 3D view. */
 
-import { grounded, standsAt } from './blocks';
+import { grounded, standsAt, type Block } from './blocks';
 import type { Pt } from './frame';
 import type { Project } from './model';
 import { profile } from './pitch';
 import type { Solid } from './shade';
 import { sliceRoof } from './lod2';
+import { signedArea } from './frame';
+import { cutThrough, shapeOf } from './shaped';
 import { groundAt, HALF, type Ground } from './site3d';
 import { met } from './terrain/faces';
 import { finishedAt, type Finished } from './terrain/grade';
@@ -14,6 +16,9 @@ import { finishedAt, type Finished } from './terrain/grade';
 export interface Cut { a: Pt; b: Pt }
 /** `za`, `zb`: height of a sloping top at each end; `of`: the building it belongs to. */
 export interface Slice { from: number; to: number; z0: number; z1: number; za?: number; zb?: number; of?: Solid }
+
+/** A volume of the project, cut. `ring`: all round what is cut; `line`: its top from left to right, none for a free shape; `floors`: from, to, altitude. */
+export interface Own extends Slice { eaves: number; line: Pt[] | null; ring: Pt[]; /** Openings inside it: a courtyard whose walls lean. */ holes?: Pt[][]; floors: [number, number, number][]; levels: number; foot: boolean; level?: number }
 
 export function axes({ a, b }: Cut): { u: Pt; look: Pt; length: number; at: (t: number) => Pt } {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -97,6 +102,31 @@ export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], pr
   const feet = standsAt(project.blocks);
   const line = (z: (p: Pt) => number) => ts.map((t): Pt => [t, z(at(t))]);
   const natural = line((p) => (ground ? groundAt(ground, p) : project.baseZ));
+  const where = (b: Block) => ({ levels: b.levels, foot: on.has(b.id), level: feet.has(b.id) ? project.baseZ + feet.get(b.id)! : undefined });
+  /** A free shape is cut as it is: a wall may lean, a roof fold. */
+  const freeSlices = (b: Block): Own[] => {
+    const s = shapeOf(b);
+    if (!s) return [];
+    const rings = cutThrough(s, [cut.a[0], cut.a[1], 0], [u[1], -u[0], 0], ([x, y, z]) => [(x - cut.a[0]) * u[0] + (y - cut.a[1]) * u[1], z + project.baseZ]);
+    const within = (all: Pt[]) => [[range[0], 1], [range[1], -1]].reduce((r, [t, way]) => r.flatMap((p, i): Pt[] => {
+        const q = r[(i + 1) % r.length];
+        const [a, c] = [(p[0] - t) * way, (q[0] - t) * way];
+        const mid: Pt[] = a > 0 !== c > 0 ? [[t, p[1] + (a / (a - c)) * (q[1] - p[1])]] : [];
+        return a > 0 ? [p, ...mid] : mid;
+      }), all);
+    const [outer, open] = [rings.filter((r) => signedArea(r) > 0), rings.filter((r) => signedArea(r) < 0)];
+    const inside = (p: Pt, r: Pt[]) => crossings([r], [0, p[1]], [1, 0]).some(([a, c]) => p[0] > a && p[0] < c);
+    return outer.flatMap((whole): Own[] => {
+      const ring = within(whole);
+      const holes = open.filter((h) => inside(h[0], whole)).map(within).filter((h) => h.length > 2);
+      const [ts, zs] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+      const [from, to, z0, z1] = [Math.min(...ts), Math.max(...ts), Math.min(...zs), Math.max(...zs)];
+      if (ring.length < 3 || to - from < 0.02) return [];
+      const floors = Array.from({ length: b.levels + 1 }, (_, i) => project.baseZ + b.from + i * b.floorH)
+        .flatMap((z, i) => crossings([ring, ...holes], [0, z + (i === b.levels ? -0.01 : 0.01)], [1, 0]).map(([p, q]): [number, number, number] => [p, q, z]));
+      return [{ from, to, z0, z1, eaves: Math.min(z1, project.baseZ + b.from + b.levels * b.floorH), floors, ring, ...(holes.length ? { holes } : {}), line: null, ...where(b) }];
+    });
+  };
   return {
     earth: finished ? line((p) => finishedAt(finished, p)) : natural,
     natural: finished ? natural : null,
@@ -104,12 +134,12 @@ export function sliceSite(cut: Cut, range: [number, number], solids: Solid[], pr
       ? sliceRoof(s.roof, cut).map((r) => ({ from: r.from, to: r.to, z0: s.base, z1: Math.max(r.za, r.zb), za: r.za, zb: r.zb, of: s }))
       : crossings(s.rings, cut.a, u).map(([from, to]) => ({ from, to, z0: s.base, z1: s.top, of: s })))), range),
     /** `foot`: it stands on the ground, on a platform when there are several. `level`: altitude of the platform that carries it, if any. */
-    own: project.blocks.flatMap((b) => clip(crossings([b.outline, ...b.holes], cut.a, u)
-      .map(([from, to]) => ({ from, to, z0: project.baseZ + b.from, z1: project.baseZ + b.from + b.levels * b.floorH })), range).map((s) => {
+    own: project.blocks.flatMap((b): Own[] => (b.shape ? freeSlices(b) : clip(crossings([b.outline, ...b.holes], cut.a, u)
+      .map(([from, to]) => ({ from, to, z0: project.baseZ + b.from, z1: project.baseZ + b.from + b.levels * b.floorH })), range).map((s): Own => {
         // `eaves`: top of the walls; `line`: the roof, from left to right.
         const line = profile(b, cut.a, u, s.from, s.to).map(([t, h]): Pt => [t, s.z1 + h]);
-        return { ...s, z1: Math.max(...line.map((p) => p[1])), eaves: s.z1, line, levels: b.levels, foot: on.has(b.id), level: feet.has(b.id) ? project.baseZ + feet.get(b.id)! : undefined };
-      })),
+        return { ...s, z1: Math.max(...line.map((p) => p[1])), eaves: s.z1, floors: Array.from({ length: b.levels + 1 }, (_, i): [number, number, number] => [s.from, s.to, s.z0 + ((s.z1 - s.z0) * i) / b.levels]), ring: [[s.from, s.z0], ...line, [s.to, s.z0]], line, ...where(b) };
+      }))),
   };
 }
 

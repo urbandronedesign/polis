@@ -6,6 +6,7 @@
 
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts';
 import { carriedPitch } from './pitch';
+import { SHAPE_KEPT, mirrored, torn } from './shaped';
 import { LIMITS, MAX_LEVELS, aloft, byId, carriedBy, carve, footings, grounded, pushWall, resize, ringsOf, setRing, topOf, type Block } from './blocks';
 import { ccw, signedArea, type Pt } from './frame';
 import { evened } from './terrain/stages';
@@ -32,7 +33,8 @@ export function withGroups(blocks: Block[], ids: number[]): number[] {
 
 const rebuilt = (b: Block, f: (p: Pt) => Pt, flips = false): Block => {
   const turn = (r: Pt[]) => { const q = r.map(f); return flips ? q.reverse() : q; };
-  return { ...b, outline: turn(b.outline), holes: b.holes.map(turn), ...(b.roof ? { roof: carriedPitch(b.roof, f) } : {}) };
+  const next = { ...b, outline: turn(b.outline), holes: b.holes.map(turn), ...(b.roof ? { roof: carriedPitch(b.roof, f) } : {}) };
+  return flips ? mirrored(b, next, f) : next;
 };
 
 /**
@@ -180,7 +182,7 @@ export function split(blocks: Block[], ids: number[], a: Pt, b: Pt): { blocks: B
     return [...one, ...two].map((p, i) => {
       const own = i ? id++ : k.id;
       made.push(own);
-      return { ...k, ...p, id: own };
+      return { ...torn(k), ...p, id: own };
     });
   });
   return cut ? { blocks: out, ids: made } : null;
@@ -196,6 +198,7 @@ const sameShape = (a: Pt[][], b: Pt[][]) => {
 export function unite(blocks: Block[], ids: number[]): { blocks: Block[]; ids: number[] } | string {
   const list = ids.flatMap((i) => byId(blocks, i) ?? []);
   if (list.length < 2) return 'Choisissez au moins deux volumes.';
+  if (list.some((b) => b.shape)) return SHAPE_KEPT;
   const { floorH, from } = list[0];
   // A piece could otherwise rest half on the ground, half on a volume.
   const ground = grounded(blocks);
@@ -247,6 +250,7 @@ export function dig(blocks: Block[], ids: number[]): Block[] | string {
   const rest = blocks.filter((b) => !ids.includes(b.id));
   const hit = rest.filter((b) => tools.some((t) => Math.min(topOf(b), topOf(t)) - Math.max(b.from, t.from) > NEAR && overlapArea(ringsOf(b), ringsOf(t)) > 0.05));
   if (!hit.length) return 'Ce volume n’en traverse aucun autre.';
+  if ([...tools, ...hit].some((b) => b.shape)) return SHAPE_KEPT;
   const out = tools.reduce((l, t) => carve(l, ringsOf(t), t.from, topOf(t)), rest);
   return out.every((b, i) => b === rest[i]) && out.length === rest.length ? 'Il ne couvre aucun étage entier de l’autre volume. Faites-le partir d’un plancher et monter d’au moins un étage.' : out;
 }
@@ -262,7 +266,7 @@ export function offsetRing(r: Pt[], d: number): Pt[] | null {
 export function offset(blocks: Block[], id: number, d: number): Block[] | null {
   const b = byId(blocks, id);
   const r = b && offsetRing(b.outline, d);
-  return r ? setRing(blocks, id, 0, r) : null;
+  return r ? setRing(blocks.map((o) => (o === b ? torn(o) : o)), id, 0, r) : null;
 }
 
 /** The upper floors stand back, on every outer side or on one wall only. */

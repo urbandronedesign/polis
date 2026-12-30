@@ -108,6 +108,7 @@ export function projectLayers(project: Project, solids: Solid[], ground: Ground 
     roofShade: run && own.length ? `<path d="${known.map((s) => rings(onRoof(s, own, run))).join('')}" ${SHADE}/>` : '',
     body: own.map((s) => `<path d="${rings(s.rings)}" fill="${fill}" fill-rule="evenodd" stroke="${ACCENT}" stroke-width="${pen(0.5)}" stroke-linejoin="round"/>`
       + (s.roof ? `<path d="${roofLines(s.roof).filter((l) => l.kind === 'faitage').map((l) => `M${n(l.a[0])} ${n(l.a[1])}L${n(l.b[0])} ${n(l.b[1])}`).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>` : '')
+      + (s.free?.edges.length ? `<path d="${s.free.edges.map(([a, b]) => `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>` : '')
       + (run ? `<path d="${rings(onRoof(s, [...known, ...own], run))}" ${SHADE} fill-opacity="0.3"/>` : '')).join(''),
   };
 }
@@ -463,6 +464,7 @@ function planAround(o: DrawingInput, map: Area): Around {
     ...(solids.some((s) => s.roof) ? ['Lignes de toit : calculées d’après le relevé IGN LiDAR HD, sans cheminées ni lucarnes.'] : []),
     ...(o.project.blocks.some((b) => b.roof) ? ['Toit en pente du projet : altitude au faîtage, ombre portée selon la pente ; l’ombre qu’il reçoit est dessinée à plat, à l’égout.'] : []),
     `Hauteurs voisines : IGN, à la gouttière, approximatives. Points cotés : terrain IGN, au décimètre${flat ? ` ; ${flat} bâtiment${flat > 1 ? 's' : ''} sans hauteur connue, sans ombre` : ''}.`,
+    ...(o.project.blocks.some((b) => b.shape) ? ['Forme libre du projet : altitude au point le plus haut, ombre portée selon ses faces ; l’ombre qu’elle reçoit est dessinée à plat, au niveau du dernier étage.'] : []),
     ...(models.length ? ['Modèle importé : l’ombre qu’il reçoit n’est pas dessinée.'] : []),
     ...(models.some((x) => x.exact?.() === false) ? [`${HULL_NOTE} Son ombre est donc trop grande.`] : []),
     ...(onSheet.length ? [`${PRIVATE_TREES}${onSheet.some((t) => keyOf(t) === LIDAR) ? ' Sommets de végétation vus par le LiDAR : pas forcément des arbres.' : ''}${winterText(o, onSheet)}`,
@@ -599,7 +601,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const mine = new Set([...projectSolids(o.project), ...(o.models ?? []).flatMap((m) => m.solids())]);
   const aloft = (b: Solid) => mine.has(b) && (b.aloft ?? b.base > floor + 0.5);
   // A known roof is seen in elevation: each slope hides what is behind it.
-  const elevation = (faces: P3[][], base: number, own = false, up = false): { near: number; svg: string } | null => {
+  const elevation = (faces: P3[][], base: number, own = false, up = false, walls = true): { near: number; svg: string } | null => {
     const seen = faces.flatMap((ring) => {
       const q = ring.map((p): P3 => { const [t, d] = local([p[0], p[1]]); return [t, d, p[2]]; });
       const pts = q.flatMap((p, i): P3[] => {
@@ -625,11 +627,13 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
     return { near, svg: seen.map((f) => {
       // Walls under the slope, then the slope: the outline of both together, then the slope's own edges.
       const under = f.pts.map((p, i) => { const e = f.pts[(i + 1) % f.pts.length]; return `M${xy(p)}L${xy(e)}V${low}H${n(X(p[0]))}Z`; }).join('');
-      return `<path d="${under}" fill="${fill}"/><path d="M${f.pts.map(xy).join('L')}Z" fill="${fill}" ${pencil}/>`;
-    }).join('') + `<path d="M${xy(ends[0])}V${low}M${xy(ends[1])}V${low}" ${pencil}/>` };
+      return `${walls ? `<path d="${under}" fill="${fill}"/>` : ''}<path d="M${f.pts.map(xy).join('L')}Z" fill="${fill}" ${pencil}/>`;
+    }).join('') + (walls ? `<path d="M${xy(ends[0])}V${low}M${xy(ends[1])}V${low}" ${pencil}/>` : '') };
   };
   const standing = [...o.solids, ...mine].filter((b) => b.top > b.base).flatMap((b) => {
     if (b.roof) return elevation(b.roof.faces.map((f) => f.ring), b.base, mine.has(b), aloft(b)) ?? [];
+    // A free shape has all its walls: nothing to add under a face.
+    if (b.free) return elevation(b.slope!.sides.map((f) => f[0]), b.base, true, true, false) ?? [];
     // Only the part standing behind the cut.
     const q = b.rings[0].map(local);
     const pts = q.flatMap((p, i): Pt[] => {
@@ -703,7 +707,7 @@ export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut,
   const cuts = `<path d="${outlines(neighbours).map((b) => { const z = n(Y(Math.min(b.z0, zAt(b.from), zAt(b.to)) - 0.3)); return `M${n(X(b.from))} ${z}${b.top.map(([t, h]) => `L${n(X(t))} ${n(Y(h))}`).join('')}L${n(X(b.to))} ${z}Z`; }).join('')}" fill="#4a4740" stroke-linejoin="round" stroke="${INK}" stroke-width="${pen(0.5)}"/>`;
   const old = sliceSite(cut, range, o.gone ?? [], { ...o.project, blocks: [] }, o.ground).neighbours;
   const gone = old.length ? `<path d="${old.map((b) => rect(b.from, b.to, Math.min(b.z0, zAt(b.from), zAt(b.to)), b.z1)).join('')}" fill="${GONE_FILL}" fill-opacity="0.6" stroke="${GONE}" stroke-width="${pen(0.35)}" stroke-dasharray="${n(1.6 * k)} ${n(k)}"/>` : '';
-  const ours = own.map((b) => `<path d="M${n(X(b.from))} ${n(Y(b.z0))}${b.line.map(([t, z]) => `L${n(X(t))} ${n(Y(z))}`).join('')}L${n(X(b.to))} ${n(Y(b.z0))}Z" stroke-linejoin="round" fill="${OURS}" stroke="${ACCENT}" stroke-width="${pen(0.5)}"/><path d="${Array.from({ length: b.levels + 1 }, (_, i) => `M${n(X(b.from))} ${n(Y(b.z0 + ((b.eaves - b.z0) * i) / b.levels))}H${n(X(b.to))}`).join('')}" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>`).join('');
+  const ours = own.map((b) => `<path d="${[b.ring, ...(b.holes ?? [])].map((r) => `M${r.map(([t, z]) => `${n(X(t))} ${n(Y(z))}`).join('L')}Z`).join('')}" stroke-linejoin="round"${b.holes ? ' fill-rule="evenodd"' : ''} fill="${OURS}" stroke="${ACCENT}" stroke-width="${pen(0.5)}"/><path d="${b.floors.map(([t0, t1, z]) => `M${n(X(t0))} ${n(Y(z))}H${n(X(t1))}`).join('')}" stroke="${ACCENT}" stroke-width="${pen(0.25)}"/>`).join('');
   const model = drawn.length ? `<path d="${drawn.map(([p, q]) => `M${n(X(p[0]))} ${n(Y(p[1]))}L${n(X(q[0]))} ${n(Y(q[1]))}`).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.5)}" stroke-linecap="round"/>` : '';
   const limits = crossings(o.parcel, cut.a, u).flat().filter((t) => t > range[0] && t < range[1])
     .map((t) => `<path d="M${n(X(t))} ${n(Y(zAt(t)) + 5 * k)}V${n(Y(highest) - 4 * k)}" stroke="${ACCENT}" stroke-width="${pen(0.25)}" stroke-dasharray="${n(3 * k)} ${n(k)} ${n(0.6 * k)} ${n(k)}"/>`).join('');

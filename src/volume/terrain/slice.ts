@@ -25,6 +25,7 @@ export function uncut(blocks: Block[], id: number, plot: Plot): string | null {
   if (b.holes.length) return 'Ce volume a une cour : Polis ne le coupe pas tout seul.';
   if (b.roof) return 'Ce volume a un toit en pente : remettez-le plat pour le couper.';
   if (carriedBy(blocks, id).size) return 'Un autre volume est posé dessus : il ne peut pas tenir sur plusieurs niveaux.';
+  if (b.shape) return 'Ce volume a une forme libre : revenez au volume simple pour le couper en gradins.';
   return touched(plot, ringsOf(b)).length ? null : 'Ce volume est hors de la parcelle.';
 }
 

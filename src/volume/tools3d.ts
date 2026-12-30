@@ -101,7 +101,8 @@ export function createTools(h: Stage) {
     const block = hit && byId(model.project.blocks, hit.object.userData.block as number);
     if (!block) return null;
     const level = Math.min(block.levels - 1, Math.max(0, Math.floor((hit.point.y - h.base() - block.from) / block.floorH)));
-    return { block, face: faceOf(ringsOf(block), hit.faceIndex!, facesOf(block, hit.object as THREE.Mesh)), level, point: hit.point };
+    // A free shape is picked whole: it is changed with « Forme ».
+    return { block, face: block.shape ? 'underside' : faceOf(ringsOf(block), hit.faceIndex!, facesOf(block, hit.object as THREE.Mesh)), level, point: hit.point };
   }
   const refs = (without: Set<number> = new Set(), street: Pt | null = null): Refs =>
     refsOf({ parcel: h.parcel, land: h.land, blocks: model.project.blocks, without, neighbours: h.neighbours?.(), baseZ: model.project.baseZ, street });

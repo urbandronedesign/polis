@@ -115,7 +115,7 @@ async function openFile(file: string, ms: number): Promise<OpenedProject> {
     clearTimeout(timer);
   }
 }
-const lostIn = (p: OpenedProject) => p.lost + (p.project.scanLost ? 1 : 0);
+const lostIn = (p: OpenedProject) => p.lost + (p.project.scanLost ? 1 : 0) + (p.project.shapesLost ?? 0);
 const nameOf = (file: string) => path.basename(file).replace(/\.polis$/i, '');
 
 export function createFinder(roots: () => string[] = usualRoots, limits: Partial<typeof TIME> = {}) {

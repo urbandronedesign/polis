@@ -14,8 +14,8 @@ import { unpack } from '../simulation/weather';
 import { clear, el } from '../ui/dom';
 import { seasonChips } from '../ui/wind';
 import { every, hourText, HOURS, rate, REACH } from '../volume/transit-data';
-import { topOf } from '../volume/blocks';
-import { riseOf } from '../volume/pitch';
+import { summitOf } from '../volume/blocks';
+import { groundOf as coveredBy } from '../volume/shaped';
 import { groundAt, HALF, type Ground, type Site3D } from '../volume/site3d';
 import { arrowMesh, dropArrows, fieldArrows, paceAt, pathArrows, type Arrow, type Pace } from './arrows';
 import { ranked, roseFor, towards, turnAt, type Part, type Which } from './breeze';
@@ -262,7 +262,7 @@ export function createFlows(o: AnalysisOptions, lent: Lent = {}): Flows {
       const solids: Solid[] = site.neighbours.flatMap((b) => (b.height !== null && Number.isFinite(b.groundZ) && (n.showExisting || !b.onParcel) ? [{ rings: [b.ring, ...b.holes], top: b.groundZ + b.height }] : []));
       sky = { of: site, existing: n.showExisting, line: skylineOf(solids, HALF) };
     }
-    return skylineOf([...n.blocks.map((b) => ({ rings: [b.outline, ...(b.holes ?? [])], top: n.baseZ + topOf(b) + riseOf(b) })), ...n.models.map((m) => ({ rings: m.rings, top: m.top }))], HALF, sky.line);
+    return skylineOf([...n.blocks.map((b) => ({ rings: coveredBy(b), top: n.baseZ + summitOf(b) })), ...n.models.map((m) => ({ rings: m.rings, top: m.top }))], HALF, sky.line);
   }
   /** Null while IGN has not answered: without the roofs, « above » has no meaning. */
   function windField(rose: Rose, k: number | null): VectorField | null {

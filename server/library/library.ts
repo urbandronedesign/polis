@@ -294,7 +294,7 @@ export class Library {
   /** Nothing is ever refused because someone else saved meanwhile: that work becomes a version beside the latest. */
   saveProject({ text, id, name, author = '', kind = 'auto', base, mark, own = false, create = false }: Save): Saved {
     const read = readProject(text);
-    if (read.lost || read.project.scanLost) throw new LibraryError('Une partie du projet est illisible : il n’a pas été rangé dans la bibliothèque.');
+    if (read.lost || read.project.scanLost || read.project.shapesLost) throw new LibraryError('Une partie du projet est illisible : il n’a pas été rangé dans la bibliothèque.');
     const content = writeProject(read);
     const { parcel } = read.project;
     return this.tx(() => {
@@ -555,7 +555,7 @@ export class Library {
 }
 /** Read whole, or null. */
 export function readable(text: string): ReadProject | null {
-  try { const r = readProject(text); return r.lost || r.project.scanLost ? null : r; } catch { return null; }
+  try { const r = readProject(text); return r.lost || r.project.scanLost || r.project.shapesLost ? null : r; } catch { return null; }
 }
 function reads(file: string): boolean {
   try {

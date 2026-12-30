@@ -13,7 +13,7 @@ import { scanKey, storedScan } from '../splat/saved';
 import { openWorkshopHandle } from '../volume/handle';
 import { upgrade } from '../volume/model';
 import { readVariants, variantsPart, variantsSlot, type Variants } from '../volume/variants-part';
-import { pointInside, readDrawing, type Drawing, type ProjectFile } from './file';
+import { pointInside, readDrawing, shapesGone, type Drawing, type ProjectFile } from './file';
 import { labels, partKeys, rawParts, storedParts, unreadParts, type Written } from './parts';
 import { openOn, workKeyOf, type Open } from './pointer';
 
@@ -34,6 +34,10 @@ export function storedDrawing(id: string): Drawing | null {
   } catch {
     return null;
   }
+}
+/** A free shape kept here that cannot be read: `storedDrawing` then gives its volume without it. */
+function shapeUnread(id: string): boolean {
+  try { return shapesGone(JSON.parse(localStorage.getItem(drawingKey(id)) ?? 'null'), storedDrawing(id)) > 0; } catch { return false; }
 }
 export const storedStreet = (id: string): number | null => Number(localStorage.getItem(streetKey(id))) || null;
 
@@ -92,6 +96,7 @@ export function unread(id: string): string[] {
   const count = (k: string): number => { try { return (JSON.parse(localStorage.getItem(k) ?? '[]') as unknown[]).length; } catch { return -1; } };
   return [
     has(drawingKey(id)) && !storedDrawing(id) && 'le dessin',
+    storedDrawing(id) && shapeUnread(id) && 'une forme libre',
     has(briefKey(id)) && !loadBrief(id) && 'le brief',
     has(cutKey(id)) && !storedCut(id) && 'la découpe de la vue Google',
     has(scanKey(id)) && !storedScan(id) && 'le placement du scan 3D',
@@ -102,7 +107,9 @@ export function unread(id: string): string[] {
 }
 /** Once `unread` work is set aside: what can be read of it stays, the rest goes, so that nothing is said twice. */
 export function dropUnread(id: string): void {
-  if (!storedDrawing(id)) localStorage.removeItem(drawingKey(id));
+  const drawing = storedDrawing(id);
+  if (!drawing) localStorage.removeItem(drawingKey(id));
+  else if (shapeUnread(id)) localStorage.setItem(drawingKey(id), JSON.stringify(drawing));
   if (!loadBrief(id)) localStorage.removeItem(briefKey(id));
   if (!storedCut(id)) localStorage.removeItem(cutKey(id));
   if (!storedScan(id)) localStorage.removeItem(scanKey(id));

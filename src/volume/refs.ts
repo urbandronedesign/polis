@@ -57,7 +57,7 @@ export function refsOf(s: RefSource): Refs {
     if (s.without?.has(b.id)) return;
     for (const r of ringsOf(b)) ring(r, `mur du volume ${i + 1}`, `angle du volume ${i + 1}`, `milieu d’un mur du volume ${i + 1}`, true);
     out.heights.push({ z: topOf(b), label: `${b.roof ? 'égout' : 'toit'} du volume ${i + 1}` });
-    if (b.roof) out.heights.push({ z: summitOf(b), label: `faîtage du volume ${i + 1}` });
+    if (b.roof || b.shape) out.heights.push({ z: summitOf(b), label: `${b.shape ? 'point haut' : 'faîtage'} du volume ${i + 1}` });
     for (let k = 0; k < Math.min(b.levels, MAX_LEVELS); k++) out.heights.push({ z: b.from + k * b.floorH, label: `plancher du volume ${i + 1}` });
   });
   const mine = [s.parcel, ...s.blocks.map((b) => b.outline)].flat();

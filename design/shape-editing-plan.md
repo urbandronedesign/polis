@@ -1,6 +1,6 @@
 # Editing vertices, edges and faces: plan
 
-*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »). The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
+*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
 the code by an independent reviewer (Blender and solid geometry); their corrections are in.*
 
 **Goal.** A student who knows Blender edits a Polis volume by its vertices, edges and faces with the gestures they already have. A student who does not
@@ -147,8 +147,11 @@ shapes, in the last step: `manifold-3d` (Apache 2.0) is the candidate, to be tri
 | Floors, areas, setback | sections and projections, as in section 2 |
 | Assistant | reads free shapes; does not change them at first |
 
-**Saved files.** A project with a free shape, **in either variant**, is written as version 2 of `.polis`, and the variant's own part gets a new version too: today its reader drops what it does not know. An older
-Polis then says « mettez Polis à jour » instead of silently showing a plain box. The limits on corners and file size must count vertices and faces.
+**Saved files.** A project with a free shape, **in either variant**, is written as version 3 of `.polis` (2 was taken by imported models). An older Polis then says « mettez Polis à jour » instead of silently showing a plain box. At most 600 corners.
+
+**Built on 30 December 2026** (`src/volume/shaped.ts`). The shape is an optional field of the volume, with the outline and storeys it was made on. Moving, turning, stretching and copying the volume carry it along;
+a mirror writes it anew; every other change is refused with the reason, so a shape is never lost or squeezed without a word. « Revenir au volume simple » drops it, as one step to undo. A damaged shape in a file gives the simple volume back, and Polis says so.
+Still simplified: wind and water (a straight block) and the ground (the simple outline).
 
 ## 5. Steps
 

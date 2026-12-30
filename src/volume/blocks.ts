@@ -7,6 +7,7 @@
 
 import { signedArea, type Pt } from './frame';
 import { riseOf, type Pitch } from './pitch';
+import { SHAPE_KEPT, SHAPE_MAX, fits, floorRings, groundOf, lowestOf, peakOf, shortestOf, slabRings, torn, type Shape } from './shaped';
 import { areaOutsideAll, inside, moveWall, overlapArea, ringsCross, subtract, translate, unionArea } from './shape';
 
 export interface Block {
@@ -29,6 +30,8 @@ export interface Block {
   group?: number;
   /** A sloped roof over the last floor (pitch.ts). Absent: flat. */
   roof?: Pitch;
+  /** A free shape made with « Forme » (shaped.ts), in place of the stacked floors. Absent: a simple volume. */
+  shape?: Shape;
 }
 
 export const MAX_LEVELS = 20;
@@ -38,24 +41,44 @@ const NEAR = 0.02;
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 
 export const ringsOf = (b: Block): Pt[][] => [b.outline, ...b.holes];
-/** Top of the walls. A sloped roof stands above: `summitOf`. */
+/** Top of the last floor. A sloped roof or a free shape may stand above, or lower: `summitOf`. */
 export const topOf = (b: Block): number => mm(b.from + b.levels * b.floorH);
-export const summitOf = (b: Block): number => mm(topOf(b) + riseOf(b));
+export const summitOf = (b: Block): number => mm(peakOf(b) ?? topOf(b) + riseOf(b));
 /** The same with a flat roof. */
 export const bare = ({ roof: _, ...b }: Block): Block => b;
 export const areaOf = (b: Block): number => ringsOf(b).reduce((s, r) => s + signedArea(r), 0);
-export const allRings = (blocks: Block[]): Pt[][] => blocks.flatMap(ringsOf);
+/** What they cover, seen from above. */
+export const allRings = (blocks: Block[]): Pt[][] => blocks.flatMap(groundOf);
 export const byId = (blocks: Block[], id: number): Block | undefined => blocks.find((b) => b.id === id);
 
-/** Why these volumes cannot be kept, in words; null when they can. Those already in `was` are not looked at again. */
-export function refusal(blocks: Block[], was: Block[] = []): string | null {
+/** A corner of a shape takes the room of three in a file, with its faces. */
+const weight = (b: Block) => (b.shape ? 3 * b.shape.v.length : 0);
+/** How far under the ground a free shape goes. */
+const sunk = (b: Block) => (b.shape ? Math.max(0, Math.min(0, b.from) - lowestOf(b)) : 0);
+/**
+ * Why these volumes cannot be kept, in words; null when they can. Those already in `was` or `beside` (the other variant) are not
+ * looked at again. A free shape under the ground, or squeezed, is refused only when it gets worse: a platform that follows the slope can
+ * take it there by itself, and every way out must stay open. Without `was` it is not looked at.
+ */
+export function refusal(blocks: Block[], given?: Block[], beside: Block[] = []): string | null {
+  const was = given ?? [];
+  const before = [...was, ...beside].filter((b) => b.shape);
   if (blocks.length > LIMITS.volumes && blocks.length > was.length) return `Trop de volumes : ${LIMITS.volumes} au plus dans un dessin.`;
-  const known = new Set(was);
+  const known = new Set([...was, ...beside]);
   let corners = 0;
   for (const b of blocks) {
     const rings = ringsOf(b);
     for (const r of rings) corners += r.length;
+    corners += weight(b);
     if (known.has(b)) continue;
+    if (b.shape && (b.roof || !fits(b))) return SHAPE_KEPT;
+    if (b.shape && (b.shape.v.length > SHAPE_MAX.corners || b.shape.f.flat(2).length > SHAPE_MAX.turns)) return 'Forme trop compliquée pour être enregistrée : retirez des coupes.';
+    if (b.shape) {
+      if (b.shape.v.some((p) => p.some((c) => !(Math.abs(c) <= SHAPE_MAX.far)))) return `Trop loin : la forme tient à moins de ${SHAPE_MAX.far / 1000} km de la parcelle.`;
+      if (peakOf(b)! > 2 * LIMITS.high) return `Trop haut : une forme monte à ${2 * LIMITS.high} m au plus.`;
+      if (given && sunk(b) > Math.max(0, ...before.map(sunk)) + 0.002) return 'La forme libre descendrait sous le sol : remontez d’abord ses points les plus bas.';
+      if (given && shortestOf(b) < Math.min(0.01, ...before.map(shortestOf)) - 1e-4) return 'Trop serré : deux sommets de la forme libre seraient au même endroit.';
+    }
     if (riseOf(b) > 30) return 'Toit trop haut : 30 m au plus de l’égout au faîtage. Réduisez l’angle ou la hauteur du toit.';
     if (b.from < -LIMITS.low) return `Trop bas : un volume part à ${LIMITS.low} m sous le sol fini au plus.`;
     if (!(b.from <= LIMITS.high)) return `Trop haut : un volume part à ${LIMITS.high} m du sol au plus.`;
@@ -63,7 +86,7 @@ export function refusal(blocks: Block[], was: Block[] = []): string | null {
     if (rings.length - 1 > LIMITS.courtyards || rings.some((r) => r.length < 3 || r.length > LIMITS.corners)) return 'Forme trop compliquée pour être enregistrée.';
     if (!rings.every((r) => r.every((p) => Math.abs(p[0]) <= LIMITS.far && Math.abs(p[1]) <= LIMITS.far))) return `Trop loin : le dessin tient à moins de ${LIMITS.far / 1000} km de la parcelle.`;
   }
-  return corners > LIMITS.all && corners > was.reduce((s, b) => s + ringsOf(b).reduce((n, r) => n + r.length, 0), 0) ? 'Dessin trop compliqué pour être enregistré : trop d’angles.' : null;
+  return corners > LIMITS.all && corners > was.reduce((s, b) => s + ringsOf(b).reduce((n, r) => n + r.length, weight(b)), 0) ? 'Dessin trop compliqué pour être enregistré : trop d’angles.' : null;
 }
 
 const newId = (blocks: Block[]) => Math.max(0, ...blocks.map((b) => b.id)) + 1;
@@ -168,10 +191,11 @@ export function carve(blocks: Block[], shape: Pt[][], bottom: number, top: numbe
       continue;
     }
     const pieces = subtract(ringsOf(b), shape);
+    const own = torn(b);
     const [k0, k1] = [cut[0], cut[cut.length - 1] + 1];
     const parts: Omit<Block, 'id'>[] = [
       ...(k0 > 0 ? [{ ...bare(b), levels: k0 }] : []),
-      ...pieces.map((p) => ({ ...raised(k1 < b.levels ? bare(b) : b, k0), ...p, from: mm(b.from + k0 * b.floorH), levels: k1 - k0, floorH: b.floorH })),
+      ...pieces.map((p) => ({ ...raised(k1 < b.levels ? bare(own) : own, k0), ...p, from: mm(b.from + k0 * b.floorH), levels: k1 - k0, floorH: b.floorH })),
       ...(k1 < b.levels ? [{ ...aloft(b), from: mm(b.from + k1 * b.floorH), levels: b.levels - k1 }] : []),
     ];
     out = out.concat(parts.map((p, i) => ({ ...p, id: i ? id++ : b.id })));
@@ -317,8 +341,11 @@ export function floorsOf(blocks: Block[]): Floor[] {
   for (const b of blocks) {
     for (let k = 0; k < b.levels; k++) {
       const z = Math.round((b.from + k * b.floorH) * 100) / 100;
-      const f = at.get(z) ?? { top: 0, rings: [] };
-      at.set(z, { top: Math.max(f.top, mm(z + b.floorH)), rings: [...f.rings, ...ringsOf(b)] });
+      const own = floorRings(b, k);
+      // Above the shape there is no floor. Where it only leaves a gap, the floor stays, of 0 m²: the names of the others hold.
+      if (!own.length && z >= (peakOf(b) ?? Infinity) - 0.011) continue;
+      const f = at.get(z) ?? { top: -Infinity, rings: [] };
+      at.set(z, { top: Math.max(f.top, mm(z + b.floorH)), rings: [...f.rings, ...own] });
     }
   }
   const list = [...at].sort((a, b) => a[0] - b[0]);
@@ -333,8 +360,32 @@ export function floorsOf(blocks: Block[]): Floor[] {
   };
   return list.map(([z, f], i) => {
     const plain = !aligned ? `${several || z < 0 ? signedLevel(z) : `+${z.toFixed(2).replace('.', ',')}`} m` : i ? `R+${i}` : 'RDC';
-    return { name: plain + first(z), plain, z, top: f.top, rings: f.rings, area: unionArea(f.rings) };
+    return { name: plain + first(z), plain, z, top: f.top, rings: f.rings, area: f.rings.length ? unionArea(f.rings) : 0 };
   });
+}
+
+/**
+ * What a setback is tested on: each storey, and for a free shape everything it builds from its lowest to its highest point, in slices
+ * one storey high. The last slice stops at the real top.
+ */
+export function slabsOf(blocks: Block[]): Pick<Floor, 'name' | 'z' | 'top' | 'rings'>[] {
+  const floors = floorsOf(blocks);
+  if (!blocks.some((b) => b.shape)) return floors;
+  const names = new Map(floors.map((f) => [f.z, f.name]));
+  const at = new Map<number, { top: number; rings: Pt[][] }>();
+  for (const b of blocks) {
+    const [low, high] = b.shape ? [lowestOf(b), summitOf(b)] : [b.from, topOf(b)];
+    const last = Math.max(Math.ceil((high - b.from) / b.floorH - 1e-4), Math.floor((low - b.from) / b.floorH + 1e-4) + 1) - 1;
+    for (let k = Math.floor((low - b.from) / b.floorH + 1e-4); k <= last; k++) {
+      const [z0, z1] = [b.from + k * b.floorH, k === last ? high : b.from + (k + 1) * b.floorH];
+      const rings = slabRings(b, z0, k === last ? Infinity : z1);
+      if (!rings.length) continue;
+      const z = Math.round(z0 * 100) / 100;
+      const f = at.get(z) ?? { top: -Infinity, rings: [] };
+      at.set(z, { top: Math.max(f.top, mm(z1)), rings: [...f.rings, ...rings] });
+    }
+  }
+  return [...at].sort((a, b) => a[0] - b[0]).map(([z, f]) => ({ name: names.get(z) ?? `${signedLevel(z)} m`, z, ...f }));
 }
 
 /** Two volumes run through each other with floors at different heights: summed floor areas then count the shared part twice. */

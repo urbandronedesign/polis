@@ -11,6 +11,7 @@ import { readCut, type SavedCut } from '../realistic/cut';
 import { readParts, type Written } from './parts';
 import { LIMITS, MAX_LEVELS, type Block } from '../volume/blocks';
 import { readPitch } from '../volume/pitch';
+import { readShape } from '../volume/shaped';
 import { readScan, type SavedScan } from '../splat/saved';
 import type { Pt } from '../volume/frame';
 import type { Project } from '../volume/model';
@@ -38,6 +39,8 @@ export interface ProjectFile {
   scan?: SavedScan;
   /** Said when reading, never written: what of the scan could not be read. */
   scanLost?: 'all' | 'crops';
+  /** Said when reading, never written: free shapes that could not be read; their volumes are simple again. */
+  shapesLost?: number;
   /** Optional parts (parts.ts): the section line, notes, a synthesis… Those this Polis does not understand stay in it as they came. */
   parts?: Written[];
   /** Said when reading, never written: the parts it cannot use, and whether some could not even be kept. */
@@ -66,7 +69,10 @@ function block(v: unknown, up: number): Block {
   // A roof that cannot be read is dropped, and its volume stays.
   const pitch = readPitch(roof);
   need(num(id, 0, 1e9) && Number.isInteger(id) && num(from, -LIMITS.low, LIMITS.high) && num(levels, 1, MAX_LEVELS) && Number.isInteger(levels) && num(floorH, 2, 8) && Array.isArray(holes) && holes.length <= 100, 'volume');
-  return { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(ground === true ? { ground } : {}), ...(ground === true && fixed === true ? { fixed } : {}), ...(air === true && ground !== true ? { air } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
+  const b: Block = { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(ground === true ? { ground } : {}), ...(ground === true && fixed === true ? { fixed } : {}), ...(air === true && ground !== true ? { air } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
+  // So is a shape, but it is said (`shapesLost`): it was drawn by hand.
+  const own = v.shape === undefined ? null : readShape(v.shape, b);
+  return own ? { ...b, shape: own } : b;
 }
 
 const mm = (v: number) => Math.round(v * 1000) / 1000;
@@ -79,6 +85,12 @@ export function packed(d: Drawing): Drawing {
   if (!up) return d;
   return { ...d, project: { ...d.project, baseZ: mm(d.project.baseZ - up), blocks: d.project.blocks.map((b) => ({ ...b, from: mm(b.from + up) })), zero: up } as Drawing['project'] };
 }
+
+/** Free shapes of `v` that `readDrawing` could not read: their volumes are simple again. */
+export const shapesGone = (v: unknown, d: Drawing | null): number => {
+  const drawn = obj(v) && obj(v.project) && Array.isArray(v.project.blocks) ? v.project.blocks : [];
+  return drawn.filter((b, i) => obj(b) && b.shape !== undefined && !d?.project.blocks[i]?.shape).length;
+};
 
 export function readDrawing(v: unknown): Drawing {
   if (!obj(v) || !obj(v.project) || typeof v.corners !== 'string') throw new BadFile('Fichier Polis abîmé (dessin).');
@@ -139,15 +151,18 @@ export function readProjectFile(text: string): ProjectFile {
   } catch (e) {
     need(false, (e as Error).message);
   }
+  const drawing = v.drawing == null ? null : readDrawing(v.drawing);
+  const shapesLost = shapesGone(v.drawing, drawing);
   return {
     format: 'polis', version: 1, savedAt: typeof v.savedAt === 'string' ? v.savedAt : '',
     parcel: { id: p.id, at: [p.at[0], p.at[1]] },
-    drawing: v.drawing == null ? null : readDrawing(v.drawing),
+    drawing,
     brief: v.brief == null ? null : readBrief(v.brief, p.id),
     streetWidthM: num(v.streetWidthM, 0.1, 500) ? v.streetWidthM : null,
     ...(cut ? { cut } : {}),
     ...(scan ? { scan } : {}),
     ...(scanLost ? { scanLost } : {}),
+    ...(shapesLost ? { shapesLost } : {}),
     ...(typed.length ? { typedRules: typed } : {}),
     ...(parts.length || aside.length ? { parts: [...parts, ...aside] } : {}),
     ...(aside.length ? { partsAside: aside } : {}),

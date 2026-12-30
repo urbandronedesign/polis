@@ -2,9 +2,8 @@
 
 import type { AnalysisOptions } from '../contract';
 import { neighbourTriangles, prismTriangles, projectSolidsOf, type SimTree } from '../../simulation/shapes';
-import { floorsOf } from '../../volume/blocks';
+import { floorsOf, summitOf } from '../../volume/blocks';
 import type { Tree } from '../../volume/maquette';
-import { riseOf } from '../../volume/pitch';
 import type { Roof } from '../../volume/lod2';
 import type { Pt } from '../../volume/frame';
 import { inside } from '../../volume/shape';
@@ -74,7 +73,7 @@ export function drawnOf(o: Options, n: SiteState, trees: SimTree[]): Drawn {
       return { z0: n.baseZ + b.from + k * b.floorH, z1: n.baseZ + b.from + (k + 1) * b.floorH, name: named.get(z) ?? `+${z.toLocaleString('fr-FR')} m` };
     });
     // Gables, and the high side of a single slope: walls too, above the last floor.
-    const [eaves, rise] = [n.baseZ + b.from + b.levels * b.floorH, riseOf(b)];
+    const [eaves, rise] = [n.baseZ + b.from + b.levels * b.floorH, summitOf(b) - b.from - b.levels * b.floorH];
     if (rise > 0.1) bands.push({ z0: eaves, z1: eaves + rise, name: 'sous le toit' });
     return { tri: s.tri, who: 'projet', walls: true, roof: true, bands };
   });

@@ -1,11 +1,12 @@
 /**
  * « Forme »: vertices, edges and faces of one volume, as in Blender. Step 1 of design/shape-editing-plan.md: a trial.
- * The shape lives here only. Nothing is written in the project, so nothing of it is saved.
+ * Each change is a step of the project (shaped.ts): undone, saved and put in the variants like any other.
  */
 
 import * as THREE from 'three';
 import { createPress, isTouch, slop, usesFingers } from '../../ui/touch';
 import { byId, type Block } from '../blocks';
+import { lowestOf, shapeOf, simple, withShape } from '../shaped';
 import type { Pt } from '../frame';
 import type { Model } from '../model';
 import { readNumber } from '../numbers';
@@ -40,8 +41,6 @@ export interface FormHost {
   off?(): string | null;
 }
 
-interface Step { solid: Solid; kind: Kind; picked: string[] }
-interface Kept { solid: Solid; undo: Step[]; redo: Step[] }
 interface Gesture {
   /** The shape when it began. */
   from: Solid;
@@ -78,11 +77,12 @@ export type FormSession = ReturnType<typeof createForm>;
 export function createForm(h: FormHost) {
   const { stage, model } = h;
   const { canvas, camera, orbit } = stage;
-  const kept = new WeakMap<Block, Kept>();
+  /** What was picked in each state of the volume, for « Annuler ». */
+  const chosen = new WeakMap<Block, { kind: Kind; picked: string[] }>();
   let block: Block | null = null;
   /** A volume on a lower platform starts under ±0,00. */
-  const low = () => Math.min(0, block?.from ?? 0);
-  let mine: Kept | null = null;
+  /** As low as the ground, or as it already goes: a platform that follows the slope may have taken it lower. */
+  const low = () => (block ? Math.min(0, lowestOf(block)) : 0);
   let solid: Solid | null = null; // as drawn: the gesture's while one runs
   let kind: Kind = 'edge';
   let picked = new Set<string>();
@@ -322,26 +322,27 @@ export function createForm(h: FormHost) {
     if (block) return true;
     const no = why();
     if (no) { h.say(no, true); return false; }
-    block = byId(model.project.blocks, model.selected!.block)!;
+    const asked = byId(model.project.blocks, model.selected!.block)!;
+    const s = shapeOf(asked) ?? solidOf(asked);
+    // Each change would be refused for what is wrong already: better said now.
+    const bad = wrong(s, Math.min(0, lowestOf(asked)));
+    if (bad) { h.say(asked.shape ? 'Cette forme se croise ou se touche quelque part : annulez, ou choisissez « Revenir au volume simple ».' : 'Ce contour se touche lui-même quelque part, par exemple une cour contre la façade : écartez-les d’abord.', true); return false; }
+    block = asked;
     model.select({ block: block.id });
-    const found = kept.get(block);
-    mine = found ?? { solid: solidOf(block), undo: [], redo: [] };
-    kept.set(block, mine);
-    solid = mine.solid;
+    solid = s;
     picked.clear();
     root.hidden = false;
     h.rest(true);
     canvas.focus({ preventScroll: true });
     draw3d();
-    h.say(found?.undo.length ? 'Votre forme est revenue. Elle n’est toujours pas enregistrée.' : usesFingers() ? 'Touchez une arête, puis tirez une flèche. Un doigt tourne la vue.' : 'Cliquez une arête, puis tirez une flèche ou tapez G. Échap : revenir aux volumes.');
+    h.say(usesFingers() ? 'Touchez une arête, puis tirez une flèche. Un doigt tourne la vue.' : 'Cliquez une arête, puis tirez une flèche ou tapez G. Échap : revenir aux volumes.');
     refresh();
     return true;
   }
   function leave(text?: string): void {
     if (!block) return;
     if (g) giveUp();
-    const changed = !!mine?.undo.length;
-    block = mine = solid = cut = pile = null;
+    block = solid = cut = pile = null;
     cutting = boxing = false;
     box = null;
     over = null;
@@ -351,40 +352,69 @@ export function createForm(h: FormHost) {
     root.hidden = true;
     h.show(null);
     h.rest(false);
-    h.say(text ?? (changed ? 'Essai : le volume simple est de retour. Rouvrez « Forme » pour retrouver votre forme.' : 'Retour aux volumes.'));
+    h.say(text ?? 'Retour aux volumes.');
     h.changed();
   }
   const unsub = model.subscribe(() => {
     if (!block) return h.changed();
-    if (byId(model.project.blocks, block.id) !== block) leave('Le volume a changé : la forme est fermée. Ctrl+Z, puis « Forme », pour la retrouver.');
+    const now = byId(model.project.blocks, block.id);
+    if (!now || now.roof) leave('Le volume a changé : la forme est fermée.');
+    else if (now !== block) take(now);
     else if (model.selected?.block !== block.id) leave();
   });
 
   // --- acting -------------------------------------------------------------------
   const draw3d = () => h.show({ id: block!.id, solid: solid! });
-  function keep(now: Solid, k = kind, keys = [...picked]): void {
-    mine!.undo.push({ solid: mine!.solid, kind, picked: [...picked] });
-    if (mine!.undo.length > 100) mine!.undo.shift();
-    mine!.redo = [];
-    mine!.solid = solid = now;
-    kind = k;
-    picked = new Set(keys);
+  /** What the next state of the volume will have picked. */
+  let coming: { kind: Kind; picked: string[] } | null = null;
+  /** The volume as it is now: after a change made here, « Annuler », or anyone else's. */
+  function take(now: Block): void {
+    // Moved while the hand held a corner: the hand let go.
+    g = null;
+    orbit.enabled = !boxing;
+    block = now;
+    solid = shapeOf(now) ?? solidOf(now);
+    cut = pile = null;
+    over = null;
+    const was = coming ?? chosen.get(now);
+    if (was) { kind = was.kind; picked = new Set(was.picked); }
+    const known = new Set(all());
+    picked = new Set([...picked].filter((k) => known.has(k)));
     draw3d();
     refresh();
   }
-  function step(back: boolean): void {
-    if (!mine) return;
-    if (g) return giveUp();
-    const s = (back ? mine.undo : mine.redo).pop();
-    if (!s) { h.say(back ? 'Rien à annuler dans la forme.' : 'Rien à rétablir dans la forme.'); return; }
-    (back ? mine.redo : mine.undo).push({ solid: mine.solid, kind, picked: [...picked] });
-    mine.solid = solid = s.solid;
-    kind = s.kind;
-    picked = new Set(s.picked);
-    pile = null;
+  /** Judged as it will be written, rounded. */
+  const unfit = (now: Solid): string | null => wrong(shapeOf(withShape(block!, now))!, low());
+  /** One step of the project: kept, saved and undone like any other. Says why when it is refused. */
+  function keep(now: Solid, k = kind, keys = [...picked]): string | null {
+    // Its corners are numbered anew: what is picked follows them.
+    const next = withShape(block!, now);
+    const at = new Map([...new Set(now.f.flat(2))].sort((a, b) => a - b).map((i, n) => [i, n]));
+    const as = (x: string) => (k === 'face' ? x : k === 'vertex' ? String(at.get(Number(x))) : edgeKey(...endsOf(x).map((i) => at.get(i)!) as [number, number]));
+    chosen.set(block!, { kind, picked: [...picked] });
+    coming = { kind: k, picked: keys.map(as) };
+    chosen.set(next, coming);
+    const ok = model.edit({ blocks: model.project.blocks.map((b) => (b.id === next.id ? next : b)) });
+    coming = null;
+    if (ok) return null;
+    solid = shapeOf(block!) ?? solidOf(block!);
     draw3d();
     refresh();
-    h.say(back ? 'Annulé.' : 'Rétabli.');
+    return model.why();
+  }
+  /** Back to the stacked floors, as one step. */
+  function plain(): void {
+    if (!block?.shape || g) return;
+    const id = block.id;
+    picked.clear();
+    if (model.edit({ blocks: model.project.blocks.map((b) => (b.id === id ? simple(b) : b)) })) h.say(`Volume simple. ${usesFingers() ? '« Annuler » pour retrouver la forme.' : 'Ctrl+Z pour retrouver la forme.'}`);
+    else h.say(model.why(), true);
+  }
+  function step(back: boolean): void {
+    if (!block) return;
+    if (g) return giveUp();
+    if (!(back ? model.undo() : model.redo())) h.say(back ? 'Rien à annuler.' : 'Rien à rétablir.');
+    else if (block) h.say(back ? 'Annulé.' : 'Rétabli.');
   }
 
   function axis(way: Axis, compass: boolean): P3 {
@@ -495,7 +525,7 @@ export function createForm(h: FormHost) {
     if (g.typed && g.way === null) { h.say('Dans quel sens ? Tapez X, Y ou Z.', true); return false; }
     const { from, d } = g;
     const now = solid!;
-    const no = len(d) ? wrong(now, low()) : null;
+    const no = len(d) ? unfit(now) : null;
     solid = from;
     g = null;
     orbit.enabled = true;
@@ -505,7 +535,7 @@ export function createForm(h: FormHost) {
       refresh();
       return false;
     }
-    if (len(d)) { keep(now); h.say(`Déplacé. ${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}`); }
+    if (len(d)) { const bad = keep(now); if (bad) { h.say(bad, true); return false; } h.say(`Déplacé. ${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}`); }
     else { draw3d(); refresh(); h.say(idle()); }
     return true;
   }
@@ -515,10 +545,9 @@ export function createForm(h: FormHost) {
     if (!picked.size) return 'Choisissez d’abord un sommet, une arête ou une face.';
     const u = axis(way, false);
     const now = move(solid, verts(), [u[0] * by, u[1] * by, u[2] * by]);
-    const no = wrong(now, low());
+    const no = unfit(now);
     if (no) return `${no} Rien n’a changé.`;
-    keep(now);
-    return null;
+    return keep(now);
   }
 
   function setCutting(on: boolean): void {
@@ -550,12 +579,13 @@ export function createForm(h: FormHost) {
   function makeCut(): void {
     if (!cut || !solid) return void h.say('Pas d’arête ici.', true);
     const got = loopCut(solid, cut.key, cut.t);
-    const no = typeof got === 'string' ? got : wrong(got.solid, low());
+    const no = typeof got === 'string' ? got : unfit(got.solid);
     if (no || typeof got === 'string') return void h.say(no!, true);
     cutting = false;
     cut = null;
     canvas.style.cursor = '';
-    keep(got.solid, 'edge', got.edges);
+    const bad = keep(got.solid, 'edge', got.edges);
+    if (bad) return void h.say(bad, true);
     h.say('Coupé : tout le tour est choisi. Pour un faîtage, choisissez seulement l’arête du haut, puis montez-la.');
   }
 
@@ -660,7 +690,7 @@ export function createForm(h: FormHost) {
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z') step(!e.shiftKey);
       else if (k === 'y') step(false);
-      else if (k === 'r') setCutting(!cutting); // the browser would reload the page, and the shape would be lost
+      else if (k === 'r') setCutting(!cutting); // the browser would reload the page
       else if (k === 'd' || k === 'g' || k === 'a') h.say('Revenez aux volumes pour cela (Échap).', true);
       else return false;
       return true;
@@ -815,7 +845,7 @@ export function createForm(h: FormHost) {
   const undraw = stage.onDraw(() => { if (block) paint(); });
 
   return {
-    enter, leave, key, why, setKind, begin, step, shift, setCutting, setBoxing,
+    enter, leave, key, why, plain, setKind, begin, step, shift, setCutting, setBoxing,
     on: () => !!block,
     focus: () => canvas.focus({ preventScroll: true }),
     loop: () => { if (solid && !g && kind === 'edge' && picked.size) pick([...picked].flatMap((k) => loopOf(solid!, k)).filter((k, i, l) => l.indexOf(k) === i), false); },
@@ -824,7 +854,7 @@ export function createForm(h: FormHost) {
     setThrough: (x: boolean) => { through = x; refresh(); },
     state: () => ({
       on: !!block, kind, count: picked.size, many, through, boxing, cutting, moving: !!g, facts: facts(),
-      canUndo: !!mine?.undo.length, canRedo: !!mine?.redo.length, volume: solid ? volumeOf(solid) : 0, solid, picked: [...picked],
+      canUndo: model.canUndo(), canRedo: model.canRedo(), free: !!block?.shape, volume: solid ? volumeOf(solid) : 0, solid, picked: [...picked],
     }),
     /** Where a point of the shape is on the page (browser tests). */
     pixel: (p: P3) => { const q = screen(p); const b = canvas.getBoundingClientRect(); return q && [b.left + q[0], b.top + q[1]]; },

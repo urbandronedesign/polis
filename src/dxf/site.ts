@@ -9,6 +9,8 @@
  */
 
 import { allRings, areaOf, grounded, ringsOf, signedLevel, topOf } from '../volume/blocks';
+import { volumeOf } from '../volume/forme/solid';
+import { floorRings, shapeOf } from '../volume/shaped';
 import { pitchTriangles } from '../volume/pitch-geo';
 import type { Frame, Pt } from '../volume/frame';
 import { plantsOf, sizeOf, standing } from '../volume/plant';
@@ -164,9 +166,9 @@ export function siteDxf({ parcelId, frame, parcel, site, project, finished, date
   }
   for (const b of blocks) {
     const [ring, ...holes] = ringsOf(b).map(at);
-    const { pts, faces } = b.roof ? welded(pitchTriangles(b, 0, 0, true), put.place) : solid(ring, holes, b.from, topOf(b));
+    const { pts, faces } = b.roof || b.shape ? welded(pitchTriangles(b, 0, 0, true), put.place) : solid(ring, holes, b.from, topOf(b));
     dxf.faces(L.projectVolume, pts, faces);
-    for (let k = 0; k <= b.levels; k++) for (const r of [ring, ...holes]) dxf.polyline(L.projectFloors, r, b.from + k * b.floorH);
+    for (let k = 0; k <= b.levels - (b.shape ? 1 : 0); k++) for (const r of b.shape ? floorRings(b, k).map(at) : [ring, ...holes]) dxf.polyline(L.projectFloors, r, b.from + k * b.floorH);
   }
 
   // --- the student's trees: crown and trunk on the plan, a simple shape in 3D ------
@@ -217,7 +219,7 @@ export function siteDxf({ parcelId, frame, parcel, site, project, finished, date
   const feet = blocks.filter((b) => stepped && grounded(blocks).has(b.id));
   for (const b of feet) dxf.text(L.projectFloors, labelPoint(ringsOf(b).map(at)), 1, `${levelKnown ? `${n(baseZ + b.from)} NGF ` : ''}(${signedLevel(b.from)})`, true);
   const steps = [...new Set(feet.map((b) => b.from))].sort((p, q) => p - q);
-  const area = blocks.reduce((s, b) => s + areaOf(b) * (topOf(b) - b.from), 0);
+  const area = blocks.reduce((s, b) => s + (b.shape ? volumeOf(shapeOf(b)!) : areaOf(b) * (topOf(b) - b.from)), 0);
   const notes = [
     `POLIS - Parcelle ${parcelId} - données lues le ${day}`,
     'Unité : 1 = 1 mètre. Dans Rhino, importer dans un modèle réglé en mètres.',
@@ -247,6 +249,7 @@ export function siteDxf({ parcelId, frame, parcel, site, project, finished, date
     blocks.length
       ? `Projet : hauteur ${n(heightOf(project))} m${stepped ? ' depuis la plateforme la plus basse' : ''}, emprise ${n(footprintOf(project), 1)} m², planchers ${n(floorAreaOf(project), 1)} m², volumes ${n(area, 0)} m³. Surfaces brutes du dessin.`
       : 'Projet : aucun volume dessiné.',
+    ...(blocks.some((b) => b.shape) ? ['Forme libre : planchers comptés juste au-dessus de chaque niveau ; ce qui dépasse le dernier étage n’est pas compté dans les surfaces.'] : []),
     ...(blocks.some((b) => b.roof) ? ['Toit en pente : hauteur au faîtage ; volume (m³) et planchers comptés jusqu’à l’égout, sans les combles.'] : []),
     ...(plants.length ? [`Arbres plantés par l’auteur du projet : ${plants.length}, forme simplifiée${plants.some((p) => p.h === undefined || p.d === undefined) ? ' ; taille supposée quand elle n’a pas été donnée' : ''}. Les arbres existants ne sont pas dans ce fichier.`] : []),
     'Volume non vérifié au PLU. Document d’étude, sans valeur juridique.',

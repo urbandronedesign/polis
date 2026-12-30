@@ -1,4 +1,4 @@
-/** The faces of a sloped roof (pitch.ts): for the 3D views, the sun, the section and the DXF file. */
+/** The faces of a sloped roof (pitch.ts) or of a free shape (shaped.ts): for the 3D views, the sun, the section and the DXF file. */
 
 import * as THREE from 'three';
 import { ringsOf, topOf, type Block } from './blocks';
@@ -7,6 +7,8 @@ import type { P3, Roof, RoofFace } from './lod2';
 import { cap, floorLines, fromPositions, prism, quad } from './mesh3d';
 import { lieOf, overEaves, type Lie, type Pitch } from './pitch';
 import { subtract } from './shape';
+import { facesIn, floorRings, shapeOf } from './shaped';
+import { endsOf, normalOf, seenEdges, triangles as facets, type Solid } from './forme/solid';
 
 type Sloped = Block & { roof: Pitch };
 export const sloped = (b: Block): b is Sloped => !!b.roof;
@@ -64,8 +66,13 @@ const above = (b: Sloped): P3[] =>
 /** The view's axes: x east, y up, z south. */
 const toView = (list: P3[], y: number): number[] => list.flatMap(([x, n, z]) => [x, y + z, -n]);
 
+/** Every face of a free shape, corners three by three, z from ±0,00. */
+const cornersOf = (s: Solid, keep: (f: number) => boolean = () => true): P3[] => s.f.flatMap((f, i) => (keep(i) ? facets(s.v, f).flatMap((t) => t.map((k) => s.v[k])) : []));
+
 /** One volume, its lowest floor drawn at `y`. Walls first, two triangles each, as `faceOf` reads them; the underside last, when it is not on the ground (`under`). */
 export function blockGeometry(b: Block, y: number, under: boolean): THREE.BufferGeometry {
+  const free = shapeOf(b);
+  if (free) return fromPositions(toView(cornersOf(free), y));
   const [z0, z1] = [y + b.from, y + topOf(b)];
   const rings = ringsOf(b);
   const g = !sloped(b) ? prism(b.outline, z0, z1, b.holes, under) : fromPositions([
@@ -77,11 +84,21 @@ export function blockGeometry(b: Block, y: number, under: boolean): THREE.Buffer
   return g;
 }
 /** Its roof alone, `off` metres above itself. */
-export const roofGeometry = (b: Block, y: number, off = 0): THREE.BufferGeometry =>
-  fromPositions(sloped(b) ? toView(covering(b), y + topOf(b) + off) : cap(ringsOf(b), y + topOf(b) + off));
+export const roofGeometry = (b: Block, y: number, off = 0): THREE.BufferGeometry => {
+  const s = shapeOf(b);
+  if (s) return fromPositions(toView(cornersOf(s, (f) => normalOf(s.v, s.f[f][0])[2] > 0.05), y + off));
+  return fromPositions(sloped(b) ? toView(covering(b), y + topOf(b) + off) : cap(ringsOf(b), y + topOf(b) + off));
+};
 
 /** Floors and edges, with the ridge and the slopes. */
 export function blockLines(b: Block, y: number, m: THREE.Material): THREE.LineSegments {
+  const s = shapeOf(b);
+  if (s) {
+    const floors = Array.from({ length: b.levels - 1 }, (_, k) => floorRings(b, k + 1).flatMap((r) => r.flatMap((a, i): P3[] => [a, r[(i + 1) % r.length]].map(([x, n]): P3 => [x, n, b.from + (k + 1) * b.floorH])))).flat();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(toView([...seenEdges(s).flatMap((k) => endsOf(k).map((i) => s.v[i])), ...floors], y), 3));
+    return new THREE.LineSegments(g, m);
+  }
   const lines = floorLines(ringsOf(b), y + b.from, b.levels, b.floorH, m);
   if (!sloped(b)) return lines;
   const old = lines.geometry.attributes.position.array;
@@ -92,10 +109,18 @@ export function blockLines(b: Block, y: number, m: THREE.Material): THREE.LineSe
   return lines;
 }
 
+/** The faces that lie on the ground are left out, and their walls go on down, when it has no underside. */
+function freeView(b: Block, s: Solid, base: number, down: number, underside: boolean): number[] {
+  const low = (f: number) => !underside && s.f[f].every((r) => r.every((i) => s.v[i][2] < b.from + 0.005)) && normalOf(s.v, s.f[f][0])[2] < 0;
+  // Seen from below they turn the other way: from b to a, the wall under them looks outwards.
+  const skirt = down ? s.f.flatMap((f, k) => (low(k) ? f.flatMap((r) => r.flatMap((i, n) => { const [p, q] = [s.v[r[(n + 1) % r.length]], s.v[i]]; return quad([p[0], p[1]], [q[0], q[1]], base + b.from - down, base + b.from); })) : [])) : [];
+  return [...toView(cornersOf(s, (f) => !low(f)), base), ...skirt];
+}
+
 /** Closed: x east, y north, z = altitude, `base` being that of the lowest floor. `down`: how far its walls go under its own floor. */
 export function pitchTriangles(b: Block, base: number, down = 0, underside = false): Float32Array<ArrayBuffer> {
   const [z0, z1] = [base + b.from - down, base + topOf(b)];
-  const view = [
+  const view = shapeOf(b) ? freeView(b, shapeOf(b)!, base, down, underside) : [
     ...ringsOf(b).flatMap((r) => r.flatMap((a, i) => quad(a, r[(i + 1) % r.length], z0, z1))),
     ...(sloped(b) ? toView(above(b), z1) : cap(ringsOf(b), z1)), ...(underside ? cap(ringsOf(b), z0, true) : []),
   ];
@@ -120,5 +145,6 @@ export function asRoof(b: Block, baseZ: number): Roof | undefined {
   };
 }
 /** What stands above the eaves, as polygons (outline, then courtyards) with altitudes: for shadows. */
-export const slopeSides = (b: Block, baseZ: number): P3[][][] => (sloped(b)
+export const slopeSides = (b: Block, baseZ: number): P3[][][] => (shapeOf(b)
+  ? facesIn(shapeOf(b)!).map((f) => f.map((r) => r.map(([x, y, z]): P3 => [x, y, z + baseZ]))) : sloped(b)
   ? [...planes(b).map((p) => p.rings), ...gables(b).map((g) => [g])].map((f) => f.map((r) => r.map(([x, y, z]): P3 => [x, y, z + baseZ + topOf(b)]))) : []);

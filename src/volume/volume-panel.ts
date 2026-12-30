@@ -9,6 +9,7 @@ import { MAX_LEVELS, type createModel, eavesOf, floorAreaOf, footprintOf, height
 import { idsOf } from './ops';
 import { PITCH_NOTE, pitchText } from './pitch';
 import { OUT_M2 } from './refs';
+import { simple } from './shaped';
 import { edge, setWallLength, startOutline, stepWall } from './shape';
 
 export const n = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -88,7 +89,7 @@ export function createVolumePanel(o: VolumeHost) {
         if ((e as MouseEvent).shiftKey || o.many()) togglePick(model, b.id);
         else model.select({ block: b.id });
       },
-    }, el('span', {}, `Volume ${i + 1}`), el('small', {}, `${b.levels} niveau${b.levels > 1 ? 'x' : ''}, ${o.footing(b) ?? `${n(b.from, 1)} à ${n(topOf(b), 1)} m`}`), el('span', { class: 'n' }, `${n(areaOf(b), 1)} m²`)))
+    }, el('span', {}, `Volume ${i + 1}`), el('small', {}, `${b.levels} niveau${b.levels > 1 ? 'x' : ''}, ${o.footing(b) ?? `${n(b.from, 1)} à ${n(b.shape ? summitOf(b) : topOf(b), 1)} m`}`), el('span', { class: 'n' }, b.shape ? 'forme' : `${n(areaOf(b), 1)} m²`)))
       : [el('button', { class: 'it', type: 'button', 'data-id': 'none', 'aria-pressed': 'true', onclick: () => o.go() }, el('span', {}, 'Aucun volume'), el('small', {}, 'à dessiner'))]));
     if (held) volumeRows.querySelector<HTMLElement>(`[data-id="${held}"]`)?.focus();
     if (p.blocks.length > 1 && !picked) projectBox.append(el('p', { class: 'srcline' }, 'Choisissez un volume pour le régler au centimètre.'));
@@ -132,6 +133,12 @@ export function createVolumePanel(o: VolumeHost) {
       field('Niveaux', String(b.levels), { min: 1, max: MAX_LEVELS, step: 1 }, (v) => apply(resize(now(), b.id, { levels: v })), ''),
       field('Hauteur d’étage', b.floorH.toFixed(2), { min: 2, max: 8, step: 0.05 }, (v) => apply(resize(now(), b.id, { floorH: v }))),
       fact('Surface d’un étage', `${n(areaOf(b), 1)} m²`));
+    if (b.shape) {
+      box.replaceChildren(
+        fact('Forme', `libre, ${b.levels} niveau${b.levels > 1 ? 'x' : ''}`),
+        el('p', { class: 'srcline' }, 'Déplacez-la, tournez-la ou étirez-la en entier ; « Forme » (Tab) la modifie. Les surfaces comptent les étages coupés dans la forme, pas ce qui dépasse le dernier.'),
+        el('div', { class: 'actions' }, el('button', { class: 'btn', disabled: model.busy(), title: 'Reprend les étages droits. « Annuler » rend la forme.', onclick: () => apply(now().map((k) => (k.id === b.id ? simple(k) : k))) }, 'Revenir au volume simple')));
+    }
     const slope = pitchText(b);
     if (slope) box.append(fact('Toit', slope), el('p', { class: 'srcline' }, PITCH_NOTE));
     return box;
@@ -157,6 +164,7 @@ export function createVolumePanel(o: VolumeHost) {
         walls.append(f);
       });
     });
+    if (b.shape) return el('div', { class: 'actions' }, el('button', { class: 'btn', title: 'Suppr', disabled: model.busy(), onclick: () => apply(remove(now(), b.id)) }, 'Supprimer ce volume'));
     box.append(walls, el('div', { class: 'actions' },
       el('button', { class: 'btn', disabled: w === undefined, onclick: () => {
         const next = w === undefined ? null : stepWall(ringsOf(b)[ring], w);

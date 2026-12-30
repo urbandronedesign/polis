@@ -684,7 +684,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   function showForm(): void {
     const on = shaping.on();
     if (on === bar.row.hidden) {
-      // What they show and change is the simple volume.
+      // One thing at a time: whole volumes are changed outside this mode.
       toolbar.row.hidden = modify.hidden = volumes.top.hidden = volumes.rest.hidden = groundBox.hidden = on;
       bar.row.hidden = bar.panel.hidden = !on;
       if (on) { go('projet'); if (views.dataset.mode === 'plan') modes[1].click(); }

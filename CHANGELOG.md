@@ -1,5 +1,9 @@
 # Nouveautés de Polis
 
+## À venir
+
+- **« Forme » est enregistrée avec le projet** : la forme faite avec les sommets, les arêtes et les faces reste après la fermeture, dans le fichier `.polis` et dans chaque variante. Le plan, les coupes, les ombres, le DXF et les surfaces la lisent. Un projet avec une forme ne s’ouvre pas dans une version plus ancienne de Polis.
+
 ## 0.5.0
 
 Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).

@@ -1,7 +1,8 @@
 /** Shadows in plan, between flat roofs and the ground: exact for blocks, whatever the hour. */
 
 import { FillRule, intersectD, unionD, type PathsD } from 'clipper2-ts';
-import { grounded, ringsOf, summitOf, topOf } from './blocks';
+import { grounded, summitOf, topOf } from './blocks';
+import { groundOf, ridgesOf } from './shaped';
 import { asRoof, slopeSides } from './pitch-geo';
 import { signedArea, type Pt } from './frame';
 import type { Project } from './model';
@@ -14,7 +15,9 @@ export interface Solid { rings: Pt[][]; base: number; top: number; own: boolean;
   /** Of the project: is there air, or another volume, under it? */
   aloft?: boolean;
   /** A drawn sloped roof: top of the walls, and what stands above them, for its exact shadow. */
-  slope?: { eaves: number; sides: P3[][][] } }
+  slope?: { eaves: number; sides: P3[][][] };
+  /** A free shape: all its faces are in `slope`. `level`: where it is taken as flat, for the shade it receives. */
+  free?: { level: number; edges: [P3, P3][] } }
 
 /** Under this height (degrees) shadows run out of the drawing: none are drawn, and it is said. */
 export const LOWEST = 4;
@@ -35,7 +38,9 @@ export function solidsOf(site: Site3D | null, showExisting: boolean): Solid[] {
 }
 export function projectSolids(p: Project): Solid[] {
   const on = p.blocks.some((b) => b.ground) ? grounded(p.blocks) : null;
-  return p.blocks.map((b): Solid => ({ ...solid(ringsOf(b), p.baseZ + b.from, p.baseZ + summitOf(b), true), aloft: on ? !on.has(b.id) : b.from > 0.5, ...(b.roof ? { roof: asRoof(b, p.baseZ), slope: { eaves: p.baseZ + topOf(b), sides: slopeSides(b, p.baseZ) } } : {}) })).sort((a, b) => a.top - b.top);
+  return p.blocks.map((b): Solid => ({ ...solid(groundOf(b), p.baseZ + b.from, p.baseZ + summitOf(b), true), aloft: on ? !on.has(b.id) : b.from > 0.5, ...(b.shape ? {
+    slope: { eaves: p.baseZ + b.from, sides: slopeSides(b, p.baseZ) }, free: { level: p.baseZ + Math.min(topOf(b), summitOf(b)), edges: ridgesOf(b) },
+  } : {}), ...(b.roof ? { roof: asRoof(b, p.baseZ), slope: { eaves: p.baseZ + topOf(b), sides: slopeSides(b, p.baseZ) } } : {}) })).sort((a, b) => a.top - b.top);
 }
 
 /** Horizontal run of a shadow for one metre of height; null when the sun is too low. */
@@ -90,7 +95,7 @@ export const onGround = (solids: Solid[], run: Pt, ground: Ground | null): Pt[][
 
 /** What `casters` shade on the roof of `s`, taken level: at the eaves of a drawn slope. */
 export function onRoof(s: Solid, casters: Solid[], run: Pt): Pt[][] {
-  const level = s.slope?.eaves ?? s.top;
+  const level = s.free?.level ?? s.slope?.eaves ?? s.top;
   const paths = casters.flatMap((c) => {
     const h = c.top - level;
     if (c === s || h < 0.3) return [];

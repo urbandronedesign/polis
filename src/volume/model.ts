@@ -4,7 +4,7 @@
  */
 
 import type { Pt } from './frame';
-import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, lowOf, refusal, ringsOf, settle, summitOf, topOf, type Block } from './blocks';
+import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, lowOf, refusal, ringsOf, settle, slabsOf, summitOf, topOf, type Block } from './blocks';
 import { withGroups } from './edits';
 import type { Variants } from './variants-part';
 import { followVariants, type Planted } from './plant';
@@ -120,7 +120,7 @@ export function createModel(initial: Project): Model {
   const subs = new Set<() => void>();
   let no = '';
   const HELD = 'Quelqu’un tient ce volume.';
-  const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : p.blocks ? refusal(p.blocks, project.blocks) : null);
+  const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : p.blocks ? refusal(p.blocks, project.blocks, project.variants?.other) : null);
   let rule: LevelRule | null = null;
   /** After a change of the volumes only: a level given with them is kept. */
   const levelled = (p: Project, patch: Partial<Project>, was: Block[]): Project => {
@@ -280,7 +280,7 @@ export interface TestLevel {
 export function testLevels(p: Project, parcel: Pt[]): TestLevel[] {
   if (!p.testRule || !p.testSides.length) return [];
   const low = lowOf(p.blocks);
-  return floorsOf(p.blocks).map(({ name, z, top, rings }) => {
+  return slabsOf(p.blocks).map(({ name, z, top, rings }) => {
     const setback = testSetback(top - low);
     const region = setbackRegion(parcel, p.testSides, setback);
     return { name, z, top, setback, region, excess: areaOutsideAll(rings, region) };

@@ -1,6 +1,7 @@
 /** How a volume stands over the ground beneath it: what the wind and the water find when the project has several levels. Pure. */
 
-import { carriedBy, lowOf, restsOn, ringsOf, standsAt, topOf, type Block } from './blocks';
+import { carriedBy, lowOf, restsOn, standsAt, summitOf, topOf, type Block } from './blocks';
+import { groundOf, lowestOf } from './shaped';
 import { signedArea, type Pt } from './frame';
 import { groundAt, type Ground } from './site3d';
 
@@ -43,7 +44,7 @@ export function overGround(n: Built): { blocks: Over[]; models: Over[] } {
   };
   const over = (rings: Pt[][], from: number, top: number, foot: number): Over => ({ rings, base: from - foot < CLOSED ? 0 : from - foot, top: top - foot });
   return {
-    blocks: n.blocks.map((b) => over(ringsOf(b), lowered(b), topOf(b), footOf(b))),
+    blocks: n.blocks.map((b) => over(groundOf(b), Math.min(lowered(b), lowestOf(b)), b.shape ? summitOf(b) : topOf(b), footOf(b))),
     models: n.models.map((m) => {
       if (!several) return over(m.rings, m.base - n.baseZ, m.top - n.baseZ, 0);
       const o = over(m.rings, m.base - n.baseZ, m.top - n.baseZ, modelFoot(m));

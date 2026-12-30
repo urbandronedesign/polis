@@ -74,8 +74,10 @@ export function formBar(form: FormSession) {
     const n = readNumber(field.value);
     wrong.textContent = n ? form.shift(way.value as 'x' | 'y' | 'z', n.v) ?? '' : 'Nombre incompris. Exemple : 1,5 ou −0,30.';
   } }, el('label', { for: 'fm-by' }, 'Déplacer de'), field, el('span', { class: 'muted' }, 'm'), way, go);
+  const simplify = el('button', { class: 'btn', type: 'button', title: 'Reprend les étages droits. « Annuler » rend la forme.', onclick: () => form.plain() }, 'Revenir au volume simple');
+  const note = el('p', { class: 'srcline' }, 'Enregistrée avec le projet. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté. Le vent et l’eau la voient comme un bloc droit ; le terrain suit le contour simple.');
   const panel = el('section', { class: 'fm-panel', hidden: true }, el('p', { class: 'eyebrow' }, 'Forme · essai'), facts, typed, wrong, whole,
-    el('p', { class: 'srcline' }, 'La forme n’est pas enregistrée. Le plan, les surfaces, le soleil et la coupe montrent encore le volume simple.'));
+    simplify, note);
 
   let said = '';
   function refresh(): void {
@@ -90,6 +92,8 @@ export function formBar(form: FormSession) {
     loop.disabled = s.kind !== 'edge' || !s.count || s.moving;
     level.disabled = s.kind === 'face' || !s.count || s.moving;
     if (s.facts !== said) { said = s.facts; facts.textContent = s.facts; wrong.textContent = ''; }
+    simplify.hidden = note.hidden = !s.free;
+    simplify.disabled = s.moving;
     whole.textContent = s.on ? `Volume : ${Math.round(s.volume).toLocaleString('fr-FR')} m³` : '';
     if (!s.on) open.title = form.why() ?? 'Modifier la forme : sommets, arêtes, faces (Tab)';
   }

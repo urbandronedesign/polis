@@ -1,6 +1,7 @@
 /** 2D plan (SVG, metres, north up). Reads the model; edits go back through it. */
 
 import { byId, ownChange, pushWall, ringsOf, type Block } from './blocks';
+import { groundOf, ridgesOf } from './shaped';
 import { isTouch, leapt, path, rests, slop } from '../ui/touch';
 import { edge } from './shape';
 import { moveBy } from './edits';
@@ -215,8 +216,13 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     const s = model.selected;
     for (const b of [...p.blocks].sort((a, c) => a.from - c.from)) {
       const active = s ? idsOf(s).includes(b.id) : p.blocks.length === 1;
-      add(front, 'path', { d: ringsOf(b).map((r) => `M${pts(r)}Z`).join(''), 'fill-rule': 'evenodd', class: `p-building${active ? '' : ' dim'}${artOn() ? ' over' : ''}`, 'data-body': b.id });
+      add(front, 'path', { d: groundOf(b).map((r) => `M${pts(r)}Z`).join(''), 'fill-rule': 'evenodd', class: `p-building${active ? '' : ' dim'}${artOn() ? ' over' : ''}`, 'data-body': b.id });
       if (b.roof) drawRoof(b);
+      // A free shape: its edges as seen from above. Its walls are not pushed from the plan.
+      if (b.shape) {
+        for (const [p, q] of ridgesOf(b)) add(front, 'line', { x1: X([p[0], p[1]]), y1: Y([p[0], p[1]]), x2: X([q[0], q[1]]), y2: Y([q[0], q[1]]), class: 'p-wall' });
+        continue;
+      }
       ringsOf(b).forEach((r, ring) => r.forEach((_, i) => {
         const e = edge(r, i);
         const at = { x1: X(e.a), y1: Y(e.a), x2: X(e.b), y2: Y(e.b) };

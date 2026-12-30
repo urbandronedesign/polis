@@ -61,6 +61,27 @@ Pick a volume: the commands are on the right, under « Modifier » (modify, key 
 
 The sum of floors ignores attics. A volume on top flattens a pitched roof.
 
+## Editing the shape {#volume-shape}
+
+« Forme » (shape, key `Tab`) edits a volume by its vertices, edges and faces, as in Blender. The tool is on trial: « Réglages » (settings), « Essais » (trials) can hide it. Pick a volume in the « 3D » or « 2D + 3D » view, then click « Forme ».
+
+| Tool | Key | Gesture |
+|---|---|---|
+| « Sommets », « Arêtes », « Faces » (vertices, edges, faces) | `1`, `2`, `3` | What you pick; `N` goes to the next one |
+| « Déplacer » (move) | `G` | Then `X`, `Y` or `Z` for the axis, a number, and `Enter`. Or pull an arrow |
+| « Couper » (cut) | `Ctrl + R` | Adds edges all around the volume |
+| « Boucle » (loop) | `Alt` + click | Picks the edges that go around |
+| « Cadre » (box) | `B` | Picks inside a rectangle |
+
+« ‹ Volumes », `Tab` or `Esc` goes back to the volumes. For a ridge, cut the roof in the middle, then raise the new edge.
+
+**The shape is part of the project.** It is saved with it, in the `.polis` file and in each variant. Undo and redo work as elsewhere. An older version of Polis refuses to open a project that holds a shape, and asks for the update.
+
+- The plan, sections, shadows, DXF and areas read the true shape. The areas count the storeys of the volume, cut inside the shape; what rises above the last storey is not counted.
+- Wind and water see it as a straight block. The ground follows the outline of the simple volume.
+- A shape can be moved, turned, stretched, copied and mirrored. The other commands (storeys, courtyard, split, unite, pitched roof) are refused, with the reason.
+- « Revenir au volume simple » (back to the simple volume) restores the straight storeys. « Annuler » (undo) gives the shape back.
+
 ## The figures {#volume-figures}
 
 Per volume: « Niveaux » (levels), « Hauteur d’étage » (storey height), « Murs » (walls, to the centimetre), « Décroché » (wall step), « Séparer le dernier étage » (separate the top storey). For the whole: « Hauteur », « Emprise dessinée » (drawn footprint), « Somme des planchers » (sum of floors), each storey and « Sol fini (NGF) » (ground level). With [several platforms](#volume-levels), the height starts from the lowest one.

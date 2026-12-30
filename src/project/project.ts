@@ -34,6 +34,7 @@ export async function openProject(from: Blob, name: string, openParcel: (lon: nu
   const done = (said: (string | false)[]) => ({ dossier, drawing: !!project.drawing, said: said.filter(Boolean).join('\n\n') });
   const notes = [
     project.scanLost === 'all' && 'Le placement du scan 3D enregistré dans ce fichier est abîmé : il a été ignoré. Le reste du projet est ouvert.',
+    !!project.shapesLost && 'Une forme libre enregistrée dans ce fichier est abîmée : son volume est redevenu simple. Le reste du projet est ouvert.',
     project.scanLost === 'crops' && 'Une partie des découpes du scan 3D enregistrées dans ce fichier est abîmée : elles ont été ignorées.',
   ];
   // The same file opened twice by the same person: nothing to replace. By another, it is another project: what the first one

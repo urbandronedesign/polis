@@ -45,7 +45,7 @@ describe('project text', () => {
     v.parcel.id = '<img>';
     expect(() => readProject(JSON.stringify(v))).toThrow('parcelle');
   });
-  it('refuses a version it does not know', () => expect(() => readProject(JSON.stringify({ ...v1(), version: 3 }))).toThrow('plus récente'));
+  it('refuses a version it does not know', () => expect(() => readProject(JSON.stringify({ ...v1(), version: 4 }))).toThrow('plus récente'));
   it('never takes a confirmation from a file', () => {
     const rule = { key: 'hauteur_max_m', value: '18', unit: 'm', article: '10', page: '4', quote: 'La hauteur ne dépasse pas 18 m', documentId: 'd', zoneCode: 'UG', confirmed: true, atTable: true, ticks: ['x'] };
     const text = writeProject(readProject(JSON.stringify({ ...v1(), typedRules: [rule] })));
