@@ -13,6 +13,8 @@ const ground = (z: (x: number, y: number) => number): Ground => ({
 const box = (x: number, y: number, w: number, h: number): Pt[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const flat = plotOf(ground(() => 100), [box(-40, -40, 80, 80)])!;
 const house = [box(-5, -5, 10, 10)];
+/** One platform, at ±0,00. */
+const alone = (rings: Pt[][]) => [{ level: 0, rings }];
 const run = (it: Generator<undefined, Solution[]>): { list: Solution[]; tries: number } => { let tries = 0; for (;;) { const r = it.next(); if (r.done) return { list: r.value, tries }; tries++; } };
 const none = { is: 'hors', text: 'rien' } as const;
 const quiet: SiteRisks = { clay: none, caves: none, flood: none, water: none };
@@ -84,20 +86,20 @@ describe('what the list says of them', () => {
 describe('« Proposer »: the card in steps', () => {
   const steep = plotOf(ground((x) => 100 + 0.32 * x), [box(-60, -60, 120, 120)])!;
   it('comes when a bank is higher than 3 m, balanced, last', () => {
-    const { list, tries } = run(propose(steep, [box(-7, -7, 14, 14)], RULES));
+    const { list, tries } = run(propose(steep, alone([box(-7, -7, 14, 14)]), RULES));
     const s = list.at(-1)!;
     expect(s.aims).toEqual(['steps']);
     expect(s.rules.steps).toEqual(s.steps);
     const mine = { high: 1.5, flat: 3 };
-    expect(run(propose(steep, [box(-7, -7, 14, 14)], RULES, mine)).list.at(-1)!.rules.steps).toEqual(mine);
+    expect(run(propose(steep, alone([box(-7, -7, 14, 14)]), RULES, mine)).list.at(-1)!.rules.steps).toEqual(mine);
     expect(Math.abs(s.g.brought - s.g.dug) / s.g.dug).toBeLessThan(0.02);
     expect(list.filter((x) => x.steps)).toHaveLength(1);
     expect(tries).toBeLessThan(170);
   });
   it('does not come when banks are low, nor when steps were asked already', () => {
     const low = plotOf(ground((x) => 100 + 0.1 * x), [box(-40, -40, 80, 80)])!;
-    expect(run(propose(low, house, RULES)).list.some((s) => s.steps)).toBe(false);
-    const { list } = run(propose(steep, [box(-7, -7, 14, 14)], STAIR));
+    expect(run(propose(low, alone(house), RULES)).list.some((s) => s.steps)).toBe(false);
+    const { list } = run(propose(steep, alone([box(-7, -7, 14, 14)]), STAIR));
     expect(list.length).toBeGreaterThan(0);
     expect(list.some((s) => s.steps)).toBe(false);
     expect(list.every((s) => s.rules === STAIR)).toBe(true);

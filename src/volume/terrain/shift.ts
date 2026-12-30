@@ -8,9 +8,9 @@ import { allRings, type Block } from '../blocks';
 import { turn } from '../edits';
 import type { Pt } from '../frame';
 import { areaOutsideAll, overlapArea, translate } from '../shape';
-import { grade, plotOf, standing, type Finished, type Plot } from './grade';
+import { platformsOf, plotOf, type Finished, type Platform, type Plot } from './grade';
 import type { Rules } from './part';
-import { free, high, long, moved, type Solution } from './propose';
+import { free, gradeAt, high, long, moved, type Solution, type Tried } from './propose';
 
 /** Metres to the east and the north, degrees counter-clockwise. */
 export interface Move { dx: number; dy: number; deg: number }
@@ -30,7 +30,7 @@ export function shifted(blocks: Block[], pivot: Pt, { dx, dy, deg }: Move): Bloc
 }
 /** Middle of the box round what stands on the ground: where it turns. */
 export function pivotOf(blocks: Block[]): Pt {
-  const all = standing(blocks).flat();
+  const all = platformsOf(blocks).flatMap((p) => p.rings).flat();
   const mid = (k: 0 | 1) => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2;
   return [mid(0), mid(1)];
 }
@@ -47,7 +47,7 @@ export interface Around {
   rules: Rules;
   room: Room;
   /** The balanced solution where the building is. */
-  here: Finished;
+  here: Tried;
   /** A level without any wall exists where the building is: moving it to keep a wall would be pointless. */
   freeHere?: boolean;
   /** Buildings that stay: it never covers more of them than it does now. */
@@ -58,7 +58,7 @@ export interface Around {
 
 /** One try at each step. At most two solutions, and none when moving gains next to nothing. */
 export function* around({ plot, blocks, rules, room, here, freeHere = false, kept, enough = () => false }: Around): Generator<undefined, Solution[]> {
-  if (!standing(blocks).length || !(room.slide || room.turn)) return [];
+  if (!platformsOf(blocks).length || !(room.slide || room.turn)) return [];
   const pivot = pivotOf(blocks);
   // What stood outside the parcel may stay there, not go to another neighbour's. Courtyards count as covered.
   const allowed = [...plot.land, ...blocks.map((b) => b.outline)];
@@ -69,24 +69,24 @@ export function* around({ plot, blocks, rules, room, here, freeHere = false, kep
   // Places are compared on cells twice as wide, four times as fast; what is given is worked out on the real ones.
   const rough = (plot.step < 1 && plotOf(plot.ground, plot.land, 2)) || plot;
   /** Level where as much is dug as brought, from a level nearby. `fine`: to the centimetre. */
-  function* level(rings: Pt[][], from: number, fine: boolean): Generator<undefined, Finished | null> {
-    let [z, was, best] = [from, null as Finished | null, null as Finished | null];
+  function* level(on: Platform[], from: number, fine: boolean): Generator<undefined, Tried | null> {
+    let [z, was, best] = [from, null as Tried | null, null as Tried | null];
     // Under the line of balance, over it: the answer stays between them.
     let [low, top] = [-Infinity, Infinity];
     for (let i = 0; i < (fine ? 14 : 6); i++) {
-      const g = grade(fine ? plot : rough, rings, z, rules);
+      const g = gradeAt(fine ? plot : rough, on, z, rules);
       if (!g) return null;
       yield;
       const gap = g.brought - g.dug;
-      if (!best || Math.abs(gap) < Math.abs(best.brought - best.dug)) best = g;
+      if (!best || Math.abs(gap) < Math.abs(best.g.brought - best.g.dug)) best = { z, g };
       if (Math.abs(gap) <= (fine ? 0.5 : Math.max(2, 0.02 * moved(g)))) break;
       if (gap < 0) low = Math.max(low, z); else top = Math.min(top, z);
-      const rate = was && Math.abs(z - was.level) > 1e-6 ? (gap - (was.brought - was.dug)) / (z - was.level) : 0;
+      const rate = was && Math.abs(z - was.z) > 1e-6 ? (gap - (was.g.brought - was.g.dug)) / (z - was.z) : 0;
       let next = rate > 1 ? z - Math.max(-1.5, Math.min(1.5, gap / rate)) : z - Math.sign(gap) * 0.4;
       if (!(next > low && next < top)) next = (low + top) / 2;
       next = round(next, 100);
-      if (next === z || next === was?.level) break;
-      was = g;
+      if (next === z || next === was?.z) break;
+      was = { z, g };
       z = next;
     }
     return best;
@@ -94,8 +94,8 @@ export function* around({ plot, blocks, rules, room, here, freeHere = false, kep
 
   const seen = new Map<string, Seen | null>();
   const key = (m: Move) => `${m.dx},${m.dy},${m.deg}`;
-  const now = (yield* level(standing(blocks), here.level, false)) ?? here;
-  const start: Seen = { move: { dx: 0, dy: 0, deg: 0 }, level: now.level, earth: earthOf(now), ...wallOf(now) };
+  const now = (yield* level(platformsOf(blocks), here.z, false)) ?? here;
+  const start: Seen = { move: { dx: 0, dy: 0, deg: 0 }, level: now.z, earth: earthOf(now.g), ...wallOf(now.g) };
   seen.set(key(start.move), start);
   let left = 0;
   function* look(m: Move, near: Seen): Generator<undefined, Seen | null> {
@@ -106,8 +106,8 @@ export function* around({ plot, blocks, rules, room, here, freeHere = false, kep
     const there = shifted(blocks, pivot, m);
     if (out(there) > 0.05 || over(there) > covered + 0.05) return null;
     left--;
-    const g = yield* level(standing(there), near.level, false);
-    const one = g && { move: m, level: g.level, earth: earthOf(g), ...wallOf(g) };
+    const t = yield* level(platformsOf(there), near.level, false);
+    const one = t && { move: m, level: t.z, earth: earthOf(t.g), ...wallOf(t.g) };
     seen.set(k, one);
     return one;
   }
@@ -139,8 +139,8 @@ export function* around({ plot, blocks, rules, room, here, freeHere = false, kep
   const found: Solution[] = [];
   /** Worth it on the real cells, or not said. */
   const gains = (aim: 'moved' | 'cleared', g: Finished): boolean => {
-    if (aim === 'moved') return earthOf(here) - earthOf(g) >= Math.max(GAIN.earth, GAIN.share * earthOf(here));
-    const [a, b] = [wallOf(here), wallOf(g)];
+    if (aim === 'moved') return earthOf(here.g) - earthOf(g) >= Math.max(GAIN.earth, GAIN.share * earthOf(here.g));
+    const [a, b] = [wallOf(here.g), wallOf(g)];
     return !!a.long && !(freeHere && b.long) && (!b.long || a.high - b.high >= GAIN.high || (a.high - b.high > -0.01 && a.long - b.long >= GAIN.long));
   };
   const add = function* (aim: 'moved' | 'cleared', s: Seen): Generator<undefined, void> {
@@ -148,8 +148,8 @@ export function* around({ plot, blocks, rules, room, here, freeHere = false, kep
     const twin = found.find(({ move: m }) => m && Math.hypot(m.dx - s.move.dx, m.dy - s.move.dy) < 0.3 && Math.abs(m.deg - s.move.deg) < 2);
     if (twin) { if (gains(aim, twin.g)) twin.aims.push(aim); return; }
     const there = shifted(blocks, pivot, s.move);
-    const g = yield* level(standing(there), s.level, true);
-    if (g && gains(aim, g)) found.push({ aims: [aim], level: g.level, g, rules, move: s.move, blocks: there });
+    const t = yield* level(platformsOf(there), s.level, true);
+    if (t && gains(aim, t.g)) found.push({ aims: [aim], level: t.z, g: t.g, rules, move: s.move, blocks: there });
   };
   yield* add('moved', earth);
   yield* add('cleared', wall);

@@ -3,7 +3,7 @@ import { allRings, type Block } from '../blocks';
 import type { Pt } from '../frame';
 import { areaOutsideAll, overlapArea } from '../shape';
 import type { Ground } from '../site3d';
-import { grade, plotOf, standing } from './grade';
+import { grade, platformsOf, plotOf, standing } from './grade';
 import { moved, propose, type Solution } from './propose';
 import { around, pivotOf, ROOM, shifted, told, type Around } from './shift';
 
@@ -15,8 +15,9 @@ const box = (x: number, y: number, w: number, h: number): Pt[] => [[x, y], [x + 
 const block = (outline: Pt[], id = 1, from = 0): Block => ({ id, outline, holes: [], from, levels: 2, floorH: 3 });
 const end = <T,>(it: Generator<undefined, T>): { r: T; tries: number } => { let tries = 0; for (;;) { const n = it.next(); if (n.done) return { r: n.value, tries }; tries++; } };
 const run = (plot: Around['plot'], blocks: Block[], more: Partial<Around> = {}) => {
-  const here = end(propose(plot, standing(blocks), rules)).r.find((s) => s.aims.includes('balanced'))!.g;
-  return { here, ...end(around({ plot, blocks, rules, room: ROOM, here, kept: [], ...more })) };
+  const even = end(propose(plot, platformsOf(blocks), rules)).r.find((s) => s.aims.includes('balanced'))!;
+  const here = even.g;
+  return { here, ...end(around({ plot, blocks, rules, room: ROOM, here: { z: even.level, g: even.g }, kept: [], ...more })) };
 };
 const by = (l: Solution[], aim: Solution['aims'][number]) => l.find((s) => s.aims.includes(aim));
 

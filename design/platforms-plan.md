@@ -1,6 +1,6 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. **Steps D1 to D5 are built**; D6 and D7 are a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Steps D1 to D6 are built**; D7 is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
@@ -81,6 +81,16 @@ In « Terrain », once « Terrasser » is chosen: **Niveaux :** « Un seul » / 
 
 One more card, « En gradins », when two volumes at least stand on the ground: each at its own middle, snapped, then all moved together until balanced. It gives dug, brought, walls on the limit **and walls between platforms**.
 The other cards, sliding and turning keep the differences between platforms and move the whole drawing.
+
+**Settled while building D6** (30 December 2026, reviewed; seven of eight findings fixed, with tests in `terrain/tiers.test.ts`):
+
+- Only volumes on the parcel count, and two different levels at least: else no card. A volume off the parcel keeps its height from ±0,00.
+- A volume set by hand is not put back at its middle; it moves with the whole, and the card says so.
+- A volume in the air stays: when another goes up into it, the card names both.
+- « Le moins de terre » and « Mur le plus bas » say what was searched: « avec un seul niveau », or « en gardant les écarts entre plateformes ».
+- While a solution is only shown, the settings of one volume are hidden: they would change the drawing under it.
+- Measured at 12 rue Cortot, three volumes of 8 × 8 m: 730 m³ dug on one level, 200 m³ « En gradins », with 22 m of wall between platforms.
+- **Left as it is:** with six platforms on 116 × 116 m, the search takes some 3 s, in steps of 73 ms at most, and « Arrêter » acts only once the sliding begins.
 
 ## 5. What must change around it
 

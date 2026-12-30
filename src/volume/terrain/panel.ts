@@ -230,8 +230,10 @@ export function createTerrain(o: TerrainHost) {
     ['volume', 'Un par volume', 'Chaque volume a sa plateforme, au milieu de son terrain'],
   ], (v) => {
     const ground = o.ground();
-    if (!ground || (v === 'volume') === stepped(model.settled.blocks)) return;
+    // What is seen, be it a solution that is not kept: touching it again changes nothing.
+    if (!ground || (v === 'volume') === stepped(model.project.blocks)) return;
     model.preview(null);
+    if ((v === 'volume') === stepped(model.project.blocks)) return refresh(true);
     const p = model.project;
     if (v === 'volume') {
       const next = spread(p.blocks, staging(ground));
@@ -313,7 +315,6 @@ export function createTerrain(o: TerrainHost) {
   const ownBox = el('div', { hidden: true }, ownName, stands.root, own.root, ownWords);
   const tierBox = el('div', {}, el('p', { class: 'tr-ask' }, 'Niveaux'), tiers.root);
   const snapBox = el('div', { hidden: true }, el('p', { class: 'tr-ask' }, 'Caler les étages des volumes qui se touchent'), snaps.root);
-  const oneOnly = el('p', { class: 'srcline', hidden: true }, '« Proposer » cherche un seul niveau pour tout le bâtiment : choisissez « Un seul » pour l’utiliser.');
   const rule = (key: keyof typeof LIMITS, label: string, unit: string) => {
     const [min, max] = LIMITS[key];
     return { key, ...input(label, unit, { min, max, step: 0.5 }, (v) => {
@@ -382,7 +383,7 @@ export function createTerrain(o: TerrainHost) {
   const verdict = el('div', { class: 'tr-checks', hidden: true }, el('p', { class: 'eyebrow' }, 'Vraisemblance du terrassement'), count, list);
   const offer = createOffer({
     model,
-    now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil, steps: lastSteps }; },
+    now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil, steps: lastSteps, snap }; },
     kept: o.kept,
     wear(r) { worn = r; },
     adopt(steps) { setSteps(steps); o.changed(); },
@@ -398,7 +399,7 @@ export function createTerrain(o: TerrainHost) {
   });
   const root = el('section', { class: 'tr', hidden: true }, el('p', { class: 'eyebrow' }, 'Terrain · essai'),
     el('p', { class: 'tr-ask' }, 'Comment le bâtiment rencontre-t-il la pente ?'), ways.root, banks,
-    tierBox, el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, snapBox, words, ownBox, oneOnly, offer.root, results, verdict);
+    tierBox, el('p', { class: 'tr-ask' }, 'À quel niveau ?'), levels.root, floor.root, snapBox, words, ownBox, offer.root, results, verdict);
 
   /** RGE ALTI is asked at half a metre like the LiDAR, but holds one altitude a metre. */
   const precision = (g: Ground) => `Terrain IGN ${g.source} : un point tous les ${m(g.source === 'RGE ALTI' ? Math.max(1, spacingOf(g)) : spacingOf(g), 1)} m sur la parcelle${spacingOf(g) > 1 ? ' (le relevé fin n’est pas venu, ou la parcelle est trop grande)' : ''}. Il ne voit pas un muret.`;
@@ -482,7 +483,8 @@ export function createTerrain(o: TerrainHost) {
   /** The volume that is picked: what it stands on, and at what height. */
   function showOwn(several: boolean, idle: boolean, force: boolean): void {
     const s = mine();
-    ownBox.hidden = !several && !s?.b.air;
+    // Not on a solution that is only shown: it would be the drawing under it that changes.
+    ownBox.hidden = model.project !== model.settled || (!several && !s?.b.air);
     if (ownBox.hidden) return;
     const { blocks, baseZ } = model.project;
     const f = s && footingOf(blocks, s.b);
@@ -504,8 +506,9 @@ export function createTerrain(o: TerrainHost) {
   let shown = model.project.variants?.on;
   function refresh(force = false): void {
     const on = trialOn('terrain');
+    // It can take back a solution that was shown: the drawing is read after it.
+    offer.refresh(on);
     const several = stepped(model.project.blocks);
-    offer.refresh(on && !several);
     root.hidden = !on;
     if (!on) return;
     const ground = o.ground();
@@ -528,7 +531,6 @@ export function createTerrain(o: TerrainHost) {
     tiers.show(several ? 'volume' : 'un', !ground);
     snapBox.hidden = !several;
     snaps.show(String(snap) as '0' | '0.5' | '1', !ground);
-    oneOnly.hidden = !several || way === 'aucun';
     floor.root.querySelector('label')!.textContent = several ? '±0,00 du projet (NGF)' : 'Sol fini (NGF)';
     showOwn(several, !ground, force);
     banks.hidden = way === 'aucun';

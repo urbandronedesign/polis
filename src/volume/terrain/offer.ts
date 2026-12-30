@@ -1,19 +1,19 @@
 /** The cards of « Proposer »: look for solutions, show one on the model, keep it or go back. */
 
 import { el } from '../../ui/dom';
-import type { Block } from '../blocks';
+import { uneven, type Block } from '../blocks';
 import type { Pt } from '../frame';
 import { atLevel, type Model } from '../model';
-import { cubic, standing, type Finished, type Plot } from './grade';
-import type { Rules, Soil, Steps } from './part';
-import { FLAT, free, propose, type Aim, type Solution } from './propose';
+import { cubic, platformsOf, type Finished, type Plot } from './grade';
+import type { Rules, Snap, Soil, Steps } from './part';
+import { clashes, FLAT, free, propose, type Aim, type Solution } from './propose';
 import { SOILS } from './rules';
 import { around, ROOM, told } from './shift';
 
 export interface OfferHost {
   model: Model;
   /** What a search depends on; null when nothing can be worked out. */
-  now(): { plot: Plot; rules: Rules; soil: Soil | undefined; steps: Steps } | null;
+  now(): { plot: Plot; rules: Rules; soil: Soil | undefined; steps: Steps; snap: Snap } | null;
   /** Lines of the check list left to justify. */
   due(s: Solution): number;
   /** Existing buildings that stay: the building does not slide onto them. */
@@ -32,6 +32,7 @@ const NAMES: Record<Aim, [string, string]> = {
   lowest: ['Mur le plus bas en limite', 'Aucun niveau n’évite tout mur au bord de la parcelle'],
   least: ['Le moins de terre', 'Le plus petit volume déplacé'],
   steps: ['En paliers', 'Autant de terre creusée qu’apportée, avec des talus coupés de parties plates'],
+  terraced: ['En gradins', 'Chaque volume au milieu de son terrain, puis le tout ajusté : autant de terre creusée qu’apportée'],
   moved: ['En bougeant : moins de terre', 'Moins de terre que la carte « Équilibré », avec autant de terre creusée qu’apportée'],
   cleared: ['En bougeant : moins de mur', 'Moins de mur que la carte « Équilibré », avec autant de terre creusée qu’apportée'],
 };
@@ -48,12 +49,12 @@ export function createOffer(o: OfferHost) {
   let enough = false;
   /** The search under way can be stopped, from then on: not by the second tap of a hurried finger. */
   let stops = Infinity;
-  let found: { blocks: Block[]; plot: Plot; rules: Rules; kept: Pt[][]; list: Solution[] } | null = null;
+  let found: { blocks: Block[]; plot: Plot; rules: Rules; snap: Snap; kept: Pt[][]; list: Solution[] } | null = null;
   /** What was found holds no more. */
   const stale = (): boolean => {
     if (!found) return false;
     const n = o.now();
-    if (!n || found.blocks !== model.settled.blocks || found.plot !== n.plot || found.rules !== n.rules) return true;
+    if (!n || found.blocks !== model.settled.blocks || found.plot !== n.plot || found.rules !== n.rules || (found.snap !== n.snap && found.list.some((s) => s.aims.includes('terraced')))) return true;
     if (!found.list.some((s) => s.move)) return false;
     // Buildings taken away or put back: the place of a card may be theirs.
     const kept = o.kept();
@@ -85,9 +86,10 @@ export function createOffer(o: OfferHost) {
     const room = { slide: slide.box.checked ? ROOM.slide : 0, turn: spin.box.checked ? ROOM.turn : 0 };
     const kept = o.kept();
     const work = (function* () {
-      const list = yield* propose(n.plot, standing(blocks), n.rules, n.steps);
-      const here = list.find((s) => s.aims.includes('balanced'))?.g;
-      return here ? [...list, ...(yield* around({ plot: n.plot, blocks, rules: n.rules, room, here, freeHere: list.some((s) => free(s.g) && !s.steps), kept, enough: () => enough }))] : list;
+      const list = yield* propose(n.plot, platformsOf(blocks), n.rules, n.steps, { blocks, z: model.project.baseZ, snap: n.snap });
+      const even = list.find((s) => s.aims.includes('balanced'));
+      const here = even && { z: even.level, g: even.g };
+      return here ? [...list, ...(yield* around({ plot: n.plot, blocks, rules: n.rules, room, here, freeHere: list.some((s) => free(s.g) && !s.steps && !s.blocks), kept, enough: () => enough }))] : list;
     })();
     const moves = !!(room.slide || room.turn);
     enough = false;
@@ -103,7 +105,7 @@ export function createOffer(o: OfferHost) {
       while (!r.done && performance.now() < until) r = work.next();
       if (!r.done) { timer = window.setTimeout(go); return; }
       searching = false;
-      found = { blocks, plot: n.plot, rules: n.rules, kept, list: r.value };
+      found = { blocks, plot: n.plot, rules: n.rules, snap: n.snap, kept, list: r.value };
       const k = r.value.length;
       const none = !r.value.some((s) => s.move);
       const still = !moves || !k ? '' : enough ? ` Recherche arrêtée avant la fin${none ? ' : aucune autre place trouvée' : ''}.` : none ? ' La recherche n’a pas trouvé de place qui fasse gagner assez.' : '';
@@ -141,7 +143,7 @@ export function createOffer(o: OfferHost) {
     if (done && (s.steps || s.blocks)) found = null;
     if (done && s.steps) o.adopt(s.steps);
     said.textContent = !done ? model.why()
-      : `Solution gardée.${freed ? ' Le niveau est maintenant fixe : il ne suit plus le bâtiment.' : ''} « Annuler » remet ${s.blocks ? 'la place et ' : ''}la hauteur d’avant${s.steps ? ' ; les paliers se règlent et s’enlèvent plus haut, dans « Talus »' : ''}.`;
+      : `Solution gardée.${freed ? (uneven(model.project.blocks) ? ' Les niveaux sont maintenant fixes : ils ne suivent plus les volumes.' : ' Le niveau est maintenant fixe : il ne suit plus le bâtiment.') : ''} « Annuler » remet ${s.move ? 'la place et ' : ''}${s.blocks && !s.move ? 'les hauteurs' : 'la hauteur'} d’avant${s.steps ? ' ; les paliers se règlent et s’enlèvent plus haut, dans « Talus »' : ''}.`;
     o.redraw();
     (card?.isConnected ? card : start).focus();
   }
@@ -160,12 +162,22 @@ export function createOffer(o: OfferHost) {
         const flat = s.find((y) => y.aims.includes('balanced'))?.g;
         const more = x.steps && flat && (g.walls.length > flat.walls.length + 0.5 || g.walls.high > flat.walls.high + 0.05);
         const [wall, own] = [held(g.walls, 'Mur en limite'), held(g.against, 'Terre tenue par le bâtiment')];
+        const levels = g.platforms.map((p) => p.level);
+        const { snap } = found!;
+        const tiered = x.aims.includes('terraced');
+        // Beside « En gradins », or with several platforms, what no single level can do another way may.
+        const kept = uneven(found!.blocks) ? 'en gardant les écarts entre plateformes' : s.some((y) => y.aims.includes('terraced')) ? 'avec un seul niveau' : '';
+        const why = (a: Aim) => (kept && a === 'least' ? `${NAMES[a][1]}, ${kept}` : kept && a === 'lowest' ? `Un mur reste toujours au bord de la parcelle ${kept}` : NAMES[a][1]);
+        const met = tiered ? clashes(found!.blocks, x.blocks!) : [];
         return { s: x, due, gap, root: el('button', { class: 'tr-card', type: 'button', onclick: () => show(x) },
-          el('strong', {}, x.aims.map((a) => NAMES[a][0]).join(' · ')), el('span', { class: 'muted' }, `${x.aims.map((a) => NAMES[a][1]).join('. ')}.${x.steps ? ` Talus de ${m(x.steps.high)} m, plats de ${m(x.steps.flat)} m.` : ''}`),
+          el('strong', {}, x.aims.map((a) => NAMES[a][0]).join(' · ')), el('span', { class: 'muted' }, `${x.aims.map(why).join('. ')}.${x.steps ? ` Talus de ${m(x.steps.high)} m, plats de ${m(x.steps.flat)} m.` : ''}${tiered && snap ? ` Étages calés ${snap === 1 ? 'à l’étage' : 'au demi-étage'} entre volumes qui se touchent.` : ''}`),
+          tiered ? el('span', {}, 'Polis ne vérifie pas les hauteurs du PLU : à contrôler, chaque volume partant d’un autre sol.') : null,
+          tiered && found!.blocks.some((b) => b.fixed) ? el('span', {}, 'Un volume réglé à la main n’est pas remis au milieu de son terrain : il bouge avec l’ensemble.') : null,
+          met.length ? el('span', {}, `À corriger ensuite : ${met.map(([a, b]) => `les volumes ${a + 1} et ${b + 1} se rentrent dedans`).join(', ')}, car un volume en l’air ne suit pas les autres.`) : null,
           x.move ? el('span', {}, `Le bâtiment ${told(x.move)}. Polis ne vérifie pas les reculs du PLU : à contrôler à cette place.`) : null,
-          el('span', { class: 'mono' }, `${m(x.level, 2)} m `, gap),
+          el('span', { class: 'mono' }, levels.length > 4 ? `${levels.length} plateformes, de ${m(levels[0], 2)} à ${m(levels[levels.length - 1], 2)} m ` : `${levels.map((z) => m(z, 2)).join(' · ')} m `, gap),
           el('span', { class: 'mono' }, `− ${cubic(g.dug)} · + ${cubic(g.brought)}`),
-          wall, more ? el('span', {}, 'Plus de mur en limite qu’avec des talus d’un seul tenant') : null, own, wall || own ? null : el('span', {}, 'Aucun mur en limite'), due) };
+          held(g.between, 'Mur entre plateformes'), held(g.buried, 'Mur enterré entre deux volumes'), wall, more ? el('span', {}, 'Plus de mur en limite qu’avec des talus d’un seul tenant') : null, own, wall || own ? null : el('span', {}, 'Aucun mur en limite'), due) };
       });
       list.replaceChildren(...cards.map((c) => c.root));
     }
@@ -175,7 +187,7 @@ export function createOffer(o: OfferHost) {
       const [on, d, due] = [c.s === shown, c.s.level - base, o.due(c.s)];
       c.root.classList.toggle('on', on);
       c.root.setAttribute('aria-pressed', String(on));
-      c.gap.textContent = Math.abs(d) < 0.005 ? '(niveau actuel)' : `(${d > 0 ? '+' : '−'} ${m(Math.abs(d), 2)} m)`;
+      c.gap.textContent = c.s.aims.includes('terraced') ? '' : Math.abs(d) < 0.005 ? '(niveau actuel)' : `(${d > 0 ? '+' : '−'} ${m(Math.abs(d), 2)} m)`;
       c.due.textContent = `${due} point${due > 1 ? 's' : ''} à justifier · ${soil ? `sol : ${SOILS[soil].name.toLowerCase()}` : 'sol inconnu, talus non jugés'}`;
     }
     act.hidden = !shown;
