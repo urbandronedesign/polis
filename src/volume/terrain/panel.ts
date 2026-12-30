@@ -5,6 +5,7 @@ import { byId, grounded, ringsOf, signedLevel, type Block } from '../blocks';
 import type { Pt } from '../frame';
 import { keep } from '../../data/keep';
 import { atLevel, type LevelRule, type Model, type Project } from '../model';
+import { withGroups } from '../edits';
 import { idsOf } from '../ops';
 import { spacingOf, type Ground } from '../site3d';
 import { trialOn } from '../trials';
@@ -385,6 +386,13 @@ export function createTerrain(o: TerrainHost) {
     model,
     now: () => { const p = way === 'aucun' ? null : plotNow(); return p && { plot: p, rules, soil, steps: lastSteps, snap }; },
     kept: o.kept,
+    target() {
+      const { selected, project: { blocks } } = model;
+      if (!selected) return blocks.length === 1 ? blocks[0].id : 'Choisissez d’abord le volume à couper.';
+      // One of a group brings the others along: it is the one that was touched.
+      const own = withGroups(blocks, [selected.block]);
+      return idsOf(selected).every((i) => own.includes(i)) ? selected.block : 'Choisissez un seul volume à couper.';
+    },
     wear(r) { worn = r; },
     adopt(steps) { setSteps(steps); o.changed(); },
     due: ({ g, rules: r }) => checks(g, r, soil, risks).filter((c) => c.result === 'à justifier').length,
@@ -529,7 +537,7 @@ export function createTerrain(o: TerrainHost) {
     levels.show(level, !ground);
     tierBox.hidden = way === 'aucun' && !several;
     tiers.show(several ? 'volume' : 'un', !ground);
-    snapBox.hidden = !several;
+    snapBox.hidden = !several && !(way !== 'aucun' && offer.cutting());
     snaps.show(String(snap) as '0' | '0.5' | '1', !ground);
     floor.root.querySelector('label')!.textContent = several ? '±0,00 du projet (NGF)' : 'Sol fini (NGF)';
     showOwn(several, !ground, force);

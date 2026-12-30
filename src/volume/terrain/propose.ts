@@ -12,9 +12,9 @@ import type { Move } from './shift';
 import { bankHeights, LIMITS_OF } from './rules';
 import { spread } from './stages';
 
-export type Aim = 'balanced' | 'free' | 'lowest' | 'least' | 'steps' | 'terraced' | 'moved' | 'cleared';
-/** `aims`: more than one when they come to the same level. `lowest`: no level goes without a wall at the limit. `rules`: those it was worked out with; `steps`: banks in steps, which was not asked; `move` and `blocks`: the building elsewhere (shift.ts); `blocks` alone: the same place, on several platforms. `level`: that of ±0,00. */
-export interface Solution { aims: Aim[]; level: number; g: Finished; rules: Rules; steps?: Steps; move?: Move; blocks?: Block[] }
+export type Aim = 'balanced' | 'free' | 'lowest' | 'least' | 'steps' | 'terraced' | 'sliced' | 'moved' | 'cleared';
+/** `aims`: more than one when they come to the same level. `lowest`: no level goes without a wall at the limit. `rules`: those it was worked out with; `steps`: banks in steps, which was not asked; `move` and `blocks`: the building elsewhere (shift.ts); `blocks` alone: the same place, on several platforms. `pieces`: one volume cut into as many (slice.ts). `level`: that of ±0,00. */
+export interface Solution { aims: Aim[]; level: number; g: Finished; rules: Rules; steps?: Steps; move?: Move; blocks?: Block[]; pieces?: number }
 
 /** The drawing, for « En gradins », with ±0,00 at `z`; `snap`: as in stages.ts. */
 export interface Tiers { blocks: Block[]; z: number; snap: number }
@@ -23,7 +23,7 @@ export interface Tried { z: number; g: Finished }
 export const gradeAt = (plot: Plot, on: Platform[], z: number, rules: Rules): Finished | null => gradeAll(plot, on.map((p) => ({ ...p, level: z + p.level })), rules);
 
 /** Two levels nearer than this (m) are one solution. */
-const SAME = 0.1;
+export const SAME = 0.1;
 /** Ground flatter than this (m) over the parcel has nothing to propose. */
 export const FLAT = 0.5;
 const cm = (z: number) => Math.round(z * 100) / 100;
@@ -36,7 +36,7 @@ export const free = (g: Finished): boolean => long(g) < 0.5;
  * Lowest and highest natural ground where the platforms lie, and a little beyond, as levels of ±0,00. Lower or higher than that, the building only moves
  * more earth: levels far away would work the whole parcel, slowly, for nothing.
  */
-function range({ land, x0, y1, step, nx, ny, n }: Plot, on: Platform[], margin: number): [number, number] {
+export function range({ land, x0, y1, step, nx, ny, n }: Plot, on: Platform[], margin: number): [number, number] {
   let [low, top] = [Infinity, -Infinity];
   for (const { level, rings } of on) shares(intersectRings(growRings(rings, margin + 2), land), x0, y1, step, nx, ny).forEach((s, i) => {
     if (s < 0.5) return;
@@ -48,7 +48,7 @@ function range({ land, x0, y1, step, nx, ny, n }: Plot, on: Platform[], margin: 
 
 type Try = (z: number) => Generator<undefined, Tried | null>;
 /** Every level tried with these rules, each worked out once. */
-function tries(plot: Plot, on: Platform[], rules: Rules): { known: Map<number, Tried>; at: Try } {
+export function tries(plot: Plot, on: Platform[], rules: Rules): { known: Map<number, Tried>; at: Try } {
   const known = new Map<number, Tried>();
   return { known, *at(z) {
     const level = cm(z);
@@ -70,7 +70,7 @@ const lowest = (score: (t: Tried) => number, from: Iterable<Tried>): Tried => {
  * Brought minus dug never falls as the level rises: halving finds where they meet. On very steep ground they may meet farther than
  * the ground of the building. Something must stand on the parcel.
  */
-function* balance({ known, at }: ReturnType<typeof tries>, low: number, top: number): Generator<undefined, Tried> {
+export function* balance({ known, at }: ReturnType<typeof tries>, low: number, top: number): Generator<undefined, Tried> {
   let [a, b] = [low, top];
   for (let i = 0; i < 6; i++) { const { g } = (yield* at(a))!; if (g.brought <= g.dug) break; a -= 2; }
   for (let i = 0; i < 6; i++) { const { g } = (yield* at(b))!; if (g.brought >= g.dug) break; b += 2; }
@@ -104,10 +104,11 @@ function* terraced(plot: Plot, { blocks, z: now, snap }: Tiers, rules: Rules, fr
   return { aims: ['terraced'], level: z, g, rules, blocks: there };
 }
 
-/** Pairs of volumes that come to be one inside the other, by their place in the list: one that hangs in the air stays where another goes up. */
-export function clashes(before: Block[], after: Block[]): [number, number][] {
+/** Pairs of volumes that come to be one inside the other, by their place in `after`: one stays where another goes up or down. `cut`: the volume that new ones were made from. */
+export function clashes(before: Block[], after: Block[], cut?: Block): [number, number][] {
   const meet = (a: Block, b: Block) => Math.min(topOf(a), topOf(b)) - Math.max(a.from, b.from) > 0.05 && overlapArea(ringsOf(a), ringsOf(b)) > 0.5;
-  return after.flatMap((a, i) => after.slice(i + 1).flatMap((b, k): [number, number][] => (meet(a, b) && !meet(before[i], before[i + 1 + k]) ? [[i, i + 1 + k]] : [])));
+  const was = after.map((a) => byId(before, a.id) ?? cut ?? a);
+  return after.flatMap((a, i) => after.slice(i + 1).flatMap((b, k): [number, number][] => (meet(a, b) && !meet(was[i], was[i + 1 + k]) ? [[i, i + 1 + k]] : [])));
 }
 
 /** `on`: what stands on the ground, from ±0,00. `steps`: those of the card in steps. One try at each step, so that whoever runs it can stop between two. Empty when nothing stands on the parcel, or on flat ground. */

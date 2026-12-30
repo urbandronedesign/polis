@@ -56,13 +56,17 @@ const storey = (blocks: Block[], ids: number[]): number | null => {
 };
 /**
  * Each of these sets of volumes at the middle of its own ground. `snap`: one that touches another of the same storey height, already
- * in place, is a whole number of steps from it; of several, the nearest in height.
+ * in place, is a whole number of steps from it; of several, the nearest in height. The largest first, then always one that touches
+ * those in place: in a row, each is lined up with the one before.
  */
 function level(all: Block[], sets: number[][], s: Staging, snap: number): Block[] {
   let blocks = all;
   const placed = footings(all).filter((u) => !sets.some((x) => x.some((i) => u.includes(i))));
-  // The largest first: the others are brought to it.
-  for (const ids of [...sets].sort((a, b) => areaOn(all, b) - areaOn(all, a))) {
+  const left = [...sets].sort((a, b) => areaOn(all, b) - areaOn(all, a));
+  const meets = (u: number[], ids: number[]) => storey(all, u) === storey(all, ids) && u.some((i) => ids.some((j) => touching(byId(all, i)!, byId(all, j)!)));
+  while (left.length) {
+    const next = snap ? left.findIndex((ids) => placed.some((u) => meets(u, ids))) : 0;
+    const [ids] = left.splice(Math.max(0, next), 1);
     const z = s.middle(ids.flatMap((i) => ringsOf(byId(blocks, i)!)));
     if (z !== null) {
       let want = cm(z - s.z);
@@ -113,6 +117,9 @@ export function gaps(blocks: Block[], b: Block): { which: number; by: number; st
   return blocks.flatMap((o, i) => (o === b || !on.has(o.id) || Math.abs(o.from - b.from) < NEAR || !touching(b, o) ? []
     : [{ which: i + 1, by: b.from - o.from, storeys: storey([b, o], [b.id, o.id]) && (b.from - o.from) / b.floorH }]));
 }
+
+/** Do all volumes that touch stand a whole number of steps apart? Not always possible: one between two others is lined up with one of them. */
+export const lined = (blocks: Block[], snap: number): boolean => blocks.every((b) => gaps(blocks, b).every((g) => g.storeys !== null && Math.abs(g.storeys / snap - Math.round(g.storeys / snap)) < 0.01));
 
 const sameRing = (a: Pt[], b: Pt[]) => a === b || (a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9));
 const samePlace = (a: Block, b: Block) => ringsOf(a).length === ringsOf(b).length && ringsOf(a).every((r, i) => sameRing(r, ringsOf(b)[i]));

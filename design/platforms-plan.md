@@ -1,6 +1,6 @@
 # Buildings on several levels (« gradins »): detailed plan
 
-*29 December 2026. **Steps D1 to D6 are built**; D7 is a plan. It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
+*29 December 2026. **Steps D1 to D7 are built.** It is step D of [intelligent terracing](./smart-terracing-plan.md) and starts from the method of the [adaptive ground plan](./adaptive-ground-plan.md), section 4. Reviewed against the code; its ten findings are included.*
 
 **Goal.** Volumes can stand at different levels, each on its own flat ground, following the slope.
 
@@ -76,6 +76,16 @@ In « Terrain », once « Terrasser » is chosen: **Niveaux :** « Un seul » / 
 - Touch sizes, tokens and keyboard as elsewhere.
 
 **One long building.** Platforms need several volumes, and most projects begin with one. « Couper en gradins » proposes 2 to 4 slices across the slope, along the building's own direction, as a preview. The slices leave the group they were in. A volume with a courtyard, a sloped roof or something on top is left alone, with the reason.
+
+**Settled while building D7** (`terrain/slice.ts`, 30 December 2026, reviewed; seven findings, all fixed with tests in `terrain/slice.test.ts`, except the selection and the message after « Libre », checked in the browser):
+
+- A second button beside « Proposer des solutions »: « Couper un volume en gradins », for the volume that is picked, or the only one. Its answers are cards like the others: preview, keep, one undo.
+- Equal pieces of 6 m at least (an assumption, said on screen), square to the building's longest wall, on the side along which the ground changes most.
+- One volume in the drawing: the whole is then raised or lowered until as much is dug as brought. Several: ±0,00 and the others stay, each piece is at its own middle.
+- A cut is not shown when two neighbours would stay on one level, when a piece would be in several parts, off the parcel or beyond the known ground, or when it saves less than 5 % of this volume's own earth.
+- Pieces are placed one after another, each lined up with the one before. This changed « Un par volume » and « En gradins » too. Where a volume between two others can be lined up with one only, the card says « là où c’est possible ».
+- « Caler les étages » shows as soon as a cut was asked for, even with one level.
+- Measured at 12 rue Cortot, one volume of 24 × 8 m: 730 m³ dug in one piece; about 270 in two, 200 in three, 180 in four, with 10 to 25 m of wall between platforms.
 
 ## 4. « Proposer »
 
@@ -155,7 +165,7 @@ The other cards, sliding and turning keep the differences between platforms and 
 | D4 | « Niveaux » (read from the marks of the volumes, not saved apart: an undo, a variant and a file bring it back), the level rule, « Au sol / En l'air », « Caler les étages » | **large** | each cell of the table of section 3 tried, mouse and touch |
 | D5 | The reading table | medium | one test for each line |
 | D6 | « En gradins » in « Proposer » | small | same site, same card |
-| D7 | « Couper en gradins » | medium | preview, keep, one undo |
+| D7 | « Couper en gradins » (built) | medium | preview, keep, one undo |
 
 **D1 to D5 reach students together**: a platform that the wind or the water passes under must not go out. D2 and the wind and water lines of D5 are for Opus, with a review; the rest suits `polis-builder`.
 
