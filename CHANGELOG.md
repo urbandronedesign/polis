@@ -1,8 +1,48 @@
 # Nouveautés de Polis
 
-## À venir
+## 0.5.1
 
-- **« Forme » est enregistrée avec le projet** : la forme faite avec les sommets, les arêtes et les faces reste après la fermeture, dans le fichier `.polis` et dans chaque variante. Le plan, les coupes, les ombres, le DXF et les surfaces la lisent. Un projet avec une forme ne s’ouvre pas dans une version plus ancienne de Polis.
+Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
+
+### Nouveau
+
+- **« Forme » est enregistrée avec le projet** : la forme faite avec les sommets, les arêtes et les faces reste après la fermeture, dans le fichier `.polis` et dans chaque variante. « Annuler » et « Rétablir » la suivent.
+- La liste des volumes, le plan, les coupes, les ombres, le DXF et les surfaces lisent la vraie forme.
+- Une commande qui casserait la forme, comme ajouter des étages ou une cour, est refusée et Polis dit pourquoi. « Revenir au volume simple » redonne les étages droits.
+- **Guide (F1)** : une nouvelle partie, « Modifier la forme », en français et en anglais.
+
+### Corrigé
+
+- Avec des plateformes sous le niveau ±0,00, le contrôle des reculs pouvait demander une distance trop grande.
+
+### À savoir
+
+- **Un projet qui contient une forme ne s’ouvre pas dans un Polis plus ancien**, 0.5.0 compris : il demande la mise à jour. Mettez d’abord tous vos ordinateurs à jour.
+- Le vent et l’eau voient encore la forme comme un volume droit, et le terrain suit son contour simple.
+
+Si vous avez déjà Polis sous Windows ou Linux, il vous propose cette version quelques secondes après son ouverture. Vos projets et vos réglages sont gardés.
+
+### Installer
+
+| Votre ordinateur | Fichier |
+|---|---|
+| Windows | `Polis-Windows.exe` |
+| Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
+| Mac Intel (**ouverte en test automatique, pas encore essayée sur un vrai Mac Intel**) | `Polis-Mac-Intel.dmg` |
+| Linux | `Polis-Linux.AppImage` |
+
+Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
+
+- **Windows** : cliquez « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** : glissez Polis dans Applications et ouvrez-le. Après le refus, allez dans Réglages Système, « Confidentialité et sécurité », puis cliquez « Ouvrir quand même ».
+- **Linux** : rendez le fichier exécutable, puis ouvrez-le.
+
+### Limites sur Mac et Linux
+
+- **La version pour Mac Intel n’a pas encore été essayée sur un vrai Mac Intel** : elle s’est ouverte avec la carte en test automatique, sur un Mac à puce Apple. Si elle ne marche pas chez vous, dites-le nous.
+- La clé Cesium, celles de l’assistant et celles des fonds de carte ne sont pas enregistrées : il faut les redonner à chaque ouverture.
+- Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
+- Les autres versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.
 
 ## 0.5.0
 
