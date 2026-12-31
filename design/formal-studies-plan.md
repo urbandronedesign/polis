@@ -1,0 +1,101 @@
+# Formal studies: plan
+
+*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Nothing is built yet.
+Reviewed against the code and from the point of view of a studio teacher by an independent reviewer; the corrections are in.*
+
+**Goal.** Before one volume is developed, a student tries several forms on the same site, keeps each one, sets them side by side, and says which one is kept and why.
+
+## 1. Today, and what is missing
+
+| Already there | Missing |
+|---|---|
+| Two variants, A and B, saved with the project | A third, a fourth… |
+| « Comparer »: both in one view, same camera, same hour, with a table of differences | Seeing all of them at a glance |
+| Name of a variant | The idea behind it, what the teacher said, the reason for the choice |
+| One is shown, the other is kept | One is *chosen*, and the dossier says so |
+| Sun and earth figures for the variant shown, forgotten when the workshop closes | The same figures for all, kept |
+
+## 2. The experience
+
+**A new step, « Études »**, in « Projet »: Brief → **Études** → Volume. The site analysis stays first.
+
+- **Études** is for many quick forms. **Volume** is for developing the one that was kept. Same model, same tools, same 3D view: « Études » is another face of the open workshop, so going from one to the other closes nothing.
+- Nobody is forced through it: « Volume » opens directly, with its drawing.
+
+```
+┌ Études ──── [Plan masse | Coupe | Piéton] ── [+ Nouvelle] [Comparer (2)] ┐
+│ ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                          │
+│ │ picture │ │ picture │ │ picture │ │ picture │   same framing, scale,   │
+│ │ 1 Barre │ │ 2 Cour  │ │ 3 Plots │ │ 4 Tour  │   day and hour for all   │
+│ │ R+4     │ │ R+3     │ │ R+5     │ │ R+9     │                          │
+│ │ 1 240 m²│ │ 1 310 m²│ │ 1 180 m²│ │ 1 250 m²│                          │
+│ │         │ │★ retenue│ │ de 1    │ │         │                          │
+│ └─────────┘ └─────────┘ └─────────┘ └─────────┘                          │
+├──────────────────────────────────────────────────────────────────────────┤
+│ 2 · Cour    Idée : « Un îlot ouvert au sud, calme sur la rue »            │
+│             Critique : « Le passage sur rue est trop étroit »             │
+│ [Ouvrir] [Dupliquer] [Retenir…] [Supprimer]                               │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Three pictures for each proposal,** because a form is judged by what it does to the street, the neighbours and the ground: **plan masse** (north up, neighbours, cast shadows),
+  **section** on the one cut line of the site, and **pedestrian view** from a point chosen once for the site. One switch changes all the cards together.
+- **« Nouvelle »** starts from an empty site or from a copy. **« de 1 »** on a card says what it was copied from.
+- **Every change is saved in the open proposal.** « Dupliquer » before a new direction keeps the old one.
+- **Pictures come from Polis's own view**, never from Google's: their terms forbid copying it.
+- **Up to 12 proposals**, less if they are very detailed: Polis checks the size before adding one, and says so.
+
+### Comparing
+- The wall compares many. Live 3D compares two, as today.
+- The table shows all of them: height, footprint, **ground left open**, floors, earth moved, sun on the ground.
+- **« Calculer pour toutes »** works out sun and earth for every proposal, for the same day. The result is kept with its day. A drawing changed since says « à recalculer ».
+- **Beside the brief:** « planchers bruts dessinés » next to « surface de plancher demandée ». They are not the same measure: no difference is worked out, and no tick is given.
+- **Beside the PLU:** a confirmed rule shows its quote, article and link next to the figure. Polis never says that a proposal complies.
+
+### Choosing
+- **Polis gives facts, people choose.** No score, and no « meilleure proposition » worked out by the software.
+- The students write up to six criteria of their own. For each one, a proposal gets **« atout », « réserve » or nothing**, with a few words. Never counted, never sorted.
+- **« Retenir »** asks three short questions: why this one, what it does less well, what to take from another.
+- **« Volume » gets a copy**, called « issu de 2 · Cour ». The study stays as it was judged. Choosing again never replaces that drawing without asking, and the earlier one is kept.
+- The document gets a part « Études formelles »: all the proposals, the discarded ones too, in the order they came from each other, with criteria, critique, choice and reasons.
+
+## 3. Under the hood
+
+- **One system, not two.** Proposals replace variants A and B; an existing project opens with its two variants as proposals 1 and 2. The one that was shown becomes the drawing of « Volume » too.
+- **« Volume » holds one drawing outside the wall.** A project that never uses « Études » does not change.
+- **What must be opened up,** because it is written for exactly two today: the saved variants, the pair of tree lists, the finished level of each, the ground kept for the comparison, « Annuler », and the assistant's skill for comparing.
+- **« Annuler »** keeps one history for the open proposal; opening another starts a new one. A deleted proposal goes to a « Corbeille » in the project until it is emptied.
+- **Files.** A project that uses « Études » (a third proposal, an idea, a mark, a choice) is written with a newer version: an older Polis asks for an update instead of losing them silently.
+- **Size.** One total for all proposals, checked when one is added. Pictures are kept beside the project text, taken when a proposal is left or chosen, never needed to open a file.
+- Buildings taken away, rules, soil and imported models stay common to the site. The card says so where a model is shown.
+- **The assistant** can read the list and the figures of all the proposals. It neither chooses nor ranks.
+
+## 4. Steps
+
+| Step | What you can do at the end | Size | By |
+|---|---|---|---|
+| **1a. Files** | Old projects open with nothing lost; several proposals are saved and read | M | Opus, then review |
+| **1b. In the workshop** | A list of proposals in the place of « Variantes »; undo, trees, levels and ground right for each; the assistant follows | L | Opus, then review |
+| **2. « Études »** | The step, the wall with its three pictures, copy, idea and critique | L | builder, then review by an architect |
+| **3. Compare** | « Calculer pour toutes », the table for all, brief and confirmed rules beside it | L | Opus |
+| **4. Choose** | Criteria, « Retenir », copy to « Volume », part of the document | L | builder |
+| **5. Table and guide** | Checked with two people face to face; guide FR/EN | S | builder |
+
+**A stop after step 2:** two groups of students use it. If they never go back to the wall, it belongs inside « Volume ».
+
+**Left for later:** ready-made types (bar, courtyard, tower): they invite picking instead of designing. Four live 3D views at once.
+
+## 5. Risks
+
+| Risk | Answer |
+|---|---|
+| Old projects lose a variant | Read, converted and compared with the original before anything is written; tested on real files |
+| The student no longer knows which one is open | Its number and name stay in the bar, in « Études » and in « Volume » |
+| Old figures beside a changed drawing | « à recalculer » as soon as the drawing changes |
+| A long wait for sun on 12 proposals | One after the other, with progress, and it can be stopped |
+
+## 6. Decided by the user, 31 December 2026
+
+1. « Études » is **a step of its own**, between Brief and Volume.
+2. « Volume » gets **a copy** of the chosen proposal.
+3. Marks are **in words** (« atout », « réserve »), with no total.
