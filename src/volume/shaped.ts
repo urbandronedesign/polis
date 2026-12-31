@@ -183,6 +183,34 @@ export const standsOn = (s: Solid, o: Block, faces = s.f.map((_, i) => i)): bool
   return z !== null && Math.abs(z - o.from) < 0.02 && overlapArea(s.f[k].map((r) => r.map((i): Pt => [s.v[i][0], s.v[i][1]])), rings(o)) > 0.05;
 });
 
+/**
+ * A piece cut out of a volume, as a volume: its own foot, its own outline, and the storeys it really holds. A volume
+ * has one at least: an attic cut off on its own then counts. Null for a piece too thin to have a footprint.
+ */
+export function pieceOf(b: Block, s: Solid, id: number): Block | null {
+  const zs = s.f.flat(2).map((i) => s.v[i][2]);
+  const low = Math.min(...zs);
+  const up = low > b.from + 0.02;
+  const { roof: _roof, ground: _ground, fixed: _fixed, air: _air, shape: _shape, ...rest } = b;
+  const from = up ? Math.round(low * 1000) / 1000 : b.from;
+  const was = Math.max(1, b.levels - Math.floor((from - b.from + 0.01) / b.floorH));
+  const most = Math.max(1, Math.min(was, Math.ceil((Math.max(...zs) - from) / b.floorH - 1e-6)));
+  const next: Block = { ...rest, ...(!up && b.ground ? { ground: b.ground } : {}), ...(!up && b.fixed ? { fixed: b.fixed } : {}), ...(!up && b.air ? { air: b.air } : {}), id, from, levels: most };
+  const seen = groundOf(withShape(next, s)).map((r) => r.map(([x, y]): Pt => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]));
+  if (!seen.length) return null;
+  const outline = seen.reduce((m, r) => (signedArea(r) > signedArea(m) ? r : m), seen[0]);
+  const own = { ...next, outline, holes: seen.filter((r) => signedArea(r) < 0 && inRing(outline, r[0])) };
+  const kept = { ...own, levels: storeysIn(own, s, { lowered: true }) };
+  // Whole storeys with upright walls: a simple volume says as much, and more can be done with it.
+  const high = kept.levels * kept.floorH;
+  const plain = Math.abs(Math.max(...zs) - from - high) < 1e-3 && Math.abs(low - from) < 1e-3 && zs.every((z) => Math.min(Math.abs(z - low), Math.abs(z - from - high)) < 1e-3);
+  return plain && Math.abs(volumeOf(s) - areaOf(rings(own)) * high) < 0.01 + 0.001 * high * rings(own).flat().reduce((n, p, i, l) => n + Math.hypot(p[0] - l[(i + 1) % l.length][0], p[1] - l[(i + 1) % l.length][1]), 0) ? kept : withShape(kept, s);
+}
+const inRing = (o: Pt[], [x, y]: Pt) => o.reduce((odd, a, i) => { const c = o[(i + 1) % o.length]; return (a[1] > y) !== (c[1] > y) && x < ((c[0] - a[0]) * (y - a[1])) / (c[1] - a[1]) + a[0] ? !odd : odd; }, false);
+
+/** The floors counted, one upon the other (m²). */
+export const floorArea = (b: Block): number => Array.from({ length: b.levels }, (_, k) => areaOf(floorRings(b, k))).reduce((x, y) => x + y, 0);
+
 /** Everything built between two heights, seen from above: a wall that leans out over a limit does not slip through. */
 export function slabRings(b: Block, z0: number, z1: number): Pt[][] {
   const s = shapeOf(b);

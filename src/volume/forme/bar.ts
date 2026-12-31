@@ -20,6 +20,7 @@ const ICON = {
   bevel: 'M4 17V9l5-5h8M4 4v1M4 4h1',
   link: 'M5 15L15 5',
   weld: 'M3 10h5M12 10h5M6 7l3 3-3 3M14 7l-3 3 3 3',
+  slide: 'M3 16h14M10 16V5M7 8l3-3 3 3',
   remove: 'M5 5l10 10M15 5L5 15',
   cut: 'M4 5h12v10H4zM10 3v14',
   loop: 'M4 6l6-3 6 3-6 3zM4 6v8l6 3 6-3V6',
@@ -59,7 +60,7 @@ export function formBar(form: FormSession) {
   });
   const turn = button('Tourner', 'R', icon(ICON.turn), () => form.setOp('turn'));
   const scale = button('Échelle', 'S', icon(ICON.scale), () => form.setOp('scale'));
-  const cut = button('Couper', 'Ctrl+R', icon(ICON.cut), () => form.setCutting(!form.state().cutting));
+  const cut = button('Couper', 'Ctrl+R', icon(ICON.cut), () => form.setCutting(form.state().cutting === 'loop' ? null : 'loop'));
   const extrude = button('Extruder', 'E', icon(ICON.extrude), () => form.setOp('extrude'));
   const inset = button('Décaler', 'I', icon(ICON.inset), () => form.setOp('inset'));
   const bevel = button('Chanfrein', 'Ctrl+B', icon(ICON.bevel), () => form.setOp('bevel'));
@@ -91,7 +92,7 @@ export function formBar(form: FormSession) {
   const unit = el('span', { class: 'muted' }, '');
   const ASK: Record<Op, [string, string, string, string]> = {
     move: ['Déplacer de', 'm', '1,50', 'Z, vers le haut'], turn: ['Tourner de', '°', '15', 'Z, à plat'], scale: ['Multiplier par', '×', '1,20', 'Z, en hauteur'],
-    extrude: ['Extruder de', 'm', '3,00', ''], inset: ['Décaler de', 'm', '0,50', ''], bevel: ['Chanfrein de', 'm', '1,00', ''],
+    slide: ['Glisser de', 'm', '1,00', ''], extrude: ['Extruder de', 'm', '3,00', ''], inset: ['Décaler de', 'm', '0,50', ''], bevel: ['Chanfrein de', 'm', '1,00', ''],
   };
   let tool: Op | null = null;
   const field = el('input', { class: 'inp mono', id: 'fm-by', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '1,50', 'data-pad': '+ −' });
@@ -99,8 +100,8 @@ export function formBar(form: FormSession) {
   const go = el('button', { class: 'btn primary', type: 'submit' }, 'Appliquer');
   const typed = el('form', { class: 'fm-form', onsubmit: (e: Event) => {
     e.preventDefault();
-    const n = readNumber(field.value, { move: 'm', turn: '°', scale: null, extrude: 'm', inset: 'm', bevel: 'm' }[tool ?? 'move'] as 'm' | '°' | null);
-    wrong.textContent = n ? form.exact((way.value || null) as Axis | null, n.v) ?? '' : `Nombre incompris. Exemple : ${{ move: '1,5 ou −0,30', turn: '15 ou −7,5', scale: '1,2 ou 0,5', extrude: '3 ou −1,5', inset: '0,5', bevel: '1' }[tool ?? 'move']}.`;
+    const n = readNumber(field.value, { move: 'm', turn: '°', scale: null, slide: 'm', extrude: 'm', inset: 'm', bevel: 'm' }[tool ?? 'move'] as 'm' | '°' | null);
+    wrong.textContent = n ? form.exact((way.value || null) as Axis | null, n.v) ?? '' : `Nombre incompris. Exemple : ${{ move: '1,5 ou −0,30', turn: '15 ou −7,5', scale: '1,2 ou 0,5', slide: '1', extrude: '3 ou −1,5', inset: '0,5', bevel: '1' }[tool ?? 'move']}.`;
   } }, ask, field, unit, way, go);
   /** Where the middle of what is picked stands; each can be typed. */
   const places = ([['Est', 'Mètres vers l’est, depuis l’origine du dessin'], ['Nord', 'Mètres vers le nord, depuis l’origine du dessin'], ['Hauteur', 'Mètres au-dessus du ±0,00']] as const).map(([label, title], i) => {
@@ -144,12 +145,24 @@ export function formBar(form: FormSession) {
   lastBy.addEventListener('keydown', (e) => { if (e.key === 'Enter') redo(); });
   const lastRow = el('div', { class: 'fm-last', role: 'group', 'aria-label': 'Dernière action' }, el('p', { class: 'eyebrow' }, 'Dernière action'), lastAsk, lastBy, lastUnit);
   const dot = el('button', { class: 'btn', type: 'button', title: 'Ajoute un sommet au milieu de l’arête choisie', onclick: () => form.point() }, 'Point sur l’arête');
+  const slip = el('button', { class: 'btn', type: 'button', onclick: () => form.setOp(form.state().op === 'slide' ? 'move' : 'slide') }, 'Glisser');
+  const other = el('button', { class: 'btn', type: 'button', title: 'Glisser le long de l’arête suivante (−)', onclick: () => form.turnRail() }, 'Autre sens');
+  const blade = el('button', { class: 'btn', type: 'button', title: 'Couteau (K) : une ligne tracée sur les faces, d’une arête à l’autre, ou refermée', onclick: () => form.setCutting(form.state().cutting === 'knife' ? null : 'knife') }, 'Couteau');
+  const saw = el('button', { class: 'btn', type: 'button', title: 'Coupe tout le volume, droit ou de niveau. Avec trois sommets choisis : par ces trois points', onclick: () => form.setCutting(form.state().cutting === 'plane' ? null : 'plane') }, 'Couper par un plan');
+  const split = el('button', { class: 'btn', type: 'button', onclick: () => form.split() }, 'Séparer');
+  /** Which way the plane stands. */
+  const sides = ([['x', 'En travers', 'Debout, en travers du volume (X)'], ['y', 'En long', 'Debout, le long du volume (Y)'], ['z', 'De niveau', 'À plat (Z)']] as const).map(([w, label, title]) => ({ w, b: el('button', { type: 'button', title, onclick: () => form.setAcross(w) }, label) }));
+  const plan = el('div', { class: 'seg-group fm-plan', role: 'group', 'aria-label': 'Sens du plan de coupe' }, ...sides.map((x) => x.b));
+  /** Of a bevel: the one in hand, or the last one made. */
+  const [less, plus] = ([['−', 'Une facette de moins (↓)', -1], ['+', 'Une facette de plus (↑)', 1]] as const).map(([t, title, d]) => el('button', { class: 'btn', type: 'button', title, 'aria-label': title, onclick: () => { wrong.textContent = form.setCuts(form.state().cuts + d) ?? ''; } }, t));
+  const count = el('output', { class: 'mono', 'aria-live': 'polite' }, '1');
+  const strips = el('div', { class: 'fm-cuts', role: 'group', 'aria-label': 'Facettes du chanfrein' }, el('span', {}, 'Facettes'), less, count, plus);
   const more = el('button', { class: 'btn', type: 'button', title: 'Cet étage a toute sa hauteur sur la moitié du plan au moins : le compter dans les surfaces', onclick: () => form.count() }, 'Compter un étage de plus');
   const flat = el('button', { class: 'btn', type: 'button', title: 'Met tout ce qui est choisi à une même hauteur : la moyenne', onclick: () => form.flatten() }, 'Mettre de niveau');
   const fold = el('button', { class: 'btn', type: 'button', title: 'Plie la face selon son autre diagonale', onclick: () => form.otherFold() }, 'Changer le pli');
   const simplify = el('button', { class: 'btn', type: 'button', title: 'Reprend les étages droits. « Annuler » rend la forme.', onclick: () => form.plain() }, 'Revenir au volume simple');
   const note = el('p', { class: 'srcline' }, 'Enregistrée avec le projet. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté. Le vent et l’eau la voient comme un bloc droit ; le terrain suit le contour simple.');
-  const panel = el('section', { class: 'fm-panel', hidden: true }, el('p', { class: 'eyebrow' }, 'Forme · essai'), facts, lastRow, picks, place, typed, wrong, el('div', { class: 'fm-acts' }, flat, dot, fold, more), whole,
+  const panel = el('section', { class: 'fm-panel', hidden: true }, el('p', { class: 'eyebrow' }, 'Forme · essai'), facts, lastRow, picks, place, typed, strips, wrong, plan, el('div', { class: 'fm-acts' }, slip, other, blade, saw, split, flat, dot, fold, more), whole,
     simplify, note);
 
   /** A tool that cannot serve now says why, under the pointer and when it is pressed: fingers have no pointer. */
@@ -173,14 +186,25 @@ export function formBar(form: FormSession) {
     const s = form.state();
     for (const { k, b } of kinds) { b.classList.toggle('on', s.kind === k); b.setAttribute('aria-pressed', String(s.kind === k)); }
     cut.disabled = box.disabled = s.moving;
-    press(cut, s.cutting);
+    press(cut, s.cutting === 'loop');
+    press(blade, s.cutting === 'knife');
+    press(saw, s.cutting === 'plane');
+    blade.disabled = saw.disabled = s.moving;
+    press(slip, s.op === 'slide' && !s.cutting && !s.boxing);
+    other.hidden = s.op !== 'slide' || s.ways < 2 || !!s.cutting;
+    plan.hidden = s.cutting !== 'plane';
+    for (const { w, b } of sides) press(b, s.across === w);
+    strips.hidden = !(s.op === 'bevel' || s.round) || !!s.cutting;
+    count.textContent = String(s.cuts);
+    less.disabled = s.cuts < 2;
+    plus.disabled = s.cuts > 7;
     for (const [o, b] of [['move', move], ['turn', turn], ['scale', scale], ['extrude', extrude], ['inset', inset], ['bevel', bevel]] as const) press(b, s.op === o && !s.cutting && !s.boxing);
     if (s.op !== tool) {
       tool = s.op;
       [ask.textContent, unit.textContent, field.placeholder, up.textContent] = ASK[s.op];
       every.hidden = every.disabled = s.op !== 'scale';
       way.value = s.op === 'scale' ? '' : 'z';
-      way.hidden = ['extrude', 'inset', 'bevel'].includes(s.op);
+      way.hidden = ['extrude', 'inset', 'bevel', 'slide'].includes(s.op);
       field.value = wrong.textContent = '';
     }
     show();
@@ -198,6 +222,8 @@ export function formBar(form: FormSession) {
     off(link, 'Relier deux sommets (J)', s.kind === 'vertex' && s.count === 2 ? null : 'Choisissez deux sommets d’une même face (1).', s.moving);
     off(weld, 'Fusionner sur le dernier sommet choisi, cerclé (M)', s.kind === 'vertex' && s.count > 1 ? null : 'Choisissez au moins deux sommets (1).', s.moving);
     off(remove, 'Supprimer (Suppr ou X)', s.count ? null : NONE, s.moving);
+    off(slip, 'Glisser le long des arêtes voisines (G deux fois)', s.needs.slide, s.moving);
+    off(split, 'Chaque morceau devient un volume (P)', s.kind !== 'vertex' && s.count ? null : 'Choisissez le tour d’une coupe (2), ou les faces d’un côté (3).', s.moving);
     dot.hidden = s.kind !== 'edge';
     off(dot, 'Ajoute un sommet au milieu de l’arête choisie', s.count === 1 ? null : 'Choisissez une seule arête.', s.moving);
     more.hidden = !s.room;

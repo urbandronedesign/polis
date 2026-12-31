@@ -3,6 +3,8 @@
 ## À venir
 
 - **« Forme » construit** : « Extruder » (`E`), « Décaler » (`I`), « Chanfrein » (`Ctrl + B`), « Relier » (`J`), « Fusionner » (`M`), « Supprimer » (`X`) et « Point sur l’arête ».
+- **« Forme » affine** : « Glisser » (`G` deux fois) le long des arêtes, « Chanfrein » sur plusieurs arêtes et en plusieurs « Facettes » pour arrondir, « Couteau » (`K`) pour tracer une ligne ou une fenêtre sur une face.
+- **« Couper par un plan » et « Séparer »** (`P`) : un volume devient deux volumes ou plus, chacun avec ses étages.
 - **« Dernière action »** : la valeur du dernier geste reste dans le panneau, et se corrige sans recommencer.
 - Un toit plat tiré avec « Extruder » ajoute des étages entiers. « Compter un étage de plus » compte celui qui tient sous un toit monté autrement.
 - **« Forme » tourne, étire et met de niveau** : « Tourner » (`R`) avec des anneaux, « Échelle » (`S`) avec des carrés, « Mettre de niveau », et la place exacte de ce qui est choisi (« Est », « Nord », « Hauteur »).

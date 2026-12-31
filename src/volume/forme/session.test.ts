@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Block } from '../blocks';
+import { areaOf, refusal, type Block } from '../blocks';
 import { createModel, type Project } from '../model';
 import type { Stage3D } from '../scene3d';
+import { pieceOf, shapeOf, standsOn } from '../shaped';
+import { bisect, separate } from './refine';
 import type { createForm as Create } from './session';
-import { edgeKey, normalOf, type P3 } from './solid';
+import { edgeKey, normalOf, solidOf, type P3 } from './solid';
 
 /** As much of a page as the mode asks for: it draws nothing, and keeps nothing. */
 class Fake {
@@ -153,5 +155,97 @@ describe('« Dernière action »', () => {
     expect(t.form.again(6)).toMatch(/tenu/);
     drop();
     expect(t.undone()).toBe(1);
+  });
+});
+
+const ok = <T>(x: T | string): T => { if (typeof x === 'string') throw new Error(x); return x; };
+const ringAt = (s: Parameters<typeof bisect>[0], z: number) => { const c = ok(bisect(s, [0, 0, z], [0, 0, 1])); return [c.solid, 'edge', c.keys] as const; };
+
+describe('refining, by keys and buttons', () => {
+  it('slides with G G, the other way with « − », and again with another value', () => {
+    const t = open(box());
+    t.pick('edge', edgeKey(t.at([0, 0, 9]), t.at([18, 0, 9])));
+    t.press('g g 2 Enter');
+    expect(t.block().shape!.v.filter((p) => p[1] === 2 || Math.abs(p[2] - 7) < 1e-6)).toHaveLength(2);
+    expect(t.form.again(3)).toBeNull();
+    expect(t.form.again(0)).toMatch(/plus grande que 0/);
+    expect(t.undone()).toBe(1);
+    t.form.enter();
+    t.pick('edge', edgeKey(t.at([0, 0, 9]), t.at([18, 0, 9])));
+    t.press('g g 2 - Enter');
+    expect(t.form.state().last?.value).toBe(2);
+    t.press('3');
+    expect(t.form.state().op).toBe('move');
+  });
+  it('bevels several edges, and changes the number of facets after', () => {
+    const t = open(box());
+    t.pick('face', t.top());
+    t.press('2');
+    expect(t.form.state().picked).toHaveLength(4);
+    t.form.begin('bevel');
+    t.press('1 ArrowUp ArrowUp Enter');
+    expect([t.form.state().last?.cuts, t.block().shape!.f.length]).toEqual([3, 18]);
+    expect(t.form.setCuts(2)).toBeNull();
+    expect(t.block().shape!.f.length).toBe(14);
+    expect(t.form.again(0.5)).toBeNull();
+    expect([t.block().shape!.f.length, t.undone()]).toEqual([14, 1]);
+    // with something else picked, the number is for the next one
+    t.form.enter();
+    t.pick('edge', edgeKey(t.at([0, 0, 0]), t.at([0, 0, 9])));
+    t.form.setCuts(3);
+    t.form.begin('bevel');
+    t.press('1 Enter');
+    const made = t.block().shape!.f.length;
+    t.pick('edge', edgeKey(t.at([18, 12, 0]), t.at([18, 12, 9])));
+    expect(t.form.setCuts(4)).toBeNull();
+    expect([t.block().shape!.f.length, t.form.state().cuts, t.form.state().picked.length]).toEqual([made, 4, 1]);
+  });
+  it('separates along a level cut: two volumes, what stood on the roof still stands', () => {
+    const t = open(box(), on(9));
+    t.pick('edge', edgeKey(t.at([0, 0, 0]), t.at([0, 0, 9])));
+    t.press('p');
+    expect(t.said()).toMatch(/ne font pas le tour/);
+    // cut level at 6 m by a plane through three corners made there
+    for (const p of [[0, 0], [18, 0], [18, 12]] as const) { t.pick('edge', edgeKey(t.at([...p, 0]), t.at([...p, 9]))); t.form.point(); expect(t.form.again(6)).toBeNull(); }
+    // all three, by « Même hauteur »
+    t.pick('vertex', String(t.at([0, 0, 6])));
+    t.form.level();
+    expect(t.form.state().picked).toHaveLength(3);
+    t.form.setCutting('plane');
+    expect(t.said()).toMatch(/trois sommets/);
+    t.press('p');
+    expect(t.said()).toMatch(/^2 volumes/);
+    expect(t.model.project.blocks.map((b) => [b.id, b.from, b.levels])).toEqual([[1, 0, 2], [2, 9, 1], [3, 6, 1]]);
+    expect(t.said()).not.toMatch(/ne touche plus/);
+    t.press('Escape');
+    t.model.undo();
+    expect(t.model.project.blocks).toHaveLength(2);
+  });
+  it('makes simple volumes of a turned building, and refuses a sliver in words', () => {
+    for (let a = 1; a < 90; a += 8) {
+      const [c, d] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+      const b = box({ outline: [[0, 0], [18, 0], [18, 12], [0, 12]].map(([x, y]) => [Math.round((x * c - y * d) * 1000) / 1000, Math.round((x * d + y * c) * 1000) / 1000] as [number, number]) });
+      const cut = ok(bisect(solidOf(b), [9 * c, 9 * d, 0], [c, d, 0]));
+      expect(ok(separate(cut.solid, 'edge', cut.keys)).map((p) => pieceOf(b, p, 1)!.shape)).toEqual([undefined, undefined]);
+    }
+    const thin = ok(bisect(solidOf(box()), [0.02, 0, 0], [1, 0, 0]));
+    expect(ok(separate(thin.solid, 'edge', thin.keys)).map((p) => pieceOf(box(), p, 1) === null)).toEqual([false, true]);
+  });
+  it('gives each piece its storeys, its foot and its outline', () => {
+    const t = open(box({ ground: true }), on(9));
+    const b = t.block();
+    const s = solidOf(b);
+    const cut = bisect(s, [0, 0, 6], [0, 0, 1]);
+    if (typeof cut === 'string') throw new Error(cut);
+    const parts = separate(cut.solid, 'edge', cut.keys);
+    if (typeof parts === 'string') throw new Error(parts);
+    const [low, high] = [pieceOf(b, parts[0], 1)!, pieceOf(b, parts[1], 3)!];
+    expect([low.from, low.levels, low.ground, high.from, high.levels, high.ground]).toEqual([0, 2, true, 6, 1, undefined]);
+    expect([low, high].map((x) => Math.round(areaOf(x)))).toEqual([216, 216]);
+    // whole storeys, upright walls: simple volumes again
+    expect([low.shape, high.shape]).toEqual([undefined, undefined]);
+    const [, half] = ok(separate(...ringAt(s, 7)));
+    expect(standsOn(shapeOf(pieceOf(b, half, 3)!)!, t.block(2))).toBe(true);
+    expect(refusal([low, high, t.block(2)], [b, t.block(2)])).toBeNull();
   });
 });

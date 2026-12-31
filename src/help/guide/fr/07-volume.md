@@ -84,7 +84,11 @@ Un toit en pente ne compte pas les combles dans la somme des planchers, et le ve
 | « Extruder » | `E` | Tire une face, ou la creuse avec une valeur négative. Un toit plat s’accroche aux étages entiers |
 | « Décaler » | `I` | Dessine une face plus petite dans la face choisie |
 | « Couper » | `Ctrl + R` | Ajoute des arêtes tout autour du volume |
-| « Chanfrein » | `Ctrl + B` | Remplace une arête par une bande plate |
+| « Chanfrein » | `Ctrl + B` | Remplace une ou plusieurs arêtes par une bande plate. « Facettes » (`↑`, `↓`) en met plusieurs : l’angle devient presque rond |
+| « Glisser » | `G` `G` | Fait glisser un sommet ou une arête le long des arêtes voisines, sans déformer les façades. `−` ou « Autre sens » change de côté |
+| « Couteau » | `K` | Trace une ligne sur les faces, d’une arête à l’autre. Refermée sur son premier point, elle dessine une fenêtre |
+| « Couper par un plan » | bouton | Coupe tout le volume, « En travers » (`X`), « En long » (`Y`) ou « De niveau » (`Z`) |
+| « Séparer » | `P` | Après une coupe, chaque morceau devient un volume, avec au moins un étage : des combles coupés seuls comptent alors dans les planchers |
 | « Relier » | `J` | Trace une arête entre deux sommets d’une même face |
 | « Fusionner » | `M` | Réunit les sommets sur le dernier choisi, cerclé |
 | « Supprimer » | `X` ou `Suppr` | Enlève des sommets ou des arêtes ; les faces voisines se referment. Plusieurs faces voisines deviennent une seule |
@@ -100,10 +104,14 @@ Dans le panneau de droite :
 - « Point sur l’arête » ajoute un sommet au milieu d’une arête. « Dernière action » donne ensuite sa distance depuis le bout marqué « 0 ».
 - « Compter un étage de plus » apparaît quand un étage qui n’est pas compté a toute sa hauteur sur la moitié du plan au moins.
 
-Un volume posé sur un toit plat le suit. S’il ne peut plus y rester posé, Polis le dit.
 - « Est », « Nord » et « Hauteur » donnent la place du milieu de ce qui est choisi. Tapez une valeur pour l’y mettre.
 - « Mettre de niveau » met tout ce qui est choisi à une même hauteur, la moyenne.
 - « Changer le pli » plie une face à quatre coins selon son autre diagonale. Polis ajoute un pli quand une face ne peut plus rester plate, et l’enlève quand elle l’est de nouveau.
+- « Glisser », « Couteau », « Couper par un plan » et « Séparer » sont dans ce panneau, pas dans la ligne d’outils.
+
+Un volume posé sur un toit plat le suit. S’il ne peut plus y rester posé, Polis le dit.
+
+Pour un plan penché, choisissez d’abord trois sommets : « Couper par un plan » passe par les trois.
 
 « ‹ Volumes », `Tab` ou `Échap` ramène aux volumes. Exemples :
 
@@ -112,6 +120,9 @@ Un volume posé sur un toit plat le suit. S’il ne peut plus y rester posé, Po
 - **Un toit à une pente** : choisissez l’arête du haut d’un côté, puis montez-la.
 - **Une terrasse creusée** : « Décaler » le toit de `1`, puis « Extruder » de `-1`.
 - **Un angle coupé** : choisissez l’arête verticale du coin, puis « Chanfrein ».
+- **Un angle arrondi** : le même chanfrein, avec 6 « Facettes ».
+- **Une fenêtre en creux** : « Couteau », quatre points sur la façade, puis le premier. Choisissez sa face (`3`), puis « Extruder » de `-0,3`.
+- **Un bâtiment en deux volumes** : « Couper par un plan », cliquez, puis « Séparer ».
 
 Un volume à toit en pente s’ouvre avec son faîtage et ses pentes. Au premier changement, le toit devient une partie de la forme : ses réglages de pente ne s’appliquent plus.
 

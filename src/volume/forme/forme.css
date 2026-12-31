@@ -43,6 +43,11 @@
 .fm-picks { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-12); }
 .fm-picks .vw-tool { border-color: var(--hairline-2); }
 .fm-last { display: grid; grid-template-columns: 1fr 90px auto; align-items: center; gap: var(--sp-4) var(--sp-8); margin-bottom: var(--sp-12); padding: var(--sp-8); border: 1px solid var(--hairline-2); border-radius: var(--r-card); }
-.fm-last[hidden], .fm-form select[hidden] { display: none; }
+.fm-last[hidden], .fm-form select[hidden], .fm-plan[hidden], .fm-cuts[hidden], .fm-acts [hidden] { display: none; }
+.fm-cuts { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+.fm-cuts > span { flex: 1; }
+.fm-cuts output { min-width: 2ch; text-align: center; }
+.fm-plan { margin-top: var(--sp-8); }
+.fm-acts .btn.on { border-color: var(--accent); }
 .fm-last .eyebrow { grid-column: 1 / -1; margin: 0; }
 .fm-last .inp { min-width: 0; }

@@ -74,7 +74,11 @@ The sum of floors ignores attics. A volume on top flattens a pitched roof.
 | « Extruder » (extrude) | `E` | Pulls a face, or digs it with a negative value. A flat roof snaps to whole storeys |
 | « Décaler » (inset) | `I` | Draws a smaller face inside the picked face |
 | « Couper » (cut) | `Ctrl + R` | Adds edges all around the volume |
-| « Chanfrein » (bevel) | `Ctrl + B` | Replaces an edge with a flat strip |
+| « Chanfrein » (bevel) | `Ctrl + B` | Replaces one or several edges with a flat strip. « Facettes » (facets, `↑`, `↓`) makes several: the corner becomes almost round |
+| « Glisser » (slide) | `G` `G` | Slides a vertex or an edge along the edges beside it, without bending the façades. `−` or « Autre sens » (other way) changes side |
+| « Couteau » (knife) | `K` | Draws a line on the faces, from one edge to another. Closed on its first point, it draws a window |
+| « Couper par un plan » (cut by a plane) | button | Cuts the whole volume, « En travers » (across, `X`), « En long » (along, `Y`) or « De niveau » (level, `Z`) |
+| « Séparer » (separate) | `P` | After a cut, each piece becomes a volume with at least one storey: an attic cut off alone then counts in the floor area |
 | « Relier » (connect) | `J` | Draws an edge between two vertices of one face |
 | « Fusionner » (merge) | `M` | Joins the vertices onto the last one picked, ringed |
 | « Supprimer » (remove) | `X` or `Delete` | Removes vertices or edges; the neighbouring faces close up. Several touching faces become one |
@@ -90,10 +94,14 @@ In the panel on the right:
 - « Point sur l’arête » (point on the edge) adds a vertex in the middle of an edge. « Dernière action » then gives its distance from the end marked « 0 ».
 - « Compter un étage de plus » (count one more storey) appears when a storey that is not counted has its full height over at least half of the plan.
 
-A volume standing on a flat roof follows it. When it can no longer stand there, Polis says so.
 - « Est », « Nord » and « Hauteur » (east, north, height) give the place of the middle of what is picked. Type a value to put it there.
 - « Mettre de niveau » (level) puts all that is picked at one height, the mean.
 - « Changer le pli » (change the fold) folds a face with four corners along its other diagonal. Polis adds a fold when a face can no longer stay flat, and removes it once the face is flat again.
+- « Glisser », « Couteau », « Couper par un plan » and « Séparer » are in this panel, not in the line of tools.
+
+A volume standing on a flat roof follows it. When it can no longer stand there, Polis says so.
+
+For a leaning plane, pick three vertices first: « Couper par un plan » goes through all three.
 
 « ‹ Volumes », `Tab` or `Esc` goes back to the volumes. Examples:
 
@@ -102,6 +110,9 @@ A volume standing on a flat roof follows it. When it can no longer stand there, 
 - **A single-pitch roof**: pick the top edge on one side, then raise it.
 - **A sunken terrace**: « Décaler » the roof by `1`, then « Extruder » by `-1`.
 - **A cut corner**: pick the upright edge of the corner, then « Chanfrein ».
+- **A rounded corner**: the same bevel, with 6 « Facettes ».
+- **A recessed window**: « Couteau », four points on the façade, then the first one again. Pick its face (`3`), then « Extruder » by `-0,3`.
+- **One building as two volumes**: « Couper par un plan », click, then « Séparer ».
 
 A volume with a pitched roof opens with its ridge and slopes. At the first change, the roof becomes part of the shape: its slope settings no longer apply.
 

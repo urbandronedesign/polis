@@ -510,6 +510,30 @@ export function loopCut(s: Solid, key: string, t: number): Cut | string {
   const ring = ringFrom(s, got, `e${key}`);
   return ring.length < 3 ? 'La coupe ne fait pas le tour ici : essayez une autre arête.' : cutAt(s, got, ring);
 }
+/** The whole solid cut by a plane, every part of it that the plane meets. */
+export function planeCut(s: Solid, at: P3, n: P3): Cut | string {
+  const got = pieces(s, at, n);
+  if (!got.list.length) return 'Le plan ne coupe rien ici.';
+  const cut = cutAt(s, got, got.list);
+  if (typeof cut === 'string') return cut;
+  // Edges that lay in the plane already, with the solid on both sides of it, are part of the way round.
+  const { v, f } = cut.solid;
+  const side = new Map<string, number[]>();
+  for (const face of f) {
+    const fn = normalOf(v, face[0]);
+    for (const r of face) r.forEach((a, i) => {
+      const b = r[(i + 1) % r.length];
+      if ([a, b].some((k) => Math.abs(dot(sub(v[k], at), n)) > 1e-4)) return;
+      const key = edgeKey(a, b);
+      // A face that lies in the plane goes with the solid behind it: the inner corner of an L.
+      const into = dot(cross(fn, unit(sub(v[b], v[a]))), n);
+      side.set(key, [...side.get(key) ?? [], Math.abs(into) < 1e-6 ? -dot(fn, n) : into]);
+    });
+  }
+  const more = [...side].filter(([, [a, b]]) => a * b < -1e-12).map(([k]) => k);
+  return { ...cut, edges: [...new Set([...cut.edges, ...more])] };
+}
+export const planeLines = (s: Solid, at: P3, n: P3): [P3, P3][] => { const got = pieces(s, at, n); return got.list.map((p) => [got.place(p.a), got.place(p.b)]); };
 /** One face parted by a plane; its neighbours only get the new corners. */
 export function partFace(s: Solid, face: number, at: P3, n: P3): Cut | string {
   const got = pieces(s, at, n);

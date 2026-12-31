@@ -34,7 +34,7 @@ html { touch-action: pan-x pan-y; }
 :root [data-pressed]:not(:disabled, .gz *, .rv-cut *, .sc-handle, .sc-grip) { background-image: linear-gradient(rgb(128 120 100 / .22), rgb(128 120 100 / .22)); }
 
 /* At least 8 px between two targets: the glass shows the finger several millimetres beside where it is. */
-:root[data-input='touch'] :is(.rail, .rail-group, .baselayer, .dock-jump, .ml-head, .ml-veil, .ml-back, .cm-tabs, .cm-out, .vw-group, .vw-blocks, .vw-species, .sm-what, .sm-bar, .history-fade, .wr-chips, .gz-end, .gz-pad, .vw-tools > div, .vw-more-row, .chat-row, .chat-menu section > div, .dv-chips, .an-chips, .an-row, .fx-step, .fx-actions, .fx-chips, .pt-chips, .pt-tools, .doc-order li, .doc-why, .doc-styles, .doc-part-head, .dv, .dv-tools, .fd-chips, .fd-checks, .fd-list, .fx-small, .fx-key, .sv-side fieldset, .ss-links, .ss-tabs, .ss-out, .cf-sent, .cf-sent li, .vt-row, .vt-pair, .vt-key.one, .ex-actions, .fm-picks) { gap: var(--sp-8); }
+:root[data-input='touch'] :is(.rail, .rail-group, .baselayer, .dock-jump, .ml-head, .ml-veil, .ml-back, .cm-tabs, .cm-out, .vw-group, .vw-blocks, .vw-species, .sm-what, .sm-bar, .history-fade, .wr-chips, .gz-end, .gz-pad, .vw-tools > div, .vw-more-row, .chat-row, .chat-menu section > div, .dv-chips, .an-chips, .an-row, .fx-step, .fx-actions, .fx-chips, .pt-chips, .pt-tools, .doc-order li, .doc-why, .doc-styles, .doc-part-head, .dv, .dv-tools, .fd-chips, .fd-checks, .fd-list, .fx-small, .fx-key, .sv-side fieldset, .ss-links, .ss-tabs, .ss-out, .cf-sent, .cf-sent li, .vt-row, .vt-pair, .vt-key.one, .ex-actions, .fm-picks, .fm-cuts) { gap: var(--sp-8); }
 :root[data-input='touch'] details > summary { margin-block: var(--sp-4); }
 :root[data-input='touch'] .stage .maplibregl-ctrl-top-right { top: 56px; }
 :root[data-input='touch'] .maplibregl-ctrl-group { display: grid; gap: var(--sp-8); }
@@ -49,6 +49,8 @@ html { touch-action: pan-x pan-y; }
 :root[data-input='touch'] :is(.ml-facts, .ml-facts ul) { gap: var(--sp-8); }
 :root[data-input='touch'] .ml-all > .ml-themes { margin-top: var(--sp-8); }
 :root[data-input='touch'] .ml-item .ml-link { margin-block: var(--sp-8) var(--sp-4); }
+/* These rows wrap, and keep their own distance. */
+:root[data-input='touch'] .vw-panel :is(.fm-acts, .fm-cuts) :is(.btn, output) + .btn { margin-block: 0; }
 :root[data-input='touch'] .cm-field { min-height: 44px; }
 :root[data-input='touch'] .chat-pick { margin-block: var(--sp-8); min-height: 44px; }
 :root[data-input='touch'] .vw-panel :is(.vw-field, .vt-entry) { margin-block: var(--sp-8); }

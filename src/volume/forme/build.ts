@@ -8,12 +8,12 @@ import { area2, badFace, change, cross, dot, edgeKey, edgesOf, endsOf, holds, is
 
 export interface Built { solid: Solid; kind: 'vertex' | 'edge' | 'face'; /** What is picked next. */ keys: string[] }
 
-const along = (p: P3, d: P3, k: number): P3 => [p[0] + k * d[0], p[1] + k * d[1], p[2] + k * d[2]];
+export const along = (p: P3, d: P3, k: number): P3 => [p[0] + k * d[0], p[1] + k * d[1], p[2] + k * d[2]];
 const turned = (r: number[]) => r.map((a, i): [number, number] => [a, r[(i + 1) % r.length]]);
-const sidesOf = (f: Face) => f.flatMap(turned);
+export const sidesOf = (f: Face) => f.flatMap(turned);
 
 /** Sides put end to end, as rings; null when they do not close, or meet twice at a corner. */
-function rings(sides: [number, number][]): number[][] | null {
+export function rings(sides: [number, number][]): number[][] | null {
   const next = new Map<number, number>();
   for (const [a, b] of sides) { if (next.has(a)) return null; next.set(a, b); }
   const out: number[][] = [];
@@ -27,7 +27,7 @@ function rings(sides: [number, number][]): number[][] | null {
   return out;
 }
 /** Every face flat again: those that are not are folded. */
-function settle(s: Solid): Solid {
+export function settle(s: Solid): Solid {
   const folds = new Set(s.folds);
   const more: Face[] = [];
   const f = s.f.map((face) => {
@@ -42,7 +42,7 @@ function settle(s: Solid): Solid {
   return more.length ? { v: s.v, f: [...f, ...more], folds } : s;
 }
 /** Folds that still are edges. */
-const known = (s: Solid): Solid => { const all = edgesOf(s); return { ...s, folds: new Set([...s.folds].filter((k) => all.has(k))) }; };
+export const known = (s: Solid): Solid => { const all = edgesOf(s); return { ...s, folds: new Set([...s.folds].filter((k) => all.has(k))) }; };
 
 // --- pushing and pulling ---------------------------------------------------------
 
@@ -130,7 +130,7 @@ function slide(s: Solid, faces: number[], border: { a: number; b: number; o: num
 }
 
 /** Where a corner goes so that each of its faces moves by `by`; null when no place does. */
-function offset(ns: P3[], by: number): P3 | null {
+export function offset(ns: P3[], by: number): P3 | null {
   const l = ns.filter((n, i) => ns.findIndex((m) => dot(m, n) > 1 - 1e-7) === i);
   let d: P3 = l[0];
   if (l.length === 2) { const c = 1 + dot(l[0], l[1]); if (c < 0.1) return null; d = along([0, 0, 0], [l[0][0] + l[1][0], l[0][1] + l[1][1], l[0][2] + l[1][2]], 1 / c); }

@@ -1,6 +1,6 @@
 # Editing vertices, edges and faces: plan
 
-*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). Steps 3 and 4 are built on 31 December (see « Step 3 as built » and « Step 4 as built »), except that the switch stays until students have tried the mode. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
+*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). Steps 3, 4 and 5 are built on 31 December (see « Step 3 as built », « Step 4 as built » and « Step 5 as built »), except that the switch stays until students have tried the mode. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
 the code by an independent reviewer (Blender and solid geometry); their corrections are in.*
 
 **Goal.** A student who knows Blender edits a Polis volume by its vertices, edges and faces with the gestures they already have. A student who does not
@@ -182,6 +182,14 @@ their fold folds nothing; `turnFold`. `forme/start.ts`: a sloped roof opens with
 - What stands on a flat roof follows it. When it no longer stands on one, Polis says so.
 - « Dernière action » undoes the last step and does it again, so it stays one step to undo. It ends with any other change.
 - The tools for picking are all in the panel. Under 1400 px the line shows icons only, with their names under the pointer.
+
+**Step 5 as built** (31 December 2026). `forme/refine.ts` holds the operations, `pieceOf` (`shaped.ts`) makes a volume of a piece. Choices made on the way:
+- « Glisser » follows the hand: of all the edges it could follow, the one the hand goes along. Edges stay parallel, level ones stay level. It stops 1 cm before the next vertex.
+- « Chanfrein » takes several edges. Where two strips meet they are mitred; where three rounds meet, a small dome of triangles closes. « Facettes »: 1 to 8, along an arc.
+- « Couteau » cuts as soon as the line goes from an edge to an edge, and goes on from there: no key to end it. A line closed on its first point is a window. It passes from face to face by their edge.
+- « Couper par un plan »: across, along or level, or through three vertices picked before. It only adds edges.
+- « Séparer » works along what a cut leaves picked, or around picked faces. `P`, as in Blender. A piece with whole storeys and upright walls is a simple volume again; every piece has at least one storey, so an attic cut off alone now counts. When the sum of floors changes, Polis says so.
+- All five are in the panel, except « Chanfrein »: the line of tools is full.
 
 **Two stops to decide**
 - **After step 1:** if two students, one who knows Blender and one who does not, hesitate over the mode or the picking, it is corrected before the large work of step 2.
