@@ -1,6 +1,6 @@
 # Editing vertices, edges and faces: plan
 
-*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). Step 3 is built on 31 December (see « Step 3 as built »), except that the switch stays until students have tried the mode. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
+*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). Steps 3 and 4 are built on 31 December (see « Step 3 as built » and « Step 4 as built »), except that the switch stays until students have tried the mode. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
 the code by an independent reviewer (Blender and solid geometry); their corrections are in.*
 
 **Goal.** A student who knows Blender edits a Polis volume by its vertices, edges and faces with the gestures they already have. A student who does not
@@ -172,6 +172,16 @@ their fold folds nothing; `turnFold`. `forme/start.ts`: a sloped roof opens with
 - « Tourner » and « Échelle » change the handles (rings, squares); `R` and `S` start at once, as in Blender. Turning goes by 5°, by 1° with Maj, freely with Ctrl.
 - « Même niveau » is called « Mettre de niveau »: beside « Même hauteur », which picks, the two were too alike.
 - A scale is never negative: a mirror is a command of « Volumes ».
+
+**Step 4 as built** (31 December 2026). `forme/build.ts` holds the operations; each returns the new shape and what stays picked, or a reason in words. Choices made on the way:
+- « Extruder », « Décaler » and « Chanfrein » have one arrow each. Their key starts the gesture at once; their button shows the arrow.
+- A negative « Extruder » digs. A flat roof snaps to whole storeys, and the storeys follow it. A typed value is kept as typed.
+- « Fusionner » goes to the last vertex picked. A single face cannot be removed: several touching faces become one.
+- Pushed in, a face slides along its neighbours, whatever their angle. The bottom of a terrace that comes back to the top closes it. Walls that turn a corner each go by the whole distance.
+- A last storey under 1.80 m, once its flat roof is pushed down, is no longer counted. « Compter un étage de plus » asks for full height over half of the plan.
+- What stands on a flat roof follows it. When it no longer stands on one, Polis says so.
+- « Dernière action » undoes the last step and does it again, so it stays one step to undo. It ends with any other change.
+- The tools for picking are all in the panel. Under 1400 px the line shows icons only, with their names under the pointer.
 
 **Two stops to decide**
 - **After step 1:** if two students, one who knows Blender and one who does not, hesitate over the mode or the picking, it is corrected before the large work of step 2.

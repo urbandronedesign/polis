@@ -71,12 +71,26 @@ The sum of floors ignores attics. A volume on top flattens a pitched roof.
 | « Déplacer » (move) | `G` | Then `X`, `Y` or `Z` for the axis, a number, and `Enter`. Or pull an arrow |
 | « Tourner » (turn) | `R` | Then `X`, `Y` or `Z`, degrees, and `Enter`. Or pull a ring |
 | « Échelle » (scale) | `S` | Then a number (`2` doubles, `0,5` halves) and `Enter`. `X`, `Y` or `Z` for one direction only. Or pull a square |
+| « Extruder » (extrude) | `E` | Pulls a face, or digs it with a negative value. A flat roof snaps to whole storeys |
+| « Décaler » (inset) | `I` | Draws a smaller face inside the picked face |
 | « Couper » (cut) | `Ctrl + R` | Adds edges all around the volume |
+| « Chanfrein » (bevel) | `Ctrl + B` | Replaces an edge with a flat strip |
+| « Relier » (connect) | `J` | Draws an edge between two vertices of one face |
+| « Fusionner » (merge) | `M` | Joins the vertices onto the last one picked, ringed |
+| « Supprimer » (remove) | `X` or `Delete` | Removes vertices or edges; the neighbouring faces close up. Several touching faces become one |
 | « Boucle » (loop) | `Alt` + click | Picks the edges that go around |
 | « Cadre » (box) | `B` | Picks inside a rectangle |
 
+A greyed tool says what to pick first: point at it, or touch it.
+
 In the panel on the right:
 
+- « Dernière action » (last action) keeps the value of the last gesture. Change it: Polis does the gesture again with the new value. It stays empty after a gesture without a value, such as « Relier » or « Supprimer ».
+- « Plusieurs », « Cadre », « Boucle », « Même hauteur » and « À travers » (several, box, loop, same height, see through) help you pick.
+- « Point sur l’arête » (point on the edge) adds a vertex in the middle of an edge. « Dernière action » then gives its distance from the end marked « 0 ».
+- « Compter un étage de plus » (count one more storey) appears when a storey that is not counted has its full height over at least half of the plan.
+
+A volume standing on a flat roof follows it. When it can no longer stand there, Polis says so.
 - « Est », « Nord » and « Hauteur » (east, north, height) give the place of the middle of what is picked. Type a value to put it there.
 - « Mettre de niveau » (level) puts all that is picked at one height, the mean.
 - « Changer le pli » (change the fold) folds a face with four corners along its other diagonal. Polis adds a fold when a face can no longer stay flat, and removes it once the face is flat again.
@@ -86,6 +100,8 @@ In the panel on the right:
 - **A ridge**: cut the roof in the middle, then raise the new edge.
 - **A leaning façade**: pick its top edge, then move it across.
 - **A single-pitch roof**: pick the top edge on one side, then raise it.
+- **A sunken terrace**: « Décaler » the roof by `1`, then « Extruder » by `-1`.
+- **A cut corner**: pick the upright edge of the corner, then « Chanfrein ».
 
 A volume with a pitched roof opens with its ridge and slopes. At the first change, the roof becomes part of the shape: its slope settings no longer apply.
 

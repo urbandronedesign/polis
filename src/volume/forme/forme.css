@@ -5,6 +5,7 @@
 .fm-row .seg-group button { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .fm-row .seg-group svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .fm-row svg .full { fill: currentColor; stroke: none; }
+:is(.fm-row, .fm-panel) [aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
 .fm-row .fm-back { font-weight: 500; }
 /* The way into the mode always says its name. Where the line is short, two words that are said elsewhere make room for it. */
 .act-tools > .vw-tool { flex: none; margin-left: var(--sp-6); border-color: var(--hairline-2); }
@@ -25,6 +26,10 @@
 .vw-row.fm-row .vw-tool.fm-keep .lab { display: inline; }
 /* Lit, a tool would show its name and push the others out of the line. */
 @media (max-width: 1450px) { .vw-row.fm-row .vw-tool:not(.fm-keep) .lab { display: none; } }
+@media (max-width: 1400px) { .vw-row.fm-row .vw-tool.fm-keep .lab { display: none; } }
+/* Finger targets are 44 px wide: the three kinds keep their word and lose their drawing. */
+@media (max-width: 1590px) { :root[data-input='touch'] .fm-row .seg-group svg, :root[data-input='touch'] .vw-row.fm-row .vw-tool.fm-keep .lab { display: none; } :root[data-input='touch'] .fm-row .seg-group, :root[data-input='touch'] .fm-gap { margin: 0; } }
+@media (max-width: 1360px) { :root[data-input='touch'] .vw-row.fm-row .vw-tool:not(.fm-back) { min-width: 40px; padding-inline: 0; } }
 .fm-form { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-8); }
 .fm-form .inp { min-width: 0; }
 .fm-form select { grid-column: 1 / 3; }
@@ -35,3 +40,9 @@
 .fm-at label { display: block; margin-bottom: var(--sp-2); color: var(--muted); font-size: var(--text-s); }
 .fm-at .inp { width: 100%; min-width: 0; }
 .fm-acts { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: var(--sp-8) 0; }
+.fm-picks { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-12); }
+.fm-picks .vw-tool { border-color: var(--hairline-2); }
+.fm-last { display: grid; grid-template-columns: 1fr 90px auto; align-items: center; gap: var(--sp-4) var(--sp-8); margin-bottom: var(--sp-12); padding: var(--sp-8); border: 1px solid var(--hairline-2); border-radius: var(--r-card); }
+.fm-last[hidden], .fm-form select[hidden] { display: none; }
+.fm-last .eyebrow { grid-column: 1 / -1; margin: 0; }
+.fm-last .inp { min-width: 0; }

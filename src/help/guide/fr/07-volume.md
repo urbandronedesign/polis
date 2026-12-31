@@ -81,12 +81,26 @@ Un toit en pente ne compte pas les combles dans la somme des planchers, et le ve
 | « Déplacer » | `G` | Puis `X`, `Y` ou `Z` pour l’axe, un nombre, et `Entrée`. Ou tirez une flèche |
 | « Tourner » | `R` | Puis `X`, `Y` ou `Z`, des degrés, et `Entrée`. Ou tirez un anneau |
 | « Échelle » | `S` | Puis un nombre (`2` double, `0,5` réduit de moitié) et `Entrée`. `X`, `Y` ou `Z` pour un seul sens. Ou tirez un carré |
+| « Extruder » | `E` | Tire une face, ou la creuse avec une valeur négative. Un toit plat s’accroche aux étages entiers |
+| « Décaler » | `I` | Dessine une face plus petite dans la face choisie |
 | « Couper » | `Ctrl + R` | Ajoute des arêtes tout autour du volume |
+| « Chanfrein » | `Ctrl + B` | Remplace une arête par une bande plate |
+| « Relier » | `J` | Trace une arête entre deux sommets d’une même face |
+| « Fusionner » | `M` | Réunit les sommets sur le dernier choisi, cerclé |
+| « Supprimer » | `X` ou `Suppr` | Enlève des sommets ou des arêtes ; les faces voisines se referment. Plusieurs faces voisines deviennent une seule |
 | « Boucle » | `Alt` + clic | Choisit les arêtes qui font le tour |
 | « Cadre » | `B` | Choisit dans un rectangle |
 
+Un outil grisé dit ce qu’il faut choisir d’abord : passez dessus, ou touchez-le.
+
 Dans le panneau de droite :
 
+- « Dernière action » garde la valeur du dernier geste. Changez-la : Polis refait le geste avec la nouvelle valeur. Elle reste vide après un geste sans valeur, comme « Relier » ou « Supprimer ».
+- « Plusieurs », « Cadre », « Boucle », « Même hauteur » et « À travers » aident à choisir.
+- « Point sur l’arête » ajoute un sommet au milieu d’une arête. « Dernière action » donne ensuite sa distance depuis le bout marqué « 0 ».
+- « Compter un étage de plus » apparaît quand un étage qui n’est pas compté a toute sa hauteur sur la moitié du plan au moins.
+
+Un volume posé sur un toit plat le suit. S’il ne peut plus y rester posé, Polis le dit.
 - « Est », « Nord » et « Hauteur » donnent la place du milieu de ce qui est choisi. Tapez une valeur pour l’y mettre.
 - « Mettre de niveau » met tout ce qui est choisi à une même hauteur, la moyenne.
 - « Changer le pli » plie une face à quatre coins selon son autre diagonale. Polis ajoute un pli quand une face ne peut plus rester plate, et l’enlève quand elle l’est de nouveau.
@@ -96,6 +110,8 @@ Dans le panneau de droite :
 - **Un faîtage** : coupez le toit au milieu, puis montez l’arête nouvelle.
 - **Une façade penchée** : choisissez l’arête du haut, puis déplacez-la en travers.
 - **Un toit à une pente** : choisissez l’arête du haut d’un côté, puis montez-la.
+- **Une terrasse creusée** : « Décaler » le toit de `1`, puis « Extruder » de `-1`.
+- **Un angle coupé** : choisissez l’arête verticale du coin, puis « Chanfrein ».
 
 Un volume à toit en pente s’ouvre avec son faîtage et ses pentes. Au premier changement, le toit devient une partie de la forme : ses réglages de pente ne s’appliquent plus.
 

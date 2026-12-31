@@ -10,7 +10,7 @@
 import type { Block } from './blocks';
 import { endsOf, edgesOf, normalOf, seenEdges, topAbove, triangles, volumeOf, type Face, type P3, type Solid } from './forme/solid';
 import { signedArea, type Pt } from './frame';
-import { subtract } from './shape';
+import { overlapArea, subtract } from './shape';
 
 export interface Shape {
   /** x, y as when it was made; z in metres above the volume's own foot. */
@@ -155,6 +155,33 @@ function straightened(r: Pt[]): Pt[] {
 const levels = once((b, s) => Array.from({ length: b.levels }, (_, k) => cutThrough(s, [0, 0, b.from + k * b.floorH + 0.01], [0, 0, 1], ([x, y]) => [x, y])), (b) => Array.from({ length: b.levels }, () => rings(b)));
 /** Its floor number `k`, just above the slab. Empty when the shape is not there. */
 export const floorRings = (b: Block, k: number): Pt[][] => levels(b)[k] ?? [];
+
+/**
+ * How many storeys a shape has now. One whose floor is nowhere left is gone. `upTo`: a level roof was pulled up to there, and brings
+ * the storeys that fit under it. `lowered`: it was pushed down, and a last storey nobody can stand in goes too.
+ */
+export function storeysIn(b: Block, s: Solid, { upTo = -Infinity, lowered = false } = {}): number {
+  let n = Math.max(b.levels, Math.min(100, Math.floor((upTo - b.from) / b.floorH + 1e-6)));
+  const high = lowered ? Math.min(STAND, 0.6 * b.floorH) : 0.01;
+  while (n > 1 && !across(s, b.from + (n - 1) * b.floorH + high).length) n--;
+  return n;
+}
+/** Under this height, a floor is not lived in (m). */
+const STAND = 1.8;
+const across = (s: Solid, z: number) => cutThrough(s, [0, 0, z], [0, 0, 1], ([x, y]) => [x, y]);
+const areaOf = (r: Pt[][]) => r.reduce((a, p) => a + signedArea(p), 0);
+/** Is there a whole storey above the last one counted, at full height over half of its floor? A pitched roof has none. */
+export const roomAbove = (b: Block, s: Solid): boolean => {
+  const top = b.levels < 100 ? areaOf(across(s, b.from + (b.levels + 1) * b.floorH - 0.01)) : 0;
+  return top > 0 && top >= 0.5 * areaOf(across(s, b.from + b.levels * b.floorH + 0.01));
+};
+/** How high a level roof is; null for any other face. */
+export const roofLevel = (s: Solid, f: number): number | null => (normalOf(s.v, s.f[f][0])[2] > 0.999 ? s.v[s.f[f][0][0]][2] : null);
+/** Does this volume stand on one of these roofs? */
+export const standsOn = (s: Solid, o: Block, faces = s.f.map((_, i) => i)): boolean => faces.some((k) => {
+  const z = roofLevel(s, k);
+  return z !== null && Math.abs(z - o.from) < 0.02 && overlapArea(s.f[k].map((r) => r.map((i): Pt => [s.v[i][0], s.v[i][1]])), rings(o)) > 0.05;
+});
 
 /** Everything built between two heights, seen from above: a wall that leans out over a limit does not slip through. */
 export function slabRings(b: Block, z0: number, z1: number): Pt[][] {

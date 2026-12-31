@@ -2,6 +2,9 @@
 
 ## À venir
 
+- **« Forme » construit** : « Extruder » (`E`), « Décaler » (`I`), « Chanfrein » (`Ctrl + B`), « Relier » (`J`), « Fusionner » (`M`), « Supprimer » (`X`) et « Point sur l’arête ».
+- **« Dernière action »** : la valeur du dernier geste reste dans le panneau, et se corrige sans recommencer.
+- Un toit plat tiré avec « Extruder » ajoute des étages entiers. « Compter un étage de plus » compte celui qui tient sous un toit monté autrement.
 - **« Forme » tourne, étire et met de niveau** : « Tourner » (`R`) avec des anneaux, « Échelle » (`S`) avec des carrés, « Mettre de niveau », et la place exacte de ce qui est choisi (« Est », « Nord », « Hauteur »).
 - **Un volume à toit en pente s’ouvre dans « Forme »**, avec son faîtage et ses pentes.
 - « Changer le pli » plie une face selon son autre diagonale. Un pli disparaît quand la face est de nouveau plate.

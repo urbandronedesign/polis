@@ -1,12 +1,12 @@
 /**
- * « Forme »: vertices, edges and faces of one volume, as in Blender. Steps 1 to 3 of design/shape-editing-plan.md: a trial.
+ * « Forme »: vertices, edges and faces of one volume, as in Blender. Steps 1 to 4 of design/shape-editing-plan.md: a trial.
  * Each change is a step of the project (shaped.ts): undone, saved and put in the variants like any other.
  */
 
 import * as THREE from 'three';
 import { createPress, isTouch, slop, usesFingers } from '../../ui/touch';
-import { bare, byId, type Block } from '../blocks';
-import { lowestOf, shapeOf, simple, withShape } from '../shaped';
+import { bare, byId, carriedBy, type Block } from '../blocks';
+import { lowestOf, roofLevel, roomAbove, shapeOf, simple, standsOn, storeysIn, withShape } from '../shaped';
 import type { Pt } from '../frame';
 import type { Model } from '../model';
 import { readNumber } from '../numbers';
@@ -16,12 +16,24 @@ import type { Neighbour } from '../site3d';
 import { longestDir } from '../snap';
 import { toView } from './mesh';
 import { change, cross, cutLines, dot as times, edgeKey, edgesOf, endsOf, len, loopCut, loopOf, middle, sameHeight, scaler, seenEdges, sub, tidy, triangles, turnFold, turner, volumeOf, wrong, type P3, type Solid } from './solid';
+import { bevel, connect, dissolveEdges, dissolveFaces, dissolveVertices, extrude, hold, inset, merge, pointOn, type Built } from './build';
 import { formOf } from './start';
 
 export type Kind = 'vertex' | 'edge' | 'face';
 export type Axis = 'x' | 'y' | 'z';
 /** What the hand does with what is picked. */
-export type Op = 'move' | 'turn' | 'scale';
+export type Op = 'move' | 'turn' | 'scale' | Tool;
+/** One arrow, one distance. */
+type Tool = 'extrude' | 'inset' | 'bevel';
+const isTool = (o: Op): o is Tool => o === 'extrude' || o === 'inset' || o === 'bevel';
+/** What was done last, to be done again with another value. */
+interface Last {
+  ask: string; unit: string; value: number; make(v: number): Built | string;
+  /** Where the value is counted from, when it is along an edge. */
+  zero?: P3;
+  what: Op | null; from: Solid; picked: string[]; project: unknown;
+}
+type Redo = Pick<Last, 'ask' | 'unit' | 'value' | 'make' | 'zero'>;
 /** `null`: anywhere on the level; for a scale, every way at once. */
 type Way = Axis | null;
 
@@ -72,6 +84,10 @@ interface Gesture {
   edge: boolean;
   /** Length of a handle when it began (m). */
   arm: number;
+  /** Of a tool with one arrow: where it is held, which way it goes, what it gives now. */
+  hold: { at: P3; way: P3 } | null;
+  keys: string[];
+  made: Built | null;
   label: string;
   bad: string | null;
 }
@@ -88,8 +104,14 @@ const HELP: Record<Op, [string, string, string]> = {
   move: ['Déplacer à plat', 'Déplacer le long de cet axe', 'Monter ou descendre'],
   turn: ['', 'Pencher autour de cet axe', 'Tourner à plat'],
   scale: ['Agrandir ou réduire', 'Étirer le long de cet axe', 'Étirer en hauteur'],
+  extrude: ['Pousser ou tirer la face', '', ''],
+  inset: ['Décaler vers l’intérieur', '', ''],
+  bevel: ['Largeur du chanfrein', '', ''],
 };
-const GRIP: Record<Op, string> = { move: 'une flèche', turn: 'un anneau', scale: 'un carré' };
+const DOING: Record<Op, string> = { move: 'Déplacer', turn: 'Tourner', scale: 'Échelle', extrude: 'Extruder', inset: 'Décaler dans la face', bevel: 'Chanfrein' };
+const DONE: Record<Op, string> = { move: 'Déplacé', turn: 'Tourné', scale: 'Taille changée', extrude: 'Extrudé', inset: 'Décalé', bevel: 'Chanfreiné' };
+const UNIT: Record<Op, string> = { move: 'm', turn: '°', scale: '×', extrude: 'm', inset: 'm', bevel: 'm' };
+const GRIP: Record<Op, string> = { move: 'une flèche', turn: 'un anneau', scale: 'un carré', extrude: 'la flèche', inset: 'la flèche', bevel: 'la flèche' };
 const NAMES: Record<Kind, [string, string]> = { vertex: ['sommet', 'sommets'], edge: ['arête', 'arêtes'], face: ['face', 'faces'] };
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -116,6 +138,12 @@ export function createForm(h: FormHost) {
   let cutting = false;
   let cut: { key: string; t: number; label: string; lines: [P3, P3][] } | null = null;
   let g: Gesture | null = null;
+  let last: Last | null = null;
+  /** A tool was refused by its key: the X, Y or Z typed for it is not « Supprimer ». Until when. */
+  let deaf = 0;
+  /** A volume that stood on this one no longer does. */
+  let left = false;
+  const back = () => `${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}${left ? ' Le volume posé dessus ne touche plus le toit : déplacez-le.' : ''}`;
   /** Several things lie under the last tap: « Suivant » goes from one to the next. */
   let pile: { list: string[]; i: number } | null = null;
   let pointer: [number, number] | null = null;
@@ -311,12 +339,15 @@ export function createForm(h: FormHost) {
         : solid.f.flatMap((f, i) => (f.flat().every((x) => on.has(x)) ? [String(i)] : [])));
     if (k === 'edge') { const known = new Set(seenEdges(solid)); picked = new Set([...picked].filter((e) => known.has(e))); }
     kind = k;
+    fit();
     over = null;
     pile = null;
     setCutting(false);
     h.say(idle());
     refresh();
   }
+  /** A tool that has nothing to do with what is picked now gives its place to the arrows. */
+  const fit = () => { if (isTool(op) && (op === 'bevel') !== (kind === 'edge') || isTool(op) && kind === 'vertex') op = 'move'; };
   const all = (): string[] => (kind === 'vertex' ? [...new Set(seenEdges(solid!).flatMap(endsOf))].map(String) : kind === 'edge' ? seenEdges(solid!) : solid!.f.map((_, i) => String(i)));
   function pick(keys: string[], add: boolean): void {
     pile = null;
@@ -405,7 +436,7 @@ export function createForm(h: FormHost) {
     cut = pile = null;
     over = null;
     const was = coming ?? chosen.get(now);
-    if (was) { kind = was.kind; picked = new Set(was.picked); }
+    if (was) { kind = was.kind; picked = new Set(was.picked); fit(); }
     const known = new Set(all());
     picked = new Set([...picked].filter((k) => known.has(k)));
     draw3d();
@@ -414,16 +445,27 @@ export function createForm(h: FormHost) {
   /** Judged as it will be written, rounded. */
   const unfit = (now: Solid): string | null => wrong(shapeOf(withShape(bare(block!), tidy(now).solid))!, low());
   /** One step of the project: kept, saved and undone like any other. Says why when it is refused. */
-  function keep(raw: Solid, k = kind, keys = [...picked]): string | null {
+  function keep(raw: Solid, k = kind, keys = [...picked], did: Pick<Last, 'what' | 'from' | 'picked'> = { what: null, from: solid!, picked: [] }, by = 0): string | null {
+    // A level roof brings its storeys with it, and the volumes that stand on it.
+    const pulled = did.what === 'extrude' ? keys.flatMap((x) => roofLevel(raw, Number(x)) ?? []) : [];
+    const pairs = did.what === 'extrude' ? did.picked.map((x, i) => [Number(x), Number(keys[i])]) : did.what && !isTool(did.what) ? did.from.f.map((_, i) => [i, i]) : [];
+    const others = model.project.blocks.filter((o) => o.id !== block!.id && !o.ground && standsOn(did.from, o));
+    const up = new Map<number, number>();
+    for (const [a, b] of pairs) {
+      const [z0, z1] = [roofLevel(did.from, a), roofLevel(raw, b)];
+      if (z0 !== null && z1 !== null && Math.abs(z1 - z0) > 1e-4) for (const o of others) if (!up.has(o.id) && standsOn(did.from, o, [a])) for (const i of [o.id, ...carriedBy(model.project.blocks, o.id)]) up.set(i, z1 - z0);
+    }
+    const lifted = (o: Block): Block => (up.has(o.id) ? { ...o, from: Math.round((o.from + up.get(o.id)!) * 1000) / 1000 } : o);
     // Its corners and faces are numbered anew: what is picked follows them. A sloped roof is now part of the shape.
     const { solid: now, face } = tidy(raw);
-    const next = withShape(bare(block!), now);
+    const next = withShape({ ...bare(block!), levels: storeysIn(block!, now, pulled.length ? by > 0 ? { upTo: Math.max(...pulled) } : { lowered: true } : {}) }, now);
     const at = new Map([...new Set(now.f.flat(2))].sort((a, b) => a - b).map((i, n) => [i, n]));
     const as = (x: string) => (k === 'face' ? String(face(Number(x))) : k === 'vertex' ? String(at.get(Number(x))) : edgeKey(...endsOf(x).map((i) => at.get(i)!) as [number, number]));
     chosen.set(block!, { kind, picked: [...picked] });
     coming = { kind: k, picked: keys.map(as) };
     chosen.set(next, coming);
-    const ok = model.edit({ blocks: model.project.blocks.map((b) => (b.id === next.id ? next : b)) });
+    left = others.some((o) => !standsOn(now, lifted(o)));
+    const ok = model.edit({ blocks: model.project.blocks.map((b) => (b.id === next.id ? next : lifted(b))) });
     coming = null;
     if (ok) return null;
     solid = formOf(block!)!;
@@ -454,7 +496,8 @@ export function createForm(h: FormHost) {
   function start(way: Way, at: [number, number], handle: boolean, touch: boolean, what = op): boolean {
     if (!picked.size) { h.say(`Choisissez d’abord ${kind === 'vertex' ? 'un sommet' : kind === 'edge' ? 'une arête' : 'une face'}.`, true); return false; }
     const on = verts();
-    if (what !== 'move' && on.length < 2) { h.say(ALONE, true); return false; }
+    const no = needs(what);
+    if (no) { h.say(no, true); return false; }
     setCutting(false);
     pile = null;
     over = null;
@@ -468,12 +511,12 @@ export function createForm(h: FormHost) {
       heights.push({ z: p[2], label: 'même hauteur' });
     });
     const centre = middle(on.map((i) => solid!.v[i]));
-    g = { op, from: solid!, verts: on, centre, way: way ?? (op === 'turn' ? 'z' : null), compass: false, typed: '', at, handle, touch, refs, heights, to: null, by: op === 'scale' ? 1 : 0, last: null, turned: 0, edge: false, arm: arm(centre), label: '', bad: null };
+    g = { op, from: solid!, verts: on, centre, way: way ?? (op === 'turn' ? 'z' : null), compass: false, typed: '', at, handle, touch, refs, heights, to: null, by: op === 'scale' ? 1 : 0, hold: isTool(op) ? hold(solid!, op, [...picked], place(camera.position)) : null, keys: [...picked], made: null, last: null, turned: 0, edge: false, arm: arm(centre), label: '', bad: null };
     g.edge = edgeOn();
     g.last = round(at);
     // The keys go to the gesture, not to a field that had the cursor.
     if (handle) canvas.focus({ preventScroll: true });
-    if (!handle) h.say(op === 'turn' ? 'X, Y ou Z : autour de quel axe. Tapez des degrés. Clic ou Entrée : valider. Échap : annuler.'
+    if (!handle) h.say(isTool(op) ? `Bougez, ou tapez une distance${op === 'extrude' ? ' (− pour creuser)' : ''}. Clic ou Entrée : valider. Échap : annuler.` : op === 'turn' ? 'X, Y ou Z : autour de quel axe. Tapez des degrés. Clic ou Entrée : valider. Échap : annuler.'
       : op === 'scale' ? 'X, Y ou Z : un seul sens. Tapez un nombre : 2 double, 0,5 réduit de moitié. Clic ou Entrée : valider.'
         : 'X, Y ou Z : un seul axe. Tapez une valeur. Clic ou Entrée : valider. Échap : annuler.');
     refresh();
@@ -537,6 +580,7 @@ export function createForm(h: FormHost) {
     if (!g || typedNow() !== null) return;
     const now: [number, number] = [e.clientX, e.clientY];
     const c = g.centre;
+    if (g.hold) return followTool(now, e.ctrlKey ? 0.001 : e.shiftKey ? 0.01 : 0.05, !e.ctrlKey && !e.shiftKey);
     if (g.op === 'turn') return followTurn(now, e.ctrlKey ? 0.1 : e.shiftKey ? 1 : 5);
     if (g.op === 'scale') return followScale(now, e.ctrlKey ? 0.001 : e.shiftKey ? 0.01 : 0.05);
     const tol = e.ctrlKey ? 0 : (g.touch ? 16 : 9) * pixel(c);
@@ -565,6 +609,64 @@ export function createForm(h: FormHost) {
       if (got) { d = got.d; label = got.label; }
     }
     apply(step3([u[0] * d, u[1] * d, u[2] * d]), d, label);
+  }
+  function followTool(now: [number, number], grain: number, whole: boolean): void {
+    if (!g?.hold) return;
+    const { at, way: u } = g.hold;
+    const w = new THREE.Vector3(u[0], u[2], -u[1]);
+    // Seen end on, the arrow says nothing: up is further.
+    const flat = Math.abs(world(at).sub(camera.position).normalize().dot(w)) > 0.97;
+    const [a, b] = flat ? [0, (g.at[1] - now[1]) * pixel(at)] : [along(g.at, world(at), w), along(now, world(at), w)];
+    if (a === null || b === null) return;
+    const d = b - a;
+    // A level roof goes by storeys, counted from the foot of the volume.
+    if (g.op === 'extrude' && u[2] > 0.999 && whole) {
+      const from = at[2] - block!.from;
+      const to = Math.round((from + d) / block!.floorH) * block!.floorH;
+      const n = Math.round(to / block!.floorH);
+      if (Math.abs(from + d - to) < 0.3 * block!.floorH) return toolBy(Math.round((to - from) * 1000) / 1000, n > 0 ? `${n} niveau${n > 1 ? 'x' : ''}` : '');
+    }
+    toolBy(Math.round(d / grain) * grain);
+  }
+  const make = (o: Tool, s: Solid, keys: string[], by: number): Built | string =>
+    (o === 'extrude' ? extrude(s, keys.map(Number), by) : o === 'inset' ? inset(s, keys.map(Number), Math.max(0, by)) : bevel(s, keys[0], Math.max(0, by)));
+  function toolBy(by: number, label = ''): void {
+    if (!g || !isTool(g.op)) return;
+    g.by = g.op === 'extrude' ? by : Math.max(0, by);
+    g.label = label;
+    const got = make(g.op, g.from, g.keys, g.by);
+    g.made = typeof got === 'string' ? null : got;
+    solid = g.made?.solid ?? g.from;
+    g.bad = typeof got === 'string' ? got : Math.abs(g.by) > 1e-6 && skin().length < 260 ? wrong(solid, low()) : null;
+    draw3d();
+    refresh();
+  }
+  /** Kept, and ready to be done again with another value. Says why when it is refused. */
+  function commit(got: Built, redo: Redo | null, what: Op | null = null, by = 0): string | null {
+    const did = { what, from: solid!, picked: [...picked] };
+    const no = unfit(got.solid) ?? keep(got.solid, got.kind, got.keys, did, by);
+    if (no) return no;
+    last = redo && { ...redo, ...did, project: model.project };
+    h.changed();
+    return null;
+  }
+  const lately = () => (block && last?.project === model.project ? last : null);
+  /** « Dernière action »: the same with another value, still one step to undo. Says why not. */
+  function again(value: number): string | null {
+    const l = lately();
+    if (!l || g || value === l.value) return null;
+    const got = l.make(value);
+    if (typeof got === 'string') return got;
+    if (got.solid === l.from) return l.what === 'inset' || l.what === 'bevel' ? 'Une distance plus grande que 0.' : `Cette valeur ne change rien. ${back()}`;
+    const no = unfit(got.solid);
+    if (no) return `${no} Rien n’a changé.`;
+    if (!model.undo()) return 'Un volume est tenu : lâchez-le d’abord.';
+    const bad = keep(got.solid, got.kind, got.keys, l, value);
+    if (bad) { model.redo(); return bad; }
+    last = { ...l, value, project: model.project };
+    h.say(`${l.ask} : ${value.toLocaleString('fr-FR', { maximumFractionDigits: 3 })} ${l.unit}.${left ? ` ${back()}` : ''}`);
+    h.changed();
+    return null;
   }
   function followTurn(now: [number, number], grain: number): void {
     if (!g?.way) return;
@@ -610,10 +712,11 @@ export function createForm(h: FormHost) {
   function typing(): void {
     if (!g) return;
     const x = typedNow();
+    if (x !== null && isTool(g.op)) return toolBy(x);
     if (x !== null && g.op === 'turn') return turnBy(x);
     if (x !== null && g.op === 'scale') return scaleBy(x);
     if (x === null && !g.typed) {
-      apply(null, g.op === 'scale' ? 1 : 0);
+      if (g.hold) toolBy(0); else apply(null, g.op === 'scale' ? 1 : 0);
       if (pointer) follow({ clientX: pointer[0], clientY: pointer[1] });
     }
     if (g.way === null || x === null) return paint();
@@ -622,6 +725,7 @@ export function createForm(h: FormHost) {
   }
   function setWay(w: Axis): void {
     if (!g) return;
+    if (g.hold) return h.say('Cet outil n’a qu’un sens : bougez, ou tapez une distance.');
     if (g.way === w) g.compass = w !== 'z' && !g.compass;
     else { g.way = w; g.compass = false; }
     g.turned = 0;
@@ -644,61 +748,126 @@ export function createForm(h: FormHost) {
     if (!g) return false;
     if (g.typed && typedNow() === null) { h.say('Nombre incompris. Exemple : 1,5 ou −0,30.', true); return false; }
     if (g.op === 'move' && g.typed && g.way === null) { h.say('Dans quel sens ? Tapez X, Y ou Z.', true); return false; }
-    const { from, op: what } = g;
+    const { from, op: what, verts: on, centre, way, compass, by, made, keys, hold: tool } = g;
     const now = solid!;
-    const asked = !!g.to;
+    const asked = tool ? Math.abs(by) > 1e-6 : !!g.to;
     const to = now !== from;
-    const no = to ? unfit(now) : null;
+    const refused = tool && asked && !made ? g.bad : null;
     solid = from;
     g = null;
     orbit.enabled = true;
-    if (no) {
+    if (refused) {
       draw3d();
-      h.say(`${no} La forme est restée comme avant.`, true);
+      h.say(`${refused} La forme est restée comme avant.`, true);
       refresh();
       return false;
     }
-    if (to) { const bad = keep(now); if (bad) { h.say(bad, true); return false; } h.say(`${{ move: 'Déplacé', turn: 'Tourné', scale: 'Taille changée' }[what]}. ${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}`); }
-    else { draw3d(); refresh(); h.say(asked ? 'Rien ne change dans ce sens.' : idle()); }
+    if (to && asked) {
+      const u = way && axis(way, compass);
+      const picks = [...picked];
+      const k = kind;
+      const redo = tool && isTool(what) ? (v: number) => make(what, from, keys, v)
+        : what === 'move' && !u ? null : (v: number): Built => ({ solid: change(from, on, what === 'turn' ? turner(centre, u!, v) : what === 'scale' ? scaler(centre, u, Math.max(0, v)) : (p) => add(p, u!, v)), kind: k, keys: picks });
+      const bad = commit(made ?? { solid: now, kind: k, keys: picks }, redo && { ask: `${DOING[what]}${way ? ` · ${way.toUpperCase()}` : ''}`, unit: UNIT[what], value: Math.round(by * 1e4) / 1e4, make: redo }, what, by);
+      if (bad) { draw3d(); refresh(); h.say(`${bad} La forme est restée comme avant.`, true); return false; }
+      h.say(`${DONE[what]}. ${back()}`);
+    } else { draw3d(); refresh(); h.say(asked ? 'Rien ne change dans ce sens.' : idle()); }
     return true;
   }
   const NONE = 'Choisissez d’abord un sommet, une arête ou une face.';
   const ALONE = 'Un sommet seul ne se tourne pas et n’a pas de taille : choisissez-en au moins deux.';
   /** What a gesture does, without any gesture. Says why not. */
-  function put(to: (p: P3) => P3): string | null {
+  function put(to: (v: number) => (p: P3) => P3, value: number, ask: string, what: 'move' | 'turn' | 'scale' = 'move'): string | null {
     if (!solid || g) return null;
     if (!picked.size) return NONE;
-    const now = change(solid, verts(), to);
-    if (now === solid) return null;
-    const no = unfit(now);
-    const bad = no ? `${no} Rien n’a changé.` : keep(now);
-    if (!bad) h.say(`Fait. ${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}`);
-    return bad;
+    const [from, on, k, keys] = [solid, verts(), kind, [...picked]];
+    const make = (v: number): Built => ({ solid: change(from, on, to(v)), kind: k, keys });
+    const got = make(value);
+    if (got.solid === from) return null;
+    const bad = commit(got, { ask, unit: UNIT[what], value, make }, what, value);
+    if (!bad) h.say(`${DONE[what]}. ${back()}`);
+    return bad && `${bad} Rien n’a changé.`;
   }
   /** The value typed in the panel, for the tool in hand. */
   function exact(way: Way, by: number): string | null {
     if (!solid || g) return null;
     const on = verts();
     if (!on.length) return NONE;
-    if (op !== 'move' && on.length < 2) return ALONE;
+    const no = needs(op);
+    if (no) return no;
+    if (isTool(op)) {
+      if (op !== 'extrude' && by <= 0) return 'Une distance plus grande que 0.';
+      const [o, from, keys] = [op, solid, [...picked]];
+      const got = make(o, from, keys, by);
+      const bad = typeof got === 'string' ? got : commit(got, { ask: DOING[o], unit: 'm', value: by, make: (v) => make(o, from, keys, v) }, o, by);
+      if (!bad) h.say(`${DONE[o]}. ${back()}`);
+      return bad && `${bad} Rien n’a changé.`;
+    }
     if (op === 'scale' && by < 0) return 'Un nombre plus grand que 0 : 2 double, 0,5 réduit de moitié.';
     const c = middle(on.map((i) => solid!.v[i]));
     const u = way && axis(way, false);
-    return put(op === 'move' ? (p) => add(p, u ?? [0, 0, 1], by) : op === 'turn' ? turner(c, u ?? [0, 0, 1], by) : scaler(c, u, by));
+    const o = op;
+    return put((v) => (o === 'move' ? (p) => add(p, u ?? [0, 0, 1], v) : o === 'turn' ? turner(c, u ?? [0, 0, 1], v) : scaler(c, u, Math.max(0, v))), by, `${DOING[o]}${way ? ` · ${way.toUpperCase()}` : ''}`, o);
   }
   /** The middle of what is picked, put at this place: east, north or height. */
   function reach(k: 0 | 1 | 2, to: number): string | null {
     const on = solid && !g ? verts() : [];
     if (!on.length) return null;
-    const by = to - middle(on.map((i) => solid!.v[i]))[k];
-    return Math.abs(by) < 0.001 ? null : put((p) => p.map((x, i) => (i === k ? x + by : x)) as P3);
+    const now = middle(on.map((i) => solid!.v[i]))[k];
+    return Math.abs(to - now) < 0.001 ? null : put((z) => (p) => p.map((x, i) => (i === k ? x + z - now : x)) as P3, to, ['Est', 'Nord', 'Hauteur'][k]);
   }
   /** Everything picked at one height: their mean. */
   function flatten(): void {
     if (!solid || g || !picked.size) return;
     const z = Math.round(middle(verts().map(v))[2] * 100) / 100;
-    const bad = put((p) => [p[0], p[1], z]);
-    h.say(bad ?? `De niveau, à ${m2(z)} m.`, !!bad);
+    const bad = put((h) => (p) => [p[0], p[1], h], z, 'Hauteur');
+    h.say(bad ?? `De niveau, à ${m2(z)} m.${left ? ` ${back()}` : ''}`, !!bad);
+  }
+  /** What a tool still waits for; null when it can start. */
+  function needs(o: Op): string | null {
+    if (o === 'extrude' || o === 'inset') return kind === 'face' && picked.size ? null : 'Choisissez une face (3).';
+    if (o === 'bevel') return kind === 'edge' && picked.size === 1 ? null : 'Choisissez une seule arête (2).';
+    if (!picked.size) return NONE;
+    return o !== 'move' && verts().length < 2 ? ALONE : null;
+  }
+  /** One click, one change. */
+  function act(got: Built | string, done: string): void {
+    const bad = typeof got === 'string' ? got : commit(got, null);
+    h.say(bad ?? `${done} ${back()}`, !!bad);
+  }
+  const free = () => (g ? null : solid);
+  function link(): void {
+    const s = free();
+    if (s) act(kind === 'vertex' && picked.size === 2 ? connect(s, ...[...picked].map(Number) as [number, number]) : 'Choisissez deux sommets d’une même face (1, puis Maj + clic).', 'Reliés.');
+  }
+  function weld(): void {
+    const s = free();
+    const on = [...picked].map(Number);
+    if (s) act(kind === 'vertex' && on.length > 1 ? merge(s, on, on[on.length - 1]) : 'Choisissez au moins deux sommets (1, puis Maj + clic) : ils vont sur le dernier choisi.', 'Fusionnés sur le dernier choisi.');
+  }
+  function remove(): void {
+    const s = free();
+    if (!s) return;
+    if (!picked.size) return h.say(NONE, true);
+    act(kind === 'vertex' ? dissolveVertices(s, [...picked].map(Number)) : kind === 'edge' ? dissolveEdges(s, [...picked]) : dissolveFaces(s, [...picked].map(Number)), 'Supprimé : les faces voisines se referment.');
+  }
+  function point(): void {
+    const s = free();
+    if (!s) return;
+    if (kind !== 'edge' || picked.size !== 1) return h.say('Choisissez une seule arête (2).', true);
+    const [key] = picked;
+    const long = len(sub(...ends(key)));
+    const got = pointOn(s, key);
+    const bad = typeof got === 'string' ? got : commit(got, { ask: 'Point, depuis « 0 »', unit: 'm', zero: ends(key)[0], value: Math.round(long * 500) / 1000, make: (x) => (x > 0 && x < long ? pointOn(s, key, x / long) : 'Hors de l’arête.') });
+    h.say(bad ?? 'Point ajouté au milieu. Sa place se change dans « Dernière action », depuis le bout marqué « 0 ».', !!bad);
+  }
+  /** The storey that fits under the roof, counted from now on. */
+  function count(): void {
+    if (!block || !solid || g || !roomAbove(block, solid)) return;
+    const next = withShape({ ...bare(block), levels: block.levels + 1 }, solid);
+    chosen.set(next, { kind, picked: [...picked] });
+    const ok = model.edit({ blocks: model.project.blocks.map((b) => (b.id === next.id ? next : b)) });
+    h.say(ok ? `${next.levels} niveaux comptés.` : model.why(), !ok);
   }
   const foldPicked = () => (kind === 'edge' && picked.size === 1 && !!solid?.folds.has([...picked][0]) ? [...picked][0] : null);
   function otherFold(): void {
@@ -745,13 +914,16 @@ export function createForm(h: FormHost) {
   }
   function makeCut(): void {
     if (!cut || !solid) return void h.say('Pas d’arête ici.', true);
-    const got = loopCut(solid, cut.key, cut.t);
-    const no = typeof got === 'string' ? got : unfit(got.solid);
-    if (no || typeof got === 'string') return void h.say(no!, true);
+    const [s, key, long] = [solid, cut.key, len(sub(...ends(cut.key)))];
+    const at = (t: number): Built | string => { const c = loopCut(s, key, t); return typeof c === 'string' ? c : { solid: c.solid, kind: 'edge', keys: c.edges }; };
+    const value = Math.round(cut.t * long * 1000) / 1000;
+    const [zero] = ends(cut.key);
+    const got = at(cut.t);
+    if (typeof got === 'string') return void h.say(got, true);
     cutting = false;
     cut = null;
     canvas.style.cursor = '';
-    const bad = keep(got.solid, 'edge', got.edges);
+    const bad = commit(got, { ask: 'Couper, depuis « 0 »', unit: 'm', value, zero, make: (x) => (x > 0 && x < long ? at(x / long) : 'Hors de l’arête.') });
     if (bad) return void h.say(bad, true);
     h.say('Coupé : tout le tour est choisi. Pour un faîtage, choisissez seulement l’arête du haut, puis montez-la.');
   }
@@ -858,6 +1030,7 @@ export function createForm(h: FormHost) {
       if (k === 'z') step(!e.shiftKey);
       else if (k === 'y') step(false);
       else if (k === 'r') setCutting(!cutting); // the browser would reload the page
+      else if (k === 'b') begin('bevel');
       else if (k === 'd' || k === 'g' || k === 'a') h.say('Revenez aux volumes pour cela (Échap).', true);
       else return false;
       return true;
@@ -871,12 +1044,15 @@ export function createForm(h: FormHost) {
       else {
         // The number row of a French keyboard gives « & é " » without Maj: the figure on the key is what is meant, except for its « - ».
         const c = /^[\d,.\-−]$/.test(k) ? k : /^Digit\d$/.test(e.code) ? e.code.slice(5) : '';
-        if (c === '-' || c === '−') g.typed = g.op === 'scale' ? g.typed : g.typed = g.typed.startsWith('-') ? g.typed.slice(1) : `-${g.typed}`;
+        if (c === '-' || c === '−') g.typed = g.op === 'scale' || g.op === 'inset' || g.op === 'bevel' ? g.typed : g.typed.startsWith('-') ? g.typed.slice(1) : `-${g.typed}`;
         else if (c) g.typed += c;
         if (c) typing();
       }
       return true;
     }
+    const lost = deaf > Date.now() && (k === 'x' || k === 'y' || k === 'z');
+    deaf = 0;
+    if (lost) return true;
     if (k === 'enter' || k === ' ') return false; // a button may have the keyboard
     if (e.code === 'Digit1') setKind('vertex');
     else if (e.code === 'Digit2') setKind('edge');
@@ -884,6 +1060,10 @@ export function createForm(h: FormHost) {
     else if (k === 'g') begin('move');
     else if (k === 'r') begin('turn');
     else if (k === 's') begin('scale');
+    else if (k === 'e') begin('extrude');
+    else if (k === 'i') begin('inset');
+    else if (k === 'j') link();
+    else if (k === 'm') weld();
     else if (k === 'a') pick(picked.size === all().length ? [] : all(), false);
     else if (k === 'b') setBoxing(!boxing);
     else if (k === 'escape') {
@@ -891,7 +1071,7 @@ export function createForm(h: FormHost) {
       else if (cutting) setCutting(false);
       else if (picked.size) pick([], false);
       else leave();
-    } else if (k === 'delete' || k === 'backspace') h.say('Essai : on ne supprime pas encore dans la forme.', true);
+    } else if (k === 'delete' || k === 'backspace' || k === 'x') remove();
     else if (k === 'n') nextOne(e.shiftKey ? -1 : 1);
     else if (k.startsWith('page')) h.say('Revenez aux volumes pour cela (Échap).', true);
     else return k.length === 1; // no tool behind may answer
@@ -908,10 +1088,10 @@ export function createForm(h: FormHost) {
     if (g || !solid) return;
     const c = picked.size ? screen(middle(verts().map(v))) : null;
     const b = canvas.getBoundingClientRect();
-    start(null, pointer ?? (c ? [b.left + c[0], b.top + c[1]] : [b.left, b.top]), false, false, what);
+    if (!start(null, pointer ?? (c ? [b.left + c[0], b.top + c[1]] : [b.left, b.top]), false, false, what)) deaf = Date.now() + 2000;
   }
-  const alone = () => op !== 'move' && verts().length < 2;
-  const idle = () => (!block ? '' : picked.size && alone() ? ALONE : picked.size ? (usesFingers() ? `Tirez ${GRIP[op]}, ou donnez une valeur dans le panneau.` : `Tirez ${GRIP[op]}, ou ${{ move: 'G puis X, Y ou Z et une valeur', turn: 'R puis X, Y ou Z et des degrés', scale: 'S puis un nombre : 2 double' }[op]}.`) : `Choisissez ${kind === 'vertex' ? 'un sommet' : kind === 'edge' ? 'une arête' : 'une face'}. Glisser tourne la vue.`);
+  const alone = () => needs(op) !== null;
+  const idle = () => (!block ? '' : picked.size && alone() ? needs(op)! : picked.size ? (usesFingers() ? `Tirez ${GRIP[op]}, ou donnez une valeur dans le panneau.` : `Tirez ${GRIP[op]}, ou ${{ move: 'G puis X, Y ou Z et une valeur', turn: 'R puis X, Y ou Z et des degrés', scale: 'S puis un nombre : 2 double', extrude: 'E puis une distance', inset: 'I puis une distance', bevel: 'Ctrl+B puis une largeur' }[op]}.`) : `Choisissez ${kind === 'vertex' ? 'un sommet' : kind === 'edge' ? 'une arête' : 'une face'}. Glisser tourne la vue.`);
 
   // --- drawing ------------------------------------------------------------------
   const line = (a: P3, b: P3) => { const s = ahead(a, b); return s ? `M${s.p[0].toFixed(1)} ${s.p[1].toFixed(1)}L${s.q[0].toFixed(1)} ${s.q[1].toFixed(1)}` : ''; };
@@ -945,7 +1125,11 @@ export function createForm(h: FormHost) {
       for (const i of new Set(seenEdges(solid, known).flatMap(endsOf))) if (!picked.has(String(i)) && (through || (!around.off.has(i) && seen(solid.v[i])))) dot(solid.v[i], 3, INK);
       if (over && !picked.has(over)) dot(v(over), 6, '#fff');
       for (const k of picked) dot(v(k), 6, PICKED);
+      // Where « Fusionner » brings the others.
+      if (picked.size > 1 && !g) dot(v([...picked].at(-1)!), 11, 'none', PICKED);
     }
+    const zero = !g && !cut && lately()?.zero;
+    if (zero) { const q = screen(zero); dot(zero, 4, '#fff'); if (q) out += `<text class="fm-len" fill="${INK}" stroke="#fff" x="${(q[0] - 14).toFixed(1)}" y="${(q[1] + 5).toFixed(1)}">0</text>`; }
     if (cut) {
       out += stroke(cut.lines.map(([a, b]) => line(a, b)).join(''), PICKED, 2.5, 'stroke-dasharray="7 4"');
       dot(between(ends(cut.key), cut.t), 5, PICKED);
@@ -956,7 +1140,9 @@ export function createForm(h: FormHost) {
     // The handles: at the middle of what is picked. While one is held, the others wait.
     const on = verts();
     const free = on.length > 0 && !cutting && !boxing && (!g || g.handle);
-    const c = on.length ? middle(on.map(v)) : null;
+    // A tool with one arrow is held where it works, not in the middle.
+    const held = isTool(op) && picked.size && !needs(op) ? g?.hold ?? hold(solid, op, [...picked], place(camera.position)) : null;
+    const c = held ? (g?.hold ? add(held.at, held.way, g.by) : held.at) : on.length ? middle(on.map(v)) : null;
     const o = c && screen(c);
     heads.clear();
     const apart = usesFingers() ? 48 : 30;
@@ -964,7 +1150,14 @@ export function createForm(h: FormHost) {
       let at: [number, number] | null = null;
       if (free && c && o && (!g || (g.way ?? 'free') === id)) {
         if (alone()) { el.hidden = true; continue; } // nothing to turn or to make larger
-        if (id === 'free') at = op === 'turn' ? null : o;
+        if (held) {
+          if (id !== 'free') { el.hidden = true; continue; }
+          at = screen(add(c, held.way, arm(c)));
+          // Seen end on, it stands beside what it pulls.
+          if (!at || Math.hypot(at[0] - o[0], at[1] - o[1]) < 24) at = [o[0], o[1] - 40];
+          const s = `M${o[0].toFixed(1)} ${o[1].toFixed(1)}L${at[0].toFixed(1)} ${at[1].toFixed(1)}`;
+          out += `<path d="${s}" stroke="#fff" stroke-width="6"/><path d="${s}" stroke="${INK}" stroke-width="3"/><circle cx="${at[0].toFixed(1)}" cy="${at[1].toFixed(1)}" r="9" fill="${PICKED}" stroke="${INK}" stroke-width="2"/>`;
+        } else if (id === 'free') at = op === 'turn' ? null : o;
         else if (op === 'turn') {
           const u = axis(id, g?.handle ? g.compass : false);
           const [r, size] = [ring(c, u), arm(c)];
@@ -991,7 +1184,7 @@ export function createForm(h: FormHost) {
           if (at && Math.hypot(at[0] - o[0], at[1] - o[1]) < 20) at = null; // seen end on
           if (at) out += `<path d="M${o[0].toFixed(1)} ${o[1].toFixed(1)}L${at[0].toFixed(1)} ${at[1].toFixed(1)}" stroke="#fff" stroke-width="6"/><path d="M${o[0].toFixed(1)} ${o[1].toFixed(1)}L${at[0].toFixed(1)} ${at[1].toFixed(1)}" stroke="${COLOUR[id]}" stroke-width="3"/>${head(id, at)}`;
         }
-        if (id === 'free' && at) out += `<rect x="${(o[0] - 7).toFixed(1)}" y="${(o[1] - 7).toFixed(1)}" width="14" height="14" rx="2" fill="${INK}" stroke="#fff" stroke-width="2"/>`;
+        if (id === 'free' && at && !held) out += `<rect x="${(o[0] - 7).toFixed(1)}" y="${(o[1] - 7).toFixed(1)}" width="14" height="14" rx="2" fill="${INK}" stroke="#fff" stroke-width="2"/>`;
       }
       if (at) heads.set(id, at);
       el.hidden = !at && !(g?.handle && el === holding);
@@ -1026,6 +1219,7 @@ export function createForm(h: FormHost) {
     const names = compass ? { x: 'X (est)', y: 'Y (nord)', z: 'Z' } : { x: 'X', y: 'Y', z: 'Z' };
     const front = way ? `${names[way]} · ` : '';
     const half = typed && typedNow() === null ? typed : null;
+    if (g!.hold) return { head: `${half ?? signed(value).replace(op === 'extrude' ? '' : '+', '')} m`, rest: typed ? 'valeur tapée' : label || DOING[op], bad: bad ?? '' };
     if (op === 'turn') return { head: `${front}${half ?? deg(value)}`, rest: typed ? 'valeur tapée' : 'Tourner', bad: bad ?? '' };
     if (op === 'scale') {
       // How long it becomes says more than how many times.
@@ -1044,15 +1238,17 @@ export function createForm(h: FormHost) {
   const undraw = stage.onDraw(() => { if (block) paint(); });
 
   return {
-    enter, leave, key, why, plain, setKind, setOp, begin, step, exact, reach, flatten, otherFold, setCutting, setBoxing,
+    enter, leave, key, why, plain, setKind, setOp, begin, step, exact, reach, flatten, otherFold, again, link, weld, remove, point, count, setCutting, setBoxing,
     on: () => !!block,
     focus: () => canvas.focus({ preventScroll: true }),
     loop: () => { if (solid && !g && kind === 'edge' && picked.size) pick([...picked].flatMap((k) => loopOf(solid!, k)).filter((k, i, l) => l.indexOf(k) === i), false); },
     level: () => { if (solid && !g && kind !== 'face' && picked.size) pick(sameHeight(solid, kind, picked), false); },
+    tell: (why: string) => h.say(why, true),
     setMany: (x: boolean) => { many = x; h.changed(); },
     setThrough: (x: boolean) => { through = x; refresh(); },
     state: () => ({
-      on: !!block, kind, op, fold: !!foldPicked(), at: solid && picked.size ? middle(verts().map(v)) : null, count: picked.size, many, through, boxing, cutting, moving: !!g, facts: facts(),
+      on: !!block, kind, op, needs: Object.fromEntries((['turn', 'scale', 'extrude', 'inset', 'bevel'] as const).map((o) => [o, block ? needs(o) : null])) as Record<Exclude<Op, 'move'>, string | null>,
+      last: lately() && { ask: last!.ask, unit: last!.unit, value: last!.value }, room: !!block && !!solid && !g && !!block.shape && roomAbove(block, solid), fold: !!foldPicked(), at: solid && picked.size ? middle(verts().map(v)) : null, count: picked.size, many, through, boxing, cutting, moving: !!g, facts: facts(),
       canUndo: model.canUndo(), canRedo: model.canRedo(), block, free: !!block?.shape, volume: solid ? volumeOf(solid) : 0, solid, picked: [...picked],
     }),
     /** Where a point of the shape is on the page (browser tests). */

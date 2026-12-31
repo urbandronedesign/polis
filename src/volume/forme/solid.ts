@@ -22,14 +22,14 @@ export interface Solid {
 /** A face is flat when no corner is further than this from its plane (m). */
 export const FLAT = 0.001;
 /** Nearer than this, two points are one (m). */
-const ONE = 0.01;
+export const ONE = 0.01;
 const ON = 1e-6;
 
 export const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const len = (a: P3) => Math.hypot(...a);
-const unit = (a: P3): P3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const unit = (a: P3): P3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const lerp = (a: P3, b: P3, t: number): P3 => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
 export const middle = (l: P3[]): P3 => { const s = l.reduce((a, b): P3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0]); return [s[0] / l.length, s[1] / l.length, s[2] / l.length]; };
 
@@ -66,20 +66,20 @@ export function normalOf(v: P3[], ring: number[]): P3 {
   });
   return unit(n);
 }
-const isFlat = (v: P3[], face: Face): boolean => {
+export const isFlat = (v: P3[], face: Face): boolean => {
   const n = normalOf(v, face[0]);
   const c = middle(face[0].map((i) => v[i]));
   return face.every((r) => r.every((i) => Math.abs(dot(sub(v[i], c), n)) <= FLAT));
 };
 
 /** Two axes in the plane of a face; counter-clockwise seen from outside stays counter-clockwise. */
-function plane(n: P3): (p: P3) => Pt {
+export function plane(n: P3): (p: P3) => Pt {
   const u = unit(Math.abs(n[2]) < 0.9 ? cross([0, 0, 1], n) : cross([0, 1, 0], n));
   const w = cross(n, u);
   return (p) => [dot(p, u), dot(p, w)];
 }
-const area2 = (r: Pt[]) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
-const holds = (rings: Pt[][], [x, y]: Pt) => {
+export const area2 = (r: Pt[]) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+export const holds = (rings: Pt[][], [x, y]: Pt) => {
   let odd = false;
   for (const r of rings) r.forEach((a, i) => {
     const b = r[(i + 1) % r.length];
@@ -96,7 +96,7 @@ export function triangles(v: P3[], face: Face, n = normalOf(v, face[0])): [numbe
   const all = face.flat();
   const pts = flat.flat();
   const v2 = (r: Pt[]) => r.map(([x, y]) => new Vector2(x, y));
-  const got = whole(ShapeUtils.triangulateShape(v2(flat[0]), flat.slice(1).map(v2)), pts, face.length - 1);
+  const got = flipped(whole(ShapeUtils.triangulateShape(v2(flat[0]), flat.slice(1).map(v2)), pts, face.length - 1), pts);
   // They all turn the same way: asked of the whole, for a very thin one has no sure sign.
   const back = got.reduce((s, t) => s + area2(t.map((k) => pts[k])), 0) < 0;
   return got.map((t): [number, number, number] =>
@@ -121,6 +121,33 @@ function whole(list: number[][], pts: Pt[], holes: number): number[][] {
       if (k >= 0) { todo.push([a, k, c], [k, b, c]); cut = true; }
     }
     if (!cut) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * A corner on a straight side, a millionth of a metre off it once rounded, may get a triangle of no surface. The face beside does the
+ * same, and the two lie one upon the other. Such a triangle is shared with the one on its long side instead.
+ */
+function flipped(list: number[][], pts: Pt[]): number[][] {
+  const out = [...list];
+  for (let guard = 3 * out.length; guard > 0; guard--) {
+    let done = true;
+    for (let n = 0; n < out.length && done; n++) for (let i = 0; i < 3; i++) {
+      const [a, m, b] = [out[n][i], out[n][(i + 1) % 3], out[n][(i + 2) % 3]];
+      const [x, y, p, q] = [pts[b][0] - pts[a][0], pts[b][1] - pts[a][1], pts[m][0] - pts[a][0], pts[m][1] - pts[a][1]];
+      const l = Math.hypot(x, y);
+      const t = (p * x + q * y) / l;
+      if (!(t > 1e-6 && t < l - 1e-6 && Math.abs(p * y - q * x) / l < 3e-5)) continue;
+      const k = out.findIndex((o, z) => z !== n && [0, 1, 2].some((e) => o[e] === a && o[(e + 1) % 3] === b));
+      if (k < 0) continue;
+      const c = out[k].find((o) => o !== a && o !== b)!;
+      out[n] = [a, m, c];
+      out[k] = [m, b, c];
+      done = false;
+      break;
+    }
+    if (done) break;
   }
   return out;
 }
@@ -179,6 +206,8 @@ function fold(before: P3[], after: P3[], face: Face, moved: (i: number) => boole
       const [p, q] = [(start + m - 1) % m, (start + k) % m];
       if (m - k < 3 || !clear(ring.map((i) => to(before[i])), p, q)) break;
       const run = Array.from({ length: k + 2 }, (_, i) => ring[(p + i) % m]);
+      // A corner on a straight side: its piece had no surface, and would lie on the face beside it.
+      if (area2(run.map((i) => to(before[i]))) < 1e-4) break;
       pieces.push([run]);
       ring = ring.filter((i) => !run.slice(1, -1).includes(i));
     }
@@ -329,7 +358,7 @@ function pierces(p: P3, q: P3, a: P3, b: P3, c: P3): boolean {
 /** Nearer than this, two sides of a face touch (m). */
 const TOUCH = 1e-4;
 /** A face laid flat: its sides meet at their ends only, and its openings lie inside it, apart from each other. */
-function badFace(v: P3[], face: Face): string | null {
+export function badFace(v: P3[], face: Face): string | null {
   const n = normalOf(v, face[0]);
   const to = plane(n);
   const rs = face.map((r) => r.map((i) => to(v[i])));
@@ -372,12 +401,30 @@ export function wrong(s: Solid, floor = 0): string | null {
     const p = t.map((i) => s.v[i]);
     return { t, p, lo: [0, 1, 2].map((k) => Math.min(...p.map((x) => x[k]))), hi: [0, 1, 2].map((k) => Math.max(...p.map((x) => x[k]))) };
   });
+  // A side of a triangle met twice: an edge lies along the inside of a face.
+  const ways = new Set(tri.flatMap(({ t }) => t.map((a, i) => `${a}>${t[(i + 1) % 3]}`)));
+  if (ways.size !== 3 * tri.length || [...ways].some((w) => !ways.has(w.split('>').reverse().join('>')))) return 'La forme se toucherait elle-même.';
   for (let i = 0; i < tri.length; i++) for (let j = i + 1; j < tri.length; j++) {
     const [a, b] = [tri[i], tri[j]];
     if ([0, 1, 2].some((k) => a.hi[k] < b.lo[k] - ON || b.hi[k] < a.lo[k] - ON)) continue;
     if (cuts(a, b) || cuts(b, a)) return 'La forme se croiserait.';
+    if (layered(a.p, b.p)) return 'Deux faces seraient l’une sur l’autre.';
   }
   return null;
+}
+/** Two triangles in one plane that cover the same ground. */
+function layered(a: P3[], b: P3[]): boolean {
+  const n = cross(sub(a[1], a[0]), sub(a[2], a[0]));
+  const l = len(n);
+  if (l < 1e-6 || b.some((p) => Math.abs(dot(sub(p, a[0]), n)) > TOUCH * l)) return false;
+  const u = unit(n);
+  // They do unless a side of one of them has the other all on its far side.
+  const beyond = (p: P3[], q: P3[]) => p.some((c, i) => {
+    const out = unit(cross(sub(p[(i + 1) % 3], c), u));
+    const s = dot(sub(p[(i + 2) % 3], c), out) > 0 ? -1 : 1;
+    return q.every((x) => s * dot(sub(x, c), out) > -5 * TOUCH);
+  });
+  return !beyond(a, b) && !beyond(b, a);
 }
 function cuts(a: { t: number[]; p: P3[] }, b: { t: number[]; p: P3[] }): boolean {
   return [0, 1, 2].some((i) => {
@@ -499,7 +546,7 @@ function cutAt(s: Solid, got: ReturnType<typeof pieces>, ring: Piece[]): Cut | s
 }
 
 /** A face parted along lines between points of its rings: each piece is walked round, always turning as far left as it can. */
-function part(v: P3[], face: Face, lines: [number, number][]): Face[] {
+export function part(v: P3[], face: Face, lines: [number, number][]): Face[] {
   const to = plane(normalOf(v, face[0]));
   const at = (i: number) => to(v[i]);
   const out = new Map<number, number[]>();
