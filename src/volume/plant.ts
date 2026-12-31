@@ -106,7 +106,7 @@ export function createWoods(): (site: Tree[], p: Project) => Tree[] {
 // --- kept and saved ------------------------------------------------------------
 
 const num = (v: unknown, [min, max]: readonly [number, number]): v is number => typeof v === 'number' && v >= min && v <= max;
-function readList(v: unknown): Plant[] | null {
+export function readPlantList(v: unknown): Plant[] | null {
   if (!Array.isArray(v) || v.length > MAX_PLANTS) return null;
   const out: Plant[] = [];
   for (const x of v) {
@@ -121,7 +121,7 @@ function readList(v: unknown): Plant[] | null {
 /** Null when any tree cannot be read: the part is then kept aside whole, never cut short. */
 export function readPlants(v: unknown): Planted | null {
   const { a, b } = (v ?? {}) as { a?: unknown; b?: unknown };
-  const [la, lb] = [readList(a), readList(b)];
+  const [la, lb] = [readPlantList(a), readPlantList(b)];
   return la && lb ? [la, lb] : null;
 }
 export const writePlants = ([a, b]: Planted): { a: Plant[]; b: Plant[] } => ({ a, b });

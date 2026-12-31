@@ -14,6 +14,7 @@ import { existingPart } from '../analysis/existing/part';
 import { documentPart } from '../document/saved';
 import { fieldPart } from '../fielddata/part';
 import { synthesisPart } from '../synthesis-sheet/part';
+import { studiesPart } from '../studies/part';
 import type { Asset } from '../library/asset';
 import type { Pt } from '../volume/frame';
 import { plantsPart } from '../volume/plant';
@@ -48,17 +49,21 @@ const cutLine: Part<{ a: Pt; b: Pt }> = {
   },
 };
 
-export const PARTS: Part[] = [cutLine, fieldPart, synthesisPart, documentPart, variantsPart, existingPart, plantsPart, terrainPart];
+export const PARTS: Part[] = [cutLine, fieldPart, synthesisPart, documentPart, variantsPart, existingPart, plantsPart, terrainPart, studiesPart];
 
 const MAX_PARTS = 40;
-/** Together, what is kept without being understood. */
-const MAX_ASIDE = 700_000;
+/** Together, what is kept without being understood: as much as the text of a whole project, so nothing is dropped for its size. */
+const MAX_ASIDE = 2_000_000;
 
 const find = (name: unknown, parts: Part[]) => parts.find((p) => p.name === name);
 function understood(w: Written, parts: Part[]): unknown {
   const part = find(w.name, parts);
   if (!part || w.version > part.version || JSON.stringify(w.data).length > part.maxText) return null;
-  try { return part.read(w.data, w.version); } catch { return null; }
+  try {
+    const data = part.read(w.data, w.version);
+    // What is written must be read again.
+    return data !== null && JSON.stringify(data).length <= part.maxText ? data : null;
+  } catch { return null; }
 }
 
 /** `parts` can be used; `aside` cannot, and is kept. `dropped`: something that could not even be kept. */

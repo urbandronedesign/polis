@@ -58,6 +58,8 @@ const OPEN = 'polis.open.';
 const FULL = 'Mémoire du navigateur pleine : le projet n’a pas pu être ouvert. Rien n’a été changé.';
 
 /** `lib` is replaced in tests. The parcel shown must be this window's alone (window.ts). */
+const oddProposals = ({ project: { proposalsUnread: k = 0 } }: { project: ProjectFile }): string => (k ? `${k > 1 ? `${k} propositions des études n’ont` : 'Une proposition des études n’a'} pas pu être lue${k > 1 ? 's' : ''} : ${k > 1 ? 'elles sont gardées telles quelles' : 'elle est gardée telle quelle'} dans le projet.` : '');
+
 export function createDesk(host: Host, lib: Library, tell: () => void = () => {}) {
   let state: State = { is: 'none' };
   let status: Status = { open: null, savedAt: null, problem: '', aside: false };
@@ -365,7 +367,7 @@ export function createDesk(host: Host, lib: Library, tell: () => void = () => {}
     openListed: (p: Pick<ListedProject, 'id' | 'name' | 'head'>, n?: number) => turn(async () => {
       const id = parcel().parcel.id;
       const wanted = readProject(await lib.read(p.id, n));
-      if (wanted.lost) throw new Error('Une partie de ce projet est illisible. Rien n’a été changé.');
+      if (wanted.lost || wanted.project.partsDropped) throw new Error('Une partie de ce projet est illisible. Rien n’a été changé.');
       const here = openOn(id);
       // What is open here is saved first, and may itself have become the latest version.
       if (here?.id === p.id && hasWork(id)) await push('auto');
@@ -373,11 +375,12 @@ export function createDesk(host: Host, lib: Library, tell: () => void = () => {}
       if (n === undefined && here?.id === p.id && openOn(id)?.base === head.n && mine(id)) return;
       const from = n === undefined ? readProject(await lib.read(p.id)) : wanted;
       const missing = await put({ ...from, file: lib.file }, { id: p.id, name: p.name, author: who(), base: head.n, mark: head.mark });
-      if (n === undefined) return;
+      const odd = oddProposals(from);
+      if (n === undefined) return void (odd && say({ problem: [status.problem, odd].filter(Boolean).join(' ') }));
       await push('kept');
       // The person has looked at the versions and chosen: those left beside stay in the list, and ask nothing more.
       for (const v of await lib.versions(p.id)) if (v.side) await lib.settle(p.id, v.n);
-      say({ aside: false, ...(missing.length ? {} : { problem: '' }) });
+      say({ aside: false, ...(missing.length ? {} : { problem: odd }) });
     }),
 
     /**
@@ -400,6 +403,7 @@ export function createDesk(host: Host, lib: Library, tell: () => void = () => {}
         problem,
         (missing.length > 0 || p.lost > 0) && 'Projet ouvert, mais une partie de ses modèles manque dans ce fichier.',
         kept.length > 0 && `Cette version de Polis ne peut pas lire : ${labels(kept)}. C’est gardé tel quel dans le projet.`,
+        oddProposals(p),
         partsDropped && 'Une partie du fichier est abîmée : elle a été ignorée.',
       ].filter(Boolean).join(' ');
     }),

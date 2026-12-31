@@ -1,0 +1,113 @@
+/**
+ * « Études »: the proposals of a project, as they are kept and saved (design/formal-studies-plan.md): an optional part of the
+ * project file (src/project/parts.ts). The drawing of the file stays that of « Volume », outside this list. Pure, no page.
+ */
+
+import type { Block } from '../volume/blocks';
+import type { Project } from '../volume/model';
+import { readPlantList, type Plant } from '../volume/plant';
+import { NAME_MAX, readBlocks } from '../volume/variants-part';
+
+export interface Proposal {
+  /** Its number, as people say it: « 2 · Cour ». Never given twice in a project. */
+  id: number;
+  name: string;
+  /** The idea behind it, and what was said of it. */
+  idea?: string;
+  critique?: string;
+  /** The number of the one it was copied from, even if that one is gone. */
+  from?: number;
+  blocks: Block[];
+  /** Altitude of its lowest floor (m NGF). Buildings taken away, rules and soil belong to the site. */
+  z: number;
+  plants: Plant[];
+}
+export interface Studies {
+  /** The next number. */
+  next: number;
+  /** The one that « Études » shows. */
+  open?: number;
+  list: Proposal[];
+  /** « Corbeille ». */
+  bin: Proposal[];
+  /** Those this Polis cannot read, as they came: said (`proposalsUnread`, project/file.ts), and never lost with the next save. */
+  unread?: unknown[];
+  /** The same, from « Corbeille ». */
+  unreadBin?: unknown[];
+}
+
+export const MAX_PROPOSALS = 12;
+export const TEXT_MAX = 600;
+/** All of them together: a whole project holds 2,000,000, with the drawing and the rest. */
+export const MAX_STUDIES = 650_000;
+export const studiesSlot = (parcelId: string): string => `polis.etudes.${parcelId}`;
+
+const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1e6;
+const words = (v: unknown): v is string | undefined => v === undefined || (typeof v === 'string' && v.length <= TEXT_MAX);
+
+function readProposal(v: unknown): Proposal | null {
+  if (!obj(v) || !whole(v.id) || typeof v.z !== 'number' || !(v.z >= -500 && v.z <= 9000) || !words(v.idea) || !words(v.critique)) return null;
+  const [blocks, plants] = [readBlocks(v.blocks), readPlantList(v.plants)];
+  if (!blocks || !plants) return null;
+  const { idea, critique } = v;
+  return {
+    id: v.id, name: (typeof v.name === 'string' && v.name.slice(0, NAME_MAX).trim()) || `Proposition ${v.id}`,
+    ...(idea ? { idea } : {}), ...(critique ? { critique } : {}), ...(whole(v.from) && v.from < v.id ? { from: v.from } : {}),
+    blocks, z: v.z, plants,
+  };
+}
+
+/** Null when it is no list of proposals at all. One that cannot be read never takes the others with it. */
+export function readStudies(v: unknown): Studies | null {
+  if (!obj(v) || !Array.isArray(v.list) || (v.bin !== undefined && !Array.isArray(v.bin)) || [v.unread, v.unreadBin].some((x) => x !== undefined && !Array.isArray(x))) return null;
+  const seen = new Set<number>();
+  const [unread, unreadBin]: unknown[][] = [[], []];
+  const take = (from: unknown[], max: number, not: unknown[]): Proposal[] => {
+    const out: Proposal[] = [];
+    for (const x of from) {
+      const p = out.length < max ? readProposal(x) : null;
+      if (p && !seen.has(p.id)) { seen.add(p.id); out.push(p); } else not.push(x);
+    }
+    return out;
+  };
+  const list = take(v.list, MAX_PROPOSALS, unread);
+  const bin = take(v.bin ?? [], Infinity, unreadBin);
+  // Tried again: this Polis may understand what the one before did not.
+  list.push(...take((v.unread ?? []) as unknown[], MAX_PROPOSALS - list.length, unread));
+  bin.push(...take((v.unreadBin ?? []) as unknown[], Infinity, unreadBin));
+  // Nor is the number of one that cannot be read given to another.
+  const taken = [...seen, ...[...unread, ...unreadBin].flatMap((x) => (obj(x) && whole(x.id) ? [x.id] : []))];
+  return {
+    next: Math.max(Number.isSafeInteger(v.next) ? (v.next as number) : 1, ...taken.map((n) => n + 1)),
+    ...(list.some((p) => p.id === v.open) ? { open: v.open as number } : {}),
+    list, bin, ...(unread.length ? { unread } : {}), ...(unreadBin.length ? { unreadBin } : {}),
+  };
+}
+
+export const studiesPart = {
+  name: 'etudes', label: 'les propositions des études', version: 1, maxText: MAX_STUDIES, slot: studiesSlot,
+  read: (data: unknown): Studies | null => readStudies(data),
+};
+
+/** The same value, whatever the order of its fields. */
+const plain = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (obj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
+/**
+ * Variants A and B as proposals 1 and 2; the drawing itself is not touched. Null when there are none, or when what would be
+ * written does not read back as exactly the same volumes and trees: the variants then stay as they are.
+ */
+export function fromVariants({ blocks, baseZ, variants: v, plants }: Pick<Project, 'blocks' | 'baseZ' | 'variants' | 'plants'>): Studies | null {
+  if (!v) return null;
+  const shown = { blocks, z: baseZ };
+  const other = { blocks: v.other, z: v.z ?? baseZ };
+  const [a, b] = v.on ? [other, shown] : [shown, other];
+  const list: Proposal[] = [
+    { id: 1, name: v.names[0], ...a, plants: plants?.[0] ?? [] },
+    { id: 2, name: v.names[1], from: 1, ...b, plants: plants?.[1] ?? [] }, // B always began as a copy of A
+  ];
+  const made: Studies = { next: 3, open: v.on + 1, list, bin: [] };
+  const text = JSON.stringify(made);
+  const back = text.length <= MAX_STUDIES ? readStudies(JSON.parse(text)) : null;
+  return back && plain(back) === plain(JSON.parse(text)) ? back : null;
+}

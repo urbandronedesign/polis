@@ -31,6 +31,8 @@ function block(v: unknown): Block {
   const { id, outline, holes, from, levels, floorH, group, roof, ground, fixed, air, shape } = (v ?? {}) as Record<string, unknown>;
   if (!num(id, 0, 1e9) || !Number.isInteger(id) || !num(from, -LIMITS.low, LIMITS.high) || !num(levels, 1, MAX_LEVELS) || !Number.isInteger(levels) || !num(floorH, 2, 8) || !Array.isArray(holes) || holes.length > 100) throw new Error('volume');
   const slope = readPitch(roof);
+  // Another roof, or none, would be another project: the whole is kept as it came.
+  if (roof != null && !slope) throw new Error('toit');
   const b: Block = { id, outline: ring(outline), holes: holes.map(ring), from, levels, floorH, ...(ground === true ? { ground } : {}), ...(ground === true && fixed === true ? { fixed } : {}), ...(air === true && ground !== true ? { air } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(slope ? { roof: slope } : {}) };
   if (shape === undefined) return b;
   const own = readShape(shape, b);
@@ -38,17 +40,23 @@ function block(v: unknown): Block {
   if (!own) throw new Error('forme');
   return { ...b, shape: own };
 }
-export function readVariants(v: unknown): Variants | null {
-  const { on, names, other, z } = (v ?? {}) as Record<string, unknown>;
-  if ((on !== 0 && on !== 1) || !Array.isArray(names) || names.length !== 2 || !Array.isArray(other) || other.length > 500) return null;
+/** The volumes of a drawing that is not the one shown. Null when any cannot be read: never one volume less without a word. */
+export function readBlocks(v: unknown): Block[] | null {
+  if (!Array.isArray(v) || v.length > 500) return null;
   try {
-    const list = other.map(block);
-    if (new Set(list.map((b) => b.id)).size !== list.length || refusal(list)) return null;
-    const [a, b] = names.map((x, i) => (typeof x === 'string' && x.trim().slice(0, NAME_MAX).trim()) || `Variante ${'AB'[i]}`);
-    return { on, names: [a, b], other: list, ...(num(z, -500, 9000) ? { z } : {}) };
+    const list = v.map(block);
+    return new Set(list.map((b) => b.id)).size !== list.length || refusal(list) ? null : list;
   } catch {
     return null;
   }
+}
+export function readVariants(v: unknown): Variants | null {
+  const { on, names, other, z } = (v ?? {}) as Record<string, unknown>;
+  if ((on !== 0 && on !== 1) || !Array.isArray(names) || names.length !== 2) return null;
+  const list = readBlocks(other);
+  if (!list) return null;
+  const [a, b] = names.map((x, i) => (typeof x === 'string' && x.trim().slice(0, NAME_MAX).trim()) || `Variante ${'AB'[i]}`);
+  return { on, names: [a, b], other: list, ...(num(z, -500, 9000) ? { z } : {}) };
 }
 
 export const variantsPart = {

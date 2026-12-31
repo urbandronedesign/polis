@@ -81,6 +81,12 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 | **4. Choose** | Criteria, « Retenir », copy to « Volume », part of the document | L | builder |
 | **5. Table and guide** | Checked with two people face to face; guide FR/EN | S | builder |
 
+**Step 1a as built** (31 December 2026). `studies/part.ts`: all the proposals are one optional part of the project, beside the drawing of « Volume ».
+- One proposal that cannot be read is kept as it came, is said when the project opens, and never takes the others with it. A number is never given twice.
+- A file with proposals says version 4: an older Polis asks for an update. Without any, files are written exactly as before.
+- All proposals together hold 650,000 characters. What a newer Polis wrote there is kept whole; while it is, « Nouvelle » must be closed (step 1b), or there would be two lists.
+- Variants A and B become proposals 1 and 2 only if the result reads back the same. This is ready but not called yet: it goes with the new list of step 1b, or the two variants would vanish from the screen.
+
 **A stop after step 2:** two groups of students use it. If they never go back to the wall, it belongs inside « Volume ».
 
 **Left for later:** ready-made types (bar, courtyard, tower): they invite picking instead of designing. Four live 3D views at once.

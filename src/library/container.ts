@@ -6,7 +6,7 @@
  *
  * A project without files is still written as version 1, which older Polis open. With files it says version 2:
  * an older Polis then refuses it, rather than drop the models without a word. With a free shape (volume/shaped.ts), in either
- * variant, it says version 3, for the same reason.
+ * variant, it says version 3, for the same reason; with proposals (studies/part.ts), version 4.
  *
  * Nothing in the zip is compressed, so nothing can swell when it is opened; and names inside are never used as paths.
  */
@@ -15,6 +15,7 @@ import { readPlacement, type Placement } from '../import/placement';
 import { localDataOffset, parseCentralDirectory, parseEocd } from '../lib/zip';
 import { BadFile, packed, readProjectFile, type ProjectFile } from '../project/file';
 import { sha256 } from '../splat/sha256';
+import { studiesPart } from '../studies/part';
 import { variantsPart, type Variants } from '../volume/variants-part';
 import { isHash, isObj, readAsset, type Asset } from './asset';
 
@@ -59,9 +60,10 @@ const shaped = ({ drawing, parts }: ProjectFile): boolean => !!drawing?.project.
 
 export function writeProject({ project: own, models, assets }: Project): string {
   const project = own.drawing ? { ...own, drawing: packed(own.drawing) } : own;
-  const { scanLost: _, shapesLost: ____, partsAside: __, partsDropped: ___, ...known } = project;
+  const { scanLost: _, shapesLost: ____, proposalsUnread: _____, partsAside: __, partsDropped: ___, ...known } = project;
   const files = models.length || assets.length;
-  const version = shaped(project) ? 3 : files ? 2 : 1;
+  const studied = project.parts?.some((p) => p.name === studiesPart.name); // even when this Polis cannot read them
+  const version = studied ? 4 : shaped(project) ? 3 : files ? 2 : 1;
   return JSON.stringify({ ...known, version, ...(files ? { models, assets } : {}) });
 }
 
@@ -71,11 +73,11 @@ function readModel(v: unknown): PlacedModel | null {
   return placement && { sha256: v.sha256, kind: v.kind, placement };
 }
 
-/** Version 1, 2 or 3. The text may come from anyone: the project is checked as it always was, by readProjectFile. */
+/** Version 1 to 4. The text may come from anyone: the project is checked as it always was, by readProjectFile. */
 export function readProject(text: string): ReadProject {
   let v: unknown;
   if (text.length <= MAX_TEXT) try { v = JSON.parse(text); } catch { /* said by readProjectFile */ }
-  if (!isObj(v) || v.format !== 'polis' || (v.version !== 2 && v.version !== 3)) return { project: readProjectFile(text), models: [], assets: [], lost: 0 };
+  if (!isObj(v) || v.format !== 'polis' || (v.version !== 2 && v.version !== 3 && v.version !== 4)) return { project: readProjectFile(text), models: [], assets: [], lost: 0 };
   const { models, assets, ...rest } = v;
   let lost = 0;
   const list = <T>(from: unknown, read: (x: unknown) => T | null): T[] => {

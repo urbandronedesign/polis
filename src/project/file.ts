@@ -9,6 +9,7 @@ import type { Geometry, Position } from '../data/apicarto';
 import { readTyped, type TypedRule } from '../plu/typed';
 import { readCut, type SavedCut } from '../realistic/cut';
 import { readParts, type Written } from './parts';
+import { studiesPart, type Studies } from '../studies/part';
 import { LIMITS, MAX_LEVELS, type Block } from '../volume/blocks';
 import { readPitch } from '../volume/pitch';
 import { readShape } from '../volume/shaped';
@@ -41,6 +42,8 @@ export interface ProjectFile {
   scanLost?: 'all' | 'crops';
   /** Said when reading, never written: free shapes that could not be read; their volumes are simple again. */
   shapesLost?: number;
+  /** Said when reading, never written: proposals kept as they came, because they could not be read. */
+  proposalsUnread?: number;
   /** Optional parts (parts.ts): the section line, notes, a synthesis… Those this Polis does not understand stay in it as they came. */
   parts?: Written[];
   /** Said when reading, never written: the parts it cannot use, and whether some could not even be kept. */
@@ -153,6 +156,8 @@ export function readProjectFile(text: string): ProjectFile {
   }
   const drawing = v.drawing == null ? null : readDrawing(v.drawing);
   const shapesLost = shapesGone(v.drawing, drawing);
+  const studies = parts.find((x) => x.name === studiesPart.name)?.data as Studies | undefined;
+  const proposalsUnread = (studies?.unread?.length ?? 0) + (studies?.unreadBin?.length ?? 0);
   return {
     format: 'polis', version: 1, savedAt: typeof v.savedAt === 'string' ? v.savedAt : '',
     parcel: { id: p.id, at: [p.at[0], p.at[1]] },
@@ -163,6 +168,7 @@ export function readProjectFile(text: string): ProjectFile {
     ...(scan ? { scan } : {}),
     ...(scanLost ? { scanLost } : {}),
     ...(shapesLost ? { shapesLost } : {}),
+    ...(proposalsUnread ? { proposalsUnread } : {}),
     ...(typed.length ? { typedRules: typed } : {}),
     ...(parts.length || aside.length ? { parts: [...parts, ...aside] } : {}),
     ...(aside.length ? { partsAside: aside } : {}),
