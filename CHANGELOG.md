@@ -1,6 +1,10 @@
 # Nouveautés de Polis
 
-## À venir
+## 0.6.0
+
+Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
+
+### Nouveau : « Études », plusieurs propositions puis un choix
 
 - **Nouvelle étape « Études »**, entre « Brief » et « Volume » : toutes les propositions côte à côte, en plan masse, en coupe ou vues par un piéton. Même cadre, même échelle, même jour et même heure pour toutes.
 - Chaque proposition a son **« Idée »** et sa **« Critique »**, enregistrées avec le projet. Le point de vue du piéton l’est aussi.
@@ -14,7 +18,10 @@
 - **Plusieurs propositions par projet**, à la place des variantes A et B : 12 au plus. « Dupliquer » ou « Partir de rien », nommer, afficher, supprimer. Chacune garde ses volumes, ses arbres, son niveau de sol et son « Annuler ».
 - **« Comparer »** met côte à côte deux dessins au choix.
 - **« Reprendre dans « Volume » »** copie une proposition dans le dessin du projet. Ce qui est supprimé ou remplacé va dans la « Corbeille » du projet.
-- Les variantes A et B d’un projet existant deviennent les propositions 1 et 2. Une version de Polis plus ancienne demande la mise à jour pour ouvrir un projet qui a des propositions.
+- Les variantes A et B d’un projet existant deviennent les propositions 1 et 2.
+
+### Nouveau : « Forme » va plus loin
+
 - **« Forme » construit** : « Extruder » (`E`), « Décaler » (`I`), « Chanfrein » (`Ctrl + B`), « Relier » (`J`), « Fusionner » (`M`), « Supprimer » (`X`) et « Point sur l’arête ».
 - **« Forme » affine** : « Glisser » (`G` deux fois) le long des arêtes, « Chanfrein » sur plusieurs arêtes et en plusieurs « Facettes » pour arrondir, « Couteau » (`K`) pour tracer une ligne ou une fenêtre sur une face.
 - **« Couper par un plan » et « Séparer »** (`P`) : un volume devient deux volumes ou plus, chacun avec ses étages.
@@ -26,7 +33,40 @@
 - **« Forme » tourne, étire et met de niveau** : « Tourner » (`R`) avec des anneaux, « Échelle » (`S`) avec des carrés, « Mettre de niveau », et la place exacte de ce qui est choisi (« Est », « Nord », « Hauteur »).
 - **Un volume à toit en pente s’ouvre dans « Forme »**, avec son faîtage et ses pentes.
 - « Changer le pli » plie une face selon son autre diagonale. Un pli disparaît quand la face est de nouveau plate.
-- Corrigé : avec une forme et deux cours alignées, la coupe pouvait être fausse. Un bâtiment en H ou en croix pouvait être refusé sans raison.
+
+### Corrigé
+
+- Avec une forme et deux cours alignées, la coupe pouvait être fausse. Un bâtiment en H ou en croix pouvait être refusé sans raison.
+
+### À savoir
+
+- **Un projet qui a des propositions ne s’ouvre pas dans un Polis plus ancien**, 0.5.1 compris : il demande la mise à jour. Mettez d’abord tous vos ordinateurs à jour.
+- « Demi-tour » et le travail à deux dans « Études » ont été essayés avec des doigts simulés, pas encore sur une vraie table tactile.
+- Le vent et l’eau voient encore une forme comme un volume droit, et le terrain suit son contour simple.
+
+Si vous avez déjà Polis sous Windows ou Linux, il vous propose cette version quelques secondes après son ouverture. Vos projets et vos réglages sont gardés.
+
+### Installer
+
+| Votre ordinateur | Fichier |
+|---|---|
+| Windows | `Polis-Windows.exe` |
+| Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
+| Mac Intel (**ouverte en test automatique, pas encore essayée sur un vrai Mac Intel**) | `Polis-Mac-Intel.dmg` |
+| Linux | `Polis-Linux.AppImage` |
+
+Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
+
+- **Windows** : cliquez « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** : glissez Polis dans Applications et ouvrez-le. Après le refus, allez dans Réglages Système, « Confidentialité et sécurité », puis cliquez « Ouvrir quand même ».
+- **Linux** : rendez le fichier exécutable, puis ouvrez-le.
+
+### Limites sur Mac et Linux
+
+- **La version pour Mac Intel n’a pas encore été essayée sur un vrai Mac Intel** : elle s’est ouverte avec la carte en test automatique, sur un Mac à puce Apple. Si elle ne marche pas chez vous, dites-le nous.
+- La clé Cesium, celles de l’assistant et celles des fonds de carte ne sont pas enregistrées : il faut les redonner à chaque ouverture.
+- Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
+- Les autres versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.
 
 ## 0.5.1
 
