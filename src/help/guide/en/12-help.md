@@ -87,7 +87,7 @@ In [the workshop](#volume-draw):
 | `Delete` | Remove what is picked |
 | Digits, then `Enter` | Type a measure |
 
-The short list is also in « Aide » (help), « Raccourcis du clavier » (keyboard shortcuts).
+For the keys of « Forme » (shape), see [« Editing the shape »](#volume-shape), or press `?` in that mode. All the lists are also in « Aide » (help), « Raccourcis du clavier » (keyboard shortcuts).
 
 ## Your data {#help-privacy}
 

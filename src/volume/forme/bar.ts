@@ -43,7 +43,8 @@ function icon(d: string, dots: [number, number][] = []): HTMLElement {
   return svg as unknown as HTMLElement;
 }
 
-export function formBar(form: FormSession) {
+/** `own`: before the names of its fields, where a second panel is on the page. */
+export function formBar(form: FormSession, keys: () => void, own = '') {
   const button = (label: string, key: string, i: HTMLElement, onclick: () => void) =>
     el('button', { class: 'vw-tool', type: 'button', title: key ? `${label} (${key})` : label, onclick }, i, el('span', { class: 'lab' }, label));
   const press = (b: HTMLElement, on: boolean) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
@@ -87,15 +88,15 @@ export function formBar(form: FormSession) {
   const whole = el('p', { class: 'srcline' });
   const every = el('option', { value: '' }, 'Dans tous les sens');
   const up = el('option', { value: 'z' }, '');
-  const way = el('select', { class: 'inp', id: 'fm-way', 'aria-label': 'Axe' }, every, up, el('option', { value: 'x' }, 'X, le long du volume'), el('option', { value: 'y' }, 'Y, en travers'));
-  const ask = el('label', { for: 'fm-by' }, '');
+  const way = el('select', { class: 'inp', id: `${own}fm-way`, 'aria-label': 'Axe' }, every, up, el('option', { value: 'x' }, 'X, le long du volume'), el('option', { value: 'y' }, 'Y, en travers'));
+  const ask = el('label', { for: `${own}fm-by` }, '');
   const unit = el('span', { class: 'muted' }, '');
   const ASK: Record<Op, [string, string, string, string]> = {
     move: ['Déplacer de', 'm', '1,50', 'Z, vers le haut'], turn: ['Tourner de', '°', '15', 'Z, à plat'], scale: ['Multiplier par', '×', '1,20', 'Z, en hauteur'],
     slide: ['Glisser de', 'm', '1,00', ''], extrude: ['Extruder de', 'm', '3,00', ''], inset: ['Décaler de', 'm', '0,50', ''], bevel: ['Chanfrein de', 'm', '1,00', ''],
   };
   let tool: Op | null = null;
-  const field = el('input', { class: 'inp mono', id: 'fm-by', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '1,50', 'data-pad': '+ −' });
+  const field = el('input', { class: 'inp mono', id: `${own}fm-by`, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '1,50', 'data-pad': '+ −' });
   const wrong = el('p', { class: 'fm-wrong', role: 'alert' });
   const go = el('button', { class: 'btn primary', type: 'submit' }, 'Appliquer');
   const typed = el('form', { class: 'fm-form', onsubmit: (e: Event) => {
@@ -105,7 +106,7 @@ export function formBar(form: FormSession) {
   } }, ask, field, unit, way, go);
   /** Where the middle of what is picked stands; each can be typed. */
   const places = ([['Est', 'Mètres vers l’est, depuis l’origine du dessin'], ['Nord', 'Mètres vers le nord, depuis l’origine du dessin'], ['Hauteur', 'Mètres au-dessus du ±0,00']] as const).map(([label, title], i) => {
-    const inp = el('input', { class: 'inp mono', id: `fm-at-${i}`, type: 'text', inputmode: 'decimal', autocomplete: 'off', title, 'data-pad': '+ −' });
+    const inp = el('input', { class: 'inp mono', id: `${own}fm-at-${i}`, type: 'text', inputmode: 'decimal', autocomplete: 'off', title, 'data-pad': '+ −' });
     const put = () => {
       if (inp.value === shown[i]) return;
       const n = readNumber(inp.value);
@@ -128,9 +129,9 @@ export function formBar(form: FormSession) {
     });
   };
   /** The last change, done again with another value. */
-  const lastAsk = el('label', { for: 'fm-last' }, '');
+  const lastAsk = el('label', { for: `${own}fm-last` }, '');
   const lastUnit = el('span', { class: 'muted' }, '');
-  const lastBy = el('input', { class: 'inp mono', id: 'fm-last', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-pad': '+ −' });
+  const lastBy = el('input', { class: 'inp mono', id: `${own}fm-last`, type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-pad': '+ −' });
   let lastShown = '';
   const figure = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 3, useGrouping: false }).replace('-', '−');
   const redo = () => {
@@ -163,7 +164,7 @@ export function formBar(form: FormSession) {
   const simplify = el('button', { class: 'btn', type: 'button', title: 'Reprend les étages droits. « Annuler » rend la forme.', onclick: () => form.plain() }, 'Revenir au volume simple');
   const note = el('p', { class: 'srcline' }, 'Enregistrée avec le projet. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté. Le vent et l’eau la voient comme un bloc droit ; le terrain suit le contour simple.');
   const panel = el('section', { class: 'fm-panel', hidden: true }, el('p', { class: 'eyebrow' }, 'Forme · essai'), facts, lastRow, picks, place, typed, strips, wrong, plan, el('div', { class: 'fm-acts' }, slip, other, blade, saw, split, flat, dot, fold, more), whole,
-    simplify, note);
+    simplify, note, el('button', { class: 'btn fm-keys', type: 'button', title: 'La liste des touches de ce mode (?)', onclick: keys }, 'Touches du mode'));
 
   /** A tool that cannot serve now says why, under the pointer and when it is pressed: fingers have no pointer. */
   const off = (b: HTMLButtonElement, name: string, why: string | null, moving: boolean) => {

@@ -98,7 +98,7 @@ Polis needs the internet for most data. Address search does not work without a c
 
 The button « Clair » (light) or « Sombre » (dark), top right, changes the appearance. The plan, the model and the documents stay on a light background.
 
-The « Table » button is for a large touch screen where two people face each other. It enlarges buttons and text. « Demi-tour » (half turn) turns the map or model towards the person opposite; it is greyed out on the 2D plan of the workshop.
+The « Table » button is for a large touch screen where two people face each other. It enlarges buttons and text. « Demi-tour » (half turn) turns the map or model towards the person opposite; it also turns the realistic view, and is greyed out on the 2D plan of the workshop.
 
 In table mode, actions that must not happen by accident (keeping a rule, erasing) need a slow gesture: slide the knob to one end, lift your finger, touch « Confirmer » (confirm). « Sans glisser » (without sliding) replaces the slide with separate taps.
 

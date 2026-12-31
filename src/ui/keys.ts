@@ -63,13 +63,23 @@ export function mountKeys(): void {
   }, { capture: true });
 }
 
-/** « Aide »: the list of shortcuts. */
-export function showKeys(): void {
-  const keys: [string, string][] = [['F1', 'ouvrir ou fermer le guide'], ['Ctrl + K', 'chercher une adresse'], ['Ctrl + J', 'ouvrir l’assistant'], ['Ctrl + S', 'enregistrer le projet'], ['Ctrl + O', 'ouvrir un fichier .polis'], ['Alt + 1 à 5', 'aller à une étape'], ['F6, Maj + F6', 'passer d’une zone de l’écran à la suivante, ou à la précédente'], ['Alt + T', 'aller aux outils de l’étape'], ['Flèches gauche et droite', 'passer d’un outil au suivant'], ['Ctrl + Z, Ctrl + Y', 'annuler, rétablir dans l’atelier'], ['Échap', 'annuler ce qui est en cours']];
-  const box = el('dialog', { class: 'modal', 'aria-labelledby': 'keys-title' }, el('h2', { id: 'keys-title' }, 'Raccourcis du clavier'),
-    ...keys.map(([k, v]) => el('div', { class: 'kv' }, el('span', { class: 'v' }, k), el('span', {}, v))),
+export type KeyPart = 'polis' | 'volume' | 'forme';
+/** Every key, by where it works. */
+export const KEYS: Record<KeyPart, { title: string; keys: [string, string][] }> = {
+  polis: { title: 'Partout', keys: [['F1', 'ouvrir ou fermer le guide'], ['Ctrl + K', 'chercher une adresse'], ['Ctrl + J', 'ouvrir l’assistant'], ['Ctrl + S', 'enregistrer le projet'], ['Ctrl + O', 'ouvrir un fichier .polis'], ['Alt + 1 à 5', 'aller à une étape'], ['F6, Maj + F6', 'passer d’une zone de l’écran à la suivante, ou à la précédente'], ['Alt + T', 'aller aux outils de l’étape'], ['Flèches gauche et droite', 'passer d’un outil au suivant'], ['Échap', 'annuler ce qui est en cours']] },
+  volume: { title: 'Volumes', keys: [['P, R, L', 'pousser-tirer, rectangle, polygone'], ['M, C, D, A', 'déplacer, scinder, mesurer, planter'], ['E', 'étage seul'], ['O', 'commandes « Modifier »'], ['Tab', 'modifier la forme du volume choisi'], ['Ctrl + Z, Ctrl + Y', 'annuler, rétablir'], ['Ctrl + D', 'dupliquer'], ['Ctrl + A', 'tout choisir'], ['Ctrl + G, Ctrl + Maj + G', 'grouper, dégrouper'], ['Page ↑, Page ↓', 'un étage de plus ou de moins'], ['Suppr', 'retirer ce qui est choisi'], ['Chiffres, puis Entrée', 'taper une mesure']] },
+  forme: { title: 'Forme : sommets, arêtes, faces', keys: [['1, 2, 3', 'choisir des sommets, des arêtes, des faces'], ['N, Maj + N', 'le suivant, le précédent'], ['Maj + clic', 'en ajouter ou en retirer'], ['Alt + clic', 'les arêtes qui font le tour'], ['A', 'tout, ou rien'], ['B', 'choisir dans un cadre'], ['Alt + Z', 'choisir aussi ce qui est caché'], ['G, R, S', 'déplacer, tourner, échelle'], ['X, Y, Z pendant le geste', 'garder un seul axe ; deux fois : est ou nord'], ['Chiffres, puis Entrée', 'donner la valeur du geste'], ['G deux fois', 'glisser le long des arêtes ; − : autre sens'], ['E, I', 'extruder, décaler dans la face'], ['Ctrl + B', 'chanfrein ; ↑ ↓ : facettes'], ['Ctrl + R', 'couper autour du volume'], ['K', 'couteau'], ['P', 'séparer en volumes'], ['J, M', 'relier, fusionner deux sommets'], ['X ou Suppr', 'supprimer'], ['Ctrl pendant le geste', 'sans accrochage'], ['Maj pendant le geste', 'plus précis'], ['Échap', 'un pas en arrière : le geste, le choix, puis le mode'], ['?', 'cette liste']] },
+};
+
+/** « Aide »: the list of shortcuts. `first`: the part that is asked for, on top. */
+export function showKeys(first: KeyPart = 'polis'): void {
+  if (document.querySelector('dialog.keys')) return;
+  const parts = [first, ...(Object.keys(KEYS) as KeyPart[]).filter((k) => k !== first)].map((k) => KEYS[k]);
+  const box = el('dialog', { class: 'modal keys', 'aria-labelledby': 'keys-title' }, el('h2', { id: 'keys-title' }, 'Raccourcis du clavier'),
+    ...parts.flatMap((p) => [el('h3', { class: 'eyebrow' }, p.title), ...p.keys.map(([k, v]) => el('div', { class: 'kv' }, el('span', { class: 'v' }, k), el('span', {}, v)))]),
     el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => box.close() }, 'Fermer')));
   box.addEventListener('close', () => box.remove());
   document.body.append(box);
   box.showModal();
+  box.scrollTop = 0; // the button at the end has the keyboard
 }

@@ -87,7 +87,7 @@ Dans [l’atelier](#volume-draw) :
 | `Suppr` | Retirer ce qui est choisi |
 | Chiffres, puis `Entrée` | Taper une mesure |
 
-La liste courte est aussi dans « Aide », « Raccourcis du clavier ».
+Pour les touches de « Forme », voyez [« Modifier la forme »](#volume-shape), ou pressez `?` dans ce mode. Toutes les listes sont aussi dans « Aide », « Raccourcis du clavier ».
 
 ## Vos données {#help-privacy}
 

@@ -9,6 +9,7 @@
  */
 
 import type * as CesiumNS from 'cesium';
+import { Mesh } from 'three';
 import { el } from '../ui/dom';
 import { cesiumSection } from '../ui/settings';
 import { moveOldKey, readKey } from './key';
@@ -22,6 +23,14 @@ import { createTools, type Tools } from '../volume/tools3d';
 import { plantMeshes } from '../volume/plant-geo';
 import { planterOf } from '../volume/plant-tool';
 import { createLayer, type Layer } from './layer';
+import { formBar } from '../volume/forme/bar';
+import { createForm, type FormSession } from '../volume/forme/session';
+import type { Solid } from '../volume/forme/solid';
+import { prism } from '../volume/mesh3d';
+import { inside } from '../volume/shape';
+import { TRIAL_EVENT, trialOn } from '../volume/trials';
+import { showKeys } from '../ui/keys';
+import { formStage } from './form-stage';
 import { keep } from '../data/keep';
 import { earthKey } from '../simulation/earth';
 import { groundAt, type Ground, type Site3D } from '../volume/site3d';
@@ -98,13 +107,24 @@ function ask(C: Cesium): Promise<void> {
 const full = () => `Limite atteinte : ${usageText()}. Pour la changer : Réglages ⚙, clé Cesium. L’atelier 3D reste utilisable sans limite.`;
 const old = (x: { at: number } | null) => !!x && Date.now() - x.at > LASTS_MS;
 
-export function openRealistic(input: RealisticInput, onClose: () => void): void {
+/** What the workshop can still ask of this view. */
+export interface Realistic {
+  /** Half round, for the person opposite (table mode). */
+  turn(): void;
+  /** The workshop is left. */
+  close(): void;
+}
+
+export function openRealistic(input: RealisticInput, onClose: () => void): Realistic {
   let closed = false;
   let offset = 0;
   let showVolume = true;
   const { model } = input;
   let layer: Layer | null = null;
   let tools: Tools | null = null;
+  /** « Forme », as in the workshop: same model, same code. */
+  let form: FormSession | null = null;
+  let shape: { id: number; solid: Solid } | null = null;
   let seen = { baseZ: NaN };
   const land = [...input.parcel, ...input.enclaves];
   const corners = cornersOf(land);
@@ -174,33 +194,38 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   const toolbar = createToolbar(model, input.parcel[0], land);
   toolbar.root.classList.add('rv-tools');
   toolbar.root.hidden = toolbar.turn.hidden = true;
+  const formBox = el('div', { class: 'rv-panel rv-form', hidden: true });
   const undo = el('button', { class: 'btn', title: 'Ctrl+Z', onclick: () => step('undo') }, 'Annuler');
   const redo = el('button', { class: 'btn', title: 'Ctrl+Y', onclick: () => step('redo') }, 'Rétablir');
   const facts = el('span', { class: 'mono', 'aria-live': 'polite' });
   const back = el('button', { class: 'btn', onclick: () => close() }, 'Retour à l’atelier');
   const root = el('div', { class: 'rv', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Vue réaliste' },
     el('header', { class: 'vw-bar' }, back, el('strong', {}, `Vue réaliste — ${input.title}`), el('span', { class: 'vw-open' }, 'Volume non vérifié au PLU'), facts, el('span', { style: 'flex:1' }), undo, redo),
-    el('div', { class: 'rv-stage' }, host, controls, toolbar.root, toolbar.turn, status));
+    el('div', { class: 'rv-stage' }, host, controls, formBox, toolbar.root, toolbar.turn, status));
   document.body.append(root);
   back.focus();
 
   const say = (text: string) => { status.textContent = text; status.hidden = !text; };
+  const press = (e: KeyboardEvent) => (trialOn('form') && !!form?.key(e)) || toolbar.key(e);
+  /** A window or a menu lies over this screen: the keys are for it. */
+  const elsewhereKeys = () => !!document.querySelector('dialog:modal, .menu:popover-open');
+  /** A field or a handle hears its own keys first (Entrée, arrows); the rest is done as it leaves this screen (`late`). */
+  const hearsFirst = (e: KeyboardEvent) => !editor && !!(e.target as Element).closest?.('.rv :is(input, select, textarea, .gz *)');
+  /** Only the keys used here stop here: Ctrl+S, Ctrl+K or Alt+1 are for the rest of Polis. */
+  const used = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); };
   const keys = (e: KeyboardEvent) => {
-    // A field or a handle hears its own keys first (Entrée, arrows); the rest is done as it leaves this screen (`late`).
-    if (!editor && (e.target as Element).closest?.('.rv :is(input, select, textarea, .gz *)')) return;
-    e.stopPropagation(); // not twice: the workshop underneath listens too
+    if (elsewhereKeys() || hearsFirst(e)) return;
     if (editor) {
       const k = e.key.toLowerCase();
       const way = !(e.ctrlKey || e.metaKey) || e.altKey ? null : k === 'z' && !e.shiftKey ? 'undo' : k === 'y' || k === 'z' ? 'redo' : null;
       if (way) step(way);
-      if (way || editor.key(e)) e.preventDefault();
+      if (way || editor.key(e)) used(e);
       return;
     }
-    if (toolbar.key(e)) e.preventDefault();
+    if (press(e)) used(e);
   };
   const late = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (!e.defaultPrevented && !editor && toolbar.key(e)) e.preventDefault();
+    if (!e.defaultPrevented && !elsewhereKeys() && hearsFirst(e) && press(e)) used(e);
   };
   root.addEventListener('keydown', late);
   // On the document: after a click in the 3D view, no element of this screen has the focus.
@@ -208,6 +233,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
 
   const n = geoidHeight(input.frame.lon0, input.frame.lat0);
 
+  const drawBlocks = () => layer?.setVolumes(showVolume ? model.project.blocks : [], form?.on() ? null : model.selected, shape);
   /** Only what an edit changes, drawn at once: it runs on every step of a drag. */
   function drawVolume(): void {
     const p = model.project;
@@ -217,7 +243,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     facts.textContent = `H ${heightOf(p).toFixed(2).replace('.', ',')} m${uneven(p.blocks) ? ' depuis la plateforme la plus basse' : ''} · planchers ${floorAreaOf(p).toFixed(0)} m²`;
     if (!kept || closed || n === null) return;
     if (p.baseZ !== seen.baseZ) return draw(true);
-    layer?.setVolumes(showVolume ? p.blocks : [], model.selected);
+    drawBlocks();
     drawTrees();
     tools?.refresh();
     // The plain ground is long to draw: ten times a second at most.
@@ -376,7 +402,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   }
 
   function step(way: 'undo' | 'redo'): void {
-    if (!editor) return void model[way]();
+    if (!editor) return void (form?.on() ? form.step(way === 'undo') : model[way]());
     cut[way]();
     cutChanged();
   }
@@ -387,6 +413,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     if (on) {
       const view = layer;
       const { viewer } = kept;
+      form?.leave();
       tools?.setTool('push');
       model.select(null);
       if (!cut.value.on) {
@@ -429,6 +456,80 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       destination: C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0, model.project.baseZ + (n ?? 45) + offset + far * 4.5),
       orientation: { heading: 0, pitch: -C.Math.PI_OVER_TWO, roll: 0 },
     });
+    viewer.scene.requestRender();
+  }
+
+  /**
+   * IGN's buildings as plain blocks, never drawn: only what is behind them cannot be picked by accident. Those that the
+   * picture does not show (too far, or in the emptied parcel) hide nothing. Google's own are never asked.
+   */
+  let town: { site: Site3D | null; key: string; list: Mesh[] } = { site: null, key: '', list: [] };
+  function around(): Mesh[] {
+    const areas = cut.value.on && kept!.C.ClippingPolygonCollection.isSupported(kept!.viewer.scene) ? areasOf(outlines()) : [];
+    const { baseZ } = model.project;
+    const key = JSON.stringify([baseZ, radius, areas]);
+    if (town.site === site && town.key === key) return town.list;
+    town.list.forEach((m) => m.geometry.dispose());
+    const gone = (p: Pt) => (radius > 0 && Math.hypot(...p) > radius) || areas.some((a) => inside(p, a.outline) && !a.holes.some((h) => inside(p, h)));
+    town = { site, key, list: (site?.neighbours ?? [])
+      .filter((b) => b.height !== null && Number.isFinite(b.groundZ) && b.ring.filter(gone).length * 2 < b.ring.length)
+      .map((b) => new Mesh(prism(b.ring, b.groundZ - baseZ - 1, b.groundZ - baseZ + b.height!, b.holes))) };
+    return town.list;
+  }
+
+  /** « Forme », once the tools are there. */
+  function addForm(view: Layer): void {
+    const made = form = createForm({
+      stage: formStage(kept!.viewer, host, view.eye, () => model.project.baseZ), model, parcel: input.parcel[0], land,
+      neighbours: () => site?.neighbours ?? [],
+      show: (s) => { shape = s; drawBlocks(); },
+      before: () => [...(view.stage.volumes() as Mesh[]).filter((m) => m.userData.block !== shape?.id), ...around()],
+      rest: (on) => tools?.setAiming('form', on),
+      say: (text, bad) => toolbar.say(text, bad),
+      changed: () => showForm(),
+      off: () => (editor ? 'Terminez d’abord la découpe.' : toolbar.busy() ? 'Terminez d’abord l’outil en cours.' : !showVolume ? 'Affichez d’abord « Mon volume ».' : null),
+      keys: () => showKeys('forme'),
+    });
+    const bar = formBar(made, () => showKeys('forme'), 'rv-');
+    toolbar.row.append(bar.open);
+    toolbar.row.after(bar.row);
+    formBox.append(bar.panel);
+    const showForm = () => {
+      const on = made.on();
+      if (on === bar.row.hidden) {
+        bar.row.hidden = bar.panel.hidden = formBox.hidden = !on;
+        toolbar.row.hidden = controls.hidden = toolbar.turn.hidden = on;
+        if (on) toolbar.shut();
+        drawBlocks(); // the picked volume is no longer lit, or is again
+      }
+      bar.open.hidden = !trialOn('form');
+      bar.refresh();
+    };
+    trial = () => { if (!trialOn('form')) made.leave(); showForm(); };
+    document.addEventListener(TRIAL_EVENT, trial);
+    showForm();
+  }
+
+  /** Half round, about what is in the middle of the picture. */
+  function turn(): void {
+    if (!kept || closed) return;
+    const { C, viewer: { camera } } = kept;
+    // The parcel's own axes: x east, y north, z up from the lowest floor.
+    const place = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(input.frame.lon0, input.frame.lat0, model.project.baseZ + (n ?? 45) + offset));
+    const back = C.Matrix4.inverseTransformation(place, new C.Matrix4());
+    const at = C.Matrix4.multiplyByPoint(back, camera.positionWC, new C.Cartesian3());
+    const ahead = C.Matrix4.multiplyByPointAsVector(back, camera.directionWC, new C.Cartesian3());
+    const up = C.Matrix4.multiplyByPointAsVector(back, camera.upWC, new C.Cartesian3());
+    // Where the eye meets the lowest floor; towards the sky, or very far: above the parcel.
+    const t = ahead.z < -0.05 ? -at.z / ahead.z : Infinity;
+    const [x, y] = t > 0 && t < 600 ? [at.x + ahead.x * t, at.y + ahead.y * t] : [0, 0];
+    const round = (v: CesiumNS.Cartesian3) => C.Matrix4.multiplyByPointAsVector(place, new C.Cartesian3(-v.x, -v.y, v.z), new C.Cartesian3());
+    // By the eye's own directions: straight down, a heading alone says nothing.
+    camera.setView({
+      destination: C.Matrix4.multiplyByPoint(place, new C.Cartesian3(2 * x - at.x, 2 * y - at.y, at.z), new C.Cartesian3()),
+      orientation: { direction: round(ahead), up: round(up) },
+    });
+    const { viewer } = kept;
     viewer.scene.requestRender();
   }
 
@@ -497,18 +598,20 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
       layer = createLayer(kept.C, kept.viewer, input.frame);
       grown = '';
       const view = layer;
-      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], land, volumes: () => (showVolume && !editor ? view.stage.volumes() : []), hooks: toolbar.hooks,
+      tools = createTools({ ...view.stage, model, parcel: input.parcel[0], land, volumes: () => (showVolume && !editor ? view.stage.volumes() : []),
+        hooks: { ...toolbar.hooks, onHint: (t) => { if (!form?.on()) toolbar.hooks.onHint(t); } },
         over: host, screen: view.screen, onDraw: (f) => kept!.viewer.scene.postRender.addEventListener(f),
         // IGN's buildings, never Google's; and nothing of Google's picture is measured.
         neighbours: () => site?.neighbours ?? [], street: input.streetWay, ownOnly: true });
       toolbar.connect(tools);
       toolbar.root.hidden = toolbar.turn.hidden = false;
+      addForm(view);
     }
     controls.hidden = false;
     cutButton.disabled = n === null;
     cutButton.title = n === null ? 'Altitudes non calées ici : le contour ne peut pas être posé au sol.' : '';
     draw();
-    if (import.meta.env.DEV) Object.assign(window, { __realistic: { layer, viewer: kept.viewer, cut, outlines, height, tiles: kept.tiles } });
+    if (import.meta.env.DEV) Object.assign(window, { __realistic: { form, layer, viewer: kept.viewer, cut, outlines, height, tiles: kept.tiles } });
     usage.textContent = `${usageText()}. Le total exact est dans votre compte Cesium.`;
     say(expired && !renew && opened() >= limit() ? `Cette ouverture a plus de trois heures : des parties de la ville peuvent manquer. ${full()}` : n === null ? 'Altitudes non calées ici (hors France continentale) : parcelle et volume non affichés.' : kept.C.ClippingPolygonCollection.isSupported(kept.viewer.scene) ? '' : 'Cette carte graphique ne permet pas de vider la parcelle : le bâtiment existant reste visible.');
     const { tiles } = kept;
@@ -518,6 +621,7 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     stop = () => failed();
   }
   let stop = () => {};
+  let trial = () => {};
   let unhear = () => {};
   const unpad = createPad(root);
 
@@ -530,6 +634,9 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
     following();
     stop();
     unhear();
+    document.removeEventListener(TRIAL_EVENT, trial);
+    form?.dispose();
+    town.list.forEach((m) => m.geometry.dispose());
     toolbar.dispose();
     unpad();
     document.removeEventListener('keydown', keys, { capture: true });
@@ -562,4 +669,5 @@ export function openRealistic(input: RealisticInput, onClose: () => void): void 
   cutPanel();
   drawVolume();
   run();
+  return { turn, close };
 }

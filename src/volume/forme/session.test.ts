@@ -15,19 +15,26 @@ class Fake {
   hidden = false;
   title = ''; className = ''; textContent = ''; innerHTML = '';
   offsetWidth = 50; offsetHeight = 20; clientWidth = 1000; clientHeight = 700;
-  setAttribute() {} append() {} remove() {} addEventListener() {} removeEventListener() {} setPointerCapture() {} focus() {}
+  setAttribute() {} append() {} remove() {} removeEventListener() {} setPointerCapture() {} hasPointerCapture() { return true; } focus() {}
+  heard: Record<string, (e: unknown) => void> = {};
+  addEventListener(what: string, f: (e: unknown) => void) { this.heard[what] = f; }
+  classList = { toggle() {} };
+  hasAttribute() { return false; }
   closest() { return null; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 700 }; }
 }
 let createForm: typeof Create;
+const made: Fake[] = [];
 beforeAll(async () => {
-  const make = () => new Fake();
+  const make = () => { const el = new Fake(); made.push(el); return el; };
   vi.stubGlobal('document', { createElement: make, createElementNS: make, activeElement: null, documentElement: new Fake(), body: new Fake(), addEventListener() {} });
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   ({ createForm } = await import('./session'));
 });
-afterAll(() => { vi.unstubAllGlobals(); });
+/** Closed at the end: a repaint still to come would find no page. */
+const opened: { dispose(): void }[] = [];
+afterAll(() => { opened.forEach((f) => f.dispose()); vi.unstubAllGlobals(); });
 
 const box = (more: Partial<Block> = {}): Block => ({ id: 1, outline: [[0, 0], [18, 0], [18, 12], [0, 12]], holes: [], from: 0, levels: 3, floorH: 3, ...more });
 const on = (from: number): Block => ({ id: 2, outline: [[2, 2], [8, 2], [8, 8], [2, 8]], holes: [], from, levels: 1, floorH: 3 });
@@ -44,6 +51,7 @@ function open(...blocks: Block[]) {
     stage: { canvas, camera, orbit: { enabled: true }, datum: () => 0, host: new Fake(), onDraw: () => () => {} } as unknown as Stage3D,
     model, parcel: [[-50, -50], [80, -50], [80, 80], [-50, 80]], neighbours: () => [], show() {}, before: () => [], rest() {}, say: (t) => { said = t; }, changed() {},
   });
+  opened.push(form);
   form.enter();
   const press = (keys: string) => { for (const k of keys.split(' ')) form.key({ key: k, code: /^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`, target: canvas, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false } as unknown as KeyboardEvent); };
   const pick = (kind: 'vertex' | 'edge' | 'face', want: string) => { form.setKind(kind); for (let i = 0; i < 200; i++) { press('n'); if (form.state().picked[0] === want) return; } throw new Error(`no ${kind} ${want}`); };
@@ -52,6 +60,24 @@ function open(...blocks: Block[]) {
   let steps = 0;
   return { form, model, press, pick, top, at, said: () => said, block: (id = 1) => model.project.blocks.find((b) => b.id === id)!, undone: () => { for (steps = 0; model.canUndo(); steps++) model.undo(); return steps; } };
 }
+
+describe('two people on one handle', () => {
+  it('the second finger neither stops nor ends the pull of the first', () => {
+    const t = open(box());
+    t.pick('face', t.top());
+    const grip = made.filter((el) => el.className === 'gz-h fm-h').at(-1)!;
+    const send = (what: string, pointerId: number, x: number, y: number) => grip.heard[what]({ pointerId, clientX: x, clientY: y, button: 0, buttons: 1, pointerType: 'touch', preventDefault() {}, stopPropagation() {} });
+    const high = () => Math.max(...t.form.state().solid!.v.map((p) => p[2]));
+    send('pointerdown', 1, 500, 300);
+    send('pointermove', 1, 500, 200);
+    const pulled = t.form.state().solid!.v;
+    expect(pulled).not.toEqual(t.block().shape?.v);
+    for (const what of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) send(what, 2, 510, 310);
+    expect([t.form.state().moving, t.form.state().solid!.v]).toEqual([true, pulled]);
+    send('pointerup', 1, 500, 200);
+    expect([t.form.state().moving, high() > 0, t.undone()]).toEqual([false, true, 1]);
+  });
+});
 
 describe('what stands on the roof', () => {
   it('goes with a level roof, by keys, from the panel, and with « Dernière action »', () => {

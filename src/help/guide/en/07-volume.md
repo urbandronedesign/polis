@@ -63,7 +63,7 @@ The sum of floors ignores attics. A volume on top flattens a pitched roof.
 
 ## Editing the shape {#volume-shape}
 
-« Forme » (shape, key `Tab`) edits a volume by its vertices, edges and faces, as in Blender. The tool is on trial: « Réglages » (settings), « Essais » (trials) can hide it. Pick a volume in the « 3D » or « 2D + 3D » view, then click « Forme ».
+« Forme » (shape, key `Tab`) edits a volume by its vertices, edges and faces, as in Blender. The tool is on trial: « Réglages » (settings), « Essais » (trials) can hide it. Pick a volume in the « 3D » or « 2D + 3D » view, then click « Forme ». It also works in the [realistic view](#volume-google), with the same tools and keys. `?`, or « Touches du mode » (keys of the mode) at the bottom of the panel, lists every key.
 
 | Tool | Key | Gesture |
 |---|---|---|
@@ -261,4 +261,4 @@ The scan is to look at, never to measure: rules, sun, plan, section and exports 
 
 It is for looking only. Google’s terms forbid measuring, copying or tracing the image, putting it in a document, or showing it beside another map. No screenshots for your boards. Measures apply only to your volumes, the parcel and the IGN buildings.
 
-There you can change the volume, choose « Voisins jusqu’à » (neighbours up to), « Qualité » (quality), « Mon volume » (my volume), « Vider la parcelle » (empty the parcel), « Marge autour » (margin around) and « Décalage vertical » (vertical offset), then « Retour à l’atelier » (back to the workshop). Outside mainland France, altitudes may not be matched: the parcel and volume are then not shown.
+There you can change the volume, also by its vertices, edges and faces with [« Forme »](#volume-shape), choose « Voisins jusqu’à » (neighbours up to), « Qualité » (quality), « Mon volume » (my volume), « Vider la parcelle » (empty the parcel), « Marge autour » (margin around) and « Décalage vertical » (vertical offset), then « Retour à l’atelier » (back to the workshop). Outside mainland France, altitudes may not be matched: the parcel and volume are then not shown.

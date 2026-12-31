@@ -5,6 +5,9 @@
 - **« Forme » construit** : « Extruder » (`E`), « Décaler » (`I`), « Chanfrein » (`Ctrl + B`), « Relier » (`J`), « Fusionner » (`M`), « Supprimer » (`X`) et « Point sur l’arête ».
 - **« Forme » affine** : « Glisser » (`G` deux fois) le long des arêtes, « Chanfrein » sur plusieurs arêtes et en plusieurs « Facettes » pour arrondir, « Couteau » (`K`) pour tracer une ligne ou une fenêtre sur une face.
 - **« Couper par un plan » et « Séparer »** (`P`) : un volume devient deux volumes ou plus, chacun avec ses étages.
+- **« Forme » dans la vue réaliste** : les mêmes outils, les mêmes touches et le même panneau, sur la ville de Google.
+- **À la table** : les poignées de « Forme » sont plus grandes, et « Demi-tour » tourne aussi la vue réaliste.
+- **Toutes les touches** dans « Aide », « Raccourcis du clavier », rangées par partie. `?` les ouvre dans « Forme ».
 - **« Dernière action »** : la valeur du dernier geste reste dans le panneau, et se corrige sans recommencer.
 - Un toit plat tiré avec « Extruder » ajoute des étages entiers. « Compter un étage de plus » compte celui qui tient sous un toit monté autrement.
 - **« Forme » tourne, étire et met de niveau** : « Tourner » (`R`) avec des anneaux, « Échelle » (`S`) avec des carrés, « Mettre de niveau », et la place exacte de ce qui est choisi (« Est », « Nord », « Hauteur »).

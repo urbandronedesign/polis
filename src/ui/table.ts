@@ -56,7 +56,7 @@ export function mountTable(opts: { turnMap(): void }) {
       views.disconnect();
       if (box) views.observe(box, { attributeFilter: ['data-mode'] });
     }
-    turn.disabled = box?.getAttribute('data-mode') === 'plan';
+    turn.disabled = box?.getAttribute('data-mode') === 'plan' && !document.querySelector('.rv'); // Google's view turns, whatever lies under it
   }
   const shop = new MutationObserver(sayTurn);
   const input = new MutationObserver(() => touch?.keep());

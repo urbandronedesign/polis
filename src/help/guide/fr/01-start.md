@@ -98,7 +98,7 @@ Polis a besoin d’internet pour la plupart des données. La recherche d’adres
 
 Le bouton « Clair » ou « Sombre », en haut à droite, change l’apparence. Le plan, la maquette et les documents restent sur fond clair.
 
-Le bouton « Table » est fait pour un grand écran tactile où deux personnes se font face. Il agrandit boutons et textes. « Demi-tour » tourne la carte ou la maquette pour la personne en face ; il est grisé sur le plan 2D de l’atelier.
+Le bouton « Table » est fait pour un grand écran tactile où deux personnes se font face. Il agrandit boutons et textes. « Demi-tour » tourne la carte ou la maquette pour la personne en face ; il tourne aussi la vue réaliste, et il est grisé sur le plan 2D de l’atelier.
 
 En mode table, les actions à ne pas faire par accident (retenir une règle, effacer) demandent un geste lent : faites glisser le rond jusqu’à un bout, levez le doigt, touchez « Confirmer ». « Sans glisser » remplace le glissement par des touchers séparés.
 

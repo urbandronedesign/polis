@@ -160,7 +160,7 @@ export function createToolbar(model: Model, parcel: Pt[], land?: Pt[][], frame?:
     if (model.project === project) return;
     // The drawing changed (an undo, another view…): what was said about the last step no longer holds.
     project = model.project;
-    if (tools && (planter.on || !tools.busy())) {
+    if (tools && !tools.resting() && (planter.on || !tools.busy())) {
       say(tools.idleHint());
       hooks.onMeasure('');
     }
@@ -229,5 +229,5 @@ export function createToolbar(model: Model, parcel: Pt[], land?: Pt[][], frame?:
     return true;
   }
 
-  return { root, row, list, say, trees: trees.root, /** For fingers, in a corner of the view: the tools above are full. */ turn, hooks, key, connect(t: Tools) { tools = t; }, /** Volumes are being picked one after the other, here or in a list. */ many: () => tools?.many() ?? false, busy: () => tools?.busy() ?? false, dispose() { stops.forEach((f) => f()); } };
+  return { root, row, list, say, /** Closes what lies open under the line of tools. */ shut() { if (!frame) { list.hidden = trees.root.hidden = true; more.classList.remove('on'); more.setAttribute('aria-expanded', 'false'); } }, trees: trees.root, /** For fingers, in a corner of the view: the tools above are full. */ turn, hooks, key, connect(t: Tools) { tools = t; }, /** Volumes are being picked one after the other, here or in a list. */ many: () => tools?.many() ?? false, busy: () => tools?.busy() ?? false, dispose() { stops.forEach((f) => f()); } };
 }

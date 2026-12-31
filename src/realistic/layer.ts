@@ -15,6 +15,9 @@ import { idsOf } from '../volume/ops';
 import { baked } from '../volume/plant-geo';
 import { edge } from '../volume/shape';
 import type { Mark, Stage } from '../volume/tools3d';
+import { solidMesh } from '../volume/forme/mesh';
+import type { Solid } from '../volume/forme/solid';
+import type { Eye } from './form-stage';
 import { groundMesh } from './ground';
 
 type Cesium = typeof CesiumNS;
@@ -22,6 +25,8 @@ export type Layer = ReturnType<typeof createLayer>;
 
 const FACE = '#F4F1E9';
 const LINE = '#2F5170';
+/** The other volumes while one is changed by its corners. */
+const BEHIND = '#B9B4A6';
 const PICKED = '#E0A100';
 const GROUND = '#CFC8B8';
 const RIM = '#A89F8B';
@@ -45,7 +50,7 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   const woods = scene.primitives.add(new C.PrimitiveCollection()) as CesiumNS.PrimitiveCollection;
   let trees: () => THREE.Group | null = () => null;
   let meshes: THREE.Mesh[] = [];
-  let last: { blocks: Block[]; pick: Pick | null } = { blocks: [], pick: null };
+  let last: { blocks: Block[]; pick: Pick | null; form: { id: number; solid: Solid } | null } = { blocks: [], pick: null, form: null };
 
   /** three (x east, y up, z south) → the parcel's own axes (east, north, up). */
   function geometry(g: THREE.BufferGeometry, lines: boolean): CesiumNS.Geometry {
@@ -91,18 +96,22 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
     return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   };
 
-  function setVolumes(blocks: Block[], pick: Pick | null): void {
-    last = { blocks, pick };
+  /** `form`: the volume that « Forme » holds, as it is in the hand. */
+  function setVolumes(blocks: Block[], pick: Pick | null, form: typeof last.form = null): void {
+    last = { blocks, pick, form };
     solid.removeAll();
     meshes.forEach((m) => m.geometry.dispose());
     const on = grounded(blocks);
+    const held = form && solidMesh(form.solid, 0, none, none);
     meshes = blocks.map((b) => {
-      const m = new THREE.Mesh(blockGeometry(b, 0, !on.has(b.id)));
+      const m = held && b.id === form.id ? held.mesh : new THREE.Mesh(blockGeometry(b, 0, !on.has(b.id)));
       m.userData.block = b.id;
       return m;
     });
-    add(solid, meshes.map((m) => m.geometry.clone()), FACE);
-    add(solid, blocks.map((b) => blockLines(b, 0, none).geometry), LINE, { lines: true });
+    const of = (mine: boolean) => meshes.filter((m) => !form || (m.userData.block === form.id) === mine).map((m) => m.geometry.clone());
+    add(solid, of(true), FACE);
+    if (form) add(solid, of(false), BEHIND);
+    add(solid, blocks.map((b) => (held && b.id === form.id ? held.edges : blockLines(b, 0, none)).geometry), LINE, { lines: true });
     for (const id of idsOf(pick)) {
       const b = blocks.find((x) => x.id === id);
       if (!pick || !b || pick.corner !== undefined) continue;
@@ -181,13 +190,18 @@ export function createLayer(C: Cesium, viewer: CesiumNS.Viewer, frame: Frame) {
   return {
     stage,
     setVolumes,
+    /** Cesium's camera, in the axes of the tools. */
+    eye: (): Eye => ({
+      at: toLocal(camera.positionWC, true), right: toLocal(camera.rightWC, false), up: toLocal(camera.upWC, false), ahead: toLocal(camera.directionWC, false),
+      fovy: (camera.frustum as CesiumNS.PerspectiveFrustum).fovy ?? 1,
+    }),
     setTrees,
     setGround,
     /** Ellipsoidal height of the building's lowest floor. */
     setBase(h: number) {
       matrix = place(h);
       inverse = C.Matrix4.inverseTransformation(matrix, new C.Matrix4());
-      setVolumes(last.blocks, last.pick);
+      setVolumes(last.blocks, last.pick, last.form);
       setTrees(trees);
     },
     /** Ground point under a pixel of the page, on the given heights; null towards the sky. */

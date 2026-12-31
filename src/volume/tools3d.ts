@@ -664,6 +664,8 @@ export function createTools(h: Stage) {
       hooks.onHint(idleHint());
     },
     idleHint,
+    /** Something else has the view, and says its own hint. */
+    resting: () => aiming(),
     /** The keyboard is for this view. */
     focused: () => { const a = document.activeElement; return !!a && (a === canvas || !!h.over?.contains(a)); },
     /** Escape: first the drawing in progress, then back to push/pull. */

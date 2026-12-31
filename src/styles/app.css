@@ -534,7 +534,10 @@ select.inp {
 
 /* Realistic view: the editable cut (src/realistic/cutEditor.ts) */
 .rv-panel { max-height: calc(100% - 62px); overflow-y: auto; } /* the map credit stays in sight */
-.rv-panel .btn { width: 100%; min-height: 32px; margin: var(--sp-8) 0; font-size: var(--text-m); }
+/* « Forme » in the place of the settings of the view: its buttons keep their own size. */
+.rv-form { width: 300px; }
+.rv-form:not([hidden]) ~ .rv-tools { left: 328px; max-width: calc(100% - 342px); }
+.rv-panel:not(.rv-form) .btn { width: 100%; min-height: 32px; margin: var(--sp-8) 0; font-size: var(--text-m); }
 .rv-panel .btn.on { background: var(--accent-tint); border-color: var(--accent); }
 .rv-cut { position: absolute; inset: 0 0 48px; overflow: clip; pointer-events: none; }
 .rv-cut svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }

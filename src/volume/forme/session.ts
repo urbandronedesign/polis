@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { createPress, isTouch, slop, usesFingers } from '../../ui/touch';
+import { createPress, isTouch, slop, tableScreen, usesFingers } from '../../ui/touch';
 import { bare, byId, carriedBy, type Block } from '../blocks';
 import { floorArea, lowestOf, pieceOf, roofLevel, roomAbove, shapeOf, simple, standsOn, storeysIn, withShape } from '../shaped';
 import type { Pt } from '../frame';
@@ -44,8 +44,11 @@ type Redo = Pick<Last, 'ask' | 'unit' | 'value' | 'make' | 'zero' | 'cuts'>;
 /** `null`: anywhere on the level; for a scale, every way at once. */
 type Way = Axis | null;
 
+/** What the mode needs of a 3D view: the workshop's, or Google's (realistic/form-stage.ts). */
+export type FormStage = Pick<Stage3D, 'host' | 'canvas' | 'camera' | 'datum' | 'onDraw'> & { orbit: { enabled: boolean } };
+
 export interface FormHost {
-  stage: Stage3D;
+  stage: FormStage;
   model: Model;
   parcel: Pt[];
   land?: Pt[][];
@@ -61,6 +64,8 @@ export interface FormHost {
   changed(): void;
   /** Why the mode cannot open now. */
   off?(): string | null;
+  /** « ? »: the list of the keys. */
+  keys?(): void;
 }
 
 interface Gesture {
@@ -165,6 +170,10 @@ export function createForm(h: FormHost) {
   let deaf = 0;
   /** A volume that stood on this one no longer does. */
   let left = false;
+  /** At arm's length, on the table for two: larger still. */
+  const large = () => tableScreen() || document.documentElement.hasAttribute('data-table');
+  /** How much longer the handles are than for a mouse. */
+  const size = () => (large() ? 1.7 : usesFingers() ? 1.35 : 1);
   const back = () => `${usesFingers() ? '« Annuler » pour revenir.' : 'Ctrl+Z pour annuler.'}${left ? ' Le volume posé dessus ne touche plus le toit : déplacez-le.' : ''}`;
   /** Several things lie under the last tap: « Suivant » goes from one to the next. */
   let pile: { list: string[]; i: number } | null = null;
@@ -197,13 +206,15 @@ export function createForm(h: FormHost) {
   const onRing = new Map<Axis, number>();
   /** The element that has the pointer: hidden, it would lose it. */
   let holding: HTMLElement | null = null;
+  /** The finger or button that pulls a handle. Another person's, on the same handle or the next, changes nothing. */
+  let grip: number | null = null;
   const handles = (['free', 'x', 'y', 'z'] as const).map((id) => {
     const el = document.createElement('div');
     el.className = 'gz-h fm-h';
     let pulled = false;
     el.addEventListener('pointerdown', (e) => {
-      pulled = false;
       if (e.button || g) return;
+      pulled = false;
       pointer = [e.clientX, e.clientY];
       e.preventDefault();
       e.stopPropagation();
@@ -212,10 +223,12 @@ export function createForm(h: FormHost) {
       const [want] = [...heads].sort((a, b) => Math.hypot(a[1][0] - x, a[1][1] - y) - Math.hypot(b[1][0] - x, b[1][1] - y))[0] ?? [id];
       holding = el;
       if (!start(want === 'free' ? null : want, [e.clientX, e.clientY], true, isTouch(e))) return;
+      grip = e.pointerId;
       el.setPointerCapture(e.pointerId);
       orbit.enabled = false;
     });
     el.addEventListener('pointermove', (e) => {
+      if (g?.handle && e.pointerId !== grip) return;
       pointer = [e.clientX, e.clientY];
       if (!g?.handle || !el.hasPointerCapture(e.pointerId)) return;
       if (e.buttons & 2) return giveUp();
@@ -223,6 +236,7 @@ export function createForm(h: FormHost) {
       if (pulled) follow(e);
     });
     el.addEventListener('pointerup', (e) => {
+      if (g?.handle && e.pointerId !== grip) return;
       pointer = [e.clientX, e.clientY];
       if (!g?.handle) return;
       if (pulled) finish();
@@ -230,7 +244,7 @@ export function createForm(h: FormHost) {
       else { giveUp(); click(e); }
       pulled = false;
     });
-    el.addEventListener('pointercancel', () => { if (g?.handle) giveUp(); });
+    el.addEventListener('pointercancel', (e) => { if (g?.handle && e.pointerId === grip) giveUp(); });
     return { id, el };
   });
   root.append(svg, ...handles.map((x) => x.el), tip, next);
@@ -331,7 +345,7 @@ export function createForm(h: FormHost) {
   }
 
   /** What a click here would take, best first. */
-  function under(at: [number, number], touch: boolean, want: Kind = kind, reach = touch ? 22 : 14): string[] {
+  function under(at: [number, number], touch: boolean, want: Kind = kind, reach = large() ? 28 : touch ? 22 : 14): string[] {
     const here = local(...at);
     const r = aim(at);
     // Another building or the ground before the shape: it hides what is behind.
@@ -557,7 +571,7 @@ export function createForm(h: FormHost) {
     const q = aim(at).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(base() + z)), new THREE.Vector3());
     return q && q.distanceTo(camera.position) < 900 ? [q.x, -q.z] : null;
   }
-  const arm = (c: P3) => ARM * (usesFingers() ? 1.35 : 1) * pixel(c);
+  const arm = (c: P3) => ARM * size() * pixel(c);
   const add = (a: P3, b: P3, k = 1): P3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
   const place = (p: THREE.Vector3): P3 => [p.x, -p.z, p.y - base()];
   /** Two directions square to an axis: the first one towards the eye, then a quarter turn on. */
@@ -1238,7 +1252,7 @@ export function createForm(h: FormHost) {
   /** True when the key was one of ours. While the mode is on, no letter reaches the tools behind it. */
   function key(e: KeyboardEvent): boolean {
     const on = e.target as Element;
-    if (on.closest?.('input, textarea, select, [contenteditable]')) return false;
+    if (on.closest?.('input, textarea, select, [contenteditable], dialog')) return false;
     const k = e.key.toLowerCase();
     if (k === 'tab') {
       if (!focused() || e.ctrlKey || e.altKey || e.shiftKey || g) return !!g;
@@ -1282,7 +1296,8 @@ export function createForm(h: FormHost) {
     if (cutting === 'plane' && (k === 'x' || k === 'y' || k === 'z')) { setAcross(k); return true; }
     if (cutting && cutting !== 'plane' && k === 'x' || cutting && k === 'delete') { h.say('Finissez d’abord la coupe (Échap), puis supprimez.', true); return true; }
     if (cutting === 'knife' && k === 'backspace') { line0.pop(); tipAt = null; refresh(); return true; }
-    if (e.code === 'Digit1') setKind('vertex');
+    if (k === '?') h.keys?.();
+    else if (e.code === 'Digit1') setKind('vertex');
     else if (e.code === 'Digit2') setKind('edge');
     else if (e.code === 'Digit3') setKind('face');
     else if (k === 'g') begin('move');
@@ -1387,7 +1402,7 @@ export function createForm(h: FormHost) {
     const c = arrow ? (g?.hold ? add(arrow.at, arrow.way, g.by) : arrow.at) : on.length ? middle(on.map(v)) : null;
     const o = c && screen(c);
     heads.clear();
-    const apart = usesFingers() ? 48 : 30;
+    const apart = large() ? 60 : usesFingers() ? 48 : 30;
     for (const { id, el } of handles) {
       let at: [number, number] | null = null;
       if (free && c && o && (!g || (g.way ?? 'free') === id)) {
@@ -1419,7 +1434,7 @@ export function createForm(h: FormHost) {
           const u = axis(id, false);
           // Two axes can look alike from here: the second one is then drawn longer.
           for (const more of [1, 1.7, 2.4]) {
-            const k = ARM * (usesFingers() ? 1.35 : 1) * more * pixel(c);
+            const k = ARM * size() * more * pixel(c);
             at = screen([c[0] + u[0] * k, c[1] + u[1] * k, c[2] + u[2] * k]);
             if (!at || ![...heads].some(([, q]) => Math.hypot(q[0] - at![0], q[1] - at![1]) < apart)) break;
           }
@@ -1474,6 +1489,7 @@ export function createForm(h: FormHost) {
     return { head: `${front}${half ?? by} m`, rest: typed && !way ? 'X, Y ou Z ?' : typed ? 'valeur tapée' : label || 'Déplacer', bad: bad ?? '' };
   }
   function refresh(): void {
+    root.classList.toggle('table', large());
     paint();
     h.changed();
   }

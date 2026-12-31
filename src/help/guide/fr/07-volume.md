@@ -73,7 +73,7 @@ Un toit en pente ne compte pas les combles dans la somme des planchers, et le ve
 
 ## Modifier la forme {#volume-shape}
 
-« Forme » (touche `Tab`) modifie un volume par ses sommets, ses arêtes et ses faces, comme dans Blender. L’outil est à l’essai : « Réglages », « Essais » peut le cacher. Choisissez un volume, dans la vue « 3D » ou « 2D + 3D », puis cliquez « Forme ».
+« Forme » (touche `Tab`) modifie un volume par ses sommets, ses arêtes et ses faces, comme dans Blender. L’outil est à l’essai : « Réglages », « Essais » peut le cacher. Choisissez un volume, dans la vue « 3D » ou « 2D + 3D », puis cliquez « Forme ». Elle marche aussi dans la [vue réaliste](#volume-google), avec les mêmes outils et les mêmes touches. `?`, ou « Touches du mode » en bas du panneau, donne toutes les touches.
 
 | Outil | Touche | Geste |
 |---|---|---|
@@ -271,4 +271,4 @@ Le scan sert à regarder, jamais à mesurer : règles, soleil, plan, coupe et ex
 
 C’est pour regarder seulement. Les conditions de Google interdisent d’en mesurer, recopier ou tracer l’image, de la mettre dans un document, ou de la montrer à côté d’une autre carte. Ne faites pas de capture d’écran pour vos planches. Les mesures ne portent que sur vos volumes, la parcelle et les bâtiments de l’IGN.
 
-Vous pouvez y modifier le volume, choisir « Voisins jusqu’à », « Qualité », « Mon volume », « Vider la parcelle », « Marge autour » et « Décalage vertical », puis « Retour à l’atelier ». Hors de France continentale, les altitudes peuvent ne pas être calées : la parcelle et le volume ne sont alors pas affichés.
+Vous pouvez y modifier le volume, aussi par ses sommets, arêtes et faces avec [« Forme »](#volume-shape), choisir « Voisins jusqu’à », « Qualité », « Mon volume », « Vider la parcelle », « Marge autour » et « Décalage vertical », puis « Retour à l’atelier ». Hors de France continentale, les altitudes peuvent ne pas être calées : la parcelle et le volume ne sont alors pas affichés.

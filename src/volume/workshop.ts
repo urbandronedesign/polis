@@ -10,6 +10,7 @@ import { startOutline } from './shape';
 import { createModel, oneBlock, upgrade, type Project } from './model';
 import { outsideOf } from './blocks';
 import { createToolbar } from './toolbar';
+import { showKeys } from '../ui/keys';
 import { formBar } from './forme/bar';
 import { createForm, type FormSession } from './forme/session';
 import { groundWith } from './terrain/grade';
@@ -121,17 +122,21 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     }, label));
   // The count is on the button: opening Google's city spends a monthly allowance.
   const googleCount = el('small', {});
+  let city: { turn(): void; close(): void } | null = null;
   const google = tool('Vue réaliste', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', () => {
     if (covered) return;
+    form?.leave();
     model.preview(null);
     covered = true;
     const back = () => {
       covered = false;
+      city = null;
       countOnButton();
     };
     void import('../realistic/view').then((m) => {
+      if (closed) return; // left while it was loading
       // Same model: what is changed there is changed here. This screen is hidden meanwhile, so it is redrawn once, on return.
-      m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, enclaves: land.slice(parts.length), site: siteReady, ground: () => terrain.ground(), street: streetPoint, streetWay, model }, () => {
+      city = m.openRealistic({ title: dossier.parcel.id, frame, parcel: parts, enclaves: land.slice(parts.length), site: siteReady, ground: () => terrain.ground(), street: streetPoint, streetWay, model }, () => {
         back();
         refresh();
         google.focus();
@@ -675,9 +680,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     rest: (on) => scene.tools.setAiming('form', on),
     say: (text, bad) => toolbar.say(text, bad),
     changed: () => showForm(),
+    keys: () => showKeys('forme'),
     off: () => (picking || scan.aiming() || toolbar.busy() ? 'Terminez d’abord l’outil en cours.' : compare.isOpen() ? 'Fermez d’abord la comparaison des variantes.' : null),
   });
-  const bar = formBar(shaping);
+  const bar = formBar(shaping, () => showKeys('forme'));
   toolsPlace.append(bar.open, bar.row);
   const groundBox = el('div', {}, terrain.root);
   const modify = el('section', {}, el('p', { class: 'eyebrow' }, 'Modifier'), toolbar.list);
@@ -1055,7 +1061,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   });
 
   const keys = (e: KeyboardEvent) => {
-    if (!covered && !root.inert && ((trialOn('form') && form?.key(e)) || toolbar.key(e))) e.preventDefault(); // inert: a page lies over the drawing
+    if (!covered && !root.inert && !document.querySelector('dialog:modal') && ((trialOn('form') && form?.key(e)) || toolbar.key(e))) e.preventDefault(); // inert: a page lies over the drawing
   };
   document.addEventListener('keydown', keys);
 
@@ -1071,6 +1077,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     },
     go,
     turn: () => {
+      if (city) return city.turn();
       const { camera, orbit } = scene.stage;
       camera.position.set(2 * orbit.target.x - camera.position.x, camera.position.y, 2 * orbit.target.z - camera.position.z);
       orbit.update();
@@ -1082,6 +1089,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   });
 
   function close(): void {
+    city?.close(); // it draws on this model
     saving ||= unsaved;
     saveNow(); // first: what follows reads what is written here
     compare.close();

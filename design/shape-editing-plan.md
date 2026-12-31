@@ -1,6 +1,6 @@
 # Editing vertices, edges and faces: plan
 
-*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). Steps 3, 4 and 5 are built on 31 December (see « Step 3 as built », « Step 4 as built » and « Step 5 as built »), except that the switch stays until students have tried the mode. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
+*29 December 2026. Step 1 is built as a trial (Réglages, « Essais »), and since 30 December the shape is saved with the project and read by the drawings (step 2, see « Saved files »). Steps 3 to 6 are built on 31 December (see « Step 3 as built » and the three after it), except that the switch stays until students have tried the mode. The screens are drawn in [`shape-editing/index.html`](./shape-editing/index.html) (double-click). Checked against
 the code by an independent reviewer (Blender and solid geometry); their corrections are in.*
 
 **Goal.** A student who knows Blender edits a Polis volume by its vertices, edges and faces with the gestures they already have. A student who does not
@@ -191,11 +191,18 @@ their fold folds nothing; `turnFold`. `forme/start.ts`: a sloped roof opens with
 - « Séparer » works along what a cut leaves picked, or around picked faces. `P`, as in Blender. A piece with whole storeys and upright walls is a simple volume again; every piece has at least one storey, so an attic cut off alone now counts. When the sum of floors changes, Polis says so.
 - All five are in the panel, except « Chanfrein »: the line of tools is full.
 
+**Step 6 as built** (31 December 2026). `realistic/form-stage.ts` gives the mode what it needs of Cesium's view: a camera that three can read, set again at each image, and a switch that holds it still. The mode itself has no second version.
+- The panel takes the place of the settings of the view while the mode is on; the line of tools takes the place of the drawing tools.
+- Google's buildings are never caught, and do not count as hiding a corner: nothing may be read from them. The other volumes do what they do in the workshop. So do IGN's buildings, as plain blocks and only where the picture shows a building; the ground hides nothing here.
+- Going to Google's view, or back, closes the mode: it opens again with one click, on the same volume.
+- **Table for two:** handles of 56 px, longer arrows, a wider catch. One pulls while the other rests a finger on the view: the camera does not move. « Demi-tour » turns Google's view too. One hand edits at a time: the shared view and the single « Annuler » stay the rule.
+- **Keys:** « Raccourcis du clavier » lists them by part. `?` or « Touches du mode » opens it at « Forme ».
+
 **Two stops to decide**
 - **After step 1:** if two students, one who knows Blender and one who does not, hesitate over the mode or the picking, it is corrected before the large work of step 2.
 - **After step 2:** if areas or shadows of a free shape are not right to the centimetre on the test shapes, the work stops there and today's volumes are untouched.
 
-Fingers are part of every step. The Google view shares its tools with the workshop: « Forme » is hidden there until step 6, and free shapes are shown.
+Fingers are part of every step. The Google view shares its tools with the workshop: « Forme » works in both since step 6.
 
 ## 6. How we know it works
 
