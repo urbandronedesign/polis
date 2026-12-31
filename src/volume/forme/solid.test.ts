@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Block } from '../blocks';
 import type { Pt } from '../frame';
-import { cutLines, edgeKey, edgesOf, endsOf, loopCut, loopOf, move, sameHeight, seenEdges, solidOf, volumeOf, wrong, type Solid } from './solid';
+import { change, cutLines, edgeKey, edgesOf, endsOf, loopCut, loopOf, move, sameHeight, scaler, seenEdges, solidOf, tidy, triangles, turnFold, turner, volumeOf, wrong, type P3, type Solid } from './solid';
+import { signedArea } from '../frame';
+import { cutThrough } from '../shaped';
+import { pitchTriangles } from '../pitch-geo';
+import { formOf } from './start';
 
 const block = (outline: Pt[], holes: Pt[][] = [], levels = 3): Block => ({ id: 1, outline, holes, from: 0, levels, floorH: 3 });
 const box = solidOf(block([[0, 0], [18, 0], [18, 12], [0, 12]]));
@@ -156,5 +160,152 @@ describe('at random', () => {
       }
     }
     expect(kept).toBeGreaterThan(150);
+  });
+});
+
+/** Every side of every triangle has its opposite: nothing leaks, for the sun and the sections. */
+const tight = (s: Solid) => {
+  const ways = s.f.flatMap((f) => triangles(s.v, f)).flatMap((t) => t.map((a, i) => `${a}>${t[(i + 1) % 3]}`));
+  const all = new Set(ways);
+  return all.size === ways.length && ways.every((w) => all.has(w.split('>').reverse().join('>')));
+};
+
+describe('turning and scaling', () => {
+  const top = [4, 5, 6, 7];
+  const mid: P3 = [9, 6, 9];
+  it('turns counter-clockwise seen from the axis, and stretches along one', () => {
+    const q = turner([0, 0, 0], [0, 0, 1], 90)([1, 0, 5]);
+    expect(q[0]).toBeCloseTo(0, 9); expect(q[1]).toBeCloseTo(1, 9); expect(q[2]).toBeCloseTo(5, 9);
+    expect(scaler([1, 1, 1], [1, 0, 0], 3)([2, 2, 2])).toEqual([4, 2, 2]);
+    expect(scaler([1, 1, 1], null, 0.5)([3, 3, 3])).toEqual([2, 2, 2]);
+  });
+  it('a tilted roof is one sloped face: a single pitch', () => {
+    const s = change(box, top, turner(mid, [1, 0, 0], 10));
+    expect(tidy(s).solid.f.filter((f) => f[0].every((i) => i > 3))).toHaveLength(1);
+    expect(wrong(s)).toBeNull();
+    // Turned as a whole, it covers a little less seen from above: the two walls lean.
+    expect(volumeOf(s)).toBeCloseTo(18 * 54 * (1 + Math.cos(Math.PI / 18)), 6);
+  });
+  it('a smaller roof leans the four walls and folds none', () => {
+    const s = change(box, top, scaler(mid, null, 0.5));
+    sound(s);
+    expect(s.folds.size).toBe(0);
+    expect(volumeOf(s)).toBeCloseTo((9 / 3) * (216 + 54 + Math.sqrt(216 * 54)), 6);
+  });
+  it('a roof turned on its walls folds each wall', () => { const s = change(box, top, turner(mid, [0, 0, 1], 20)); sound(s); expect(s.folds.size).toBe(4); });
+  it('all of it turned folds nothing', () => { const s = change(ell, ell.v.map((_, i) => i), turner([1, 2, 3], [0, 0, 1], 33)); expect(s.folds.size).toBe(0); expect(volumeOf(s)).toBeCloseTo(256 * 9, 6); });
+  it('scaled to nothing is refused', () => expect(wrong(change(box, top, scaler(mid, null, 0)))).toBeTruthy());
+});
+
+describe('folds', () => {
+  it('go when the roof is level again, and the numbers of the faces follow', () => {
+    for (const [s, c] of [[box, [18, 12]], [ell, [8, 8]], [court, [20, 20]], [court, [14, 14]]] as [Solid, Pt][]) {
+      const up = move(s, [at(s, c[0], c[1], 9)], [0, 0, 1.5]);
+      const back = tidy(move(up, [at(up, c[0], c[1], 10.5)], [0, 0, -1.5]));
+      sound(back.solid, s === court ? 1 : 0);
+      expect(back.solid.f).toHaveLength(s.f.length);
+      expect(back.solid.folds.size).toBe(0);
+      const roof = back.solid.f.findIndex((f) => f[0].every((i) => back.solid.v[i][2] === 9));
+      expect(up.f.flatMap((f, k) => (f.flat().every((i) => up.v[i][2] >= 9) ? [back.face(k)] : [])).every((k) => k === roof)).toBe(true);
+    }
+  });
+  it('stay while they fold, and drawn edges always stay', () => {
+    const up = move(box, [6], [0, 0, 2]);
+    expect(tidy(up).solid).toBe(up);
+    const c = cut(box, edge(box, [0, 0, 9], [18, 0, 9]), 0.5).solid;
+    expect(tidy(c).solid).toBe(c);
+  });
+  it('take the other diagonal, and come back', () => {
+    const up = move(box, [6], [0, 0, 2]);
+    const [k] = up.folds;
+    const other = turnFold(up, k);
+    if (typeof other === 'string') throw new Error(other);
+    sound(other.solid);
+    // Half of the roof rose in one pyramid; now both halves lean on the raised corner.
+    expect(volumeOf(other.solid) - volumeOf(box)).toBeCloseTo((216 * 2) / 3, 6);
+    const back = turnFold(other.solid, other.edge);
+    expect(typeof back !== 'string' && back.edge).toBe(k);
+    expect(typeof turnFold(box, edge(box, [0, 0, 9], [18, 0, 9]))).toBe('string');
+  });
+});
+
+describe('a volume with a sloped roof', () => {
+  const rect: Pt[] = [[0, 0], [18, 0], [18, 12], [0, 12]];
+  it('opens with its ridge as a real edge', () => {
+    for (const angle of [20, 35, 45]) {
+      const s = formOf({ ...block(rect), roof: { slopes: 2, way: 90, by: 'angle', value: angle } })!;
+      sound(s);
+      expect(s.folds.size).toBe(0);
+      expect(s.f).toHaveLength(7);
+      const high = Math.max(...s.v.map((p) => p[2]));
+      expect(s.v.filter((p) => Math.abs(p[2] - high) < 1e-6)).toHaveLength(2);
+      expect(volumeOf(s)).toBeCloseTo(216 * 9 + 18 * 6 * 6 * Math.tan((angle * Math.PI) / 180), 4);
+    }
+  });
+  it('is the same volume as the one drawn, on an L and round a courtyard too', () => {
+    const shapes: [Pt[], Pt[][]][] = [[rect, []], [[[0, 0], [20, 0], [20, 8], [8, 8], [8, 20], [0, 20]], []], [[[0, 0], [20, 0], [20, 20], [0, 20]], [[[6, 6], [6, 14], [14, 14], [14, 6]]]]];
+    for (const [outline, holes] of shapes) for (const slopes of [1, 2] as const) for (const way of [0, 90, 200, 317]) {
+      const b: Block = { ...block(outline, holes), roof: { slopes, way, by: 'angle', value: 30 } };
+      const s = formOf(b)!;
+      sound(s, holes.length);
+      const t = pitchTriangles(b, 0, 0, true);
+      let v = 0;
+      for (let i = 0; i < t.length; i += 9) v += (t[i] * (t[i + 4] * t[i + 8] - t[i + 5] * t[i + 7]) + t[i + 1] * (t[i + 5] * t[i + 6] - t[i + 3] * t[i + 8]) + t[i + 2] * (t[i + 3] * t[i + 7] - t[i + 4] * t[i + 6])) / 6;
+      expect(Math.abs(v - volumeOf(s))).toBeLessThan(0.5);
+    }
+  });
+});
+
+describe('what the review of step 3 found', () => {
+  const two = block([[0, 0], [30, 0], [30, 10], [0, 10]], [[[3, 3], [3, 7], [8, 7], [8, 3]], [[15, 3], [15, 7], [25, 7], [25, 3]]]);
+  it('two courtyards in line leave no leak, and the sections are whole', () => {
+    const s = solidOf(two);
+    expect(tight(s)).toBe(true);
+    const up = move(s, s.f[s.f.length - 2].flat(), [0, 0, 1]);
+    expect(tight(up)).toBe(true);
+    const area = (x: number) => cutThrough(up, [x, 0, 0], [1, 0, 0], (p) => [p[1], p[2]]).reduce((a, r) => a + signedArea(r), 0);
+    expect(area(10)).toBeCloseTo(100, 6);
+    expect(area(5)).toBeCloseTo(60, 6);
+  });
+  it('sides on one line, apart, do not cross: an H and a cross open and turn at any angle', () => {
+    const h: Pt[] = [[0, 0], [6, 0], [6, 6], [13, 6], [13, 0], [19, 0], [19, 16], [13, 16], [13, 10], [6, 10], [6, 16], [0, 16]];
+    for (let value = 5; value <= 60; value++) for (const slopes of [1, 2] as const) expect(wrong(formOf({ ...block(h), roof: { slopes, way: 0, by: 'angle', value } })!)).toBeNull();
+    const plus = solidOf(block([[5, 0], [10, 0], [10, 5], [15, 5], [15, 10], [10, 10], [10, 15], [5, 15], [5, 10], [0, 10], [0, 5], [5, 5]]));
+    for (let a = 5; a < 360; a += 5) for (const s of [plus, solidOf(two)]) { const t = change(s, s.v.map((_, i) => i), turner([7, 7, 4], [0, 0, 1], a)); expect(wrong(t)).toBeNull(); expect(tight(t)).toBe(true); }
+  });
+  it('a scale along nothing gives the same solid', () => expect(change(box, [4, 5, 6, 7], scaler([9, 6, 9], [0, 0, 1], 3))).toBe(box));
+});
+
+describe('any order of moves, turns, scales and cuts', () => {
+  it('stays closed, and tidying changes neither the volume nor what is allowed', () => {
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let kept = 0, tidied = 0, leaks = 0;
+    for (let run = 0; run < 60; run++) {
+      let s = [box, ell, court][run % 3];
+      for (let step = 0; step < 6; step++) {
+        const seen = seenEdges(s);
+        const key = seen[Math.floor(rnd() * seen.length)];
+        const f = s.f[Math.floor(rnd() * s.f.length)].flat();
+        const on = rnd() < 0.5 ? endsOf(key) : f;
+        const c = on.map((i) => s.v[i]).reduce((a, p): P3 => [a[0] + p[0] / on.length, a[1] + p[1] / on.length, a[2] + p[2] / on.length], [0, 0, 0]);
+        const u = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as P3[])[Math.floor(rnd() * 3)];
+        const way = Math.floor(rnd() * 5);
+        const got = way === 0 ? loopCut(s, key, 0.3 + rnd() * 0.4)
+          : { solid: way === 1 ? change(s, on, turner(c, u, Math.round(rnd() * 12 - 6) * 5)) : way === 2 ? change(s, on, scaler(c, rnd() < 0.5 ? null : u, 0.5 + rnd()))
+            : way === 3 ? change(s, on, (p) => [p[0], p[1], c[2]]) : move(s, on, [0, 0, Math.round(rnd() * 6 - 2) / 2]) };
+        if (typeof got === 'string' || wrong(got.solid)) continue;
+        const t = tidy(got.solid).solid;
+        expect(wrong(t)).toBeNull();
+        expect(Math.abs(volumeOf(t) - volumeOf(got.solid))).toBeLessThan(0.5);
+        if (t !== got.solid) tidied++;
+        if (!tight(t)) leaks++;
+        s = t;
+        kept++;
+      }
+    }
+    expect(kept).toBeGreaterThan(150);
+    expect(tidied).toBeGreaterThan(0);
+    expect(leaks).toBe(0);
   });
 });

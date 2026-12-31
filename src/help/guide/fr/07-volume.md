@@ -79,18 +79,32 @@ Un toit en pente ne compte pas les combles dans la somme des planchers, et le ve
 |---|---|---|
 | « Sommets », « Arêtes », « Faces » | `1`, `2`, `3` | Ce que l’on choisit ; `N` passe au suivant |
 | « Déplacer » | `G` | Puis `X`, `Y` ou `Z` pour l’axe, un nombre, et `Entrée`. Ou tirez une flèche |
+| « Tourner » | `R` | Puis `X`, `Y` ou `Z`, des degrés, et `Entrée`. Ou tirez un anneau |
+| « Échelle » | `S` | Puis un nombre (`2` double, `0,5` réduit de moitié) et `Entrée`. `X`, `Y` ou `Z` pour un seul sens. Ou tirez un carré |
 | « Couper » | `Ctrl + R` | Ajoute des arêtes tout autour du volume |
 | « Boucle » | `Alt` + clic | Choisit les arêtes qui font le tour |
 | « Cadre » | `B` | Choisit dans un rectangle |
 
-« ‹ Volumes », `Tab` ou `Échap` ramène aux volumes. Exemple, un faîtage : coupez le toit au milieu, puis montez l’arête nouvelle.
+Dans le panneau de droite :
+
+- « Est », « Nord » et « Hauteur » donnent la place du milieu de ce qui est choisi. Tapez une valeur pour l’y mettre.
+- « Mettre de niveau » met tout ce qui est choisi à une même hauteur, la moyenne.
+- « Changer le pli » plie une face à quatre coins selon son autre diagonale. Polis ajoute un pli quand une face ne peut plus rester plate, et l’enlève quand elle l’est de nouveau.
+
+« ‹ Volumes », `Tab` ou `Échap` ramène aux volumes. Exemples :
+
+- **Un faîtage** : coupez le toit au milieu, puis montez l’arête nouvelle.
+- **Une façade penchée** : choisissez l’arête du haut, puis déplacez-la en travers.
+- **Un toit à une pente** : choisissez l’arête du haut d’un côté, puis montez-la.
+
+Un volume à toit en pente s’ouvre avec son faîtage et ses pentes. Au premier changement, le toit devient une partie de la forme : ses réglages de pente ne s’appliquent plus.
 
 **La forme fait partie du projet.** Elle est enregistrée avec lui, dans le fichier `.polis` et dans chaque variante. « Annuler » et « Rétablir » marchent comme ailleurs. Une version de Polis plus ancienne refuse d’ouvrir un projet qui contient une forme, et demande la mise à jour.
 
 - Le plan, les coupes, les ombres, le DXF et les surfaces lisent la vraie forme. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté.
 - Le vent et l’eau la voient comme un bloc droit. Le terrain suit le contour du volume simple.
 - Une forme se déplace, se tourne, s’étire, se copie et se retourne en miroir. Les autres commandes (étages, cour, scinder, unir, toit en pente) sont refusées, avec la raison.
-- « Revenir au volume simple » reprend les étages droits. « Annuler » rend la forme.
+- « Revenir au volume simple » reprend les étages droits, avec un toit plat. « Annuler » rend la forme, et avant elle le toit en pente.
 
 ## Les mesures {#volume-figures}
 

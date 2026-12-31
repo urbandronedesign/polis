@@ -69,18 +69,32 @@ The sum of floors ignores attics. A volume on top flattens a pitched roof.
 |---|---|---|
 | « Sommets », « Arêtes », « Faces » (vertices, edges, faces) | `1`, `2`, `3` | What you pick; `N` goes to the next one |
 | « Déplacer » (move) | `G` | Then `X`, `Y` or `Z` for the axis, a number, and `Enter`. Or pull an arrow |
+| « Tourner » (turn) | `R` | Then `X`, `Y` or `Z`, degrees, and `Enter`. Or pull a ring |
+| « Échelle » (scale) | `S` | Then a number (`2` doubles, `0,5` halves) and `Enter`. `X`, `Y` or `Z` for one direction only. Or pull a square |
 | « Couper » (cut) | `Ctrl + R` | Adds edges all around the volume |
 | « Boucle » (loop) | `Alt` + click | Picks the edges that go around |
 | « Cadre » (box) | `B` | Picks inside a rectangle |
 
-« ‹ Volumes », `Tab` or `Esc` goes back to the volumes. For a ridge, cut the roof in the middle, then raise the new edge.
+In the panel on the right:
+
+- « Est », « Nord » and « Hauteur » (east, north, height) give the place of the middle of what is picked. Type a value to put it there.
+- « Mettre de niveau » (level) puts all that is picked at one height, the mean.
+- « Changer le pli » (change the fold) folds a face with four corners along its other diagonal. Polis adds a fold when a face can no longer stay flat, and removes it once the face is flat again.
+
+« ‹ Volumes », `Tab` or `Esc` goes back to the volumes. Examples:
+
+- **A ridge**: cut the roof in the middle, then raise the new edge.
+- **A leaning façade**: pick its top edge, then move it across.
+- **A single-pitch roof**: pick the top edge on one side, then raise it.
+
+A volume with a pitched roof opens with its ridge and slopes. At the first change, the roof becomes part of the shape: its slope settings no longer apply.
 
 **The shape is part of the project.** It is saved with it, in the `.polis` file and in each variant. Undo and redo work as elsewhere. An older version of Polis refuses to open a project that holds a shape, and asks for the update.
 
 - The plan, sections, shadows, DXF and areas read the true shape. The areas count the storeys of the volume, cut inside the shape; what rises above the last storey is not counted.
 - Wind and water see it as a straight block. The ground follows the outline of the simple volume.
 - A shape can be moved, turned, stretched, copied and mirrored. The other commands (storeys, courtyard, split, unite, pitched roof) are refused, with the reason.
-- « Revenir au volume simple » (back to the simple volume) restores the straight storeys. « Annuler » (undo) gives the shape back.
+- « Revenir au volume simple » (back to the simple volume) restores the straight storeys, with a flat roof. « Annuler » (undo) gives back the shape, and before it the pitched roof.
 
 ## The figures {#volume-figures}
 

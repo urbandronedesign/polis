@@ -1,5 +1,12 @@
 # Nouveautés de Polis
 
+## À venir
+
+- **« Forme » tourne, étire et met de niveau** : « Tourner » (`R`) avec des anneaux, « Échelle » (`S`) avec des carrés, « Mettre de niveau », et la place exacte de ce qui est choisi (« Est », « Nord », « Hauteur »).
+- **Un volume à toit en pente s’ouvre dans « Forme »**, avec son faîtage et ses pentes.
+- « Changer le pli » plie une face selon son autre diagonale. Un pli disparaît quand la face est de nouveau plate.
+- Corrigé : avec une forme et deux cours alignées, la coupe pouvait être fausse. Un bâtiment en H ou en croix pouvait être refusé sans raison.
+
 ## 0.5.1
 
 Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).

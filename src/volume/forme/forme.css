@@ -23,8 +23,15 @@
 .fm-h { cursor: grab; }
 .fm-facts { margin: 0 0 var(--sp-8); font-weight: 500; }
 .vw-row.fm-row .vw-tool.fm-keep .lab { display: inline; }
+/* Lit, a tool would show its name and push the others out of the line. */
+@media (max-width: 1450px) { .vw-row.fm-row .vw-tool:not(.fm-keep) .lab { display: none; } }
 .fm-form { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-8); }
 .fm-form .inp { min-width: 0; }
 .fm-form select { grid-column: 1 / 3; }
 .fm-wrong { margin: var(--sp-6) 0 0; color: var(--nogo); }
 .fm-wrong:empty { display: none; }
+.fm-at { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.fm-at[hidden] { display: none; }
+.fm-at label { display: block; margin-bottom: var(--sp-2); color: var(--muted); font-size: var(--text-s); }
+.fm-at .inp { width: 100%; min-width: 0; }
+.fm-acts { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: var(--sp-8) 0; }

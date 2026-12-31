@@ -96,8 +96,33 @@ export function triangles(v: P3[], face: Face, n = normalOf(v, face[0])): [numbe
   const all = face.flat();
   const pts = flat.flat();
   const v2 = (r: Pt[]) => r.map(([x, y]) => new Vector2(x, y));
-  return ShapeUtils.triangulateShape(v2(flat[0]), flat.slice(1).map(v2)).map((t): [number, number, number] =>
-    (area2(t.map((k) => pts[k])) < 0 ? [all[t[0]], all[t[2]], all[t[1]]] : [all[t[0]], all[t[1]], all[t[2]]]));
+  const got = whole(ShapeUtils.triangulateShape(v2(flat[0]), flat.slice(1).map(v2)), pts, face.length - 1);
+  // They all turn the same way: asked of the whole, for a very thin one has no sure sign.
+  const back = got.reduce((s, t) => s + area2(t.map((k) => pts[k])), 0) < 0;
+  return got.map((t): [number, number, number] =>
+    (back ? [all[t[0]], all[t[2]], all[t[1]]] : [all[t[0]], all[t[1]], all[t[2]]]));
+}
+/** three leaves out corners that stand on a line between two others: the triangles beside them are parted there, or the solid would leak. */
+function whole(list: number[][], pts: Pt[], holes: number): number[][] {
+  if (list.length >= pts.length + 2 * holes - 2) return list;
+  const inside = (p: Pt, a: Pt, b: Pt) => {
+    const [x, y] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(x, y) || 1;
+    const t = ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l;
+    return t > 1e-6 && t < l - 1e-6 && Math.abs((p[0] - a[0]) * y - (p[1] - a[1]) * x) / l < 1e-6;
+  };
+  const out: number[][] = [];
+  const todo = [...list];
+  for (let t = todo.pop(); t; t = todo.pop()) {
+    let cut = false;
+    for (let i = 0; i < 3 && !cut; i++) {
+      const [a, b, c] = [t[i], t[(i + 1) % 3], t[(i + 2) % 3]];
+      const k = pts.findIndex((p, n) => n !== a && n !== b && n !== c && inside(p, pts[a], pts[b]));
+      if (k >= 0) { todo.push([a, k, c], [k, b, c]); cut = true; }
+    }
+    if (!cut) out.push(t);
+  }
+  return out;
 }
 
 /** The two faces of every edge. In a closed solid there are always two. */
@@ -164,19 +189,20 @@ function fold(before: P3[], after: P3[], face: Face, moved: (i: number) => boole
 }
 
 /**
- * Vertices moved by one same step. Faces that would twist fold. Always asked from the solid as it was when the gesture
+ * Vertices put elsewhere by `to`. Faces that would twist fold. Always asked from the solid as it was when the gesture
  * began. Faces keep their numbers: the pieces of a folded one come last.
  */
-export function move(s: Solid, picked: Iterable<number>, d: P3): Solid {
-  const mine = new Set(picked);
-  if (!mine.size || !len(d)) return s;
-  const v = s.v.map((p, i): P3 => (mine.has(i) ? [p[0] + d[0], p[1] + d[1], p[2] + d[2]] : p));
+export function change(s: Solid, picked: Iterable<number>, to: (p: P3) => P3): Solid {
+  const v = [...s.v];
+  const mine = new Set<number>();
+  for (const i of picked) { const q = to(s.v[i]); if (len(sub(q, s.v[i])) > 1e-9) { v[i] = q; mine.add(i); } }
+  if (!mine.size) return s;
   const folds = new Set(s.folds);
   const more: Face[] = [];
   const f = s.f.map((face) => {
     const all = face.flat();
     const some = all.filter((i) => mine.has(i)).length;
-    if (!some || some === all.length || isFlat(v, face)) return face;
+    if (!some || isFlat(v, face)) return face;
     const was = new Set(face.flatMap((r) => r.map((a, i) => edgeKey(a, r[(i + 1) % r.length]))));
     const [first, ...rest] = fold(s.v, v, face, (i) => mine.has(i));
     if (!first) return face; // without surface: `wrong` refuses it
@@ -185,6 +211,102 @@ export function move(s: Solid, picked: Iterable<number>, d: P3): Solid {
     return first;
   });
   return { v, f: [...f, ...more], folds };
+}
+
+export const move = (s: Solid, picked: Iterable<number>, d: P3): Solid => change(s, picked, (p) => [p[0] + d[0], p[1] + d[1], p[2] + d[2]]);
+/** Round the line that goes through `c` along `u` (unit), counter-clockwise for someone who sees `u` come towards them. */
+export function turner(c: P3, u: P3, degrees: number): (p: P3) => P3 {
+  const a = (degrees * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(a), Math.sin(a)];
+  return (p) => {
+    const r = sub(p, c);
+    const [k, w] = [dot(r, u) * (1 - cos), cross(u, r)];
+    return [0, 1, 2].map((i) => c[i] + r[i] * cos + w[i] * sin + u[i] * k) as P3;
+  };
+}
+/** Away from `c`, `f` times as far: along `u` only, or every way when null. */
+export const scaler = (c: P3, u: P3 | null, f: number) => (p: P3): P3 => {
+  const r = sub(p, c);
+  const k = u ? dot(r, u) * (f - 1) : 0;
+  return [0, 1, 2].map((i) => (u ? p[i] + k * u[i] : c[i] + f * r[i])) as P3;
+};
+
+/** Two faces parted by folds only, once more in one plane, as one face; null when they must stay apart. */
+function joined(s: Solid, a: Face, b: Face): { face: Face; gone: string[] } | null {
+  const [na, nb] = [normalOf(s.v, a[0]), normalOf(s.v, b[0])];
+  if (dot(na, nb) < 0.99) return null;
+  const sides = (f: Face) => f.flatMap((r) => r.map((p, i): [number, number] => [p, r[(i + 1) % r.length]]));
+  const [sa, sb] = [sides(a), sides(b)];
+  const has = new Set(sa.map(([p, q]) => edgeKey(p, q)));
+  const gone = sb.map(([p, q]) => edgeKey(p, q)).filter((k) => has.has(k));
+  if (gone.some((k) => !s.folds.has(k))) return null;
+  // The larger one says best how the plane lies.
+  const size = (f: Face, n: P3) => { const to = plane(n); return area2(f[0].map((i) => to(s.v[i]))); };
+  const n = size(a, na) > size(b, nb) ? na : nb;
+  const all = [...a.flat(), ...b.flat()].map((i) => dot(s.v[i], n));
+  if (Math.max(...all) - Math.min(...all) > FLAT) return null;
+  const lost = new Set(gone);
+  const next = new Map<number, number>();
+  for (const [p, q] of [...sa, ...sb]) if (!lost.has(edgeKey(p, q))) { if (next.has(p)) return null; next.set(p, q); }
+  const to = plane(n);
+  const rings: number[][] = [];
+  for (let from = next.keys().next().value; from !== undefined; from = next.keys().next().value) {
+    const r: number[] = [];
+    for (let i: number | undefined = from; i !== undefined && next.has(i);) { r.push(i); const q: number = next.get(i)!; next.delete(i); i = q; }
+    if (r.length < 3) return null;
+    rings.push(r);
+  }
+  const outer = rings.filter((r) => area2(r.map((i) => to(s.v[i]))) > 0);
+  return outer.length === 1 ? { face: [outer[0], ...rings.filter((r) => r !== outer[0])], gone } : null;
+}
+/**
+ * Without the folds that no longer fold anything: a roof put back level is one face again. `face` gives the new number
+ * of a face. Edges drawn by the person always stay.
+ */
+export function tidy(s: Solid): { solid: Solid; face(k: number): number } {
+  const f: (Face | null)[] = [...s.f];
+  const now = { ...s, folds: new Set(s.folds) };
+  const into = s.f.map((_, i) => i);
+  const home = (k: number): number => (into[k] === k ? k : home(into[k]));
+  const sides = edgesOf(s);
+  for (let again = true; again;) {
+    again = false;
+    for (const key of [...now.folds]) {
+      const [a, b] = (sides.get(key) ?? []).map(home);
+      if (a === undefined || b === undefined || a === b) continue;
+      const got = joined(now, f[a]!, f[b]!);
+      if (!got) continue;
+      f[a] = got.face;
+      f[b] = null;
+      into[b] = a;
+      got.gone.forEach((k) => now.folds.delete(k));
+      again = true;
+    }
+  }
+  const rank = new Map<number, number>();
+  f.forEach((face, k) => { if (face) rank.set(k, rank.size); });
+  return { solid: rank.size === s.f.length ? s : { v: s.v, f: f.filter((x) => x !== null), folds: now.folds }, face: (k) => rank.get(home(k)) ?? k };
+}
+
+/** The other way to fold a face with four corners: along its other diagonal. Says why when it cannot. */
+export function turnFold(s: Solid, key: string): { solid: Solid; edge: string } | string {
+  const [i, j] = edgesOf(s).get(key) ?? [];
+  if (!s.folds.has(key) || i === undefined || j === undefined) return 'Choisissez un pli : une arête que Polis a ajoutée.';
+  if ([i, j].some((k) => s.f[k].length > 1 || s.f[k][0].length !== 3)) return 'Ce pli ne se change que sur une face à quatre coins.';
+  const [a, b] = endsOf(key);
+  const r = s.f[i][0];
+  // From p to q in the first face, from q to p in the second.
+  const [p, q] = r[(r.indexOf(a) + 1) % 3] === b ? [a, b] : [b, a];
+  const other = (k: number) => s.f[k][0].find((x) => x !== a && x !== b)!;
+  const [c, d] = [other(i), other(j)];
+  const edge = edgeKey(c, d);
+  if (edgesOf(s).has(edge)) return 'Ces deux coins sont déjà reliés.';
+  const f = [...s.f];
+  f[i] = [[c, p, d]];
+  f[j] = [[d, q, c]];
+  const folds = new Set(s.folds);
+  folds.delete(key);
+  return { solid: { v: s.v, f, folds: folds.add(edge) }, edge };
 }
 
 // --- what cannot be built ------------------------------------------------------
@@ -221,6 +343,8 @@ function badFace(v: P3[], face: Face): string | null {
     return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y) < TOUCH;
   };
   const turn = (a: Pt, b: Pt, p: Pt) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  /** Clearly on either side: two sides on one line, far apart, are neither. */
+  const parts = (a: Pt, b: Pt, p: Pt, q: Pt) => { const e = 1e-7 * Math.hypot(b[0] - a[0], b[1] - a[1]); const [x, y] = [turn(a, b, p), turn(a, b, q)]; return (x > e && y < -e) || (x < -e && y > e); };
   for (let i = 0; i < sides.length; i++) for (let j = i + 1; j < sides.length; j++) {
     const [p, q] = [sides[i], sides[j]];
     const next = p.k === q.k && (q.i === p.i + 1 || (p.i === 0 && q.i === q.m - 1));
@@ -229,7 +353,7 @@ function badFace(v: P3[], face: Face): string | null {
       const [first, then] = q.i === p.i + 1 ? [p, q] : [q, p];
       if (near(then.b, first.a, first.b) || near(first.a, then.a, then.b)) return CROSS;
     } else if (near(p.a, q.a, q.b) || near(p.b, q.a, q.b) || near(q.a, p.a, p.b) || near(q.b, p.a, p.b)
-      || (turn(p.a, p.b, q.a) > 0 !== turn(p.a, p.b, q.b) > 0 && turn(q.a, q.b, p.a) > 0 !== turn(q.a, q.b, p.b) > 0)) return CROSS;
+      || (parts(p.a, p.b, q.a, q.b) && parts(q.a, q.b, p.a, p.b))) return CROSS;
   }
   const holes = rs.slice(1);
   return holes.some((h, i) => !(area2(h) < 0) || !holds([rs[0]], h[0]) || holes.some((o, j) => j !== i && holds([o], h[0]))) ? 'Une cour sortirait de sa face.' : null;
@@ -337,7 +461,14 @@ export function loopCut(s: Solid, key: string, t: number): Cut | string {
   const { at, n } = cutPlane(s, key, t);
   const got = pieces(s, at, n);
   const ring = ringFrom(s, got, `e${key}`);
-  if (ring.length < 3) return 'La coupe ne fait pas le tour ici : essayez une autre arête.';
+  return ring.length < 3 ? 'La coupe ne fait pas le tour ici : essayez une autre arête.' : cutAt(s, got, ring);
+}
+/** One face parted by a plane; its neighbours only get the new corners. */
+export function partFace(s: Solid, face: number, at: P3, n: P3): Cut | string {
+  const got = pieces(s, at, n);
+  return cutAt(s, got, got.list.filter((p) => p.face === face));
+}
+function cutAt(s: Solid, got: ReturnType<typeof pieces>, ring: Piece[]): Cut | string {
   const v = [...s.v];
   const number = new Map<Mark, number>();
   const born = new Map<string, number>();

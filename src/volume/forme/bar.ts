@@ -4,7 +4,7 @@ import './forme.css';
 import { el } from '../../ui/dom';
 import { usesFingers } from '../../ui/touch';
 import { readNumber } from '../numbers';
-import type { FormSession, Kind } from './session';
+import type { Axis, FormSession, Kind, Op } from './session';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
@@ -13,6 +13,8 @@ const ICON = {
   edge: 'M4 16L16 4',
   face: 'M4 7l6-3 6 3v7l-6 3-6-3z',
   move: 'M10 3v14M3 10h14M8 5l2-2 2 2M8 15l2 2 2-2M5 8l-2 2 2 2M15 8l2 2-2 2',
+  turn: 'M15.5 7A6.5 6.5 0 1 0 16.5 11M16 3v4.5h-4.5',
+  scale: 'M3 9v8h8M3 17L16 4M11 4h5v5',
   cut: 'M4 5h12v10H4zM10 3v14',
   loop: 'M4 6l6-3 6 3-6 3zM4 6v8l6 3 6-3V6',
   level: 'M3 6h14M5 6v9M10 6v9M15 6v9',
@@ -45,9 +47,12 @@ export function formBar(form: FormSession) {
   const kinds = ([['vertex', 'Sommets', '1', icon(ICON.vertex, [[10, 4], [4, 16], [16, 16]])], ['edge', 'Arêtes', '2', icon(ICON.edge)], ['face', 'Faces', '3', icon(ICON.face)]] as const)
     .map(([k, label, key, i]) => ({ k: k as Kind, b: el('button', { type: 'button', title: `${label} (${key}). Suivant : N`, onclick: () => form.setKind(k) }, i, el('span', {}, label)) }));
   const move = button('Déplacer', 'G', icon(ICON.move), () => {
-    if (usesFingers()) field.focus(); // a finger pulls the arrows; the exact value is in the panel
+    if (form.state().op !== 'move') form.setOp('move');
+    else if (usesFingers()) field.focus(); // a finger pulls the arrows; the exact value is in the panel
     else form.begin();
   });
+  const turn = button('Tourner', 'R', icon(ICON.turn), () => form.setOp('turn'));
+  const scale = button('Échelle', 'S', icon(ICON.scale), () => form.setOp('scale'));
   const cut = button('Couper', 'Ctrl+R', icon(ICON.cut), () => form.setCutting(!form.state().cutting));
   const loop = button('Boucle', 'Alt + clic', icon(ICON.loop), () => form.loop());
   const level = button('Même hauteur', '', icon(ICON.level), () => form.level());
@@ -58,39 +63,91 @@ export function formBar(form: FormSession) {
   cut.title = 'Couper autour du volume (Ctrl+R)';
   const back = el('button', { class: 'vw-tool fm-back', type: 'button', title: 'Revenir aux volumes (Échap ou Tab)', onclick: () => form.leave() }, '‹ Volumes');
   const row = el('div', { class: 'vw-row fm-row', role: 'toolbar', 'aria-label': 'Outils de la forme', hidden: true },
-    back, el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Ce que l’on choisit' }, ...kinds.map((x) => x.b)), move, cut, el('span', { class: 'fm-gap' }), loop, level, box, many, through);
+    back, el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Ce que l’on choisit' }, ...kinds.map((x) => x.b)), move, turn, scale, cut, el('span', { class: 'fm-gap' }), loop, level, box, many, through);
 
   // After a click the keyboard goes back to the view; whoever walks the buttons with Tab keeps their place.
   row.addEventListener('click', (e) => { if (e.detail > 0 && form.state().on && document.activeElement !== field) form.focus(); });
 
   const facts = el('p', { class: 'fm-facts', role: 'status' });
   const whole = el('p', { class: 'srcline' });
-  const way = el('select', { class: 'inp', id: 'fm-way', 'aria-label': 'Axe' }, el('option', { value: 'z' }, 'Z, vers le haut'), el('option', { value: 'x' }, 'X, le long du volume'), el('option', { value: 'y' }, 'Y, en travers'));
+  const every = el('option', { value: '' }, 'Dans tous les sens');
+  const up = el('option', { value: 'z' }, '');
+  const way = el('select', { class: 'inp', id: 'fm-way', 'aria-label': 'Axe' }, every, up, el('option', { value: 'x' }, 'X, le long du volume'), el('option', { value: 'y' }, 'Y, en travers'));
+  const ask = el('label', { for: 'fm-by' }, '');
+  const unit = el('span', { class: 'muted' }, '');
+  const ASK: Record<Op, [string, string, string, string]> = {
+    move: ['Déplacer de', 'm', '1,50', 'Z, vers le haut'], turn: ['Tourner de', '°', '15', 'Z, à plat'], scale: ['Multiplier par', '×', '1,20', 'Z, en hauteur'],
+  };
+  let tool: Op | null = null;
   const field = el('input', { class: 'inp mono', id: 'fm-by', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '1,50', 'data-pad': '+ −' });
   const wrong = el('p', { class: 'fm-wrong', role: 'alert' });
   const go = el('button', { class: 'btn primary', type: 'submit' }, 'Appliquer');
   const typed = el('form', { class: 'fm-form', onsubmit: (e: Event) => {
     e.preventDefault();
-    const n = readNumber(field.value);
-    wrong.textContent = n ? form.shift(way.value as 'x' | 'y' | 'z', n.v) ?? '' : 'Nombre incompris. Exemple : 1,5 ou −0,30.';
-  } }, el('label', { for: 'fm-by' }, 'Déplacer de'), field, el('span', { class: 'muted' }, 'm'), way, go);
+    const n = readNumber(field.value, { move: 'm', turn: '°', scale: null }[tool ?? 'move'] as 'm' | '°' | null);
+    wrong.textContent = n ? form.exact((way.value || null) as Axis | null, n.v) ?? '' : `Nombre incompris. Exemple : ${{ move: '1,5 ou −0,30', turn: '15 ou −7,5', scale: '1,2 ou 0,5' }[tool ?? 'move']}.`;
+  } }, ask, field, unit, way, go);
+  /** Where the middle of what is picked stands; each can be typed. */
+  const places = ([['Est', 'Mètres vers l’est, depuis l’origine du dessin'], ['Nord', 'Mètres vers le nord, depuis l’origine du dessin'], ['Hauteur', 'Mètres au-dessus du ±0,00']] as const).map(([label, title], i) => {
+    const inp = el('input', { class: 'inp mono', id: `fm-at-${i}`, type: 'text', inputmode: 'decimal', autocomplete: 'off', title, 'data-pad': '+ −' });
+    const put = () => {
+      if (inp.value === shown[i]) return;
+      const n = readNumber(inp.value);
+      wrong.textContent = n ? form.reach(i as 0 | 1 | 2, n.v) ?? '' : 'Nombre incompris. Exemple : 1,5 ou −0,30.';
+      const bad = wrong.textContent;
+      show(true);
+      wrong.textContent = bad;
+    };
+    inp.addEventListener('change', put);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') put(); });
+    return { inp, box: el('div', {}, el('label', { for: inp.id }, label), inp) };
+  });
+  const shown = ['', '', ''];
+  const place = el('div', { class: 'fm-at', role: 'group', 'aria-label': 'Place du milieu de ce qui est choisi, en mètres' }, ...places.map((p) => p.box));
+  const show = (all = false) => {
+    const { at } = form.state();
+    places.forEach(({ inp }, i) => {
+      shown[i] = at ? at[i].toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).replace('-', '−') : '';
+      if (all || document.activeElement !== inp) inp.value = shown[i];
+    });
+  };
+  const flat = el('button', { class: 'btn', type: 'button', title: 'Met tout ce qui est choisi à une même hauteur : la moyenne', onclick: () => form.flatten() }, 'Mettre de niveau');
+  const fold = el('button', { class: 'btn', type: 'button', title: 'Plie la face selon son autre diagonale', onclick: () => form.otherFold() }, 'Changer le pli');
   const simplify = el('button', { class: 'btn', type: 'button', title: 'Reprend les étages droits. « Annuler » rend la forme.', onclick: () => form.plain() }, 'Revenir au volume simple');
   const note = el('p', { class: 'srcline' }, 'Enregistrée avec le projet. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté. Le vent et l’eau la voient comme un bloc droit ; le terrain suit le contour simple.');
-  const panel = el('section', { class: 'fm-panel', hidden: true }, el('p', { class: 'eyebrow' }, 'Forme · essai'), facts, typed, wrong, whole,
+  const panel = el('section', { class: 'fm-panel', hidden: true }, el('p', { class: 'eyebrow' }, 'Forme · essai'), facts, place, typed, wrong, el('div', { class: 'fm-acts' }, flat, fold), whole,
     simplify, note);
 
   let said = '';
+  let seen: unknown = null;
   function refresh(): void {
     const s = form.state();
     for (const { k, b } of kinds) { b.classList.toggle('on', s.kind === k); b.setAttribute('aria-pressed', String(s.kind === k)); }
     cut.disabled = box.disabled = s.moving;
     press(cut, s.cutting);
+    for (const [o, b] of [['move', move], ['turn', turn], ['scale', scale]] as const) press(b, s.op === o && !s.cutting && !s.boxing);
+    if (s.op !== tool) {
+      tool = s.op;
+      [ask.textContent, unit.textContent, field.placeholder, up.textContent] = ASK[s.op];
+      every.hidden = every.disabled = s.op !== 'scale';
+      way.value = s.op === 'scale' ? '' : 'z';
+      field.value = wrong.textContent = '';
+    }
+    show();
+    place.hidden = !s.count;
+    flat.disabled = s.count < 1 || s.kind === 'face' || s.moving;
+    fold.hidden = !s.fold;
+    fold.disabled = s.moving;
+    places.forEach((p) => { p.inp.disabled = s.moving; });
     press(box, s.boxing);
     press(many, s.many);
     press(through, s.through);
-    move.disabled = go.disabled = !s.count || s.moving;
+    go.disabled = !s.count || s.moving;
+    move.disabled = turn.disabled = scale.disabled = s.moving;
     loop.disabled = s.kind !== 'edge' || !s.count || s.moving;
     level.disabled = s.kind === 'face' || !s.count || s.moving;
+    // An old refusal does not stay beside a change that went well.
+    if (s.block !== seen || s.moving) { seen = s.block; wrong.textContent = ''; }
     if (s.facts !== said) { said = s.facts; facts.textContent = s.facts; wrong.textContent = ''; }
     simplify.hidden = note.hidden = !s.free;
     simplify.disabled = s.moving;
