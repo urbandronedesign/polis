@@ -76,10 +76,10 @@ it('those that could not be read are counted, to be said; never written', () => 
 it('what a newer Polis wrote in it is kept whole, whatever else is kept', () => {
   const later = { list: [], new: 'x'.repeat(MAX_STUDIES - 100) };
   const other = { name: 'variantes', version: 2, data: 'y'.repeat(300_000) };
-  const read = readProject(file({ parts: [other, ...part(later, 2).parts] }));
+  const read = readProject(file({ parts: [other, ...part(later, 3).parts] }));
   expect([read.project.partsAside?.length, read.project.partsDropped]).toEqual([2, undefined]);
   const again = JSON.parse(writeProject(read));
-  expect([again.version, again.parts]).toEqual([4, [other, ...part(later, 2).parts]]);
+  expect([again.version, again.parts]).toEqual([4, [other, ...part(later, 3).parts]]);
 });
 it('goes to the browser and back with its project, and leaves with it', () => {
   const { project } = readProject(file({ drawing, ...part(studies([one(1), one(2)])) }));

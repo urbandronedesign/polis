@@ -1,5 +1,7 @@
 /** The open workshop, as seen from outside it (the assistant). Null when it is closed. */
 
+import type { Studies } from '../studies/part';
+import type { StudyInput } from '../studies/report';
 import type { Card } from '../studies/shelf';
 import type { Model, Project } from './model';
 
@@ -28,6 +30,10 @@ export interface WorkshopHandle {
   kept?(): Record<string, string | null>;
   /** « Volume » and the proposals; the first of the pair is the one shown. */
   proposals?(): { open: Card; all: Card[] };
+  /** The students' criteria, what they said of each, and their choice. */
+  judged?(): Studies | null;
+  /** For « Études formelles » in the document, with the neighbours. Null while they load. */
+  report?(): Promise<StudyInput | null>;
   /** Mean sun hours worked out for all the proposals (« Tableau » of « Études »), for the day of the bar; null when there are none, or old ones. */
   sunOf?(c: Card): { day: string; parcel: number | null; around: number | null; limits: string; old: boolean } | null;
   /** The drawing of « Volume » as it would be saved now, whichever is shown. */

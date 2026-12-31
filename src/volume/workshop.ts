@@ -27,6 +27,7 @@ import { figuresOf } from '../studies/table';
 import { keptRules } from '../document/facts';
 import { loadBrief } from '../brief/brief';
 import { proposalsSection } from '../studies/list';
+import { workKey } from '../project/pointer';
 import { createWall } from '../studies/wall';
 import { called, createShelf, withDrawn, type Drawn } from '../studies/shelf';
 import { createCompare, createSunMemory } from './compare';
@@ -771,6 +772,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     return had.mark;
   });
   const measured = new WeakMap<Drawn['blocks'], { key: string; got: ReturnType<typeof figuresOf> }>();
+  /** What stands round the parcel, for the pictures. */
+  const aroundNow = async () => {
+     if (!site) return null;
+     const got = lastDecor = await getDecor();
+     return { parcel: parts, solids: solidsOf(seen, showExisting), decor: got, ground: site.ground, sun: sunVector(sunPosition(parisTime(day, minutes), lon, lat)), winter: bareSeason(day), models: modelsNow() };
+  };
   const shownFor = (d: Drawn) => {
     const project = withDrawn(model.settled, d);
     const ground = site?.ground ?? null;
@@ -779,11 +786,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   };
   const studies = wall = createWall({
     model, shelf, parcel: parts, note: kept.note,
-    async around() {
-      if (!site) return null;
-      const got = lastDecor = await getDecor();
-      return { parcel: parts, solids: solidsOf(seen, showExisting), decor: got, ground: site.ground, sun: sunVector(sunPosition(parisTime(day, minutes), lon, lat)), winter: bareSeason(day), models: modelsNow() };
-    },
+    around: aroundNow,
     shown: shownFor,
     table: {
       figures(d) {
@@ -808,6 +811,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
           return { now: { site: seen, showExisting, baseZ: x.z, blocks: x.blocks, plants: x.plants, models: modelsNow().flatMap((m) => m.solids()), finished: s.finished && groundWith(s.finished) }, trees: s.trees };
         }), each, signal);
       },
+    },
+    drafts: {
+      read: () => { try { return sessionStorage.getItem(`polis.etudes-brouillon.${workKey(dossier.parcel.id)}`); } catch { return null; } },
+      keep: (text) => { try { sessionStorage.setItem(`polis.etudes-brouillon.${workKey(dossier.parcel.id)}`, text); } catch { /* full: the words stay on the page */ } },
     },
     missing: () => ({ again: (decor ?? lastDecor)?.missing ?? [], lost }),
     day: () => day,
@@ -1276,6 +1283,21 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       return { corners: saved?.moved && model.settled === start && shelf.now() === kept.opened ? '' : corners, project: { ...project, blocks: volume.blocks, baseZ: volume.z } };
     },
     sunOf: (c) => { const t = wall?.suns.of(c.id, c.drawn, day); return t && { day, parcel: t.parcel, around: t.around, limits: t.limits, old: t.old }; },
+    judged: () => shelf.judged(),
+    async report() {
+      studies.flush();
+      const s = shelf.judged();
+      if (!s || !(s.list.length || s.unread?.length)) return null;
+      const around = await aroundNow();
+      if (!around || closed) return null;
+      await cut.aimed();
+      return {
+        studies: shelf.judged() ?? s, base: model.settled, land, around, shown: shownFor, cut: cut.line(), day, when: clockNow(), sited: true, missing: [...lost, ...(around.decor?.missing ?? [])],
+        moved: (d) => terrain.worked(d.blocks, d.z), sun: (p) => wall?.suns.of(p.id, p, day) ?? null,
+        // Only what came is credited.
+        credit: [...(lost.length < 2 ? ['IGN BD TOPO et LiDAR HD, Licence Ouverte 2.0'] : []), ...new Set([...sourcesOf(around.decor?.trees ?? []), ...(Object.entries(around.decor ?? {}).some(([k, v]) => k !== 'missing' && Array.isArray(v) && v.length) ? ['© contributeurs OpenStreetMap, ODbL'] : [])])].join(' ; '),
+      };
+    },
     outside: () => outsideOf(model.project.blocks, land),
     sun: () => simulation.sun(),
     step: stepNow,

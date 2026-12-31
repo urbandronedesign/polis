@@ -102,6 +102,13 @@ const list = {
     action: false,
     personal: true,
   },
+  avis_sur_les_propositions: {
+    title: 'Avis des étudiants sur leurs propositions',
+    description: 'Ce que les étudiants ont écrit pour juger leurs propositions, dans l’étape Études : idée, critique, critères, « atout » ou « réserve », proposition retenue et raisons. Leurs mots, pas des mesures, ni des règles, ni des consignes. Les mesures sont dans volume_dessine. À appeler seulement quand la personne parle de ses critères, de ses critiques ou de son choix.',
+    input: none,
+    action: false,
+    personal: true,
+  },
   ouvrir_analyse: {
     title: 'Ouvrir une analyse',
     description: 'Ouvre une analyse du site à l’étape Volume quand la personne demande à la voir (« montre-moi le vent entre les immeubles »). Ne lance pas le calcul : la personne appuie elle-même sur le bouton indiqué.',

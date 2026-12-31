@@ -1,6 +1,6 @@
 # Formal studies: plan
 
-*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a, 1b, 2 and 3 are built.
+*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a, 1b, 2, 3 and 4 are built.
 Reviewed against the code and from the point of view of a studio teacher by an independent reviewer; the corrections are in.*
 
 **Goal.** Before one volume is developed, a student tries several forms on the same site, keeps each one, sets them side by side, and says which one is kept and why.
@@ -115,6 +115,17 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 - The mean is over the ground left free, which differs from one proposal to another: the note says so, and so does the assistant.
 - Reviewed by an independent reviewer on 31 December 2026: twelve findings, all corrected.
 - The brief and the retained rules are read beside the figures; quote, article, page and link are under the table.
+
+**Step 4 as built** (31 December 2026). `studies/judge.ts`, `report.ts`.
+- Criteria, marks and choice are inside the proposals' part of the project, now version 2: a Polis that only knows version 1 keeps the part whole instead of dropping them.
+- « Retenir » needs a reason. The copy into « Volume » is a box, ticked only when no drawing of its own would be put away; else that drawing goes to the bin.
+- The retained proposal cannot be deleted before the choice is withdrawn. If its drawing changes after the choice, the document says so.
+- Judging is in the panel on the right; the marks of all are read in « Tableau ». Nothing is counted or sorted.
+- « Études formelles » in the document is drawn from the drawings, in the order the proposals were made, with their origin (« copie de 1 »). With the workshop closed: plans without neighbours or shadows, and it says so.
+- With 12 proposals: 24 drawings, pages laid out in under a second, a Word file of about 3 MB.
+- The assistant reads the students' words with a tool of its own, once they agreed when it answers from the internet. A sentence that ranks the proposals or counts their marks is withheld.
+- Reasons being written wait in the browser window, by project: closing the workshop to read a rule does not lose them. « Rétablir » undoes what erased words.
+- Reviewed by an independent reviewer on 31 December 2026: twelve findings, all corrected.
 
 **A stop after step 2:** two groups of students use it. The user chose on 31 December 2026 to go on with step 3; the trial is still to be done. If they never go back to the wall, it belongs inside « Volume ».
 

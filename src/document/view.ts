@@ -18,6 +18,8 @@ import { createShelf } from './maps';
 import { buildDocument, type DocModel, type DrawnMap, type LostMap } from './model';
 import { outlineOf } from './outline';
 import { layOut } from './pages';
+import { storedStudies, studyPart, type StudyPart } from '../studies/report';
+import { openWorkshopHandle } from '../volume/handle';
 import { workKey } from '../project/pointer';
 import { CHANGED, loadDocument, pictureBlob, saveDocument } from './pictures';
 
@@ -86,6 +88,17 @@ export function openDocument(host: DocumentHost, { tab = 'conclusion', write = f
   const text = createConclusion({ held, get: () => saved.conclusion, set: (conclusion) => set({ ...saved, conclusion }), say });
   const layout = createLayout({ dossier: still, get, set: (d) => { gone.clear(); set(d); }, say, thumb });
 
+  /** Kept for this window once the neighbours are in: the drawings cannot change under it. */
+  let forms: StudyPart | null = null;
+  async function drawForms(): Promise<StudyPart | null> {
+    const w = openWorkshopHandle();
+    const live = w?.parcelId === id ? await w.report?.() : null;
+    const all = live ?? storedStudies(still());
+    const part = all && studyPart(all);
+    if (live && !live.missing.length) forms = part; // else asked again with the next pages
+    return part;
+  }
+
   // --- the pages ---------------------------------------------------------------------
   const shelf = createShelf(dossier, host.label());
   const outline = outlineOf(dossier);
@@ -148,11 +161,12 @@ export function openDocument(host: DocumentHost, { tab = 'conclusion', write = f
       const wants = settings.parts.some((p) => p.id === 'cartes' && p.on) ? settings.maps : [];
       const maps: (DrawnMap | LostMap)[] = await shelf.get(wants, settings.format, signal, (title, i, of) => say(`Carte ${i} sur ${of} : ${title}…`));
       await Promise.all(pictures.map((p) => thumb(p.file.sha256)));
+      const studies = settings.parts.some((p) => p.id === 'etudes' && p.on) ? forms ?? await drawForms() : null;
       if (mine !== run) return;
       retry.hidden = !maps.some((m) => !('svg' in m) && m.why.startsWith('non récupéré'));
       const d = still();
       const site = host.site();
-      const m = buildDocument({ dossier: d, site, settings, conclusion, pictures, student, maps, facts: renumber(buildFacts({ dossier: d, site, shown, student }), conclusion.facts) });
+      const m = buildDocument({ dossier: d, site, settings, conclusion, pictures, student, maps, studies, facts: renumber(buildFacts({ dossier: d, site, shown, student }), conclusion.facts) });
       next.style.cssText = 'width:1700px;height:1200px;visibility:hidden';
       holder.append(next);
       say('Mise en page…');

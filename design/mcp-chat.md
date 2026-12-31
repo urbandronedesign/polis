@@ -86,6 +86,7 @@ copies or deletes it. It is never given to a model and never changes a method by
   nothing. What is missing reads "pas encore calculé" with the place to begin it. Anything about the PLU is left out: it has its own tools.
   The street wind never gives its result: it is a trial, often wrong at one point.
 - `ouvrir_analyse` opens an analysis; the person starts the calculation. The names are in `src/chat/analyses.ts`, compared with `src/analysis/host.ts` by a test.
+- `avis_sur_les_propositions` gives what the students wrote to judge their proposals (idea, critique, marks, choice and reasons). Same consent as `releve_et_synthese`; `volume_dessine` only says which one was chosen, and when.
 - `releve_et_synthese` gives the field notes (`fieldFacts`, without those held back) and the sentences of the synthesis. Known author names are
   taken out; a name written in a note by somebody else cannot be recognised. Refused until the person has chosen their project in this window.
   To an internet model it goes only after an agreement of its own (`src/chat/share.ts`), asked for at the first reading, place by place.

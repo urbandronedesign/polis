@@ -10,6 +10,7 @@ import { floorAreaOf, footprintOf, heightOf, type Project } from '../volume/mode
 import { OUT_M2 } from '../volume/refs';
 import { areaOutsideAll, unionArea } from '../volume/shape';
 import { slabRings } from '../volume/shaped';
+import { SAYS, type Studies } from './part';
 import { called, originOf, withDrawn, type Card, type Drawn } from './shelf';
 import type { Told } from './suns';
 
@@ -54,13 +55,33 @@ export interface TableHost {
   sun(c: Card): Told | null;
   asked(): Asked;
   rules(): Beside[];
+  /** The students' criteria, what they said, and their choice. */
+  judged(): Studies | null;
   pick(id: number): void;
   work(): void;
 }
 export function createTable(o: TableHost) {
   const grid = el('div', { class: 'et-table', tabindex: 0, role: 'region', 'aria-label': 'Mesures de toutes les propositions' }); // focus: the arrows reach the columns out of sight
   const notes = el('div', { class: 'et-notes' });
-  const root = el('div', { class: 'et-board', hidden: true }, grid, notes);
+  const judged = el('div', { class: 'et-table et-judged', tabindex: 0, role: 'region', 'aria-label': 'Critères des étudiants, par proposition', hidden: true });
+  const heading = el('h3', { hidden: true }, 'Vos critères');
+  const root = el('div', { class: 'et-board', hidden: true }, grid, heading, judged, notes);
+  let told = '';
+  /** In words, as they were said: no count, no colour, no order. */
+  function drawJudged(list: Card[], open: number | null): void {
+    const s = o.judged();
+    const criteria = s?.criteria ?? [];
+    judged.hidden = heading.hidden = !criteria.length;
+    const next = JSON.stringify([criteria, list.map((c) => [c.id, c.name, s?.list.find((p) => p.id === c.id)?.marks]), open]);
+    if (next === told || !criteria.length) return;
+    told = next;
+    judged.replaceChildren(el('table', {},
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Proposition'), ...criteria.map((c) => el('th', { scope: 'col' }, c.text)))),
+      el('tbody', {}, ...list.map((c) => el('tr', { class: c.id === open ? 'on' : '' }, el('th', { scope: 'row' }, called(c)), ...criteria.map((k) => {
+        const m = s?.list.find((p) => p.id === c.id)?.marks?.find((x) => x.c === k.id);
+        return el('td', {}, m?.is ? el('b', {}, SAYS[m.is]) : null, m?.say ? el('span', {}, m.say) : null);
+      }))))));
+  }
   let made = '';
   let noted = '';
   const put = (at: Element, text: string) => { if (at.textContent !== text) at.textContent = text; };
@@ -75,7 +96,7 @@ export function createTable(o: TableHost) {
       ...(k === 'height' ? [asked.height ? `Brief : ${n(asked.height, asked.height % 1 ? 1 : 0)} m` : '', asked.storeys ? `Brief : ${n(asked.storeys)} niveaux` : ''].filter(Boolean) : []),
       ...rules.filter((r) => RULE_OF[r.key] === k).map((r) => `Règle, ${r.label.charAt(0).toLowerCase()}${r.label.slice(1)}${k === 'free' ? ' (autre mesure)' : ''} : ${r.value}${r.mark ? ` (${r.mark})` : ''}`),
     ];
-    const next = JSON.stringify([list.map((c) => [c.id, c.from]), cols.map((c) => c[0]), cols.map((c) => beside(c[0]))]);
+    const next = JSON.stringify([list.map((c) => [c.id, c.from]), o.judged()?.choice?.id, cols.map((c) => c[0]), cols.map((c) => beside(c[0]))]);
     // The lines stay the same ones while a calculation fills them: a press must end where it began.
     if (next !== made) {
       made = next;
@@ -85,7 +106,7 @@ export function createTable(o: TableHost) {
           el('tr', {}, el('th', { scope: 'col' }, 'Proposition'), ...cols.map(([, label, unit]) => el('th', { scope: 'col' }, label, unit ? el('small', {}, ` ${unit}`) : null))),
           any ? el('tr', { class: 'et-beside' }, el('th', { scope: 'row' }, 'À lire à côté'), ...cols.map(([k]) => el('td', {}, ...beside(k).map((t) => el('span', {}, t))))) : null),
         el('tbody', {}, ...list.map((c) => el('tr', { 'data-id': String(c.id) },
-          el('th', { scope: 'row' }, el('button', { class: 'et-line-pick', type: 'button', onclick: () => o.pick(c.id!), ondblclick: () => o.work() }, el('b', {}), el('small', { class: 'muted' }, originOf(c)))),
+          el('th', { scope: 'row' }, el('button', { class: 'et-line-pick', type: 'button', onclick: () => o.pick(c.id!), ondblclick: () => o.work() }, el('b', {}), el('small', { class: 'muted' }, [o.judged()?.choice?.id === c.id ? 'retenue' : '', originOf(c)].filter(Boolean).join(' · ')))),
           ...cols.map(([k]) => el('td', { 'data-col': k }, el('span', { class: 'mono' }), el('small', {}))))))));
     }
     for (const { c, f, s } of rows) {
@@ -103,6 +124,7 @@ export function createTable(o: TableHost) {
         td.classList.toggle('muted', v === null || old);
       }
     }
+    drawJudged(list, open);
     const short = (t: string) => t.replace(/^« Sans le projet » :[^.]*\.\s*/, '');
     const limits = [...new Set(rows.flatMap((r) => (r.s ? [short(r.s.limits)] : [])))];
     const whose = (t: string) => rows.filter((r) => r.s && short(r.s.limits) === t).map((r) => r.c.id).join(', ');
@@ -114,9 +136,9 @@ export function createTable(o: TableHost) {
       ...(limits.length > 1 ? limits.map((t) => `Soleil de ${whose(t)} : ${t}`) : []),
       ...(byFloor ? ['Les planchers dessinés et la surface de plancher du brief ou du règlement ne se mesurent pas de la même façon : la seconde se compte à partir du nu intérieur des façades et déduit notamment les vides et le stationnement (code de l’urbanisme, art. R. 111-22).'] : []),
     ];
-    const told = JSON.stringify([words, rules]);
-    if (told === noted) return;
-    noted = told;
+    const text = JSON.stringify([words, rules]);
+    if (text === noted) return;
+    noted = text;
     notes.replaceChildren(...words.map((w) => el('p', { class: 'srcline' }, w)),
       el('h3', {}, 'Règles retenues, à lire à côté'),
       ...(rules.length ? rules.map((r) => el('div', { class: 'et-rule' }, el('p', {}, el('b', {}, `${r.label} : ${r.value}`), r.mark ? ` (${r.mark})` : ''),

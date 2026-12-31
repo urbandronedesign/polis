@@ -52,6 +52,21 @@ describe('règlement rules', () => {
   });
 });
 
+describe('the students’ proposals', () => {
+  const e = ev({ toolText: ['{"hauteur":"12 m","autre":"9 m"}'] });
+  it('are never ranked, nor their marks counted', () => {
+    for (const s of ['La proposition 2 est la meilleure.', 'La meilleure proposition est la 2.', 'La proposition 2 est clairement la plus convaincante.', 'La proposition 2 a deux atouts et une réserve, la proposition 1 un seul atout.', 'La proposition 3 a plus d’atouts.'])
+      expect(kept(s, e), s).toBe(false);
+  });
+  it('do not let a rule pass for a retained one', () => {
+    for (const s of ['La règle de hauteur est retenue pour la proposition 2.', 'La proposition 2 respecte la hauteur maximale de 12 m.', 'Pour la proposition 2, la hauteur maximale de 12 m est confirmée.']) expect(kept(s, e), s).toBe(false);
+  });
+  it('are described, with the marks as they were written', () => {
+    for (const s of ['La proposition 2 est la plus haute : 12 m.', 'Pour vous, la proposition 2 a une réserve : le bruit.', 'Polis ne dit pas quelle est la meilleure proposition.', 'Vous avez retenu la proposition 1.', 'La proposition 2 est retenue par les étudiants.', 'La proposition 2 a un meilleur ensoleillement.'])
+      expect(kept(s, e), s).toBe(true);
+  });
+});
+
 describe('other figures', () => {
   const e = ev({ toolText: ['{"surface":"1 243 m²","hauteur_totale":"12,35 m","annee":"3,4 m/s"}'], userText: ['Passe à 6 niveaux'] });
   it('come from a tool or from the user', () => {

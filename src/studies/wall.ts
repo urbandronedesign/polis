@@ -14,6 +14,7 @@ import { eyeFrom, firstEye, lookOf, under, type Eye } from './eye';
 import { binBox } from './list';
 import { MAX_PROPOSALS, TEXT_MAX, type Proposal } from './part';
 import { eyeMark, frameOf, planPictures, sectionPictures, type Around, type Shown } from './pictures';
+import { createJudge, type Drafts } from './judge';
 import { createSuns, type SunsHost } from './suns';
 import { createTable, type TableHost } from './table';
 import { called, originOf, withDrawn, type Card, type Done, type Drawn, type Shelf } from './shelf';
@@ -40,6 +41,8 @@ export interface WallHost {
   shown(d: Drawn): Shown;
   /** What did not come: `again` can be asked once more from here, `lost` when the workshop is opened again. */
   missing(): { again: string[]; lost: string[] };
+  /** Reasons not yet given (judge.ts). */
+  drafts: Drafts;
   day(): string;
   setDay(day: string): void;
   /** Altitude of somebody's eyes there. */
@@ -96,7 +99,7 @@ export function createWall(o: WallHost) {
   const frameNote = el('p', { class: 'srcline et-note' });
   const adjust = el('button', { class: 'btn', type: 'button', onclick: () => { if (kind === 'coupe') return o.moveCut(); placing = !placing; draw(); } });
   const suns = createSuns({ ...o.suns, proposals: () => list().map((c) => ({ id: c.id!, drawn: c.drawn })), changed: () => later() });
-  const table = createTable({ ...o.table, sun: (c) => suns.of(c.id, c.drawn, o.day()), pick: (id) => pick(id), work: () => o.work() });
+  const table = createTable({ ...o.table, judged: () => shelf.judged(), sun: (c) => suns.of(c.id, c.drawn, o.day()), pick: (id) => pick(id), work: () => o.work() });
   const reckon = el('button', { class: 'btn', type: 'button', onclick: () => { if (suns.going()) suns.stop(); else void suns.start(o.day()); } });
   /** Asked for once more, although every picture is there. */
   let force = false;
@@ -135,6 +138,7 @@ export function createWall(o: WallHost) {
   /** What is typed is kept before anything else happens. */
   function flush(): void {
     clearTimeout(typing);
+    judge.flush();
     const p = proposal(owner);
     if (!p) return;
     if (name.value.trim() !== p.name) {
@@ -150,7 +154,8 @@ export function createWall(o: WallHost) {
   let binned = '';
   const away = el('div', { class: 'actions' });
   const rest = el('div', {});
-  const about = el('section', {}, title, facts, el('div', { class: 'et-words' }, el('label', { for: name.id }, 'Nom'), name), ...words.map((w) => w.root), actions, away);
+  const judge = createJudge(shelf, say, o.drafts);
+  const about = el('section', {}, title, facts, el('div', { class: 'et-words' }, el('label', { for: name.id }, 'Nom'), name), ...words.map((w) => w.root), actions, away, judge.root);
   const nothing = el('p', { class: 'srcline' }, 'Chaque proposition garde ses volumes, ses arbres et son niveau de sol. Bâtiments enlevés, règles et façon de terrasser sont communs à toutes.');
   const panel = el('div', {}, o.note ? el('p', { class: 'srcline', role: 'note' }, o.note) : null, about, said, nothing, rest);
 
@@ -323,7 +328,7 @@ export function createWall(o: WallHost) {
     if (next !== made) cards.replaceChildren(...l.map((c) => el('article', { class: 'et-card', 'data-id': String(c.id) },
       el('button', { class: 'et-pick', type: 'button', onclick: () => pick(c.id!), ondblclick: () => { if (shelf.open === c.id) o.work(); } },
         el('span', { class: 'et-picture' }, el('img', { alt: '', draggable: 'false', hidden: true })),
-        el('span', { class: 'et-name' }), el('small', { class: 'muted et-from' }, originOf(c)), el('span', { class: 'mono' }), el('span', { class: 'et-idea' })),
+        el('span', { class: 'et-name' }), el('b', { class: 'et-kept', hidden: true }, 'Retenue'), el('small', { class: 'muted et-from' }, originOf(c)), el('span', { class: 'mono' }), el('span', { class: 'et-idea' })),
       el('label', { class: 'et-two' }, el('input', { type: 'checkbox', onchange: (e) => {
         pair = (e.currentTarget as HTMLInputElement).checked ? [...pair, c.id!].slice(-2) : pair.filter((x) => x !== c.id);
         draw();
@@ -336,6 +341,7 @@ export function createWall(o: WallHost) {
       put(pickIt.querySelector('.et-name')!, called(c));
       put(pickIt.querySelector('.mono')!, figures(c.drawn));
       put(pickIt.querySelector('.et-idea')!, proposal(c.id)?.idea ?? '');
+      pickIt.querySelector<HTMLElement>('.et-kept')!.hidden = shelf.judged()?.choice?.id !== c.id;
       card.classList.toggle('on', c.id === shelf.open);
       pickIt.setAttribute('aria-pressed', String(c.id === shelf.open));
       two.checked = pair.includes(c.id!);
@@ -367,6 +373,7 @@ export function createWall(o: WallHost) {
       removing.disabled = held;
       copy.disabled = full;
       owner = p.id;
+      judge.draw(p, held);
     } else owner = null;
   }
   function draw(): void {

@@ -6,6 +6,9 @@
 - Chaque proposition a son **« Idée »** et sa **« Critique »**, enregistrées avec le projet. Le point de vue du piéton l’est aussi.
 - **« Tableau » dans « Études »** : hauteur, emprise, sol laissé libre, planchers, déblai et remblai, soleil au sol, sur une ligne par proposition. Le brief et les règles retenues se lisent à côté, avec leur citation. Polis ne coche rien et ne classe rien.
 - **« Calculer le soleil pour toutes »** : le même jour pour toutes, l’une après l’autre ; le calcul s’arrête et se reprend. Les résultats restent avec le projet. Un dessin changé depuis est marqué « à recalculer ». « Comparer » et l’assistant lisent les mêmes chiffres.
+- **Vos critères** : six au plus, écrits par vous. Chaque proposition reçoit « Atout », « Réserve » ou rien, avec quelques mots. Polis ne les compte pas.
+- **« Retenir… »** : dites pourquoi celle-ci, ce qu’elle fait moins bien, ce qu’il faut reprendre d’une autre. « Volume » peut en recevoir une copie ; la proposition reste comme elle a été jugée.
+- **« Études formelles » dans le dossier d’analyse** : toutes les propositions en plan et en coupe, leurs mesures, les critères, les critiques et le choix.
 - « Études » et « Volume » ouvrent chacune leur dessin : « Volume » garde celui que vous développez.
 - **Plusieurs propositions par projet**, à la place des variantes A et B : 12 au plus. « Dupliquer » ou « Partir de rien », nommer, afficher, supprimer. Chacune garde ses volumes, ses arbres, son niveau de sol et son « Annuler ».
 - **« Comparer »** met côte à côte deux dessins au choix.

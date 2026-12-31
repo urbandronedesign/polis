@@ -52,6 +52,8 @@ export interface DocInput {
   /** Every fact Polis holds now, with the student's: the numbers of the conclusion point at them. */
   facts?: Fact[];
   maps: (DrawnMap | LostMap)[];
+  /** The proposals of « Études » (studies/report.ts). */
+  studies?: { blocks: DocBlock[]; plu: boolean; credit: string } | null;
   now?: Date;
 }
 
@@ -83,6 +85,7 @@ export function sourcesOf(i: DocInput, on: (id: PartId) => boolean): Source[] {
   }
   if (on('cartes')) for (const m of i.maps) if ('svg' in m) out.push({ what: `Carte « ${m.title} »`, from: m.source, date: today });
   if (on('vues')) for (const p of i.pictures) out.push({ what: p.title || p.file.name, from: [p.file.source || 'source non précisée', p.file.author, p.file.licence].filter(Boolean).join(', '), ...(p.file.date ? { date: p.file.date } : {}) });
+  if (on('etudes') && i.studies) out.push({ what: 'Études formelles', from: `Dessins et textes des étudiants. Mesures et images : Polis${i.studies.credit ? `, d’après ${i.studies.credit}` : ''}`, date: today });
   if ((on('releve') && i.student.notes.length) || (on('fiche') && i.student.sheet)) out.push({ what: 'Relevé et synthèse', from: 'Observations de l’étudiant' });
   return out;
 }
@@ -143,6 +146,7 @@ export function buildDocument(i: DocInput): DocModel {
       ] : [] };
       case 'fiche': return { blocks: student.sheet ? [{ kind: 'sheet', title: student.sheet.title, svg: student.sheet.svg, ...sizeOf(student.sheet.svg), map: false }] : [] };
       case 'conclusion': return conclusionBlocks(i.conclusion, facts);
+      case 'etudes': return i.studies ?? { blocks: [] };
       case 'sources': return { blocks: [{ kind: 'list', items: sourcesOf(i, on).map((s) => `${s.what} : ${s.from}${s.date ? `, ${s.date}` : ''}.${s.url ? ` ${s.url}` : ''}`) }] };
       default: {
         const mine = base.sections.filter((s) => OF.find(([re]) => re.test(s.heading))?.[1] === id);

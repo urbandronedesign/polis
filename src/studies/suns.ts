@@ -6,6 +6,7 @@
 import type { Block } from '../volume/blocks';
 import type { SunReading } from '../volume/handle';
 import type { Plant } from '../volume/plant';
+import { plain } from './part';
 import type { Drawn } from './shelf';
 
 export interface Kept {
@@ -57,7 +58,7 @@ const signs = new WeakMap<Block[], { z: number; plants: Plant[]; sign: string }>
 export function signOf({ blocks, z, plants }: Drawn): string {
   const had = signs.get(blocks);
   if (had && had.z === z && had.plants === plants) return had.sign;
-  const sign = markOf(JSON.stringify([blocks, z, plants]));
+  const sign = markOf(plain([blocks, z, plants]));
   signs.set(blocks, { z, plants, sign });
   return sign;
 }

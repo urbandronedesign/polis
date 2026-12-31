@@ -81,7 +81,7 @@ A paid service counts tokens; the limit per conversation is set in the settings,
 
 ## The analysis file {#write-document}
 
-Menu « Fichier » (file), « Dossier d’analyse : conclusion et mise en page… » (analysis file: conclusion and layout). Two tabs: « 1. Conclusion » and « 2. Mise en page » (layout). The parts of the file go from the site to the retained rules, maps, images, survey, your synthesis, conclusion and sources.
+Menu « Fichier » (file), « Dossier d’analyse : conclusion et mise en page… » (analysis file: conclusion and layout). Two tabs: « 1. Conclusion » and « 2. Mise en page » (layout). The parts of the file go from the site to the retained rules, maps, images, survey, your synthesis, conclusion, formal studies and sources. « Études formelles » (formal studies) shows all your proposals; open the step « Études » before the file, or the plans have no neighbours and no shadows.
 
 ### The conclusion {#write-conclusion}
 

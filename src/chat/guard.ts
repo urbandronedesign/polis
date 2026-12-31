@@ -49,7 +49,7 @@ export interface Evidence {
   files?: { names: { n: number; name: string }[]; reads: PageRead[] };
 }
 
-export type Refusal = 'regle' | 'chiffre' | 'capacite' | 'statut' | 'citation' | 'piece';
+export type Refusal = 'regle' | 'chiffre' | 'capacite' | 'statut' | 'citation' | 'piece' | 'classement';
 /** `official`: written by Polis from an extract, in place of the model's words. */
 export type Piece = { text: string; official?: true; refused?: undefined } | { refused: Refusal; text?: undefined };
 export interface Checked {
@@ -68,6 +68,7 @@ export const REFUSED: Record<Refusal, string> = {
   chiffre: 'un chiffre qui ne vient d’aucune donnée de Polis',
   capacite: 'une capacité ou un verdict, que Polis ne calcule pas',
   statut: 'une règle dite retenue ou confirmée, alors que vous ne l’avez pas retenue',
+  classement: 'un classement de vos propositions : c’est à vous de choisir',
   citation: 'une citation qui n’est pas dans les textes lus',
   piece: 'une phrase qui donne un document joint pour la règle officielle, ou qui renvoie à une page que l’assistant n’a pas lue',
 };
@@ -84,6 +85,14 @@ const BANS = /interdi(?:t|s)|prohib|proscri|bann(?:ir|ie?s?)(?![\wà-ÿ])|d[ée]
 const WORKS = /servitude|prescription|sur[ée]l[ée]v|extension|d[ée]moli|piscine|arbres?|balcon|sous-sol|terrain|parcelle/i;
 const DRAWING = /dessin|\batelier\b/i;
 const CAPACITY = /\bNO[- ]?GO\b|(?:^|[\s:*«])GO(?=[\s.,!*»]|$)|(?:capacit[ée]|surface|potentiel|droits?)\s+(?:[àa]\s+)?(?:construct\w+|construire|b[âa]tir|r[ée]siduel\w*)|bilan\s+(?:promoteur|financier)|charge\s+fonci[èe]re|faisabilit[ée]|\b(?:in)?faisable/i;
+
+/** The students judge their proposals. One mark told is a fact; a number of them, or « la meilleure », is a ranking. */
+const RANKS = [
+  /(?:^|[^\wà-ÿ])(?:meilleure|pire)s?\s+(?:des\s+)?propositions?/i,
+  /propositions?(?![\wà-ÿ])[^;]*(?:^|[^\wà-ÿ])(?:la|le|les)\s+(?:meilleure?s?|pires?|plus\s+(?:r[ée]ussie|convaincante|int[ée]ressante|adapt[ée]e|forte|aboutie|pertinente)s?)(?![\wà-ÿ])(?!\s+(?:ensoleill|exposition|orient|vue))/i,
+  /(?:^|[^\wà-ÿ])(?:\d+|deux|trois|quatre|cinq|six|une?\s+seule?|plus\s+d[e’']\s*|moins\s+d[e’']\s*|autant\s+d[e’']\s*)\s*(?:atouts?|r[ée]serves?)(?![\wà-ÿ])/i,
+];
+const ranks = (s: string): boolean => /proposition/i.test(s) && !/(?:^|[^\wà-ÿ])(?:ne|pas|aucune?)(?![\wà-ÿ])|(?:^|[^\wà-ÿ])n[’']/i.test(s) && RANKS.some((re) => re.test(s));
 
 // --- figures -----------------------------------------------------------------
 
@@ -439,7 +448,8 @@ function doneClause(sentence: string): string | null {
     if (!m) continue;
     const before = clause.slice(0, m.index + (m[0].search(/\S/) || 0));
     if (NOT_DONE.test(before)) continue;
-    if (OTHER_THING.test(clause) && !RULE_WORD.test(clause) && !subjects(clause).length) continue;
+    // « La proposition 2 est retenue » is the students' choice of a form.
+    if ((OTHER_THING.test(clause) || /(?:^|[^\wà-ÿ])proposition\s+\d/i.test(clause)) && !RULE_WORD.test(clause) && !subjects(clause).length) continue;
     return clause;
   }
   return null;
@@ -650,6 +660,7 @@ function checkPiece(sentence: string, refs: Ref[], ruleWords: boolean, ev: Evide
   const strict = ruleWords || legal || (rules && measured.length > 0 && TOPIC.test(body)) || saysNone(body) || (measured.length > 0 && MAY_BUILD.test(body));
   const own = body.replace(/«[^»]*(?:»|$)|“[^”]*(?:”|$)/g, ' ');
   const ruling = rules || MAY_BUILD.test(own) || LEGAL.test(own) || /hauteur\s+maxim/i.test(own);
+  if (ranks(body)) return no('classement');
   if (CAPACITY.test(body) && !(DISCLAIM.test(body) && !measured.length)) return no('capacite');
   if (claimsRetained(body, context, ev)) return no('statut');
   const says = CLAIM.test(body.replace(OVERLAP, ' ')) || (rules && TOPIC.test(body) && /(?<![\wà-ÿ])(?:admet(?:tent)?|accepte(?:nt)?|tol[èe]re(?:nt)?)(?![\wà-ÿ])/i.test(body));
@@ -781,6 +792,7 @@ function check(sentence: string, strict: boolean, ev: Evidence, cited: Set<ChatS
   sentence = sentence.replace(LINK, ' '); // a file name is full of figures
   const found = figures(withoutRefs(sentence));
   const measured = found.filter((f) => f.unit);
+  if (ranks(sentence)) return 'classement';
   if (CAPACITY.test(sentence) && !(DISCLAIM.test(sentence) && !measured.length)) return 'capacite';
   if (claimsRetained(sentence, context, ev)) return 'statut';
   const backing = new Set<ChatSource>();

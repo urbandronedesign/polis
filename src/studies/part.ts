@@ -7,6 +7,21 @@ import type { Block } from '../volume/blocks';
 import { readPlantList, type Plant, type Planted } from '../volume/plant';
 import { NAME_MAX, readBlocks, type Variants } from '../volume/variants-part';
 
+/** « atout », « réserve », or a few words without either. Never counted. */
+export interface Mark { /** Of the criterion. */ c: number; is?: 'atout' | 'reserve'; say?: string }
+/** Written by the students: what matters to them on this site. */
+export interface Criterion { id: number; text: string }
+/** The one they kept, and why. The study itself stays as it was judged. */
+export interface Choice {
+  id: number;
+  why: string;
+  /** What it does less well, and what to take from another. */
+  less?: string;
+  take?: string;
+  day: string;
+  /** Mark of the drawing that was chosen (`signOf`): it may be changed later. */
+  sign: string;
+}
 export interface Proposal {
   /** Its number, as people say it: « 2 · Cour ». Never given twice in a project. */
   id: number;
@@ -14,6 +29,7 @@ export interface Proposal {
   /** The idea behind it, and what was said of it. */
   idea?: string;
   critique?: string;
+  marks?: Mark[];
   /** The number of the one it was copied from, even if that one is gone; 0 for « Volume ». */
   from?: number;
   blocks: Block[];
@@ -29,6 +45,10 @@ export interface Studies {
   list: Proposal[];
   /** « Corbeille ». */
   bin: Proposal[];
+  criteria?: Criterion[];
+  choice?: Choice;
+  /** The number of the one « Volume » was copied from. */
+  volumeOf?: number;
   /** Those this Polis cannot read, as they came: said (`proposalsUnread`, project/file.ts), and never lost with the next save. */
   unread?: unknown[];
   /** The same, from « Corbeille ». */
@@ -36,7 +56,11 @@ export interface Studies {
 }
 
 export const MAX_PROPOSALS = 12;
+export const SAYS = { atout: 'Atout', reserve: 'Réserve' } as const;
 export const TEXT_MAX = 600;
+export const MAX_CRITERIA = 6;
+export const CRITERION_MAX = 80;
+export const SAY_MAX = 200;
 /** All of them together: a whole project holds 2,000,000, with the drawing and the rest. */
 export const MAX_STUDIES = 650_000;
 export const studiesSlot = (parcelId: string): string => `polis.etudes.${parcelId}`;
@@ -45,14 +69,41 @@ const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' 
 const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1e6;
 const words = (v: unknown): v is string | undefined => v === undefined || (typeof v === 'string' && v.length <= TEXT_MAX);
 
+const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max).trim() : '');
+function readMarks(v: unknown): Mark[] {
+  const seen = new Set<number>();
+  return (Array.isArray(v) ? v : []).flatMap((m: unknown): Mark[] => {
+    if (!obj(m) || !whole(m.c) || seen.has(m.c) || seen.size >= MAX_CRITERIA) return [];
+    const say = text(m.say, SAY_MAX);
+    const is = m.is === 'atout' || m.is === 'reserve' ? m.is : undefined;
+    if (!is && !say) return [];
+    seen.add(m.c);
+    return [{ c: m.c, ...(is ? { is } : {}), ...(say ? { say } : {}) }];
+  });
+}
+function readCriteria(v: unknown): Criterion[] {
+  const out: Criterion[] = [];
+  for (const c of Array.isArray(v) ? (v as unknown[]) : []) {
+    const t = obj(c) ? text(c.text, CRITERION_MAX) : '';
+    if (t && obj(c) && whole(c.id) && out.length < MAX_CRITERIA && !out.some((x) => x.id === c.id)) out.push({ id: c.id, text: t });
+  }
+  return out;
+}
+function readChoice(v: unknown, taken: number[]): Choice | null {
+  if (!obj(v) || !whole(v.id) || !taken.includes(v.id)) return null;
+  const [why, less, take] = [v.why, v.less, v.take].map((x) => text(x, TEXT_MAX));
+  return { id: v.id, why, ...(less ? { less } : {}), ...(take ? { take } : {}), day: typeof v.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(v.day) ? v.day : '', sign: text(v.sign, 20) };
+}
+
 function readProposal(v: unknown): Proposal | null {
   if (!obj(v) || !whole(v.id) || typeof v.z !== 'number' || !(v.z >= -500 && v.z <= 9000) || !words(v.idea) || !words(v.critique)) return null;
   const [blocks, plants] = [readBlocks(v.blocks), readPlantList(v.plants)];
   if (!blocks || !plants) return null;
   const { idea, critique } = v;
+  const marks = readMarks(v.marks);
   return {
     id: v.id, name: (typeof v.name === 'string' && v.name.slice(0, NAME_MAX).trim()) || `Proposition ${v.id}`,
-    ...(idea ? { idea } : {}), ...(critique ? { critique } : {}), ...(v.from === 0 || (whole(v.from) && v.from < v.id) ? { from: v.from } : {}),
+    ...(idea ? { idea } : {}), ...(critique ? { critique } : {}), ...(marks.length ? { marks } : {}), ...(v.from === 0 || (whole(v.from) && v.from < v.id) ? { from: v.from } : {}),
     blocks, z: v.z, plants,
   };
 }
@@ -77,7 +128,9 @@ export function readStudies(v: unknown): Studies | null {
   bin.push(...take((v.unreadBin ?? []) as unknown[], Infinity, unreadBin));
   // Nor is the number of one that cannot be read given to another.
   const taken = [...seen, ...[...unread, ...unreadBin].flatMap((x) => (obj(x) && whole(x.id) ? [x.id] : []))];
+  const [criteria, choice] = [readCriteria(v.criteria), readChoice(v.choice, taken)];
   return {
+    ...(criteria.length ? { criteria } : {}), ...(choice ? { choice } : {}), ...(whole(v.volumeOf) ? { volumeOf: v.volumeOf } : {}),
     next: Math.max(Number.isSafeInteger(v.next) ? (v.next as number) : 1, ...taken.map((n) => n + 1)),
     ...(list.some((p) => p.id === v.open) ? { open: v.open as number } : {}),
     list, bin, ...(unread.length ? { unread } : {}), ...(unreadBin.length ? { unreadBin } : {}),
@@ -90,7 +143,9 @@ export function countStudies(parcelId: string): number {
 }
 
 export const studiesPart = {
-  name: 'etudes', label: 'les propositions des études', version: 1, maxText: MAX_STUDIES, slot: studiesSlot,
+  name: 'etudes', label: 'les propositions des études',
+  /** 2: criteria, marks and choice. A Polis that only knows 1 keeps the part as it came, instead of dropping them. */
+  version: 2, maxText: MAX_STUDIES, slot: studiesSlot,
   read: (data: unknown): Studies | null => readStudies(data),
 };
 

@@ -71,7 +71,8 @@ export function proposalsSection(model: Model, shelf: Shelf, o: ListOptions) {
     const { open } = shelf;
     const held = model.busy();
     const bin = shelf.bin();
-    const next = [open, held, bin, ...list.flatMap((c) => [c.id, c.name, c.drawn.blocks])];
+    const kept = shelf.judged()?.choice?.id;
+    const next = [open, held, bin, kept, ...list.flatMap((c) => [c.id, c.name, c.drawn.blocks])];
     if (next.length === drawn.length && next.every((x, i) => x === drawn[i])) return;
     // The button under the finger or the keyboard stays the same one while the list does.
     const focus = document.activeElement instanceof HTMLElement && cards.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
@@ -79,7 +80,7 @@ export function proposalsSection(model: Model, shelf: Shelf, o: ListOptions) {
     cards.replaceChildren(...list.map((c) => el('button', {
       class: `vw-block${c.id === open ? ' on' : ''}`, type: 'button', 'data-id': String(c.id), 'aria-pressed': String(c.id === open), disabled: held,
       onclick: () => { if (c.id !== shelf.open) go(() => shelf.show(c.id)); },
-    }, el('span', {}, called(c), c.from === undefined ? null : el('small', { class: 'muted' }, ` ${originOf(c)}`)), el('span', { class: 'mono' }, figures(c)))));
+    }, el('span', {}, called(c), kept !== c.id && c.from === undefined ? null : el('small', { class: 'muted' }, ` ${[kept === c.id ? 'retenue' : '', originOf(c)].filter(Boolean).join(' · ')}`)), el('span', { class: 'mono' }, figures(c)))));
     if (focus !== undefined) cards.querySelector<HTMLElement>(`[data-id="${focus}"]`)?.focus({ preventScroll: true });
     const now = list.find((c) => c.id === open)!;
     naming.hidden = open === null;

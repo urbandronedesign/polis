@@ -222,6 +222,10 @@ L’étape **« Études »** montre toutes vos propositions côte à côte. L’
 - **« Tableau »** : les mêmes mesures pour toutes, une ligne par proposition, dans l’ordre où elles ont été faites. En haut, « À lire à côté » rappelle le brief et les règles que vous avez retenues ; leur citation et leur lien sont sous le tableau. Polis ne coche rien, ne classe rien et ne dit pas si une proposition respecte une règle.
 - **« Calculer le soleil pour toutes »** : les heures de soleil au sol, sur la parcelle et à moins de 20 m autour, pour le jour choisi en bas. « Arrêter » garde ce qui est déjà calculé. Les résultats sont enregistrés avec le projet, pour quatre jours au plus. Si le dessin ou le site a changé depuis, le chiffre est marqué « à recalculer ». « Incomplet » : les arbres ou le relief lointain n’ont pas été récupérés, recalculez plus tard. C’est une moyenne sur le sol resté libre : lisez-la avec « Sol laissé libre ».
 - **Comparer en 3D** : cochez deux cartes, puis « Comparer ».
+- **« Vos critères »** : six au plus, dans vos mots, par exemple « La cour est calme ». Pour chacun, la proposition choisie reçoit « Atout », « Réserve » ou rien, et quelques mots. « Tableau » les montre tous ensemble. Polis ne les compte pas.
+- **« Retenir… »** : dites pourquoi celle-ci, ce qu’elle fait moins bien, et ce qu’il faut reprendre d’une autre. Cochez « Copier dans « Volume » » pour la développer ; la proposition reste comme elle a été jugée. Si « Volume » a déjà son propre dessin, la case n’est pas cochée ; en la cochant, l’ancien dessin va dans la corbeille. « Modifier les raisons » et « Retirer le choix » restent possibles. Des raisons commencées vous attendent si vous allez lire une règle, tant que la fenêtre reste ouverte. « Rétablir » rend ce qui vient d’être effacé. Pour supprimer la proposition retenue, retirez d’abord le choix.
+
+Le choix et les raisons vont dans le [dossier d’analyse](#write-document), partie « Études formelles ».
 
 Les images sont redessinées à partir des dessins : elles ne sont jamais en retard. Elles viennent de la maquette de Polis, jamais de la vue Google.
 

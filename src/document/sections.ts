@@ -33,6 +33,7 @@ export const PARTS = [
   { id: 'releve', title: 'Relevé sur place' },
   { id: 'fiche', title: 'Ma synthèse' },
   { id: 'conclusion', title: 'Conclusion' },
+  { id: 'etudes', title: 'Études formelles' },
   { id: 'sources', title: 'Sources' },
 ] as const;
 export type PartId = (typeof PARTS)[number]['id'];

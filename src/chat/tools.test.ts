@@ -4,6 +4,7 @@ import { judgeTyped } from '../plu/typed';
 import { readChapter, withReadings } from '../plu/readings';
 import { solarProfile } from '../data/sun';
 import type { SiteData } from '../site/site';
+import { createShelf } from '../studies/shelf';
 import { createModel, oneBlock } from '../volume/model';
 import { addBlock, ownChange, shift } from '../volume/blocks';
 import type { Pt } from '../volume/frame';
@@ -189,6 +190,23 @@ describe('actions', () => {
     const one = (await call('volume_dessine')).text;
     expect(one).toContain('sol_fini');
     expect(one).not.toMatch(/plateforme/i);
+  });
+  it('gives the students’ own words apart, as personal, and only the number of their choice with the measures', async () => {
+    const w = workshop();
+    const start = { blocks: w.model.project.blocks, z: 0, plants: [] };
+    const shelf = createShelf(w.model, { volume: start, studies: null });
+    shelf.add('copy');
+    shelf.criterion(null, 'Cour calme');
+    shelf.judge(1, { c: 1, is: 'reserve', say: '18 m maximum au PLU' });
+    shelf.retain(1, { why: 'Le ciel de la rue' }, false, '2026-12-31');
+    const { call, host } = await setup({ workshop: () => ({ ...w, proposals: () => ({ open: shelf.card(shelf.open)!, all: shelf.cards() }), judged: () => shelf.judged() }) });
+    const volume = (await call('volume_dessine')).text;
+    expect(volume).toContain('"proposition_retenue_par_les_etudiants":{"numero":1,"jour":"2026-12-31"}');
+    expect(volume).not.toMatch(/18 m maximum|Le ciel de la rue|Cour calme/);
+    expect((await call('avis_sur_les_propositions')).text).toMatch(/Cour calme : réserve, 18 m maximum au PLU.*Le ciel de la rue/);
+    expect(host.tools.find((t) => t.spec.function.name === 'avis_sur_les_propositions')).toMatchObject({ personal: true, action: false });
+    w.model.edit({ blocks: oneBlock(square, 9, 3) });
+    expect((await call('volume_dessine')).text).toContain('a changé depuis ce choix');
   });
   it('changes nothing when refused, out of bounds, or edited meanwhile', async () => {
     const w = workshop();

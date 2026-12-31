@@ -58,13 +58,15 @@ export function planPictures(o: Around, f: Frame) {
   const solids = o.solids.filter((s) => near(s.box, 90));
   const site = siteLayers(solids, o.decor, [], o.ground, o.sun, pen, true);
   const models = modelLayers(o.models, solids, o.ground, o.sun, pen);
+  /** In grey its roofs have the tone of the ground: the line tells them apart. */
+  const own = (p: Project) => `<path d="${p.blocks.flatMap((b) => [b.outline, ...b.holes]).map(ringOf).join('')}" fill="none" stroke="${INK}" stroke-width="${pen(0.5)}" stroke-linejoin="round"/>`;
   return (s: Shown): string => {
     const ground = s.finished ? groundWith(s.finished) : o.ground;
     const trees = standingTrees(s).filter((t) => near([t.at[0], t.at[1], t.at[0], t.at[1]], 40));
     const wood = siteLayers([], null, trees, ground, o.sun, pen, false, { dot: 0.35, winter: o.winter });
     const p = projectLayers(s.project, solids, ground, o.sun, pen, '#a9c4da');
     return svg(`<g transform="matrix(${n(mm)} 0 0 ${n(-mm)} ${n(-f.x * mm)} ${n((f.y + f.h) * mm)})">${site.base}${shadeGroup(site.ground + wood.ground + p.ground + models.ground)}${site.roofs}${site.ridges}${shadeGroup(site.roofShade + p.roofShade + models.roofShade)}`
-      + `<path d="${o.parcel.map(ringOf).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.3)}" stroke-dasharray="${pen(2.4)} ${pen(1)}"/>${models.body}${p.body}${wood.trees}${plantMarks(trees, 0.25, ACCENT)}</g>`);
+      + `<path d="${o.parcel.map(ringOf).join('')}" fill="none" stroke="${ACCENT}" stroke-width="${pen(0.3)}" stroke-dasharray="${pen(2.4)} ${pen(1)}"/>${models.body}${p.body}${own(s.project)}${wood.trees}${plantMarks(trees, 0.25, ACCENT)}</g>`);
   };
 }
 

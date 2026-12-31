@@ -81,7 +81,7 @@ Un service payant compte des jetons ; la limite par conversation se règle dans 
 
 ## Le dossier d’analyse {#write-document}
 
-Menu « Fichier », « Dossier d’analyse : conclusion et mise en page… ». Deux onglets : « 1. Conclusion » et « 2. Mise en page ». Les parties du dossier vont du site aux règles retenues, aux cartes, aux images, au relevé, à votre synthèse, à la conclusion et aux sources.
+Menu « Fichier », « Dossier d’analyse : conclusion et mise en page… ». Deux onglets : « 1. Conclusion » et « 2. Mise en page ». Les parties du dossier vont du site aux règles retenues, aux cartes, aux images, au relevé, à votre synthèse, à la conclusion, aux études formelles et aux sources. « Études formelles » montre toutes vos propositions ; ouvrez l’étape « Études » avant le dossier, sinon les plans n’ont ni voisins ni ombres.
 
 ### La conclusion {#write-conclusion}
 

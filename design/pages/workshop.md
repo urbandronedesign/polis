@@ -87,6 +87,7 @@ only when both were worked out for the same day; « non calculé » otherwise.
 **The wall of « Études »** (`wall.ts`, `pictures.ts`, `eye.ts`): over the views of the open workshop, the day and hour bar stays under it. One switch changes all the pictures; they are drawn
 again from the drawings, never stored, never from Google's view. Same frame (plan), same line, scale and level (section), same place at 1.60 m (pedestrian). That place is first chosen in a street with a clear sight,
 about 28 m from the parcel; the student moves it by a press and a slide. Name, idea, critique and actions are in the panel on the right. No score and no order of merit.
+**Judging** (`judge.ts`, same panel): the students' criteria with « Atout » / « Réserve » and a note, then « Retenir… » with three questions. The one kept has a badge with its word, never a colour alone. `report.ts` makes the part « Études formelles » of the document.
 **Sloped roof** (`pitch.ts`, `pitch-geo.ts`; Modifier, « Toit en pente »): one or two planes over the last floor, by angle or height. `topOf` stays the eaves, `summitOf` is the ridge.
 A volume put on top makes the roof flat again. Not counted in floor areas, wind and particles; the shade it receives is drawn level on the plan. No hips, valleys or overhangs.
 
