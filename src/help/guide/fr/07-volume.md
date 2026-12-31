@@ -212,6 +212,19 @@ Un bâtiment long tout d’un bloc demande beaucoup de terre. Choisissez-le, pui
 
 ### Plusieurs propositions {#volume-compare}
 
+L’étape **« Études »** montre toutes vos propositions côte à côte. L’étape « Volume » garde un seul dessin, celui que vous développez.
+
+- **Trois images, au choix pour toutes les cartes.** « Plan masse » : vu du ciel, nord en haut, avec les ombres. « Coupe » : toutes coupées sur la même ligne, au même niveau. « Vue piéton » : toutes vues du même endroit, à hauteur des yeux. Le cadre, l’échelle, le jour et l’heure sont les mêmes pour toutes. « 21 mars », « 21 juin » et « 21 déc. » changent le jour des ombres.
+- **« Nouvelle »** part du terrain vide. **« Dupliquer »** copie la proposition choisie : faites-le avant de prendre une autre direction.
+- **« Idée » et « Critique »** : ce que la forme cherche, et ce qui en a été dit. Ces textes sont enregistrés avec le projet.
+- **« Ouvrir »** affiche la proposition dans l’atelier, avec tous ses outils. « Études », dans la colonne des étapes, ramène au mur. L’idée se lit aussi sur la carte.
+- **« Changer de point de vue »** : touchez l’endroit où se tient le piéton, puis glissez vers ce qu’il regarde. **« Déplacer la ligne »** ouvre la coupe.
+- **Comparer en 3D** : cochez deux cartes, puis « Comparer ».
+
+Les images sont redessinées à partir des dessins : elles ne sont jamais en retard. Elles viennent de la maquette de Polis, jamais de la vue Google.
+
+Dans l’atelier, la liste à gauche donne les mêmes propositions :
+
 Avant de développer un volume, essayez plusieurs formes. « Propositions », dans la liste à gauche, montre le dessin « Volume » et vos propositions numérotées, avec leur hauteur et la somme de leurs planchers.
 
 - **Dupliquer** : une copie du dessin affiché. Faites-le avant de prendre une autre direction : l’original est gardé.

@@ -20,6 +20,7 @@ import type { Solid as Form } from './forme/solid';
 import { createEarth, drape, withoutHole } from './terrain/mesh';
 import { groundWith, onLand, type Finished, type Plot } from './terrain/grade';
 import { boardMesh, capMeshes, dropGroup, lowestOf, reachOf, reliefMesh, treeMeshes, type Woods } from './maquette-scene';
+import { HORIZON } from '../studies/eye';
 import { axes, type Cut } from './section';
 import type { Solid } from './shade';
 import { createSoftLight } from './softlight';
@@ -148,6 +149,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   rivals.visible = false;
   scene.add(rivals);
   let rival: { blocks: Block[]; /** Altitude of its lowest floor. */ z: number; /** The project is on the right. */ right: boolean; names: [string, string] } | null = null;
+  /** Only the other one is drawn, for its picture in « Études ». */
+  let alone = false;
   const sides = new Set<(mine: boolean) => void>();
   function paintAll(): void {
     if (!rival) return renderer.render(scene, camera);
@@ -287,7 +290,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     if (!stale && !force) return;
     stale = false;
     const plot = soil?.plot() ?? null;
-    const g = plot && finishedNow();
+    const g = alone ? null : plot && finishedNow();
     const h = plot && rival ? soil!.rival() : null;
     // Opened for both halves of a comparison, or IGN's cells would stick out of one of them.
     const open = !!plot && (!!g || !!h || !!last.site?.ground?.patches?.length);
@@ -396,7 +399,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   function drawTrees(): void {
     if (!card) { for (const w of [woods, own.trees, theirs.trees]) dropGroup(w); return; }
     // A tree standing where the project is drawn would stick out of it; one across the section would show as a hollow shell.
-    const free = card.trees.filter((t) => (last.showExisting || ![...model.project.blocks, ...(rival?.blocks ?? [])].some((b) => inside(t.at, b.outline)))
+    const free = card.trees.filter((t) => (last.showExisting || ![...(alone ? [] : model.project.blocks), ...(rival?.blocks ?? [])].some((b) => inside(t.at, b.outline)))
       && (!cut || rival || cut.plane.distanceToPoint(new THREE.Vector3(t.at[0], 0, -t.at[1])) > reachOf(t)));
     const again = planted === '' || !woods.children.length;
     const here = laid.plot ? free.filter((t) => onLand(laid.plot!, t.at)) : [];
@@ -557,6 +560,62 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
         render(true);
       }
     }
+  }
+
+  /**
+   * Pictures of several drawings, each alone on the site, seen by somebody who stands in the street: eyes level, walls upright.
+   * The view waits until `end`, which must come. Null when it is busy.
+   */
+  function poses() {
+    if (posing || rival) return null;
+    clearTimeout(still);
+    cancelAnimationFrame(softFrame);
+    posing = alone = true;
+    const [ratio, size, clip] = [renderer.getPixelRatio(), renderer.getSize(new THREE.Vector2()), renderer.clippingPlanes];
+    const hidden = [caps, overlay, own.group, project];
+    renderer.clippingPlanes = [];
+    tools.setAiming('compare', true);
+    const eye = new THREE.PerspectiveCamera(50, 1, 0.4, 1500);
+    return {
+      /** `up`: altitude of the eyes; `half`: half of what they see from left to right (radians). */
+      take(d: { blocks: Block[]; z: number }, at: Pt, to: Pt, up: number, half: number, w: number, h: number): HTMLCanvasElement {
+        rival = { blocks: d.blocks, z: d.z, right: false, names: ['', ''] };
+        update();
+        settleGround();
+        for (const g of hidden) g.visible = false;
+        rivals.visible = theirs.group.visible = true;
+        sides.forEach((f) => f(false));
+        // The horizon is low in the picture, without tilting the head: only the top of a taller view is kept.
+        const tall = 2 * HORIZON * h;
+        eye.fov = (2 * Math.atan((Math.tan(half) * tall) / w) * 180) / Math.PI;
+        eye.aspect = w / tall;
+        eye.setViewOffset(w, tall, 0, 0, w, h);
+        eye.position.set(at[0], up - z0, -at[1]);
+        eye.lookAt(to[0], up - z0, -to[1]);
+        renderer.setPixelRatio(1);
+        renderer.setSize(w, h, false);
+        renderer.shadowMap.needsUpdate = true;
+        renderer.render(scene, eye);
+        const out = document.createElement('canvas');
+        [out.width, out.height] = [w, h];
+        out.getContext('2d')!.drawImage(canvas, 0, 0);
+        return out;
+      },
+      end(): void {
+        rival = null;
+        posing = alone = false;
+        if (gone) return;
+        for (const g of hidden) g.visible = true;
+        rivals.visible = theirs.group.visible = false;
+        sides.forEach((f) => f(true));
+        renderer.clippingPlanes = clip;
+        tools.setAiming('compare', false);
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(size.x, size.y);
+        shape();
+        update();
+      },
+    };
   }
 
   /** The drawn project is put aside while the view shows the site without it. */
@@ -763,6 +822,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       return [p.x, -p.z];
     },
     picture,
+    poses,
     /** Whether the soft light is finished (browser tests). */
     settled: () => !soft || soft.ready,
     setDatum(z: number) { z0 = z; },

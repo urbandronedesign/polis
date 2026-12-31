@@ -21,7 +21,7 @@ design starts.
 - [`design/system/index.html`](./design/system/index.html) — the live catalogue of the design system (open by double-click; `src/styles/system.test.ts` enforces it). Text sizes and spaces always come from `src/styles/tokens.css`.
 
 ## Workflow (user's decision, 27 December 2026)
-**Site analysis first, project second.** Analyse: Site → Règles (PLU) → Cartes. Projet: Brief → Volume. The brief starts from the
+**Site analysis first, project second.** Analyse: Site → Règles (PLU) → Cartes. Projet: Brief → Études → Volume. The brief starts from the
 site synthesis (`src/site/synthesis.ts`). New features go into the step they serve; keep this order in the UI and in exports.
 
 ## Stack (current)

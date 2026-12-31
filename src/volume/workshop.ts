@@ -21,8 +21,10 @@ import { TRIAL_EVENT, trialOn } from './trials';
 import { tool } from '../ui/shell';
 import { createPad } from './pad';
 import { openKept } from '../studies/kept';
+import { EYE, eyePart } from '../studies/eye';
 import { proposalsSection } from '../studies/list';
-import { called, createShelf } from '../studies/shelf';
+import { createWall } from '../studies/wall';
+import { called, createShelf, withDrawn, type Drawn } from '../studies/shelf';
 import { createCompare, createSunMemory } from './compare';
 import { createWoods } from './plant';
 import { createPlantLayer } from './plant-geo';
@@ -32,7 +34,7 @@ import { keep } from '../data/keep';
 import { dxfName, siteDxf } from '../dxf/site';
 import { fetchSurvey, type Survey } from './roofs';
 import { limit, opened, usageText } from '../realistic/quota';
-import { setWorkshopHandle } from './handle';
+import { setWorkshopHandle, STEP_EVENT, type WorkStep } from './handle';
 import { createPlan } from './plan2d';
 import { createScene } from './scene3d';
 import { describeRoof, measuredShare, roofsFor } from './roof-data';
@@ -76,7 +78,7 @@ function loadProject(key: string, corners: string): { project: Project; moved: b
   }
 }
 
-export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave: () => void, address = ''): void {
+export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave: () => void, address = '', at: WorkStep = 'volume'): void {
   const [lon, lat] = centroid(dossier.parcel.geometry);
   const frame = makeFrame(lon, lat);
   const parts = outerRings(dossier.parcel.geometry, frame).sort((a, b) => signedArea(b) - signedArea(a));
@@ -92,11 +94,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const saved = loadProject(key, corners);
   const kept = openKept(dossier.parcel.id, key, corners, saved?.project ?? {
     blocks: oneBlock(startOutline(parcel), 4, 3), baseZ: 0, testRule: false, testSides: [],
-  });
+  }, at === 'volume');
   const { start } = kept;
   const model = createModel(start);
   /** « Volume » and the proposals: the model shows one of them. */
-  const shelf = createShelf(model, kept.opened, kept.closed);
+  const shelf = createShelf(model, kept.opened, kept.closed, kept.shown);
+  /** The one that is having its picture taken for « Études ». */
+  let posed: Drawn | null = null;
+  const beside = () => posed ?? shelf.beside()?.drawn ?? null;
 
   const notice = el('span', { class: 'vw-notice', role: 'status' }, saved?.moved ? 'Limites cadastrales modifiées : vérifiez la position du dessin' : '');
 
@@ -160,9 +165,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const toolsPlace = el('div', { class: 'act-tools' });
   const cutToggle = tool('Coupe', null, () => { cut.toggle(); if (cut.on()) go('coupe'); }, { 'aria-pressed': 'false', title: 'Couper le site, sur la maquette et sous les vues' });
   const title = el('h1', {}, 'Volume');
+  const toWall = tool('Études', 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', () => goStep('studies'), { class: 'tb small', hidden: '', title: 'Études : revenir au mur' });
   const root = el('div', { id: 'workshop', class: 'vw', role: 'region', 'aria-label': 'Atelier volume' },
     el('header', { class: 'act vw-bar', role: 'toolbar', 'aria-label': 'Actions du volume' },
-      title, toolsPlace, undo, redo, tool('Enregistrer', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', () => onSave(), { class: 'tb small', title: 'Enregistrer le projet (Ctrl+S)', 'aria-label': 'Enregistrer' }), el('span', { class: 'vw-gap' }),
+      toWall, title, toolsPlace, undo, redo, tool('Enregistrer', 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', () => onSave(), { class: 'tb small', title: 'Enregistrer le projet (Ctrl+S)', 'aria-label': 'Enregistrer' }), el('span', { class: 'vw-gap' }),
       el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Vues' }, ...modes), google, cutToggle),
     list, views, panel);
   views.append(notice);
@@ -186,9 +192,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** The site as studied: buildings taken away count like the existing one on the parcel. */
   let seen: Site3D | null = null;
   let seenFor: string[] | undefined;
+  let siteVersion = 0;
   function look(): void {
     seenFor = model.project.hidden;
     const gone = new Set(seenFor);
+    siteVersion++;
+    wall?.refresh();
     seen = site && (gone.size ? { ...site, neighbours: site.neighbours.map((b) => (b.id && gone.has(b.id) ? { ...b, onParcel: true } : b)) } : site);
   }
   let siteArrived = (_: Site3D): void => {};
@@ -250,7 +259,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** The ground answers to the building (a trial, on unless switched off in Réglages). */
   const terrain = createTerrain({
     parcelId: dossier.parcel.id, model, land, view: sceneBox, ground: () => site?.ground ?? null,
-    beside: () => shelf.beside()?.drawn ?? null,
+    beside,
     changed: () => { plantLayer.update(); scene.update(); cut.refresh(); compare.refresh(); groundChanged(); },
     kept: staying,
     risks: () => loadRisks(dossier.parcel.id, { frame, lon, lat, parcel: polygons(dossier.parcel.geometry, frame), codeInsee: dossier.parcel.codeInsee ?? null }),
@@ -273,10 +282,11 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const unfollow = scene.stage.onDraw(terrain.follow);
 
   // Trees planted by the student (plant.ts): in every style of the 3D view, on IGN's ground.
-  const plantLayer = createPlantLayer(scene.stage, model, (mine) => terrain.ground(mine), () => shelf.beside()?.drawn ?? null);
+  const plantLayer = createPlantLayer(scene.stage, model, (mine) => terrain.ground(mine), beside);
   planterOf(model).setSite({ land, ground: () => terrain.ground(), buildings: staying });
 
   // --- panel -----------------------------------------------------------------
+  let wall: ReturnType<typeof createWall> | null = null;
   let day = today();
   let minutes = 12 * 60;
   let showExisting = false;
@@ -291,6 +301,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     drawWoods();
     cancelAnimationFrame(sunFrame);
     sunFrame = requestAnimationFrame(() => { if (!closed) drawPlanStyle(); });
+    wall?.refresh();
   }
   // --- style of the 3D view --------------------------------------------------
   let decor: Decor | null = null;
@@ -307,11 +318,11 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   let grown: { decor: Decor; survey: Survey | null; ground: Ground | null; trees: Tree[] } | null = null;
   const withPlanted = createWoods();
   /** Existing trees, then those planted in the drawing shown (`Tree.planted`). */
-  const treesNow = (of: Decor): Tree[] => {
-    const ground = site?.ground ?? null;
+  const grownNow = (of: Decor, ground: Ground | null): Tree[] => {
     if (grown?.decor !== of || grown.survey !== survey || grown.ground !== ground) grown = { decor: of, survey, ground, trees: treesOf(of.trees, survey, ground) };
-    return withPlanted(grown.trees, model.project);
+    return grown.trees;
   };
+  const treesNow = (of: Decor): Tree[] => withPlanted(grownNow(of, site?.ground ?? null), model.project);
   // --- trees: species shown, pointed at, read ---------------------------------
   let essencesOn = false;
   let species: string | null = null;
@@ -722,9 +733,117 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   document.addEventListener(TRIAL_EVENT, trial);
   const proposals = proposalsSection(model, shelf, {
     note: kept.note, compare: () => compare.open(),
-    leaving: () => { sunMemory.keep(); form?.leave(); },
+    leaving: () => leavingDrawing(),
   });
   const plants = plantSection(model);
+
+  // --- « Études »: the wall, over the views -----------------------------------
+  const clockNow = () => `${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')} à ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  /** The drawing changes hands: what was worked out for it is kept, what was begun is put away. */
+  const leavingDrawing = () => { sunMemory.keep(); form?.leave(); };
+  const eyeSlot = eyePart.slot(dossier.parcel.id);
+  const wallWoods = createWoods();
+  /** Even when some of it did not come: then it is asked again the next time. */
+  let lastDecor: Decor | null = null;
+  /** Which streets and trees the pictures were drawn with. */
+  const decorSeen = new WeakMap<Decor, number>();
+  let decors = 0;
+  const decorNo = (): number => { const d = decor ?? lastDecor; if (!d) return 0; if (!decorSeen.has(d)) decorSeen.set(d, ++decors); return decorSeen.get(d)!; };
+  let lost: string[] = [];
+  const studies = wall = createWall({
+    model, shelf, parcel: parts, note: kept.note,
+    async around() {
+      if (!site) return null;
+      const got = lastDecor = await getDecor();
+      return { parcel: parts, solids: solidsOf(seen, showExisting), decor: got, ground: site.ground, sun: sunVector(sunPosition(parisTime(day, minutes), lon, lat)), winter: bareSeason(day), models: modelsNow() };
+    },
+    shown(d) {
+      const project = withDrawn(model.settled, d);
+      const ground = site?.ground ?? null;
+      const old = decor ?? lastDecor;
+      return { project, finished: terrain.worked(d.blocks, d.z), trees: wallWoods(old ? grownNow(old, ground) : NO_TREES, project) };
+    },
+    missing: () => ({ again: (decor ?? lastDecor)?.missing ?? [], lost }),
+    day: () => day,
+    setDay(d) { simulation.pause(); day = d; simulation.set(d, minutes); applySun(); },
+    eyeLevel: (p) => (site?.ground ? groundAt(site.ground, p) : model.project.baseZ) + EYE,
+    stamp: () => JSON.stringify([siteVersion, decorNo(), showExisting, !!survey, day, minutes, cut.line(), terrain.key(), modelsNow().map((m) => m.placement())]),
+    when: clockNow,
+    cut: async () => { await cut.aimed(); return cut.line(); },
+    moveCut() { workOn(); if (!cut.on()) cut.toggle(); go('coupe'); },
+    streets: () => ((decor ?? lastDecor)?.streets ?? []).map((s) => s.line),
+    walls: staying,
+    trunks: () => { const d = decor ?? lastDecor; return d ? grownNow(d, site?.ground ?? null).map((t) => t.at) : []; },
+    eye: {
+      read() { try { return eyePart.read(JSON.parse(localStorage.getItem(eyeSlot) ?? 'null')); } catch { return null; } },
+      keep(e) { if (!keep(eyeSlot, JSON.stringify(e))) notice.textContent = 'Point de vue non enregistré : mémoire du navigateur pleine'; },
+    },
+    async poses() {
+      // What was put on the model for one drawing would pass for the others.
+      data.set('');
+      simulation.setMap('');
+      analyses.stop();
+      model.select(null);
+      const card = cardOn ? null : await getDecor();
+      if (closed) return null;
+      if (card) scene.setCard({ base: paintBase(card, 2048), trees: existing(treesNow(card)) });
+      const view = scene.poses();
+      const done = () => { if (card && !cardOn) scene.setCard(null); };
+      if (!view) { done(); return null; }
+      return {
+        take(d, { at: p, to }, half) {
+          posed = d;
+          plantLayer.update();
+          return view.take(d, p, to, (site?.ground ? groundAt(site.ground, p) : model.project.baseZ) + EYE, half, 960, 720);
+        },
+        end() { posed = null; view.end(); done(); plantLayer.update(); },
+      };
+    },
+    leaving: leavingDrawing,
+    work: () => workOn(),
+    compare(a, b) {
+      leavingDrawing();
+      const [one, other] = [Math.min(a, b), Math.max(a, b)];
+      if (shelf.show(one)) return;
+      workOn();
+      compare.open(other, () => { if (!closed) goStep('studies'); });
+    },
+    turned(on) {
+      root.toggleAttribute('data-wall', on);
+      if (on) {
+        model.preview(null);
+        simulation.pause(); // the player goes faster than twelve pictures
+        leavingDrawing();
+        compare.close();
+        go('etude');
+        planBox.inert = sceneBox.inert = true;
+      } else {
+        planBox.inert = sceneBox.inert = false;
+        go('projet');
+        refresh();
+      }
+      naming();
+    },
+  });
+  views.append(studies.root);
+  root.querySelector('.vw-bar > .vw-gap')!.after(studies.tools);
+  /** From the wall to the drawing itself. */
+  const workOn = () => studies.close();
+  const stepNow = (): WorkStep => (studies.on() ? 'studies' : shelf.open === null ? 'volume' : 'study');
+  function goStep(step: WorkStep): void {
+    city?.close();
+    if (step === 'studies') { compare.close(); return studies.open(); }
+    const want = step === 'volume' ? null : shelf.last;
+    if (want !== shelf.open) {
+      compare.close();
+      studies.flush();
+      leavingDrawing();
+      const wrong = shelf.show(want);
+      if (wrong) { notice.textContent = wrong; return; }
+    }
+    studies.close();
+    naming();
+  }
   function showData(): void {
     data.setSite({ site: seen && { ...seen, ground: soilNow() }, shown: (n) => (standing() || !n.onParcel) && !scan.hides(n), card: cardOn });
   }
@@ -756,6 +875,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     ['Projet', [
       ['projet', '', '', [bar.panel, volumes.top, groundBox, modify, volumes.rest]],
       ['propositions', 'Propositions', ' ', [proposals.root]],
+      ['etude', '', '', [studies.panel]],
       ['plantes', 'Arbres plantés', '', [toolbar.trees, plants.root]]]],
     ['Modèles et scans', [
       ['modeles', 'Modèles importés', 'Rhino, Blender', [imports.root]],
@@ -777,6 +897,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const rows = new Map<string, HTMLElement>();
   let page = '';
   function go(id: string): void {
+    if (id !== 'etude') studies.close();
     if (id !== 'projet') model.preview(null); // elsewhere, it would pass for the project
     if (id !== page) panel.scrollTop = 0;
     page = id;
@@ -791,6 +912,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       const box = el('div', { class: 'vw-page', hidden: true }, ...parts);
       pages.set(id, box);
       panel.append(box);
+      if (id === 'etude') continue; // beside the wall only
       if (id === 'projet') { list.append(volumes.rows); continue; }
       const row = el('button', { class: 'it', type: 'button', onclick: () => go(id) }, el('span', {}, name), said ? el('small', {}, said) : null);
       rows.set(id, row);
@@ -807,7 +929,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** A volume taken on a view is what the details speak of. */
   function followPick(): void {
     const now = model.selected?.block;
-    if (now !== undefined && now !== lastPicked) go('projet');
+    if (now !== undefined && now !== lastPicked && !studies.on()) go('projet');
     lastPicked = now;
   }
 
@@ -972,11 +1094,16 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** Which one is under the hand: always in sight. */
   const naming = (): void => {
     const name = called(shelf.card(shelf.open)!);
-    title.textContent = shelf.open === null ? 'Volume' : name;
+    title.textContent = studies.on() ? 'Études' : name;
     title.title = name;
+    toWall.hidden = studies.on() || shelf.open === null;
     const small = rows.get('propositions')?.querySelector('small');
+    tellStep();
     if (small) small.textContent = shelf.cards().length > 1 ? `Affiché : ${name}` : 'En essayer plusieurs, et les comparer';
   };
+  /** The step of the rail follows the drawing, whoever changed it. */
+  let told = '';
+  const tellStep = () => { const now = `${stepNow()} ${shelf.cards().length}`; if (told !== now) { told = now; document.dispatchEvent(new Event(STEP_EVENT)); } };
   naming();
   shelf.subscribe(() => { saving = true; saveNow(); naming(); });
 
@@ -1014,6 +1141,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     const ground = b.status === 'fulfilled' ? b.value : null;
     site = { neighbours: a.status === 'fulfilled' ? a.value : [], ground };
     siteArrived(site);
+    lost = [...(a.status === 'fulfilled' ? [] : ['bâtiments voisins (IGN)']), ...(ground ? [] : ['relief (IGN)'])];
     look();
     const flat = site.neighbours.filter((x) => x.height === null).length;
     siteNote = [
@@ -1082,7 +1210,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   });
 
   const keys = (e: KeyboardEvent) => {
-    if (!covered && !root.inert && !document.querySelector('dialog:modal') && ((trialOn('form') && form?.key(e)) || toolbar.key(e))) e.preventDefault(); // inert: a page lies over the drawing
+    if (!covered && !studies.on() && !root.inert && !document.querySelector('dialog:modal') && ((trialOn('form') && form?.key(e)) || toolbar.key(e))) e.preventDefault(); // inert: a page lies over the drawing
   };
   document.addEventListener('keydown', keys);
 
@@ -1098,6 +1226,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     },
     outside: () => outsideOf(model.project.blocks, land),
     sun: () => simulation.sun(),
+    step: stepNow,
+    goStep,
     showAnalysis: async (id) => {
       go('analyses');
       await analyses.show(id);
@@ -1109,18 +1239,21 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       camera.position.set(2 * orbit.target.x - camera.position.x, camera.position.y, 2 * orbit.target.z - camera.position.z);
       orbit.update();
     },
-    google: () => google.click(),
+    google: () => { studies.close(); google.click(); },
     dxf,
+    flush: () => studies.flush(),
     unsaved: () => unsaved,
     close,
   });
 
   function close(): void {
     city?.close(); // it draws on this model
+    studies.flush();
     saving ||= unsaved;
     saveNow(); // first: what follows reads what is written here
     compare.close();
     proposals.dispose();
+    studies.dispose();
     // Saved while the drawing is still here (main.ts).
     document.dispatchEvent(new CustomEvent('polis:workshop-leaving'));
     closed = true;
@@ -1159,8 +1292,9 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   drawSite();
   cardOn = localStorage.getItem(STYLE) === 'maquette';
   void drawStyle();
+  if (at === 'studies') studies.open();
   if (import.meta.env.DEV) {
-    Object.assign(window, { __volume: { form: shaping, terrain, data, analyses, simulation, model, plan, scene, transit, parcel, setSun: scene.setSun, ready: () => site !== null, frame, site: () => site, survey: () => survey } });
+    Object.assign(window, { __volume: { wall: studies, form: shaping, terrain, data, analyses, simulation, model, plan, scene, transit, parcel, setSun: scene.setSun, ready: () => site !== null, frame, site: () => site, survey: () => survey } });
   }
 }
 

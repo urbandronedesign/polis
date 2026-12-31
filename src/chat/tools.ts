@@ -96,7 +96,7 @@ export interface AppContext {
   /** The project open on this parcel was chosen in this window. Until then its notes may be another student's. */
   mine?(parcelId: string): boolean;
   /** Shows a step, as a click in the rail does. */
-  show?(step: 'site' | 'rules' | 'maps' | 'brief' | 'volume'): void;
+  show?(step: 'site' | 'rules' | 'maps' | 'brief' | 'studies' | 'volume'): void;
   /** Opens « Dossier d’analyse » (src/document/view.ts); `write` starts a draft there. False when no parcel is open. */
   document?(tab: 'conclusion' | 'document', write: boolean): boolean;
   /** A change was made: lets the person take it back. `undo` is false when the drawing has moved on since. */
@@ -244,7 +244,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
       run({ etape }) {
         need();
         if (!ctx.show) throw new ToolError('Affichage impossible ici.');
-        ctx.show(({ site: 'site', regles: 'rules', cartes: 'maps', brief: 'brief', volume: 'volume' } as const)[etape as 'site']);
+        ctx.show(({ site: 'site', regles: 'rules', cartes: 'maps', brief: 'brief', etudes: 'studies', volume: 'volume' } as const)[etape as 'site']);
         return { data: { fait: `étape « ${etape} » affichée` } };
       },
     },
@@ -578,7 +578,7 @@ function drawingsOf(w: WorkshopHandle): object {
     dessin_affiche: called(p.open),
     toutes_les_propositions: p.all.map((c) => {
       const q = withDrawn(w.model.project, c.drawn);
-      return { nom: called(c), ...(c.from ? { copiee_de: c.from } : {}), volumes: q.blocks.length, hauteur: `${fr(heightOf(q), 2)} m`, emprise: `${fr(footprintOf(q))} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(q))} m²` };
+      return { nom: called(c), ...(c.from === undefined ? {} : { copiee_de: c.from || 'Volume' }), volumes: q.blocks.length, hauteur: `${fr(heightOf(q), 2)} m`, emprise: `${fr(footprintOf(q))} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(q))} m²` };
     }),
     a_savoir: 'Le détail et le soleil ci-dessous sont ceux du dessin affiché seulement. Pour un autre, l’utilisateur l’affiche dans « Propositions », à gauche de l’atelier. Polis ne classe pas les propositions.',
   };

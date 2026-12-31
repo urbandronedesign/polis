@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { alongTools, nextRegion } from './keys';
 import { coveredBy } from './page';
@@ -16,6 +17,12 @@ describe('the frame by the keyboard', () => {
     expect(alongTools('ArrowUp', 1, 3)).toBeNull();
     expect(alongTools('ArrowRight', -1, 3)).toBeNull();
   });
+});
+
+it('Alt and a figure reach every step', () => {
+  const [page, shell] = ['../../index.html', './shell.ts'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'));
+  const steps = page.match(/class="rail-step"/g)!.length;
+  expect(shell).toContain(`/^Digit[1-${steps}]$/`);
 });
 
 describe('what takes no focus', () => {

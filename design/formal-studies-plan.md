@@ -1,6 +1,6 @@
 # Formal studies: plan
 
-*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a and 1b are built.
+*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a, 1b and 2 are built.
 Reviewed against the code and from the point of view of a studio teacher by an independent reviewer; the corrections are in.*
 
 **Goal.** Before one volume is developed, a student tries several forms on the same site, keeps each one, sets them side by side, and says which one is kept and why.
@@ -40,7 +40,7 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 
 - **Three pictures for each proposal,** because a form is judged by what it does to the street, the neighbours and the ground: **plan masse** (north up, neighbours, cast shadows),
   **section** on the one cut line of the site, and **pedestrian view** from a point chosen once for the site. One switch changes all the cards together.
-- **« Nouvelle »** starts from an empty site or from a copy. **« de 1 »** on a card says what it was copied from.
+- **« Nouvelle »** starts from an empty site or from a copy. **« copie de 1 »** on a card says what it was copied from.
 - **Every change is saved in the open proposal.** « Dupliquer » before a new direction keeps the old one.
 - **Pictures come from Polis's own view**, never from Google's: their terms forbid copying it.
 - **Up to 12 proposals**, less if they are very detailed: Polis checks the size before adding one, and says so.
@@ -93,6 +93,17 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 - « Reprendre dans « Volume » » came early: without it, an old project could no longer change the drawing of « Volume » from its variants. « Retenir », with its reasons, stays in step 4.
 - The workshop opens again on the drawing that was shown. In step 2, « Volume » and « Études » each open their own.
 - The assistant reads the list and the figures of all of them; sun is read for the one shown only.
+
+**Step 2 as built** (31 December 2026). `studies/wall.ts`, `pictures.ts`, `eye.ts`.
+- The wall lies over the views of the open workshop; the bar of the day and hour stays under it. The proposal that is picked is the one in the model, so the assistant acts on what is seen.
+- What is known of it (idea, critique, actions) is in the panel on the right, not under the cards: that is where every other step has it.
+- **Pictures are not kept.** They are drawn again from the drawings, in about a second for the slowest kind, so none can be out of date and the file does not grow. Step 4 can draw them for the document in the same way.
+- « Volume » and « Études » each open their own drawing. `studies.open` is the proposal « Études » comes back to; the shelf holds which one is in the model.
+- The pedestrian's place is a small part of the project (`pieton`). Eyes level and walls upright, as in a drawn perspective.
+- One frame for all, always: when one drawing changes the span of the section or the width of the pedestrian's view, all the pictures are drawn again. A top that is out of the picture is said.
+- The first viewpoint is kept with the project as soon as streets and neighbours are there. What did not come is said on the wall.
+- Reviewed by an independent architect and teacher on 31 December 2026: twelve findings, all corrected.
+- « R+n » is written only when every volume stands on the ground; else the height alone.
 
 **A stop after step 2:** two groups of students use it. If they never go back to the wall, it belongs inside « Volume ».
 

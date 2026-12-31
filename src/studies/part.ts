@@ -14,7 +14,7 @@ export interface Proposal {
   /** The idea behind it, and what was said of it. */
   idea?: string;
   critique?: string;
-  /** The number of the one it was copied from, even if that one is gone. */
+  /** The number of the one it was copied from, even if that one is gone; 0 for « Volume ». */
   from?: number;
   blocks: Block[];
   /** Altitude of its lowest floor (m NGF). Buildings taken away, rules and soil belong to the site. */
@@ -52,7 +52,7 @@ function readProposal(v: unknown): Proposal | null {
   const { idea, critique } = v;
   return {
     id: v.id, name: (typeof v.name === 'string' && v.name.slice(0, NAME_MAX).trim()) || `Proposition ${v.id}`,
-    ...(idea ? { idea } : {}), ...(critique ? { critique } : {}), ...(whole(v.from) && v.from < v.id ? { from: v.from } : {}),
+    ...(idea ? { idea } : {}), ...(critique ? { critique } : {}), ...(v.from === 0 || (whole(v.from) && v.from < v.id) ? { from: v.from } : {}),
     blocks, z: v.z, plants,
   };
 }
@@ -82,6 +82,11 @@ export function readStudies(v: unknown): Studies | null {
     ...(list.some((p) => p.id === v.open) ? { open: v.open as number } : {}),
     list, bin, ...(unread.length ? { unread } : {}), ...(unreadBin.length ? { unreadBin } : {}),
   };
+}
+
+/** How many are kept in this browser, for the word under the step. */
+export function countStudies(parcelId: string): number {
+  try { return readStudies(JSON.parse(localStorage.getItem(studiesSlot(parcelId)) ?? 'null'))?.list.length ?? 0; } catch { return 0; }
 }
 
 export const studiesPart = {

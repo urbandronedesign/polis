@@ -56,7 +56,7 @@ describe('several drawings, one at a time', () => {
     expect([model.project.blocks, model.project.baseZ, model.project.plants]).toEqual([[], 103, []]);
     const see = (id: number | null) => { expect(shelf.show(id)).toBeNull(); return [levels(), model.project.baseZ, model.project.plants!.length]; };
     expect([see(null), see(1), see(2), see(3)]).toEqual([[[2], 100, 1], [[5], 103, 2], [[7], 103, 2], [[], 103, 0]]);
-    expect(shelf.cards().map((c) => [c.id, c.from])).toEqual([[null, undefined], [1, undefined], [2, 1], [3, undefined]]);
+    expect(shelf.cards().map((c) => [c.id, c.from])).toEqual([[null, undefined], [1, 0], [2, 1], [3, undefined]]);
   });
   it('« Annuler » never brings one drawing into another', () => {
     const { model, shelf, taller, levels } = open();
@@ -248,5 +248,55 @@ describe('variants A and B of an older project', () => {
     const parts = gather(dossier, null).parts!;
     expect(parts.map((p) => p.name).sort()).toEqual(['etudes', 'plantations']);
     expect((parts.find((p) => p.name === 'etudes')!.data as Studies).list.map((p) => p.blocks[0].levels)).toEqual([3, 9]);
+  });
+});
+
+describe('« Volume » and « Études », each with its own drawing', () => {
+  it('« Études » comes back to its proposal after « Volume », and the project remembers it', () => {
+    const { shelf, model, taller, save, levels } = open();
+    shelf.add('copy');
+    taller(6);
+    shelf.show(null);
+    expect([shelf.open, shelf.last, levels()]).toEqual([null, 1, [2]]);
+    taller(3); // drawn in « Volume », not in the proposal
+    save();
+    expect([get(KEY).project.blocks[0].levels, get(studiesSlot(ID)).open, get(studiesSlot(ID)).list[0].blocks[0].levels]).toEqual([3, 1, 6]);
+    const volume = openKept(ID, KEY, 'c', get(KEY).project, true);
+    const wall = openKept(ID, KEY, 'c', get(KEY).project);
+    expect([volume.shown, volume.start.blocks[0].levels, wall.shown, wall.start.blocks[0].levels]).toEqual([null, 3, 1, 6]);
+    expect(model.canUndo()).toBe(true);
+  });
+  it('looking at « Volume » of an old project with A and B converts nothing', () => {
+    store.set(KEY, JSON.stringify({ corners: 'c', project: start }));
+    store.set(variantsSlot(ID), JSON.stringify({ on: 1, names: ['Cour', 'Barre'], other: oneBlock(box(0), 7, 3), z: 102 }));
+    const before = JSON.stringify([...store]);
+    const kept = openKept(ID, KEY, 'c', start, true);
+    const model = createModel(kept.start);
+    const shelf = createShelf(model, kept.opened, kept.closed, kept.shown);
+    expect([shelf.open, shelf.last, model.project.blocks[0].levels]).toEqual([null, 2, 2]);
+    expect(kept.textsOf(shelf.now(), model.settled)).toEqual({});
+    expect(JSON.stringify([...store])).toBe(before);
+  });
+  it('a copy can be made of another drawing than the one shown', () => {
+    const { shelf, taller, levels } = open();
+    shelf.add('copy');
+    taller(9);
+    expect(shelf.add('copy', null)).toBeNull();
+    expect([shelf.open, levels(), shelf.card(2)!.from]).toEqual([2, [2], 0]);
+  });
+  it('idea and critique are kept, cut to size, taken away when empty, and follow a copy no more than they should', () => {
+    const { shelf, save, model } = open();
+    shelf.add('copy');
+    const era = model.era;
+    expect(shelf.write(1, 'idea', '  Une cour au sud ')).toBeNull();
+    shelf.write(1, 'critique', 'x'.repeat(900));
+    expect(model.era).toBe(era); // the drawing is not opened again
+    save();
+    const p = readStudies(get(studiesSlot(ID)))!.list[0];
+    expect([p.idea, p.critique!.length]).toEqual(['Une cour au sud', 600]);
+    shelf.write(1, 'critique', ' ');
+    shelf.add('copy');
+    expect([shelf.now().studies!.list[0].critique, shelf.now().studies!.list[1].idea]).toEqual([undefined, undefined]);
+    expect(shelf.write(9, 'idea', 'a')).toMatch(/plus là/);
   });
 });

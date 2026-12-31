@@ -759,6 +759,8 @@ export function createSimulation(o: SimulationOptions) {
       if (map) touch();
       else if (pin) { clearTimeout(idle); idle = window.setTimeout(readPoint, IDLE); }
     },
+    /** Stops the player. */
+    pause: () => bar.stop(),
     /** Date or hour chosen elsewhere. */
     set(d: string, m: number): void {
       const other = d !== day;

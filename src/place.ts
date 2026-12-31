@@ -2,7 +2,7 @@
  * Where this tab stands: the point chosen, the step shown and the address typed. A reload comes back to it.
  * Kept for the tab only: on a shared computer, the next person starts from nothing.
  */
-export const STEPS = ['site', 'rules', 'brief', 'volume'] as const;
+export const STEPS = ['site', 'rules', 'brief', 'studies', 'study', 'volume'] as const;
 export type Step = (typeof STEPS)[number];
 export interface Place { lon: number; lat: number; step: Step; address: string }
 

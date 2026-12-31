@@ -66,7 +66,7 @@ Les problèmes courants et leur remède, le clavier, vos données, les mots du m
 | `Ctrl + J` | Ouvrir l’assistant |
 | `Ctrl + S` | Enregistrer le projet |
 | `Ctrl + O` | Ouvrir un fichier `.polis` |
-| `Alt + 1 à 5` | Aller à une étape |
+| `Alt + 1 à 6` | Aller à une étape |
 | `F6`, `Maj + F6` | Zone suivante ou précédente de l’écran |
 | `Alt + T` | Aller aux outils de l’étape |
 | Flèches gauche et droite | Passer d’un outil au suivant |

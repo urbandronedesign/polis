@@ -30,7 +30,7 @@ import { openSettings } from './ui/settings';
 import { mountShell, tool, type Command } from './ui/shell';
 import { mountTable } from './ui/table';
 import { seasonsSection } from './ui/climate';
-import { openWorkshopHandle } from './volume/handle';
+import { openWorkshopHandle, STEP_EVENT, type WorkStep } from './volume/handle';
 import { askLab } from './config';
 import { choicesOf } from './kb/choices';
 import { kb } from './kb/store';
@@ -53,6 +53,7 @@ import { applyKept } from './project/kept';
 import { openOn, workKey } from './project/pointer';
 import { mountProjects } from './library/screens';
 import { moveOldKey } from './realistic/key';
+import { countStudies } from './studies/part';
 import { keepPlace, readPlace } from './place';
 import { leavePages, watchCover } from './ui/page';
 import { mountKeys, showKeys } from './ui/keys';
@@ -95,8 +96,10 @@ if (!SHOW_CAPACITY) document.querySelector<HTMLElement>('[data-step="feasibility
 /** The point that opened the parcel shown. */
 let chosen: { lon: number; lat: number; byChat: boolean } | null = null;
 
-const TITLES = { site: 'Site', rules: 'Règles', brief: 'Brief', volume: 'Volume' } as const;
-function setRail(step: View | 'volume'): void {
+const TITLES = { site: 'Site', rules: 'Règles', brief: 'Brief', studies: 'Études', study: 'Études', volume: 'Volume' } as const;
+/** The step of the open workshop: « Études » and « Volume » are two faces of it. */
+const workStep = (): WorkStep => openWorkshopHandle()?.step?.() ?? 'volume';
+function setRail(step: View | WorkStep): void {
   shell.title(TITLES[step]);
   const { gpuDocId, citation } = state.dossier?.tierA ?? {};
   readRules.hidden = step !== 'rules' || !gpuDocId;
@@ -106,8 +109,9 @@ function setRail(step: View | 'volume'): void {
   if (state.dossier && chosen) keepPlace({ lon: chosen.lon, lat: chosen.lat, step, address: searchInput.value });
   document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((b) => {
     b.disabled = !state.dossier && b.dataset.step !== 'site';
-    b.classList.toggle('on', b.dataset.step === step);
-    if (b.dataset.step === step) b.setAttribute('aria-current', 'step');
+    const here = b.dataset.step === (step === 'study' ? 'studies' : step);
+    b.classList.toggle('on', here);
+    if (here) b.setAttribute('aria-current', 'step');
     else b.removeAttribute('aria-current');
   });
 }
@@ -137,7 +141,7 @@ function rerender(): void {
     renderSitePanel(dock, state.dossier, handlers, state.site, fieldwork.root, fieldwork.first, addressNow());
     field.entry(dock, state.dossier);
   }
-  if (document.getElementById('workshop')) setRail('volume'); // site data can arrive while it is open
+  if (document.getElementById('workshop')) setRail(workStep()); // site data can arrive while it is open
   sayWork();
   syncLayers();
 }
@@ -230,7 +234,7 @@ sayNoParcel();
 watchCover();
 mountKeys();
 /** The step on the screen, for the chapter of the guide. A page of the rail (Planches) is none of them. */
-const stepNow = (): string => (document.querySelector('dialog.page[data-rail][open]') ? '' : document.getElementById('workshop') ? 'volume' : state.view);
+const stepNow = (): string => (document.querySelector('dialog.page[data-rail][open]') ? '' : document.getElementById('workshop') ? (workStep() === 'volume' ? 'volume' : 'studies') : state.view);
 // On the window and first: F1 is the browser's help, and the workshop listens to the keys too.
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -270,6 +274,8 @@ function sayWork(): void {
   const work = desk.mine(d.parcel.id);
   const written = work ? state.brief ?? loadBrief(d.parcel.id) : null;
   shell.say('brief', written && (written.goal?.trim() || written.seen?.trim() || written.users?.trim() || written.rooms?.length) ? 'commencé' : 'à écrire');
+  const forms = openWorkshopHandle()?.proposals?.().all.filter((c) => c.id !== null).length ?? (work ? countStudies(d.parcel.id) : 0);
+  shell.say('studies', forms ? `${forms} proposition${forms > 1 ? 's' : ''}` : 'à essayer');
   showBrief(state.view === 'brief');
   const rules = state.view === 'rules';
   rulesList.hidden = !rules;
@@ -369,25 +375,46 @@ const handlers: DossierHandlers = {
 // --- brief step (Milestone D) ----------------------------------------------
 
 /** three.js is only loaded when the workshop is opened. */
-function openVolume(then?: () => void): void {
+let waiting: { then?: () => void; at?: WorkStep; timer: number } | null = null;
+/** The person went on to something else. */
+const stopWaiting = (): void => { clearInterval(waiting?.timer); waiting = null; };
+/** Where the workshop that is being loaded opens. */
+let wanted: WorkStep | undefined;
+function openVolume(then?: () => void, at?: WorkStep): void {
   const d = state.dossier;
   if (!d) return alert('Choisissez d’abord une parcelle.');
-  if (document.getElementById('workshop')) return then?.();
+  if (document.getElementById('workshop')) {
+    if (at) openWorkshopHandle()?.goStep?.(at);
+    return then?.();
+  }
   if (!desk.mine(d.parcel.id)) return void screens.ask();
-  if (desk.replacing) return screens.toast('Un projet est en cours d’ouverture : l’atelier s’ouvrira ensuite.');
-  setRail('volume');
+  if (desk.replacing) {
+    if (!waiting) screens.toast('Un projet est en cours d’ouverture : l’atelier s’ouvrira ensuite.');
+    stopWaiting();
+    const timer = window.setInterval(() => {
+      if (desk.replacing) return;
+      stopWaiting();
+      if (state.dossier?.parcel.id === d.parcel.id) openVolume(then, at);
+    }, 200);
+    waiting = { then, at, timer };
+    return;
+  }
+  wanted = at ?? wanted;
+  setRail(wanted ?? 'volume');
   void import('./volume/workshop')
     .then((m) => {
       // Meanwhile: a second click, or another parcel.
       if (document.getElementById('workshop')) return;
-      if (state.dossier === d && !desk.replacing) m.openWorkshop(d, rerender, () => void saveNow(), addressNow());
+      if (state.dossier === d && !desk.replacing) m.openWorkshop(d, rerender, () => void saveNow(), addressNow(), wanted);
+      wanted = undefined;
       rerender();
       if (document.getElementById('workshop')) then?.();
     })
-    .catch((e: Error) => { alert(`Atelier volume indisponible : ${e.message}`); rerender(); });
+    .catch((e: Error) => { wanted = undefined; alert(`Atelier volume indisponible : ${e.message}`); rerender(); });
 }
 
 function openBrief(): void {
+  stopWaiting();
   if (!state.dossier) return alert('Choisissez d’abord une parcelle.');
   if (!desk.mine(state.dossier.parcel.id)) return void screens.ask();
   if (!state.brief) {
@@ -519,13 +546,16 @@ const screens = mountProjects(document.getElementById('rail-res')!, () => desk, 
 });
 /** Saved while it is still open: when the browser is full, the workshop alone has the last drawing. */
 function leaveWorkshop(): void {
+  openWorkshopHandle()?.flush?.();
   void desk.autosave();
   openWorkshopHandle()?.close();
 }
 document.addEventListener('polis:workshop-leaving', () => void desk.autosave());
 setInterval(() => void desk.autosave(), 120_000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) void desk.autosave(); });
-window.addEventListener('pagehide', () => void desk.autosave());
+/** The page may not come back: what is being typed too. */
+const keepAll = (): void => { openWorkshopHandle()?.flush?.(); void desk.autosave(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepAll(); });
+window.addEventListener('pagehide', keepAll);
 
 /** In the library; without one, as a file. */
 async function saveNow(): Promise<void> {
@@ -789,9 +819,14 @@ void lab.then(() => import('./ui/chat')).then((m) => m.createChat(document.getEl
 }));
 
 /** The site first (Site, Règles), the project second (Brief, Volume). Nothing is locked: the order is a guide. */
-function goTo(step: View | 'volume'): void {
+document.addEventListener(STEP_EVENT, () => { if (document.getElementById('workshop')) { setRail(workStep()); if (state.dossier) sayWork(); } });
+function goTo(step: View | WorkStep): void {
+  stopWaiting();
   leavePages();
-  if (step === 'volume') return openVolume();
+  if (step === 'volume' || step === 'study' || step === 'studies') {
+    const open = openWorkshopHandle();
+    return open?.goStep && open.parcelId === state.dossier?.parcel.id ? open.goStep(step) : openVolume(undefined, step);
+  }
   if (step === 'brief') return openBrief();
   state.view = step;
   rerender();
@@ -804,12 +839,12 @@ document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
     if (!state.dossier) return;
     const step = btn.dataset.step;
     // The workshop covers the dossier and the brief: going there closes it (the drawing is saved).
-    if (step !== 'volume') {
+    if (step !== 'volume' && step !== 'studies') {
       if (step !== 'maps' && openWorkshopHandle()?.unsaved?.() && !confirm('Dessin non enregistré : la mémoire du navigateur est pleine. Fermer l’atelier quand même ?')) return;
       if (step !== 'maps') leaveWorkshop(); // « Planches » lies over it, and closing it comes back to it
     }
     if (step === 'maps') handlers.onMaps();
-    else goTo(step === 'feasibility' ? 'brief' : step as View | 'volume');
+    else goTo(step === 'feasibility' ? 'brief' : step as View | WorkStep);
   });
 });
 

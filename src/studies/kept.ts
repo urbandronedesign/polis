@@ -23,8 +23,8 @@ const NEWER = 'Une version plus récente de Polis a écrit les propositions de c
 const DAMAGED = 'Les propositions de ce projet sont illisibles. Elles sont gardées telles quelles : on ne peut pas en ajouter.';
 const PAIR = 'Les variantes A et B de ce projet n’ont pas pu devenir des propositions. Elles sont gardées dans le projet ; le dessin affiché est ici.';
 
-/** `volume`: the drawing kept here, or the first one. `aside`: key of what is kept without being understood. */
-export function openKept(id: string, key: string, corners: string, volume: Project, aside = `polis.parts-aside.${id}`) {
+/** `volume`: the drawing kept here, or the first one. `own`: « Volume » is asked for, not the proposal last open. `aside`: key of what is kept without being understood. */
+export function openKept(id: string, key: string, corners: string, volume: Project, own = false, aside = `polis.parts-aside.${id}`) {
   const [plantsAt, pairAt, studiesAt] = [plantsSlot(id), variantsSlot(id), studiesSlot(id)];
   const trees = readPlants(json(plantsAt));
   /** There, and it cannot be read: not erased until there is something to write in its place. */
@@ -41,7 +41,7 @@ export function openKept(id: string, key: string, corners: string, volume: Proje
   const others: Plant[] = made ? [] : trees?.[1 - on] ?? [];
   const at = made ? 0 : on;
   const opened: Drawings = { volume: { ...drawnOf(base), plants: trees?.[on] ?? [] }, studies: closed ? null : read ?? made };
-  const open = opened.studies?.list.find((p) => p.id === opened.studies!.open);
+  const open = own ? undefined : opened.studies?.list.find((p) => p.id === opened.studies!.open);
   // What is in the model is the very same object as what is kept: `now` then finds nothing changed.
   const start = withDrawn(base, open ?? opened.volume);
   let begun = !made;
@@ -59,6 +59,8 @@ export function openKept(id: string, key: string, corners: string, volume: Proje
   }
   return {
     start, opened, closed,
+    /** The drawing that is in `start`. */
+    shown: open?.id ?? null,
     /** To be said: something of the project is kept but not shown. */
     note: closed ?? (pair && !made ? PAIR : null),
     textsOf,

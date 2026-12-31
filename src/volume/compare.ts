@@ -107,7 +107,9 @@ export function createCompare(o: CompareOptions) {
   let again: (() => void) | null = null;
   /** The last one set beside: asked again, it is the same. */
   let last: Which | undefined;
-  function open(): void {
+  /** `beside`: with this one; `after`: once it is closed. */
+  function open(beside?: Which, after?: () => void): void {
+    if (beside !== undefined) last = beside;
     const others = () => o.shelf.cards().filter((c) => c.id !== o.shelf.open);
     if (close || !others().length) return;
     o.sun.keep();
@@ -165,6 +167,7 @@ export function createCompare(o: CompareOptions) {
       o.scene.setRival(null);
       o.shelf.setBeside(undefined);
       back();
+      after?.();
     };
     const stops = [o.model.subscribe(draw), o.shelf.subscribe(draw)];
     unhear = () => { for (const f of stops) f(); };

@@ -24,7 +24,7 @@ export const keepsDrawing = (workshop: () => Open, approve: (p: Proposal, signal
     if ((DEFS as Record<string, ToolDef>)[name]?.personal && fromOutside(signal) && !mayShare(OUTSIDE)) {
       return 'Pas transmis : la personne n’a pas autorisé Claude à lire son relevé et sa synthèse. Elle peut le faire dans Polis : Réglages, « Connecter Claude ». Continuez sans, et n’insistez pas.';
     }
-    const w = name === 'aller_a' && args.etape !== 'volume' ? workshop() : null;
+    const w = name === 'aller_a' && args.etape !== 'volume' && args.etape !== 'etudes' ? workshop() : null;
     if (!w || w.unfinished?.() === false) return null;
     const yes = await approve({ title: 'Quitter l’atelier volume', details: ['Vos volumes sont enregistrés', 'Un tracé commencé et non terminé serait perdu'] }, signal);
     return yes ? null : 'La personne reste dans l’atelier volume. Rien n’a changé. Ne reproposez pas la même action.';

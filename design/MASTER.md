@@ -143,8 +143,8 @@ Weights 400, 500, 600. Line height 1.5 for text, 1.2 to 1.45 in controls; measur
 | 80, 90 | toast and update card, then touch note and palm message |
 
 ## 4. Frame and order
-**The site first, the project second.** Rail: **Analyse** (Site, Règles, Planches), **Projet** (Brief, Volume; Bilan is hidden),
-**Ressources** (Projets). Disabled until a parcel is chosen; after that the order is a guide. Alt + 1 to 5.
+**The site first, the project second.** Rail: **Analyse** (Site, Règles, Planches), **Projet** (Brief, Études, Volume; Bilan is hidden),
+**Ressources** (Projets). Disabled until a parcel is chosen; after that the order is a guide. Alt + 1 to 6.
 
 | Place | Size (px) | Under 1450 | Variable |
 |---|---|---|---|

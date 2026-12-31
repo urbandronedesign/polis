@@ -15,6 +15,10 @@ export interface SunReading {
   limits?: string;
 }
 
+export type WorkStep = 'volume' | 'studies' | 'study';
+/** On the document, when the workshop goes from one to another by itself. */
+export const STEP_EVENT = 'polis:work-step';
+
 export interface WorkshopHandle {
   parcelId: string;
   model: Model;
@@ -29,6 +33,9 @@ export interface WorkshopHandle {
   sun(): SunReading;
   /** Opens one of « Analyses du site ». Its calculation starts by the person's own tap. */
   showAnalysis?(id: string): Promise<void>;
+  /** « Volume » (its own drawing), the wall of « Études », or one proposal being drawn. */
+  step?(): WorkStep;
+  goStep?(step: WorkStep): void;
   /** Opens one page of the list of the workshop. */
   go?(page: string): void;
   /** Turns the 3D view half round, for the person opposite (table mode). */
@@ -37,6 +44,8 @@ export interface WorkshopHandle {
   google?(): void;
   /** Parcel, neighbours, ground and volume for Rhino or AutoCAD. */
   dxf?(): void;
+  /** What is being typed is kept now: the page may be going. */
+  flush?(): void;
   /** The browser is full: closing now loses the drawing. */
   unsaved?(): boolean;
   close(): void;

@@ -51,7 +51,7 @@ The buttons « Liste » (list) and « Détails » (details) hide or show the pan
 | `Ctrl + J` | Open the assistant |
 | `Ctrl + S` | Save the project |
 | `Ctrl + O` | Open a `.polis` file |
-| `Alt + 1 to 5` | Go to a step |
+| `Alt + 1 to 6` | Go to a step |
 | `F6`, `Shift + F6` | Move to the next or previous area of the screen |
 | `Alt + T` | Go to the tools of the step |
 | `Esc` | Cancel what is in progress |

@@ -571,22 +571,39 @@ export const RELIEFS = [1, 2, 5] as const;
  * The section itself, in the units of `area`. `mm`: units per metre; `k`: size of pens and texts; `ex`: vertical factor.
  * Also says where a point of the drawing lies, for reading altitudes under the pointer.
  */
-export function sectionBody(o: Omit<DrawingInput, 'format' | 'scale'>, cut: Cut, area: { x: number; y: number; w: number; h: number }, mm: number, k: number, ex: number): string {
-  const pen: Pen = (v) => n(v * k);
-  const { u, look, length } = axes(cut);
+type SectionInput = Omit<DrawingInput, 'format' | 'scale'>;
+/** Lowest and highest altitudes that a section draws; null when its line is off the site. */
+export function sectionSpan(o: SectionInput, cut: Cut): [number, number] | null {
+  const { u, length } = axes(cut);
   const board = onBoard(cut);
   const range: [number, number] = [Math.max(0, board?.[0] ?? 0), Math.min(length, board?.[1] ?? length)];
-  if (!board || range[1] - range[0] < 1) return text(area.x + area.w / 2, area.y + area.h / 2, 3 * k, 'La ligne de coupe est hors du terrain chargé.', 'text-anchor="middle"');
-  const { earth, natural, neighbours, own } = sliceSite(cut, range, o.solids, o.project, o.ground, o.finished);
+  return board && range[1] - range[0] >= 1 ? measured(o, cut, u, range).span : null;
+}
+function measured(o: SectionInput, cut: Cut, u: Pt, range: [number, number]) {
+  const met = sliceSite(cut, range, o.solids, o.project, o.ground, o.finished);
+  const { earth, natural, neighbours, own } = met;
   const floor = o.project.baseZ;
   // With several platforms: from the lowest one under the volumes that are cut, even when the line passes beside it.
   const several = o.project.blocks.some((b) => b.ground);
   const under = own.flatMap((b) => b.level ?? []);
   const foot = several ? (under.length ? Math.min(...under) : floor + lowOf(o.project.blocks)) : floor;
-  const lowest = Math.min(foot, ...[...earth, ...(natural ?? [])].map((p) => p[1]));
   const drawn = (o.models ?? []).flatMap((m) => m.slice(cut.a, u)).filter(([p, q]) => Math.min(p[0], q[0]) >= range[0] && Math.max(p[0], q[0]) <= range[1]);
   const peak = drawn.reduce((z, [p, q]) => Math.max(z, p[1], q[1]), -Infinity);
-  const highest = Math.max(foot, peak, ...[...earth, ...(natural ?? [])].map((p) => p[1]), ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1));
+  const soils = [...earth, ...(natural ?? [])].map((p) => p[1]);
+  const span: [number, number] = [Math.min(foot, ...soils), Math.max(foot, peak, ...soils, ...neighbours.map((b) => b.z1), ...own.map((b) => b.z1))];
+  return { ...met, several, foot, drawn, span };
+}
+
+/** `span`: from this altitude to that one, instead of what is cut: several sections then share one frame. */
+export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: Cut, area: { x: number; y: number; w: number; h: number }, mm: number, k: number, ex: number): string {
+  const pen: Pen = (v) => n(v * k);
+  const { u, look, length } = axes(cut);
+  const board = onBoard(cut);
+  const range: [number, number] = [Math.max(0, board?.[0] ?? 0), Math.min(length, board?.[1] ?? length)];
+  if (!board || range[1] - range[0] < 1) return text(area.x + area.w / 2, area.y + area.h / 2, 3 * k, 'La ligne de coupe est hors du terrain chargé.', 'text-anchor="middle"');
+  const { earth, natural, neighbours, own, several, foot, drawn, span } = measured(o, cut, u, range);
+  const floor = o.project.baseZ;
+  const [lowest, highest] = o.span ?? span;
   // The drawing sits in the middle, on five metres of earth, or what the names of the streets need.
   const tall = (highest - lowest) * mm * ex;
   const soilH = Math.min(area.h * 0.3, Math.max(5 * mm * ex, 15 * k));

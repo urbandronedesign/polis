@@ -51,7 +51,7 @@ Les boutons « Liste » et « Détails » cachent ou montrent les panneaux. Sur 
 | `Ctrl + J` | Ouvrir l’assistant |
 | `Ctrl + S` | Enregistrer le projet |
 | `Ctrl + O` | Ouvrir un fichier `.polis` |
-| `Alt + 1 à 5` | Aller à une étape |
+| `Alt + 1 à 6` | Aller à une étape |
 | `F6`, `Maj + F6` | Passer d’une zone de l’écran à la suivante ou à la précédente |
 | `Alt + T` | Aller aux outils de l’étape |
 | `Échap` | Annuler ce qui est en cours |

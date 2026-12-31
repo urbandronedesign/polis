@@ -7,7 +7,7 @@ import { loadGuide, type Lang } from './load';
 import { domId, plainText, render, search, type Chapter, type Hit } from './markdown';
 
 const KEY = 'polis.guide.lang';
-const CHAPTER_OF: Record<string, string> = { site: '02-site', rules: '03-rules', brief: '06-brief', volume: '07-volume' };
+const CHAPTER_OF: Record<string, string> = { site: '02-site', rules: '03-rules', brief: '06-brief', studies: '07-volume', volume: '07-volume' };
 /** The chapter that goes with a step of the app. */
 export const chapterFor = (step: string): string => CHAPTER_OF[step] ?? '01-start';
 

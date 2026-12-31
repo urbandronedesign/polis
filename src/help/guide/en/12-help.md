@@ -66,7 +66,7 @@ Common problems and what to do, the keyboard, your data, the words of the trade 
 | `Ctrl + J` | Open the assistant |
 | `Ctrl + S` | Save the project |
 | `Ctrl + O` | Open a `.polis` file |
-| `Alt + 1 to 5` | Go to a step |
+| `Alt + 1 to 6` | Go to a step |
 | `F6`, `Shift + F6` | Next or previous area of the screen |
 | `Alt + T` | Go to the tools of the step |
 | Left and right arrows | Go from one tool to the next |

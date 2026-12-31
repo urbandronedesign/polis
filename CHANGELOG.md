@@ -2,6 +2,9 @@
 
 ## À venir
 
+- **Nouvelle étape « Études »**, entre « Brief » et « Volume » : toutes les propositions côte à côte, en plan masse, en coupe ou vues par un piéton. Même cadre, même échelle, même jour et même heure pour toutes.
+- Chaque proposition a son **« Idée »** et sa **« Critique »**, enregistrées avec le projet. Le point de vue du piéton l’est aussi.
+- « Études » et « Volume » ouvrent chacune leur dessin : « Volume » garde celui que vous développez.
 - **Plusieurs propositions par projet**, à la place des variantes A et B : 12 au plus. « Dupliquer » ou « Partir de rien », nommer, afficher, supprimer. Chacune garde ses volumes, ses arbres, son niveau de sol et son « Annuler ».
 - **« Comparer »** met côte à côte deux dessins au choix.
 - **« Reprendre dans « Volume » »** copie une proposition dans le dessin du projet. Ce qui est supprimé ou remplacé va dans la « Corbeille » du projet.

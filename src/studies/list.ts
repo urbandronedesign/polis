@@ -6,7 +6,7 @@ import type { Model } from '../volume/model';
 import { floorAreaOf, heightOf } from '../volume/model';
 import { NAME_MAX } from '../volume/variants-part';
 import { MAX_PROPOSALS } from './part';
-import { called, withDrawn, type Card, type Done, type Shelf } from './shelf';
+import { called, originOf, withDrawn, type Card, type Done, type Shelf } from './shelf';
 
 const n = (v: number, d = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -17,6 +17,14 @@ export interface ListOptions {
   /** Before another drawing takes the place of this one. */
   leaving(): void;
 }
+/** « Corbeille »: null when it is empty. */
+export function binBox(shelf: Shelf, say: (wrong: Done, done?: string) => void, open = false): HTMLElement | null {
+  const bin = shelf.bin();
+  return bin.length ? el('details', { class: 'vw-bin', open }, el('summary', {}, `Corbeille (${bin.length})`),
+    ...bin.map((p) => el('div', { class: 'vw-block' }, el('span', {}, called(p)), el('button', { class: 'btn', type: 'button', onclick: () => say(shelf.restore(p.id), 'De retour dans la liste.') }, 'Reprendre'))),
+    el('div', { class: 'actions' }, deliberate(el('button', { class: 'btn', type: 'button' }, 'Vider la corbeille'), 'Effacer pour toujours ce qui est dans la corbeille', () => say(shelf.empty(), 'Corbeille vidée.')))) : null;
+}
+
 export function proposalsSection(model: Model, shelf: Shelf, o: ListOptions) {
   const said = el('p', { class: 'srcline', role: 'status' });
   const cards = el('div', { class: 'vw-blocks', role: 'group', 'aria-label': 'Dessin affiché' });
@@ -71,7 +79,7 @@ export function proposalsSection(model: Model, shelf: Shelf, o: ListOptions) {
     cards.replaceChildren(...list.map((c) => el('button', {
       class: `vw-block${c.id === open ? ' on' : ''}`, type: 'button', 'data-id': String(c.id), 'aria-pressed': String(c.id === open), disabled: held,
       onclick: () => { if (c.id !== shelf.open) go(() => shelf.show(c.id)); },
-    }, el('span', {}, called(c), c.from ? el('small', { class: 'muted' }, ` de ${c.from}`) : null), el('span', { class: 'mono' }, figures(c)))));
+    }, el('span', {}, called(c), c.from === undefined ? null : el('small', { class: 'muted' }, ` ${originOf(c)}`)), el('span', { class: 'mono' }, figures(c)))));
     if (focus !== undefined) cards.querySelector<HTMLElement>(`[data-id="${focus}"]`)?.focus({ preventScroll: true });
     const now = list.find((c) => c.id === open)!;
     naming.hidden = open === null;
@@ -90,9 +98,7 @@ export function proposalsSection(model: Model, shelf: Shelf, o: ListOptions) {
             say(wrong, `« Volume » est maintenant une copie de « ${called(now)} ».${shelf.bin().length > before ? ' Son dessin d’avant est dans la corbeille.' : ''}`);
           }),
         deliberate(el('button', { class: 'btn', type: 'button', disabled: held }, `Supprimer ${open}`), `Mettre « ${called(now)} » à la corbeille`, () => go(() => shelf.remove(open), 'À la corbeille du projet : vous pouvez la reprendre.')))]),
-      ...(bin.length ? [el('details', { class: 'vw-bin', open: wide }, el('summary', {}, `Corbeille (${bin.length})`),
-        ...bin.map((p) => el('div', { class: 'vw-block' }, el('span', {}, called(p)), el('button', { class: 'btn', type: 'button', onclick: () => say(shelf.restore(p.id), 'De retour dans la liste.') }, 'Reprendre'))),
-        el('div', { class: 'actions' }, deliberate(el('button', { class: 'btn', type: 'button' }, 'Vider la corbeille'), 'Effacer pour toujours ce qui est dans la corbeille', () => say(shelf.empty(), 'Corbeille vidée.'))))] : []));
+      ...[binBox(shelf, say, wide) ?? []].flat());
     const lost = shelf.unread();
     words.textContent = [
       list.length < 2 ? 'Dupliquez le dessin avant de prendre une autre direction : chaque proposition garde ses volumes, ses arbres et son niveau de sol.'

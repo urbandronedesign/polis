@@ -71,7 +71,7 @@ const list = {
     description: 'Affiche une étape de Polis à l’écran quand l’utilisateur le demande. Ne modifie aucune donnée.',
     input: {
       type: 'object',
-      properties: { etape: { type: 'string', enum: ['site', 'regles', 'cartes', 'brief', 'volume'] } },
+      properties: { etape: { type: 'string', enum: ['site', 'regles', 'cartes', 'brief', 'etudes', 'volume'] } },
       required: ['etape'],
       additionalProperties: false,
     },

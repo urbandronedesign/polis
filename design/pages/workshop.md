@@ -84,6 +84,9 @@ The name of the one shown is the title of the bar. Volumes, trees and ground lev
 With « Au milieu », a proposal opened at another level keeps its level, and the ground becomes « Fixe »: it was judged there.
 **« Comparer »** (`compare.ts`): one 3D view cut in two halves, one camera, one date and hour; a table with the difference; the other drawing is chosen in the card. Nothing is drawn meanwhile. Sun hours
 only when both were worked out for the same day; « non calculé » otherwise.
+**The wall of « Études »** (`wall.ts`, `pictures.ts`, `eye.ts`): over the views of the open workshop, the day and hour bar stays under it. One switch changes all the pictures; they are drawn
+again from the drawings, never stored, never from Google's view. Same frame (plan), same line, scale and level (section), same place at 1.60 m (pedestrian). That place is first chosen in a street with a clear sight,
+about 28 m from the parcel; the student moves it by a press and a slide. Name, idea, critique and actions are in the panel on the right. No score and no order of merit.
 **Sloped roof** (`pitch.ts`, `pitch-geo.ts`; Modifier, « Toit en pente »): one or two planes over the last floor, by angle or height. `topOf` stays the eaves, `summitOf` is the ridge.
 A volume put on top makes the roof flat again. Not counted in floor areas, wind and particles; the shade it receives is drawn level on the plan. No hips, valleys or overhangs.
 

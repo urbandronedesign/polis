@@ -202,6 +202,19 @@ A long building in one piece needs a lot of earth. Pick it, then « Couper un vo
 
 ### Several proposals {#volume-compare}
 
+The step **« Études »** (studies) shows all your proposals side by side. The step « Volume » keeps one drawing, the one you develop.
+
+- **Three pictures, one choice for all the cards.** « Plan masse » (site plan): from above, north up, with shadows. « Coupe » (section): all cut on the same line, at the same level. « Vue piéton » (pedestrian view): all seen from the same place, at eye level. Frame, scale, day and hour are the same for all. « 21 mars », « 21 juin » and « 21 déc. » (March, June, December) change the day of the shadows.
+- **« Nouvelle »** (new) starts from the empty site. **« Dupliquer »** (duplicate) copies the proposal you picked: do it before you take another direction.
+- **« Idée » and « Critique »**: what the form is after, and what was said about it. These texts are saved with the project.
+- **« Ouvrir »** (open) shows the proposal in the workshop, with all its tools. « Études », in the column of steps, brings you back to the wall. The idea is also shown on the card.
+- **« Changer de point de vue »** (change viewpoint): touch the place where the pedestrian stands, then slide towards what they look at. **« Déplacer la ligne »** (move the line) opens the section.
+- **Compare in 3D**: tick two cards, then « Comparer ».
+
+The pictures are drawn again from the drawings: they are never out of date. They come from Polis's own model, never from the Google view.
+
+In the workshop, the list on the left gives the same proposals:
+
 Before you develop one volume, try several forms. « Propositions » (proposals), in the list on the left, shows the drawing « Volume » and your numbered proposals, with their height and the sum of their floors.
 
 - **« Dupliquer »** (duplicate): a copy of the drawing shown. Do it before you take another direction: the original is kept.

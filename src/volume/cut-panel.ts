@@ -148,6 +148,15 @@ export function createCutPanel(o: CutHost) {
     scene.faceCut();
   } }, 'Regarder de l’autre côté');
   const face = el('button', { class: 'btn', hidden: true, onclick: () => scene.faceCut() }, 'Vue face à la coupe');
+  /** The first line, square to the street once it is known. True when it was turned by this call. */
+  async function aimed(): Promise<boolean> {
+    if (!aim) return false;
+    const at = facing(middle, await o.loadStreets());
+    if (o.closed() || !aim || !at) return false;
+    aim = false;
+    line = firstCut(middle, at);
+    return true;
+  }
   const cutButton = el('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
     cutOn = !cutOn;
     cutButton.textContent = cutOn ? 'Refermer le site' : 'Couper le site';
@@ -160,11 +169,8 @@ export function createCutPanel(o: CutHost) {
     drawCut();
     if (cutOn) {
       scene.faceCut();
-      if (aim) void o.loadStreets().then((streets) => {
-        const at = facing(middle, streets);
-        if (o.closed() || !aim || !cutOn || !at) return;
-        aim = false;
-        line = firstCut(middle, at);
+      void aimed().then((turned) => {
+        if (!turned || !cutOn) return;
         plan.setCut({ line, moved });
         drawCut();
         showCutFields();
@@ -178,7 +184,7 @@ export function createCutPanel(o: CutHost) {
     el('div', { class: 'actions' }, cutButton, turn, face), cutFields);
 
   return {
-    root: cutBox, strip, on: () => cutOn, line: () => line, toggle: () => cutButton.click(), drawStrip,
+    root: cutBox, strip, on: () => cutOn, line: () => line, aimed, toggle: () => cutButton.click(), drawStrip,
     /** Again, in 3D and in the strip, if the section is open. */
     refresh: () => { if (cutOn) drawCut(); },
     dispose: () => { sizeStrip.disconnect(); cutHandles.dispose(); },

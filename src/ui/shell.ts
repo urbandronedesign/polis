@@ -101,9 +101,9 @@ export function mountShell(menus: Menu[]) {
     return { show };
   });
 
-  // --- keys: Alt + 1 to 5 for the steps ---
+  // --- keys: Alt + 1 to 6 for the steps ---
   document.addEventListener('keydown', (e) => {
-    if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[1-5]$/.test(e.code)) return;
+    if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[1-6]$/.test(e.code)) return;
     const step = [...document.querySelectorAll<HTMLButtonElement>('.rail-step')].filter((b) => b.offsetParent)[Number(e.code.slice(5)) - 1];
     if (!step || step.disabled) return;
     e.preventDefault();
