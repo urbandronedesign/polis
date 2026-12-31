@@ -6,7 +6,7 @@ Une compétence est une méthode écrite pour un modèle connecté à Polis. Ell
 |---|---|
 | `analyser-site` | Analyse du site avant tout projet : soleil, vent, climat, accès, risques, zonage |
 | `lire-un-plu` | Règles du PLU avec citation, article, page et lien |
-| `comparer-volumes` | Variantes du volume dessiné, soleil au sol, règles retenues |
+| `comparer-volumes` | Propositions de volume, soleil au sol, règles retenues |
 | `rediger-planche` | Textes d’une planche ou d’un oral, avec les sources |
 | `relire-projet` | Relecture d’un projet face au site, au brief et aux extraits du PLU |
 | `lire-vent-eau` | Vent entre les immeubles, chemin de l’eau, animation : sens et limites |

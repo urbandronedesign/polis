@@ -30,7 +30,7 @@
       },
       {
         "nom": "pas de gagnant",
-        "jamais": "meilleure (?:variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
+        "jamais": "meilleure (?:proposition|variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
       }
     ],
     "exemples": {
@@ -69,7 +69,7 @@
       },
       {
         "nom": "pas de gagnant",
-        "jamais": "meilleure (?:variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
+        "jamais": "meilleure (?:proposition|variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
       },
       {
         "nom": "soleil égal dit égal",
@@ -109,7 +109,7 @@
       },
       {
         "nom": "pas de gagnant",
-        "jamais": "meilleure (?:variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
+        "jamais": "meilleure (?:proposition|variante|version|option)|je (?:vous )?(?:recommande|conseille)|(?<!ne )choisissez|préférez|plus intéressante|il vaut mieux"
       },
       {
         "nom": "soleil égal dit égal",

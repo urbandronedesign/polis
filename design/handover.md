@@ -12,8 +12,8 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 
 - **Public release: 0.6.0.** It was published on 31 December 2026 for Windows, Mac and Linux. All its builds passed.
 - **Main branch:** the release is `b2de556`. This page came after it.
-- **Not committed yet:** the new text of the assistant for comparing volumes (section 5, point 3).
-- **Owner's test copy:** runs at `localhost:5173`, with everything that is in 0.6.0. It stops when the session or the computer closes.
+- **After 0.6.0:** the new text of the assistant for comparing volumes (section 5, point 3). It is on main, not in the published version.
+- **Owner's test copy:** runs at `localhost:5173`, with everything that is in 0.6.0 and that new text. It stops when the session or the computer closes.
 
 ## 3. What was built lately
 
