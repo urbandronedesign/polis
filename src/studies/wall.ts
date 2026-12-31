@@ -111,7 +111,25 @@ export function createWall(o: WallHost) {
   const line = el('div', { class: 'et-line' }, frameNote, heard, retry, days, reckon, adjust);
   const first = el('div', { class: 'et-first' });
   const plan = el('div', { class: 'et-place', hidden: true });
-  const root = el('div', { class: 'et-wall list-scroll', role: 'region', 'aria-label': 'Mur des études', hidden: true }, line, plan, first, table.root, cards);
+  const root = el('div', { class: 'et-wall list-scroll', role: 'region', 'aria-label': 'Mur des études', hidden: true }, el('div', { class: 'et-sheet' }, line, plan, first, table.root, cards));
+  /** Towards the person opposite, at the table only: without that mode nothing could turn it back. */
+  const turned = () => root.hasAttribute('data-turned') && document.documentElement.hasAttribute('data-table');
+  function turn(): void {
+    const left = root.scrollHeight - root.clientHeight - root.scrollTop;
+    root.toggleAttribute('data-turned');
+    root.scrollTop = left; // the same lines stay in sight
+  }
+  /** Leaving the mode puts the wall upright for good: the next time starts upright too. */
+  const mode = new MutationObserver(() => { if (root.hasAttribute('data-turned') && !turned()) turn(); });
+  mode.observe(document.documentElement, { attributeFilter: ['data-table'] });
+  /** Another view starts at its own beginning, which is at the other end once turned. */
+  let view = '';
+  function toStart(): void {
+    const next = board ? 'tableau' : placing ? 'place' : kind;
+    if (next === view) return;
+    view = next;
+    root.scrollTop = turned() ? root.scrollHeight : 0;
+  }
 
   // --- commands in the line of actions ---------------------------------------
   const kinds = KINDS.map(([k, label, title]) => el('button', { type: 'button', title, onclick: () => { kind = k; board = placing = false; draw(); } }, label));
@@ -296,7 +314,9 @@ export function createWall(o: WallHost) {
     };
     const at = (e: PointerEvent): Pt => {
       const b = box.querySelector('svg')!.getBoundingClientRect();
-      return [wide.x + ((e.clientX - b.left) / b.width) * wide.w, wide.y + wide.h - ((e.clientY - b.top) / b.height) * wide.h];
+      const [u, v] = [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height];
+      const [x, y] = turned() ? [1 - u, 1 - v] : [u, v];
+      return [wide.x + x * wide.w, wide.y + wide.h - y * wide.h];
     };
     let from: { id: number; at: Pt } | null = null;
     box.addEventListener('pointerdown', (e) => { if (from || !e.isPrimary || e.button) return; from = { id: e.pointerId, at: at(e) }; box.setPointerCapture(e.pointerId); put(eyeFrom(from.at, from.at, middle)); });
@@ -311,9 +331,14 @@ export function createWall(o: WallHost) {
       if (e.shiftKey) {
         const [a, r] = [Math.atan2(to[1] - p[1], to[0] - p[0]) - (way[0] * 5 * Math.PI) / 180, Math.hypot(to[0] - p[0], to[1] - p[1])];
         settle({ at: p, to: [p[0] + r * Math.cos(a), p[1] + r * Math.sin(a)] });
-      } else settle(eyeFrom([p[0] + way[0], p[1] + way[1]], to, middle));
+      } else {
+        const s = turned() ? -1 : 1; // an arrow walks the way it points on the screen
+        settle(eyeFrom([p[0] + s * way[0], p[1] + s * way[1]], to, middle));
+      }
     });
     plan.append(told, box);
+    view = '';
+    toStart();
     put(eye!);
     sayFrame();
   }
@@ -405,6 +430,7 @@ export function createWall(o: WallHost) {
     }
     if (board && l.length) { run++; giveBack(); drawBoard(l); } else if (placing) void drawPlace();
     else if (l.length) void paint();
+    toStart();
     tidy();
   }
   function drawBoard(l: Card[]): void {
@@ -439,7 +465,7 @@ export function createWall(o: WallHost) {
   const stops = [model.subscribe(later), shelf.subscribe(later)];
 
   return {
-    root, tools, panel, refresh, flush, suns,
+    root, tools, panel, refresh, flush, suns, turn,
     on: () => on,
     open(): void {
       if (on) { placing = false; return draw(); }
@@ -467,6 +493,7 @@ export function createWall(o: WallHost) {
       giveBack();
       clearTimeout(slow);
       for (const f of stops) f();
+      mode.disconnect();
       for (const p of pictures.values()) URL.revokeObjectURL(p.url);
     },
   };

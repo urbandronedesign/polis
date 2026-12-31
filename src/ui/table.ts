@@ -43,7 +43,7 @@ export function mountTable(opts: { turnMap(): void }) {
   const turn = tool('Demi-tour', TURN, () => {
     if (document.getElementById('workshop')) openWorkshopHandle()?.turn?.();
     else opts.turnMap();
-  }, { title: 'Tourne la carte ou la maquette pour la personne en face' });
+  }, { title: 'Tourne la carte, la maquette ou le mur des études pour la personne en face' });
   turn.hidden = true;
 
   /** The 2D plan does not turn. The workshop opens, closes and changes its views on its own. */
@@ -54,9 +54,13 @@ export function mountTable(opts: { turnMap(): void }) {
     if (box !== seen) {
       seen = box;
       views.disconnect();
-      if (box) views.observe(box, { attributeFilter: ['data-mode'] });
+      if (box) {
+        views.observe(box, { attributeFilter: ['data-mode'] });
+        views.observe(box.closest('.vw')!, { attributeFilter: ['data-wall'] });
+      }
     }
-    turn.disabled = box?.getAttribute('data-mode') === 'plan' && !document.querySelector('.rv'); // Google's view turns, whatever lies under it
+    // Google's view and the wall of « Études » turn, whatever lies under them.
+    turn.disabled = box?.getAttribute('data-mode') === 'plan' && !document.querySelector('.rv, .vw[data-wall]');
   }
   const shop = new MutationObserver(sayTurn);
   const input = new MutationObserver(() => touch?.keep());

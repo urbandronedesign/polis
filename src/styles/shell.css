@@ -218,6 +218,9 @@ a.tb { text-decoration: none; }
 .vw[data-wall] > .vw-views > :not(.et-wall, .sm-bar, .vw-notice) { display: none; }
 .vw-views > .et-wall { grid-area: 1 / 1 / 2 / -1; min-height: 0; padding: var(--sp-12) var(--sp-16) var(--sp-24); overflow-y: auto; background: var(--paper); }
 .et-wall[hidden] { display: none; }
+.et-sheet { min-height: 100%; }
+/* « Demi-tour »: pictures and words together, for the person opposite. The scroller itself stays, so a finger still pushes it the right way. */
+:root[data-table] .et-wall[data-turned] > .et-sheet { transform: rotate(180deg); }
 .et-line { display: flex; align-items: center; gap: var(--sp-12); min-height: 34px; margin-bottom: var(--sp-10); }
 .et-line[hidden], .et-line > [hidden], .et-cards[hidden] { display: none; }
 .et-note { flex: 1; margin: 0; }

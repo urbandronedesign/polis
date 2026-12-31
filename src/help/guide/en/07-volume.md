@@ -217,6 +217,15 @@ The step **« Études »** (studies) shows all your proposals side by side. The 
 
 The choice and the reasons go into the [analysis file](#write-document), part « Études formelles » (formal studies).
 
+**Two people at the touch table.** Turn on « Table ». « Demi-tour » (half turn) turns the whole wall, pictures and words, towards the person opposite; touch it again to come back. The panel on the right stays on the same side. One way to work:
+
+1. Each person looks at the wall and says, without touching, what they notice in each proposal.
+2. Write three or four criteria together, before you judge.
+3. Judge the proposals one by one. One reads and speaks, the other writes; swap halfway. Only one person touches the screen at a time.
+4. Look at « Tableau » (table), then keep one proposal and write why.
+
+> The common mistake: choosing first, then writing criteria that prove the choice right.
+
 The pictures are drawn again from the drawings: they are never out of date. They come from Polis's own model, never from the Google view.
 
 > The common mistake: comparing « Planchers bruts dessinés » (gross floors as drawn) directly with the floor area in the brief. The second is counted inside the façades, with deductions. In the same way, « Sol laissé libre » (ground left open) is not open soil.

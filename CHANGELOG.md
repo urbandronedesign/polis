@@ -9,6 +9,7 @@
 - **Vos critères** : six au plus, écrits par vous. Chaque proposition reçoit « Atout », « Réserve » ou rien, avec quelques mots. Polis ne les compte pas.
 - **« Retenir… »** : dites pourquoi celle-ci, ce qu’elle fait moins bien, ce qu’il faut reprendre d’une autre. « Volume » peut en recevoir une copie ; la proposition reste comme elle a été jugée.
 - **« Études formelles » dans le dossier d’analyse** : toutes les propositions en plan et en coupe, leurs mesures, les critères, les critiques et le choix.
+- **À la table** : « Demi-tour » tourne tout le mur des « Études » vers la personne en face, et les textes des cartes sont plus grands.
 - « Études » et « Volume » ouvrent chacune leur dessin : « Volume » garde celui que vous développez.
 - **Plusieurs propositions par projet**, à la place des variantes A et B : 12 au plus. « Dupliquer » ou « Partir de rien », nommer, afficher, supprimer. Chacune garde ses volumes, ses arbres, son niveau de sol et son « Annuler ».
 - **« Comparer »** met côte à côte deux dessins au choix.

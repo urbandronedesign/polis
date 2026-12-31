@@ -1,6 +1,6 @@
 # Formal studies: plan
 
-*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a, 1b, 2, 3 and 4 are built.
+*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". All the steps are built; the trial with students is still to be done.
 Reviewed against the code and from the point of view of a studio teacher by an independent reviewer; the corrections are in.*
 
 **Goal.** Before one volume is developed, a student tries several forms on the same site, keeps each one, sets them side by side, and says which one is kept and why.
@@ -126,6 +126,13 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 - The assistant reads the students' words with a tool of its own, once they agreed when it answers from the internet. A sentence that ranks the proposals or counts their marks is withheld.
 - Reasons being written wait in the browser window, by project: closing the workshop to read a rule does not lose them. « Rétablir » undoes what erased words.
 - Reviewed by an independent reviewer on 31 December 2026: twelve findings, all corrected.
+
+**Step 5 as built** (31 December 2026).
+- « Demi-tour » turns the whole wall, pictures and words together, for the person opposite. Before, it turned the 3D view hidden behind it. Leaving the table mode puts it upright.
+- Words of the cards grow with the others at the table. Every target there is at least 44 pixels.
+- A tap on another card while someone types: what was typed stays with its own proposal, and typing stops there.
+- The guide (FR/EN) lists « Études » among the steps, and gives a way for two people to judge together.
+- Tried with simulated fingers only. **Two people have not tried it on the real table.**
 
 **A stop after step 2:** two groups of students use it. The user chose on 31 December 2026 to go on with step 3; the trial is still to be done. If they never go back to the wall, it belongs inside « Volume ».
 

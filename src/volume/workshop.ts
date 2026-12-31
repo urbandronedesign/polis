@@ -1308,6 +1308,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     },
     go,
     turn: () => {
+      if (studies.on()) return studies.turn();
       if (city) return city.turn();
       const { camera, orbit } = scene.stage;
       camera.position.set(2 * orbit.target.x - camera.position.x, camera.position.y, 2 * orbit.target.z - camera.position.z);

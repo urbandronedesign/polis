@@ -227,6 +227,15 @@ L’étape **« Études »** montre toutes vos propositions côte à côte. L’
 
 Le choix et les raisons vont dans le [dossier d’analyse](#write-document), partie « Études formelles ».
 
+**À deux, à la table tactile.** Allumez « Table ». « Demi-tour » tourne tout le mur, images et textes, vers la personne en face ; touchez-le de nouveau pour revenir. Le panneau de droite reste du même côté. Une façon de faire :
+
+1. Chacun regarde le mur et dit, sans toucher, ce qu’il retient de chaque proposition.
+2. Écrivez ensemble trois ou quatre critères, avant de juger.
+3. Jugez les propositions une par une. L’un lit et parle, l’autre écrit ; échangez les rôles à la moitié. Une seule personne touche l’écran à la fois.
+4. Regardez « Tableau », puis retenez une proposition et écrivez pourquoi.
+
+> L’erreur courante : choisir d’abord, puis écrire des critères qui donnent raison à ce choix.
+
 Les images sont redessinées à partir des dessins : elles ne sont jamais en retard. Elles viennent de la maquette de Polis, jamais de la vue Google.
 
 > L’erreur courante : comparer directement « Planchers bruts dessinés » et la surface de plancher du brief. La seconde se compte à l’intérieur des façades, avec des déductions. De même, « Sol laissé libre » n’est pas de la pleine terre.

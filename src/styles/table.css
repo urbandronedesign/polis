@@ -3,6 +3,8 @@
 
 :root[data-table] :is(.dock, .vw-panel, #list, .vw-list, .chat-text, .et-board) :is(p, li, dd, dt, .kv, .it, blockquote, summary, td, th) { font-size: var(--text-xl); }
 :root[data-table] :is(.dock, .vw-panel, #list, .vw-list, .chat-panel, .et-board) :is(small, .muted, .chip, .srcline, .eyebrow, label) { font-size: var(--text-l); }
+:root[data-table] .et-cards .et-name { font-size: var(--text-xl); }
+:root[data-table] .et-cards :is(.mono, .et-from, .et-idea, .et-kept, .et-two), :root[data-table] .et-wall .srcline { font-size: var(--text-l); }
 :root[data-table] .et-line-pick { font-size: var(--text-xl); }
 /* A figure that is old or not there yet keeps the size of the others. */
 :root[data-table] :is(#list, .et-board) td.muted { font-size: var(--text-xl); }

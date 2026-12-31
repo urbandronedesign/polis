@@ -9,7 +9,7 @@ Polis est une aide à la décision. Ce n’est ni un avis juridique, ni une étu
 - Comprendre un site avant de dessiner : climat, soleil, relief, risques, transports, cartes.
 - Lire le règlement d’urbanisme avec la source de chaque règle.
 - Noter ce que vous voyez sur place.
-- Écrire un brief, puis tester des volumes.
+- Écrire un brief, essayer plusieurs formes, en choisir une et la développer.
 
 Les élèves travaillent à Paris et à Nantes. Ailleurs, Polis montre les articles du règlement sans donner de chiffres (voir [les règles](#rules-towns)).
 
@@ -23,6 +23,7 @@ La barre verticale de gauche donne les étapes. Rien n’est verrouillé après 
 | « Analyse » | « Règles » | Zonage et règlement du PLU |
 | « Analyse » | « Planches » | Cartes à l’échelle |
 | « Projet » | « Brief » | Le programme et les intentions |
+| « Projet » | « Études » | Plusieurs formes côte à côte, puis un choix et ses raisons |
 | « Projet » | « Volume » | Dessin en 2D et 3D, analyses sur la maquette |
 
 Sous chaque étape, une ligne courte dit ce qui attend : par exemple « 1 manque », « à récupérer » ou « à écrire ».
@@ -98,7 +99,7 @@ Polis a besoin d’internet pour la plupart des données. La recherche d’adres
 
 Le bouton « Clair » ou « Sombre », en haut à droite, change l’apparence. Le plan, la maquette et les documents restent sur fond clair.
 
-Le bouton « Table » est fait pour un grand écran tactile où deux personnes se font face. Il agrandit boutons et textes. « Demi-tour » tourne la carte ou la maquette pour la personne en face ; il tourne aussi la vue réaliste, et il est grisé sur le plan 2D de l’atelier.
+Le bouton « Table » est fait pour un grand écran tactile où deux personnes se font face. Il agrandit boutons et textes. « Demi-tour » tourne la carte, la maquette, la vue réaliste ou le mur des « Études » pour la personne en face ; il est grisé sur le plan 2D de l’atelier. Les panneaux ne tournent pas.
 
 En mode table, les actions à ne pas faire par accident (retenir une règle, effacer) demandent un geste lent : faites glisser le rond jusqu’à un bout, levez le doigt, touchez « Confirmer ». « Sans glisser » remplace le glissement par des touchers séparés.
 

@@ -9,7 +9,7 @@ Polis is an aid to decision. It is not legal advice, not a technical study and n
 - Understand a site before drawing: climate, sun, relief, risks, transport, maps.
 - Read the planning rules with the source of each rule.
 - Record what you see on site.
-- Write a brief, then test volumes.
+- Write a brief, try several forms, choose one and develop it.
 
 Students work in Paris and Nantes. Elsewhere, Polis shows the articles of the rules without giving figures (see [the rules](#rules-towns)).
 
@@ -23,6 +23,7 @@ The vertical bar on the left gives the steps. Nothing is locked once a parcel is
 | « Analyse » | « Règles » (rules) | Zoning and written PLU rules (the local plan) |
 | « Analyse » | « Planches » (boards) | Maps to scale |
 | « Projet » (project) | « Brief » (brief) | Programme and intentions |
+| « Projet » | « Études » (studies) | Several forms side by side, then a choice and its reasons |
 | « Projet » | « Volume » (volume) | Drawing in 2D and 3D, analyses on the model |
 
 Under each step, a short line says what is waiting: for example « 1 manque » (one item missing), « à récupérer » (to fetch) or « à écrire » (to write).
@@ -98,7 +99,7 @@ Polis needs the internet for most data. Address search does not work without a c
 
 The button « Clair » (light) or « Sombre » (dark), top right, changes the appearance. The plan, the model and the documents stay on a light background.
 
-The « Table » button is for a large touch screen where two people face each other. It enlarges buttons and text. « Demi-tour » (half turn) turns the map or model towards the person opposite; it also turns the realistic view, and is greyed out on the 2D plan of the workshop.
+The « Table » button is for a large touch screen where two people face each other. It enlarges buttons and text. « Demi-tour » (half turn) turns the map, the model, the realistic view or the wall of « Études » (studies) towards the person opposite; it is greyed out on the 2D plan of the workshop. The panels do not turn.
 
 In table mode, actions that must not happen by accident (keeping a rule, erasing) need a slow gesture: slide the knob to one end, lift your finger, touch « Confirmer » (confirm). « Sans glisser » (without sliding) replaces the slide with separate taps.
 
