@@ -14,6 +14,8 @@ import { eyeFrom, firstEye, lookOf, under, type Eye } from './eye';
 import { binBox } from './list';
 import { MAX_PROPOSALS, TEXT_MAX, type Proposal } from './part';
 import { eyeMark, frameOf, planPictures, sectionPictures, type Around, type Shown } from './pictures';
+import { createSuns, type SunsHost } from './suns';
+import { createTable, type TableHost } from './table';
 import { called, originOf, withDrawn, type Card, type Done, type Drawn, type Shelf } from './shelf';
 
 export type Kind = 'plan' | 'coupe' | 'pieton';
@@ -57,6 +59,9 @@ export interface WallHost {
   eye: { read(): Eye | null; keep(e: Eye): void };
   /** Pictures from the 3D view; null when it is busy. `end` must be called. */
   poses(): Promise<{ take(d: Drawn, e: Eye, half: number): HTMLCanvasElement; end(): void } | null>;
+  /** « Tableau »: what is measured, what is asked, and the sun worked out for all. */
+  table: Pick<TableHost, 'figures' | 'asked' | 'rules'>;
+  suns: Omit<SunsHost, 'proposals' | 'changed'>;
   /** Before another drawing takes the place of this one. */
   leaving(): void;
   /** The drawing itself, to work on. */
@@ -70,6 +75,8 @@ export function createWall(o: WallHost) {
   const { shelf, model } = o;
   let on = false;
   let kind: Kind = 'plan';
+  /** Figures in the place of the pictures. */
+  let board = false;
   /** Two at most, to be set side by side in 3D. */
   let pair: number[] = [];
   let eye: Eye | null = o.eye.read();
@@ -88,24 +95,30 @@ export function createWall(o: WallHost) {
   const cards = el('div', { class: 'et-cards', role: 'group', 'aria-label': 'Propositions' });
   const frameNote = el('p', { class: 'srcline et-note' });
   const adjust = el('button', { class: 'btn', type: 'button', onclick: () => { if (kind === 'coupe') return o.moveCut(); placing = !placing; draw(); } });
+  const suns = createSuns({ ...o.suns, proposals: () => list().map((c) => ({ id: c.id!, drawn: c.drawn })), changed: () => later() });
+  const table = createTable({ ...o.table, sun: (c) => suns.of(c.id, c.drawn, o.day()), pick: (id) => pick(id), work: () => o.work() });
+  const reckon = el('button', { class: 'btn', type: 'button', onclick: () => { if (suns.going()) suns.stop(); else void suns.start(o.day()); } });
   /** Asked for once more, although every picture is there. */
   let force = false;
   const retry = el('button', { class: 'btn', type: 'button', hidden: true, onclick: () => { force = true; draw(); } }, 'Réessayer');
   const dates = DATES.map(([label, md]) => el('button', { type: 'button', title: `Ombres du ${label}, à la même heure`, onclick: () => { o.setDay(`${o.day().slice(0, 4)}-${md}`); draw(); } }, label));
   const days = el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Jour des ombres' }, ...dates);
-  const line = el('div', { class: 'et-line' }, frameNote, retry, days, adjust);
+  /** Start, end and trouble only: a voice that counts to twelve hides the rest. */
+  const heard = el('p', { class: 'sr-only', role: 'status' });
+  const line = el('div', { class: 'et-line' }, frameNote, heard, retry, days, reckon, adjust);
   const first = el('div', { class: 'et-first' });
   const plan = el('div', { class: 'et-place', hidden: true });
-  const root = el('div', { class: 'et-wall list-scroll', role: 'region', 'aria-label': 'Mur des études', hidden: true }, line, plan, first, cards);
+  const root = el('div', { class: 'et-wall list-scroll', role: 'region', 'aria-label': 'Mur des études', hidden: true }, line, plan, first, table.root, cards);
 
   // --- commands in the line of actions ---------------------------------------
-  const kinds = KINDS.map(([k, label, title]) => el('button', { type: 'button', title, onclick: () => { kind = k; placing = false; draw(); } }, label));
+  const kinds = KINDS.map(([k, label, title]) => el('button', { type: 'button', title, onclick: () => { kind = k; board = placing = false; draw(); } }, label));
+  const figuresOn = el('button', { type: 'button', title: 'Les mêmes mesures pour toutes, ligne par ligne', onclick: () => { board = true; placing = false; draw(); } }, 'Tableau');
   const say = (wrong: Done, done = '') => { said.textContent = wrong ?? done; };
   /** Every way to another drawing goes through here. */
   const go = (f: () => Done, done = ''): boolean => { flush(); o.leaving(); const wrong = f(); say(wrong, done); return !wrong; };
   const blank = el('button', { class: 'btn', type: 'button', title: 'Une nouvelle proposition, sur le terrain vide', onclick: () => { if (go(() => shelf.add('empty'))) o.work(); } }, 'Nouvelle');
   const compare = el('button', { class: 'btn', type: 'button', title: 'Cochez deux propositions, puis comparez-les en 3D', onclick: () => { flush(); o.compare(pair[0], pair[1]); } });
-  const tools = el('div', { class: 'et-tools' }, el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Image des propositions' }, ...kinds), blank, compare);
+  const tools = el('div', { class: 'et-tools' }, el('div', { class: 'seg-group', role: 'group', 'aria-label': 'Ce que le mur montre' }, ...kinds, figuresOn), blank, compare);
 
   // --- the one that is picked ------------------------------------------------
   const said = el('p', { class: 'srcline', role: 'status' });
@@ -359,19 +372,21 @@ export function createWall(o: WallHost) {
   function draw(): void {
     if (!on) return;
     const l = list();
-    kinds.forEach((b, i) => { b.classList.toggle('on', KINDS[i][0] === kind); b.setAttribute('aria-pressed', String(KINDS[i][0] === kind)); });
+    [...kinds, figuresOn].forEach((b, i) => { const it = board ? b === figuresOn : KINDS[i]?.[0] === kind; b.classList.toggle('on', it); b.setAttribute('aria-pressed', String(it)); });
     drawCards();
     drawPanel();
     compare.textContent = `Comparer (${pair.length})`;
     compare.disabled = pair.length !== 2 || model.busy();
-    adjust.hidden = kind === 'plan' || !l.length;
-    days.hidden = kind === 'coupe' || placing;
+    adjust.hidden = board || kind === 'plan' || !l.length;
+    reckon.hidden = !board;
+    days.hidden = (!board && kind === 'coupe') || placing;
     dates.forEach((b, i) => { const it = o.day().slice(5) === DATES[i][1]; b.classList.toggle('on', it); b.setAttribute('aria-pressed', String(it)); });
     adjust.textContent = kind === 'coupe' ? 'Déplacer la ligne' : placing ? 'Voir les propositions' : 'Changer de point de vue';
     line.hidden = !l.length;
     placing &&= kind === 'pieton' && !!l.length;
     plan.hidden = !placing;
-    cards.hidden = placing || !l.length;
+    cards.hidden = board || placing || !l.length;
+    table.root.hidden = !board || !l.length;
     first.hidden = !!l.length;
     if (!l.length) {
       const drawnHere = !!shelf.card(null)!.drawn.blocks.length;
@@ -381,9 +396,28 @@ export function createWall(o: WallHost) {
           el('button', { class: 'btn primary', type: 'button', onclick: () => { if (go(() => shelf.add('empty'))) o.work(); } }, 'Partir du terrain vide'),
           drawnHere ? el('button', { class: 'btn', type: 'button', onclick: () => go(() => shelf.add('copy', null), 'Copie du dessin de « Volume », qui reste comme il est.') }, 'Partir du dessin de « Volume »') : null));
     }
-    if (placing) void drawPlace();
+    if (board && l.length) { run++; giveBack(); drawBoard(l); } else if (placing) void drawPlace();
     else if (l.length) void paint();
     tidy();
+  }
+  function drawBoard(l: Card[]): void {
+    const [day, going, wait] = [o.day(), suns.going(), o.suns.site() === null];
+    const [left, on] = [suns.missing(day), new Date(`${day}T12:00`).toLocaleDateString('fr-FR')];
+    const due = left.length;
+    // There is a figure for each, but some of what it counts did not come.
+    const holes = [...new Set(left.map((p) => { const t = suns.of(p.id, p.drawn, day); return t && !t.old ? t.gaps : ''; }))];
+    const partial = due > 0 && !holes.includes('');
+    reckon.textContent = !going && partial ? 'Recalculer le soleil' : going ? 'Arrêter' : due && due < l.length ? `Calculer le soleil (${due})` : 'Calculer le soleil pour toutes';
+    reckon.classList.toggle('primary', !going && !!due);
+    reckon.disabled = !going && (!due || wait);
+    retry.hidden = true;
+    frameNote.textContent = [
+      going ? `Soleil du ${new Date(`${going.day}T12:00`).toLocaleDateString('fr-FR')} : ${going.done} sur ${going.of}…` : wait ? 'Voisins et toits en cours de chargement : le soleil se calcule ensuite.' : partial ? `Soleil du ${on} : calculé, mais il manque ${holes.join(', ')}. Recalculez plus tard.` : due ? `Soleil du ${on} : ${due === 1 ? 'une proposition' : `${due} propositions`} à calculer.` : `Soleil du ${on} : à jour pour toutes.`,
+      suns.said(),
+    ].filter(Boolean).join(' ');
+    const tell = going ? 'Calcul du soleil en cours.' : frameNote.textContent;
+    if (heard.textContent !== tell) heard.textContent = tell;
+    table.draw(l, shelf.open, day);
   }
   let asked = false;
   /** Once an image, whatever changed. */
@@ -392,13 +426,13 @@ export function createWall(o: WallHost) {
   let slow = 0;
   const refresh = () => {
     if (!on || placing) return;
-    for (const c of list()) show(c); // those of another hour fade at once
+    if (!board) for (const c of list()) show(c); // those of another hour fade at once
     clearTimeout(slow); slow = window.setTimeout(draw, 180);
   };
   const stops = [model.subscribe(later), shelf.subscribe(later)];
 
   return {
-    root, tools, panel, refresh, flush,
+    root, tools, panel, refresh, flush, suns,
     on: () => on,
     open(): void {
       if (on) { placing = false; return draw(); }
@@ -420,6 +454,7 @@ export function createWall(o: WallHost) {
     },
     dispose(): void {
       flush();
+      suns.stop();
       on = false;
       run++;
       giveBack();

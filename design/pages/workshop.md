@@ -90,6 +90,9 @@ about 28 m from the parcel; the student moves it by a press and a slide. Name, i
 **Sloped roof** (`pitch.ts`, `pitch-geo.ts`; Modifier, « Toit en pente »): one or two planes over the last floor, by angle or height. `topOf` stays the eaves, `summitOf` is the ridge.
 A volume put on top makes the roof flat again. Not counted in floor areas, wind and particles; the shade it receives is drawn level on the plan. No hips, valleys or overhangs.
 
+**« Tableau »** (`table.ts`, `suns.ts`): the wall's fourth button. Lines in the order of creation, first column fixed, figures in mono and right-aligned. The line « À lire à côté » stands under the head, in muted text, so a rule
+or a brief is never taken for a proposal. An old sun figure is muted and says « à recalculer »: never by colour alone. No green, no red, no tick, no sorting: any of them would read as a verdict on a rule or as a ranking.
+
 ## Trees planted by the student (not tried in a browser yet)
 - « Planter » (toolbar, key A; also in the panel, for the plan alone): a tap on the ground plants, a tap on a planted tree picks it, a drag moves it, « Supprimer » removes it. One undo step each. Two fingers move the view.
 - Told apart by shape and colour: double ring and cross on plans, blue crown and a ring on the ground in 3D, « planté par vous » in words. Codes, counts and sources of existing trees never include them.

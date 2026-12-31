@@ -219,9 +219,13 @@ L’étape **« Études »** montre toutes vos propositions côte à côte. L’
 - **« Idée » et « Critique »** : ce que la forme cherche, et ce qui en a été dit. Ces textes sont enregistrés avec le projet.
 - **« Ouvrir »** affiche la proposition dans l’atelier, avec tous ses outils. « Études », dans la colonne des étapes, ramène au mur. L’idée se lit aussi sur la carte.
 - **« Changer de point de vue »** : touchez l’endroit où se tient le piéton, puis glissez vers ce qu’il regarde. **« Déplacer la ligne »** ouvre la coupe.
+- **« Tableau »** : les mêmes mesures pour toutes, une ligne par proposition, dans l’ordre où elles ont été faites. En haut, « À lire à côté » rappelle le brief et les règles que vous avez retenues ; leur citation et leur lien sont sous le tableau. Polis ne coche rien, ne classe rien et ne dit pas si une proposition respecte une règle.
+- **« Calculer le soleil pour toutes »** : les heures de soleil au sol, sur la parcelle et à moins de 20 m autour, pour le jour choisi en bas. « Arrêter » garde ce qui est déjà calculé. Les résultats sont enregistrés avec le projet, pour quatre jours au plus. Si le dessin ou le site a changé depuis, le chiffre est marqué « à recalculer ». « Incomplet » : les arbres ou le relief lointain n’ont pas été récupérés, recalculez plus tard. C’est une moyenne sur le sol resté libre : lisez-la avec « Sol laissé libre ».
 - **Comparer en 3D** : cochez deux cartes, puis « Comparer ».
 
 Les images sont redessinées à partir des dessins : elles ne sont jamais en retard. Elles viennent de la maquette de Polis, jamais de la vue Google.
+
+> L’erreur courante : comparer directement « Planchers bruts dessinés » et la surface de plancher du brief. La seconde se compte à l’intérieur des façades, avec des déductions. De même, « Sol laissé libre » n’est pas de la pleine terre.
 
 Dans l’atelier, la liste à gauche donne les mêmes propositions :
 

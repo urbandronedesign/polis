@@ -1,6 +1,6 @@
 # Formal studies: plan
 
-*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a, 1b and 2 are built.
+*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a, 1b, 2 and 3 are built.
 Reviewed against the code and from the point of view of a studio teacher by an independent reviewer; the corrections are in.*
 
 **Goal.** Before one volume is developed, a student tries several forms on the same site, keeps each one, sets them side by side, and says which one is kept and why.
@@ -105,7 +105,18 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 - Reviewed by an independent architect and teacher on 31 December 2026: twelve findings, all corrected.
 - « R+n » is written only when every volume stands on the ground; else the height alone.
 
-**A stop after step 2:** two groups of students use it. If they never go back to the wall, it belongs inside « Volume ».
+**Step 3 as built** (31 December 2026). `studies/table.ts`, `suns.ts`; `simulation/sunread.ts`.
+- « Tableau » is a fourth face of the wall. One line per proposal, in the order they were made; no sorting, no tick.
+- The button calculates **sun only**. Earth moved is always worked out from the drawing, so it is never out of date and needs no button.
+- The sun is read by the same function as the map on screen: same day, same figures. It runs one proposal after the other, can be stopped, and keeps what is done.
+- Results are a small part of the project (`etudes-soleil`), four days at most. Each is tied to the drawing and to the site; if either changes it says « à recalculer ».
+- « Comparer » and the assistant read the same results.
+- Each result keeps what it counted. One worked out without the trees or the far relief says « incomplet » and can be calculated again.
+- The mean is over the ground left free, which differs from one proposal to another: the note says so, and so does the assistant.
+- Reviewed by an independent reviewer on 31 December 2026: twelve findings, all corrected.
+- The brief and the retained rules are read beside the figures; quote, article, page and link are under the table.
+
+**A stop after step 2:** two groups of students use it. The user chose on 31 December 2026 to go on with step 3; the trial is still to be done. If they never go back to the wall, it belongs inside « Volume ».
 
 **Left for later:** ready-made types (bar, courtyard, tower): they invite picking instead of designing. Four live 3D views at once.
 

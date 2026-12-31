@@ -13,6 +13,8 @@ export interface SunReading {
   around?: { with: number; without: number } | null;
   /** What this calculation counts and leaves out, as shown on screen. */
   limits?: string;
+  /** What should have been counted and did not come: to be worked out again when it does. */
+  gaps?: string;
 }
 
 export type WorkStep = 'volume' | 'studies' | 'study';
@@ -26,6 +28,8 @@ export interface WorkshopHandle {
   kept?(): Record<string, string | null>;
   /** « Volume » and the proposals; the first of the pair is the one shown. */
   proposals?(): { open: Card; all: Card[] };
+  /** Mean sun hours worked out for all the proposals (« Tableau » of « Études »), for the day of the bar; null when there are none, or old ones. */
+  sunOf?(c: Card): { day: string; parcel: number | null; around: number | null; limits: string; old: boolean } | null;
   /** The drawing of « Volume » as it would be saved now, whichever is shown. */
   drawing(): { corners: string; project: Project };
   /** m² of the building outside the parcel. */

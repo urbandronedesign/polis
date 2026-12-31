@@ -209,9 +209,13 @@ The step **« Études »** (studies) shows all your proposals side by side. The 
 - **« Idée » and « Critique »**: what the form is after, and what was said about it. These texts are saved with the project.
 - **« Ouvrir »** (open) shows the proposal in the workshop, with all its tools. « Études », in the column of steps, brings you back to the wall. The idea is also shown on the card.
 - **« Changer de point de vue »** (change viewpoint): touch the place where the pedestrian stands, then slide towards what they look at. **« Déplacer la ligne »** (move the line) opens the section.
+- **« Tableau »** (table): the same measures for all, one line per proposal, in the order they were made. At the top, « À lire à côté » (to read beside) recalls the brief and the rules you retained; their quote and link are under the table. Polis ticks nothing, ranks nothing and does not say whether a proposal complies with a rule.
+- **« Calculer le soleil pour toutes »** (calculate the sun for all): hours of sun on the ground, on the parcel and within 20 m around it, for the day chosen at the bottom. « Arrêter » (stop) keeps what is already calculated. Results are saved with the project, for four days at most. If the drawing or the site has changed since, the figure is marked « à recalculer » (to recalculate). « Incomplet » (incomplete): the trees or the far relief did not arrive, calculate again later. It is a mean over the ground left free: read it with « Sol laissé libre » (ground left open).
 - **Compare in 3D**: tick two cards, then « Comparer ».
 
 The pictures are drawn again from the drawings: they are never out of date. They come from Polis's own model, never from the Google view.
+
+> The common mistake: comparing « Planchers bruts dessinés » (gross floors as drawn) directly with the floor area in the brief. The second is counted inside the façades, with deductions. In the same way, « Sol laissé libre » (ground left open) is not open soil.
 
 In the workshop, the list on the left gives the same proposals:
 

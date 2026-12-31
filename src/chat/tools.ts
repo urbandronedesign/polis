@@ -431,7 +431,10 @@ export function createTools(ctx: AppContext): PolisTool[] {
         const stands = (b: Block) => { const f = footingOf(p.blocks, b); return f.on === 'sol' ? `au sol, sur sa plateforme à ${ngf(b.from)}` : f.on === 'volume' ? `sur le volume ${f.which}` : `en l’air, à ${ngf(b.from)}`; };
         const out = w.outside();
         const sun = w.sun();
-        const hours = sun.state === 'off' ? 'non calculé : dites à l’utilisateur de choisir « Heures de soleil possibles, ce jour » dans « Soleil et climat (simulation) », à droite de l’atelier, puis de reposer la question'
+        const shown = w.proposals?.().open;
+        const all = sun.state === 'off' && shown ? w.sunOf?.(shown) : null;
+        const hours = all && !all.old ? { jour: all.day, sol_libre_de_la_parcelle_avec_le_projet_dessine: all.parcel === null ? 'aucun sol libre' : `${fr(all.parcel, 1)} h`, sol_autour_de_la_parcelle_sur_20_m: all.around === null ? NOT_FETCHED : `${fr(all.around, 1)} h avec le projet dessiné`, limites: `Ciel dégagé. ${all.limits} Indicatif, pas une étude réglementaire.` }
+          : sun.state === 'off' ? 'non calculé : dites à l’utilisateur de choisir « Heures de soleil possibles, ce jour » dans « Soleil et climat (simulation) », à droite de l’atelier, puis de reposer la question'
           : sun.state === 'waiting' ? 'calcul en cours, réessayez dans quelques secondes'
             : {
                 jour: sun.day,
@@ -578,9 +581,10 @@ function drawingsOf(w: WorkshopHandle): object {
     dessin_affiche: called(p.open),
     toutes_les_propositions: p.all.map((c) => {
       const q = withDrawn(w.model.project, c.drawn);
-      return { nom: called(c), ...(c.from === undefined ? {} : { copiee_de: c.from || 'Volume' }), volumes: q.blocks.length, hauteur: `${fr(heightOf(q), 2)} m`, emprise: `${fr(footprintOf(q))} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(q))} m²` };
+      const sunFor = (x: typeof c) => { const s = w.sunOf?.(x); return s?.old ? { soleil_au_sol: 'à recalculer : le dessin ou le site a changé depuis le calcul' } : s ? { soleil_au_sol: { jour: s.day, ...(s.parcel === null ? {} : { parcelle_heures: fr(s.parcel, 1) }), ...(s.around === null ? {} : { autour_heures: fr(s.around, 1) }), limites: s.limits } } : {}; };
+      return { nom: called(c), ...(c.from === undefined ? {} : { copiee_de: c.from || 'Volume' }), volumes: q.blocks.length, hauteur: `${fr(heightOf(q), 2)} m`, emprise: `${fr(footprintOf(q))} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(q))} m²`, ...sunFor(c) };
     }),
-    a_savoir: 'Le détail et le soleil ci-dessous sont ceux du dessin affiché seulement. Pour un autre, l’utilisateur l’affiche dans « Propositions », à gauche de l’atelier. Polis ne classe pas les propositions.',
+    a_savoir: 'Le détail ci-dessous est celui du dessin affiché seulement. Le soleil de toutes les propositions se calcule dans « Études », « Tableau », bouton « Calculer le soleil pour toutes » : c’est l’utilisateur qui le lance. Moyenne sur le sol resté libre, ciel dégagé : ce sol change d’une proposition à l’autre, une moyenne plus haute peut venir d’un sol plus petit. Polis ne classe pas les propositions.',
   };
 }
 

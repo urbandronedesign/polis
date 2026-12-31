@@ -12,7 +12,7 @@ import type { Tree } from '../volume/maquette';
 import type { Stage3D } from '../volume/scene3d';
 import { groundAt, HALF, type Ground, type Neighbour, type Site3D } from '../volume/site3d';
 import type { SunReading } from '../volume/handle';
-import { BREAKS, classOf, type SunGrid } from '../volume/sunhours';
+import { type SunGrid } from '../volume/sunhours';
 import { el, clear } from '../ui/dom';
 import { seasonChips, WIND_LIMIT, windView } from '../ui/wind';
 import { dayChart, feltLines, fr, rangeText, sunBars, yearCarpet, type Limits } from './charts';
@@ -21,6 +21,7 @@ import { felt, GROUNDS, radiant, SHELTER, STRESS, windDecides, type GroundKind }
 import { clock, daySun, dayText, LOWEST, PERIODS, STEP, type PeriodId } from './days';
 import { hourAt, READ_WITHIN, type Job, type MapKind, type PointReading, type ProjectShape, type Surroundings } from './engine';
 import { hourOf, PARTS } from './hour';
+import { groundSun } from './sunread';
 import { createLayer3D, type Hit } from './layer3d';
 import { neighbourTriangles, prismTriangles, projectSolidsOf, type SimSolid, type SimTree } from './shapes';
 import { farRelief } from './site-load';
@@ -135,10 +136,10 @@ export function createSimulation(o: SimulationOptions) {
     worker.postMessage(a);
   };
 
-  function treesAround(ground0: Site3D['ground'], flatZ: number): SimTree[] {
-    if (!withTrees || !grown) return [];
+  function treesAround(ground0: Site3D['ground'], flatZ: number, list = grown?.trees): SimTree[] {
+    if (!withTrees || !grown || !list) return [];
     // A tree of unknown size casts no shade, as it is drawn without a crown.
-    return grown.trees.flatMap((t) => (t.crown && t.known ? [{
+    return list.flatMap((t) => (t.crown && t.known ? [{
       at: t.at, z: ground0 ? groundAt(ground0, t.at) : flatZ, height: t.height, radius: t.crown.radius, evergreen: t.record?.cycle?.value === 'persistant', ...(t.planted ? { planted: true as const } : {}),
     }] : []));
   }
@@ -154,13 +155,14 @@ export function createSimulation(o: SimulationOptions) {
     }
     return { parcel: o.parcel, lon, lat, solids, existing, stands: n.showExisting, ground: n.site!.ground, flatZ: n.baseZ, trees: treesAround(n.site!.ground, n.baseZ).filter((t) => !t.planted && !inside(t.at, o.parcel)), horizon: horizon ?? null };
   }
-  function project(n: SiteNow): ProjectShape {
+  /** `list`: the trees round this drawing, when it is not the one shown. */
+  function project(n: SiteNow, list?: Tree[]): ProjectShape {
     const models = n.models.map((m) => ({ read: true, tri: prismTriangles(m.rings, m.base, m.top, true) }));
-    const all = treesAround(n.site!.ground, n.baseZ);
+    const all = treesAround(n.site!.ground, n.baseZ, list);
     const treesBefore = all.filter((t) => !t.planted && inside(t.at, o.parcel));
     const under = [...n.blocks.map((b) => b.outline), ...n.models.map((m) => m.rings[0])];
     // With the project, its trees stand on the finished ground.
-    const later = n.finished ? treesAround(n.finished, n.baseZ) : all;
+    const later = n.finished ? treesAround(n.finished, n.baseZ, list) : all;
     return {
       finished: n.finished?.patches?.at(-1) ?? null, solids: [...projectSolidsOf(n.blocks, n.baseZ), ...models], treesBefore, trees: later.filter((t) => t.planted || (inside(t.at, o.parcel) && !under.some((r) => inside(t.at, r)))),
     };
@@ -295,10 +297,11 @@ export function createSimulation(o: SimulationOptions) {
   }
   let failedTrees = false;
   let askedFar = false;
+  let far: Promise<void> | null = null;
   function lookFar(): void {
     if (askedFar || !o.now().site) return;
     askedFar = true;
-    void farRelief(o.frame, o.now().baseZ).then((h) => {
+    far = farRelief(o.frame, o.now().baseZ).then((h) => {
       if (closed) return;
       horizon = h;
       if (h) changedSite(); else draw();
@@ -744,6 +747,8 @@ export function createSimulation(o: SimulationOptions) {
     rebuild = window.setTimeout(() => { if (closed) return; if (map) ask(); readPoint(); }, 60);
   }
 
+  const limitsNow = () => `« Sans le projet » : ${hasOld() ? 'état actuel, bâtiments de la parcelle debout' : 'parcelle vide'}. Soleil au-dessus de ${LOWEST}°. Bâtiments au-delà de ${HALF} m non comptés. Arbres ${withTrees && grown ? `comptés (feuilles du 1er avril au 14 novembre, hypothèse)${failedTrees ? ', relevé incomplet' : ''}` : 'non comptés'}.${horizon === null ? ' Relief lointain non récupéré, non compté.' : ''}`;
+  const gapsNow = () => [withTrees && (!grown || failedTrees) && 'arbres', !horizon && 'relief lointain'].filter(Boolean).join(', ');
   drawMeteo();
   draw();
   return {
@@ -777,18 +782,48 @@ export function createSimulation(o: SimulationOptions) {
       const l = last?.layers.find((x) => x.group === 'sol');
       const r = l && layer.cells(l.key);
       if (!l || !r || last!.coarse || last!.id !== lastJob?.id || working || failed) return { state: 'waiting', day };
-      const on = (i: number) => inside([r.pos[3 * i], r.pos[3 * i + 1]], o.parcel);
-      const free = meanOf('sol', on);
-      const around = meanOf('sol', (i) => !on(i));
-      const shares = BREAKS.map(() => 0);
-      let n = 0;
-      for (let i = 0; i < l.values.length; i++) if (!Number.isNaN(l.values[i]) && on(i)) { n++; shares[classOf(l.values[i])]++; }
-      return {
-        state: 'ready', day,
-        parcel: free && n ? { shares: shares.map((x) => x / n), mean: free.mean[0] } : null,
-        around: around && { with: around.mean[0], without: around.mean[hasOld() ? 1 : 2] },
-        limits: `« Sans le projet » : ${hasOld() ? 'état actuel, bâtiments de la parcelle debout' : 'parcelle vide'}. Soleil au-dessus de ${LOWEST}°. Bâtiments au-delà de ${HALF} m non comptés. Arbres ${withTrees && grown ? 'comptés (feuilles du 1er avril au 14 novembre, hypothèse)' : 'non comptés'}.`,
-      };
+      return { state: 'ready', day, ...groundSun(l, r.pos, o.parcel, hasOld()), limits: limitsNow() };
+    },
+    /** Whether trees are to be counted, as chosen here. */
+    counts: () => withTrees,
+    /**
+     * One day's sun hours for several drawings, one after the other, beside the map on screen and by the same calculation.
+     * Each is asked for when its turn comes: finished grounds are big.
+     */
+    async forAll(d: string, list: (() => { now: SiteNow; trees: Tree[] })[], each: (i: number, r: SunReading) => void, signal: AbortSignal): Promise<void> {
+      // What did not come is asked for again.
+      if (withTrees && (!grown || failedTrees)) await grow();
+      if (!horizon) { if (horizon === null) askedFar = false; lookFar(); await far; }
+      if (closed || signal.aborted || !list.length) return;
+      const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      const post = (a: Ask) => w.postMessage(a);
+      const cells = new Map<string, Float32Array>();
+      try {
+        for (const [i, one] of list.entries()) {
+          const { now, trees } = one();
+          if (!now.site) return;
+          if (!i) post({ type: 'site', site: surroundings(now) });
+          const got = await new Promise<Sent | null>((yes, no) => {
+            let fine: Sent | null = null;
+            signal.addEventListener('abort', () => yes(null), { once: true });
+            w.onerror = () => no(new Error('interrompu par le navigateur'));
+            w.onmessage = ({ data }: MessageEvent<Answer>) => {
+              if (data.type === 'error') no(new Error(data.text));
+              else if (data.type === 'result') {
+                for (const l of data.result.layers) if (l.receivers) cells.set(l.key, l.receivers.pos);
+                if (!data.result.coarse) fine = data.result;
+              } else if (data.type === 'done') yes(fine);
+            };
+            post({ type: 'project', project: project(now, trees) });
+            post({ type: 'job', job: { id: i + 1, map: 'jour', day: d, period, sky: null, hour: null, ground, live: false } });
+          });
+          if (closed || signal.aborted) return;
+          const l = got?.layers.find((x) => x.group === 'sol');
+          const pos = l && cells.get(l.key);
+          if (!l || !pos) throw new Error('pas de sol à cet endroit');
+          each(i, { state: 'ready', day: d, ...groundSun(l, pos, o.parcel, hasOld()), limits: limitsNow(), gaps: gapsNow() });
+        }
+      } finally { w.terminate(); }
     },
     /** An exported picture with the colour key under it: outside Polis the strip is gone. Unchanged without a map. */
     async withKey(blob: Blob | null): Promise<Blob | null> {

@@ -22,6 +22,10 @@ import { tool } from '../ui/shell';
 import { createPad } from './pad';
 import { openKept } from '../studies/kept';
 import { EYE, eyePart } from '../studies/eye';
+import { markOf, readSuns, sunsPart } from '../studies/suns';
+import { figuresOf } from '../studies/table';
+import { keptRules } from '../document/facts';
+import { loadBrief } from '../brief/brief';
 import { proposalsSection } from '../studies/list';
 import { createWall } from '../studies/wall';
 import { called, createShelf, withDrawn, type Drawn } from '../studies/shelf';
@@ -677,7 +681,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   });
   const sunMemory = createSunMemory(model, () => simulation.sun(), terrain.key);
   const compare = createCompare({
-    host: sceneBox, model, shelf, scene, land, sun: sunMemory, moved: terrain.worked,
+    host: sceneBox, model, shelf, scene, land, moved: terrain.worked,
+    // Worked out for all of them, for the day of the bar; else what was read on the map of each.
+    sun: { ...sunMemory, of(blocks, trees, z = model.project.baseZ) {
+      const t = wall?.suns.of(null, { blocks, z, plants: trees ?? [] }, day);
+      return t && !t.old ? { state: 'ready', day, limits: t.limits, parcel: t.parcel === null ? null : { shares: [], mean: t.parcel }, around: t.around === null ? null : { with: t.around, without: NaN } } : sunMemory.of(blocks, trees, z);
+    } },
     changed: () => { plantLayer.update(); scene.update(); },
     onOpen: () => {
       const was = views.dataset.mode;
@@ -750,6 +759,24 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   let decors = 0;
   const decorNo = (): number => { const d = decor ?? lastDecor; if (!d) return 0; if (!decorSeen.has(d)) decorSeen.set(d, ++decors); return decorSeen.get(d)!; };
   let lost: string[] = [];
+  /** Neighbours and their roofs are there, or will not come: from here on the sun is worked out on the whole site. */
+  let whole = false;
+  const sunSlot = sunsPart.slot(dossier.parcel.id);
+  /** An imported model as it stands: another file at the same place is another one. */
+  const bodies = new WeakMap<object, { at: string; mark: string }>();
+  const modelMarks = () => modelsNow().map((m) => {
+    const at = JSON.stringify(m.placement());
+    let had = bodies.get(m);
+    if (had?.at !== at) bodies.set(m, had = { at, mark: markOf(at + JSON.stringify(m.solids().map((s) => [s.rings, s.top - s.base]), (_, v) => (typeof v === 'number' ? Math.round(v * 100) : v))) });
+    return had.mark;
+  });
+  const measured = new WeakMap<Drawn['blocks'], { key: string; got: ReturnType<typeof figuresOf> }>();
+  const shownFor = (d: Drawn) => {
+    const project = withDrawn(model.settled, d);
+    const ground = site?.ground ?? null;
+    const old = decor ?? lastDecor;
+    return { project, finished: terrain.worked(d.blocks, d.z), trees: wallWoods(old ? grownNow(old, ground) : NO_TREES, project) };
+  };
   const studies = wall = createWall({
     model, shelf, parcel: parts, note: kept.note,
     async around() {
@@ -757,17 +784,36 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       const got = lastDecor = await getDecor();
       return { parcel: parts, solids: solidsOf(seen, showExisting), decor: got, ground: site.ground, sun: sunVector(sunPosition(parisTime(day, minutes), lon, lat)), winter: bareSeason(day), models: modelsNow() };
     },
-    shown(d) {
-      const project = withDrawn(model.settled, d);
-      const ground = site?.ground ?? null;
-      const old = decor ?? lastDecor;
-      return { project, finished: terrain.worked(d.blocks, d.z), trees: wallWoods(old ? grownNow(old, ground) : NO_TREES, project) };
+    shown: shownFor,
+    table: {
+      figures(d) {
+        const key = JSON.stringify([d.z, d.plants.length, terrain.key(), siteVersion]);
+        const had = measured.get(d.blocks);
+        if (had?.key === key) return had.got;
+        const got = figuresOf(model.settled, d, land, (x) => terrain.worked(x.blocks, x.z));
+        measured.set(d.blocks, { key, got });
+        return got;
+      },
+      asked: () => { const b = loadBrief(dossier.parcel.id); return { floors: b?.targetGfaM2 ?? null, storeys: b?.targetStoreys ?? null, height: b?.targetHeightM ?? null }; },
+      rules: () => keptRules(dossier).map((k) => k.fact),
+    },
+    suns: {
+      read() { try { return readSuns(JSON.parse(localStorage.getItem(sunSlot) ?? 'null')); } catch { return null; } },
+      keep: (s) => keep(sunSlot, JSON.stringify(s)),
+      site: () => (!whole || !seen ? null : markOf(JSON.stringify([seen.neighbours.length, seen.neighbours.filter((b) => b.roof).length, seen.ground && [seen.ground.source, seen.ground.n, seen.ground.half, seen.ground.patches?.length ?? 0], !!survey, model.settled.hidden ?? [], showExisting, terrain.key(), simulation.counts(), modelMarks()]))),
+      async run(d, list, each, signal) {
+        lastDecor = await getDecor();
+        await simulation.forAll(d, list.map((x) => () => {
+          const s = shownFor(x);
+          return { now: { site: seen, showExisting, baseZ: x.z, blocks: x.blocks, plants: x.plants, models: modelsNow().flatMap((m) => m.solids()), finished: s.finished && groundWith(s.finished) }, trees: s.trees };
+        }), each, signal);
+      },
     },
     missing: () => ({ again: (decor ?? lastDecor)?.missing ?? [], lost }),
     day: () => day,
     setDay(d) { simulation.pause(); day = d; simulation.set(d, minutes); applySun(); },
     eyeLevel: (p) => (site?.ground ? groundAt(site.ground, p) : model.project.baseZ) + EYE,
-    stamp: () => JSON.stringify([siteVersion, decorNo(), showExisting, !!survey, day, minutes, cut.line(), terrain.key(), modelsNow().map((m) => m.placement())]),
+    stamp: () => JSON.stringify([siteVersion, decorNo(), showExisting, !!survey, day, minutes, cut.line(), terrain.key(), modelMarks()]),
     when: clockNow,
     cut: async () => { await cut.aimed(); return cut.line(); },
     moveCut() { workOn(); if (!cut.on()) cut.toggle(); go('coupe'); },
@@ -1165,9 +1211,12 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     model.forgetDrag();
     terrain.arrived();
     // Without the outlines, no roof could be told from a tree, and nothing would cast shade.
-    if (ground && site.neighbours.length) {
+    const complete = () => { whole = true; wall?.refresh(); };
+    if (!ground || !site.neighbours.length) complete();
+    else {
       void fetchSurvey(frame, site.neighbours, ground).catch(() => null).then((r) => {
-        if (closed || !r) return;
+        if (closed) return;
+        if (!r) return complete();
         survey = r;
         simulation.changedSite(true);
         analyses.refresh();
@@ -1187,8 +1236,10 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
           plan.refresh();
           cut.refresh();
           drawSite();
+          complete();
         }).catch(() => {
           if (closed) return;
+          complete();
           roofNote = 'Toits : calcul non abouti, bâtiments dessinés en blocs plats.';
           drawSite();
         });
@@ -1224,6 +1275,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       const { plants: _, ...project } = model.settled;
       return { corners: saved?.moved && model.settled === start && shelf.now() === kept.opened ? '' : corners, project: { ...project, blocks: volume.blocks, baseZ: volume.z } };
     },
+    sunOf: (c) => { const t = wall?.suns.of(c.id, c.drawn, day); return t && { day, parcel: t.parcel, around: t.around, limits: t.limits, old: t.old }; },
     outside: () => outsideOf(model.project.blocks, land),
     sun: () => simulation.sun(),
     step: stepNow,

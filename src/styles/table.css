@@ -1,5 +1,9 @@
 /* Table mode (src/ui/table.ts): the regular interface, read at arm's length. Text only: no place, no order and no size of
    the frame may change here. Targets come from touch.css, which the mode always turns on. Loaded after touch.css. */
 
-:root[data-table] :is(.dock, .vw-panel, #list, .vw-list, .chat-text) :is(p, li, dd, dt, .kv, .it, blockquote, summary, td, th) { font-size: var(--text-xl); }
-:root[data-table] :is(.dock, .vw-panel, #list, .vw-list, .chat-panel) :is(small, .muted, .chip, .srcline, .eyebrow, label) { font-size: var(--text-l); }
+:root[data-table] :is(.dock, .vw-panel, #list, .vw-list, .chat-text, .et-board) :is(p, li, dd, dt, .kv, .it, blockquote, summary, td, th) { font-size: var(--text-xl); }
+:root[data-table] :is(.dock, .vw-panel, #list, .vw-list, .chat-panel, .et-board) :is(small, .muted, .chip, .srcline, .eyebrow, label) { font-size: var(--text-l); }
+:root[data-table] .et-line-pick { font-size: var(--text-xl); }
+/* A figure that is old or not there yet keeps the size of the others. */
+:root[data-table] :is(#list, .et-board) td.muted { font-size: var(--text-xl); }
+:root[data-table] :is(#list, .et-board) .et-beside span { font-size: var(--text-l); }
