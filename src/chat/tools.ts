@@ -9,6 +9,7 @@
  */
 
 import type { GeocodeHit } from '../data/geocode';
+import { called, withDrawn } from '../studies/shelf';
 import { cityOf } from '../data/cities';
 import { titled } from '../data/climate';
 import { CLIMATE_LIMIT, CLIMATE_MISSING, climateSentences, noStation } from '../ui/climate';
@@ -442,6 +443,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
               };
         return {
           data: {
+            ...drawingsOf(w),
             volumes: p.blocks.length ? p.blocks.map((b, i) => ({
               volume: i + 1, niveaux: b.levels, ...(p.blocks.length === 1 ? { niveaux_au_dessus_du_rez: `R+${b.levels - 1}` } : {}), hauteur_etage: `${fr(b.floorH, 2)} m`,
               ...(stepped ? { pose: stands(b), du_bas_au_haut: `de ${ngf(b.from)} à ${ngf(topOf(b))}` } : { du_bas_au_haut: `de ${fr(b.from, 2)} m à ${fr(topOf(b), 2)} m au-dessus du sol fini` }), cours_ou_percements: b.holes.length,
@@ -497,6 +499,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
       async run(args, signal) {
         const d = need();
         const w = workshopFor(ctx, d);
+        const { era } = w.model;
         const p = w.model.project;
         const count = p.blocks.length;
         if (!count) throw new ToolError('Aucun volume dessiné : l’utilisateur doit d’abord en dessiner un dans l’atelier.');
@@ -536,6 +539,7 @@ export function createTools(ctx: AppContext): PolisTool[] {
         await approved(ctx, { title: 'Modifier le bâtiment dessiné', details, blocked: () => (held() ? 'Quelqu’un tient ce volume. Lâchez-le, puis autorisez.' : null) }, signal);
         // The user may have edited, or left, while the request was waiting. Another volume may change: this one may not.
         const now = w.model.project.blocks;
+        if (w.model.era !== era) throw new ToolError('Un autre dessin est affiché maintenant : rien n’a été modifié. Relisez volume_dessine.');
         if (ctx.workshop() !== w || moved.some((o) => JSON.stringify(byId(now, o.id)) !== JSON.stringify(o))) throw new ToolError('Ce volume a changé entre-temps : rien n’a été modifié. Relisez volume_dessine.');
         if (held()) throw new ToolError('Quelqu’un tenait ce volume : rien n’a été modifié. L’utilisateur doit le lâcher, puis redemander.');
         const blocks = change(now);
@@ -564,6 +568,20 @@ async function approved(ctx: AppContext, p: Proposal, signal: AbortSignal): Prom
   const yes = await ctx.approve(p, signal);
   if (signal.aborted) throw new ToolError('Demande arrêtée, ou restée sans réponse : rien n’a été modifié.');
   if (!yes) throw new ToolError('L’utilisateur a refusé. Rien n’a été modifié. Ne reproposez pas la même action.');
+}
+
+/** Which drawing is shown, and the others, when there are several. Names are typed by a person: data, like all that a tool gives back. */
+function drawingsOf(w: WorkshopHandle): object {
+  const p = w.proposals?.();
+  if (!p || p.all.length < 2) return {};
+  return {
+    dessin_affiche: called(p.open),
+    toutes_les_propositions: p.all.map((c) => {
+      const q = withDrawn(w.model.project, c.drawn);
+      return { nom: called(c), ...(c.from ? { copiee_de: c.from } : {}), volumes: q.blocks.length, hauteur: `${fr(heightOf(q), 2)} m`, emprise: `${fr(footprintOf(q))} m²`, somme_des_planchers_bruts: `${fr(floorAreaOf(q))} m²` };
+    }),
+    a_savoir: 'Le détail et le soleil ci-dessous sont ceux du dessin affiché seulement. Pour un autre, l’utilisateur l’affiche dans « Propositions », à gauche de l’atelier. Polis ne classe pas les propositions.',
+  };
 }
 
 function workshopFor(ctx: AppContext, d: ParcelDossier): WorkshopHandle {

@@ -146,13 +146,14 @@ it('the DXF file names each platform once', () => {
   expect(file(flat)).not.toMatch(/plateforme/i);
 });
 
-it('comparing A and B says how many levels, and the lowest', () => {
+const of = (blocks: Block[]) => ({ blocks, z: 100, plants: [] });
+it('comparing two drawings says how many levels, and the lowest', () => {
   const b = [vol(1, 0)];
-  const rows = differences({ ...project(row()), variants: { on: 0, names: ['A', 'B'], other: b } as Project['variants'] }, [row(), b], [box(-50, 200)], () => null).rows;
+  const rows = differences(project(row()), [of(row()), of(b)], [box(-50, 200)], () => null).rows;
   const get = (s: string) => rows.filter((r) => r.label.startsWith(s)).map((r) => [r.label, r.a, r.b]);
   expect(get('Hauteur')).toEqual([['Hauteur, depuis la plateforme la plus basse', 19, 6]]);
   expect(get('Plateforme')).toEqual([['Plateforme la plus basse', 97, 100]]);
   expect(get('Niveaux')).toEqual([['Niveaux de plateforme', 3, 1]]);
-  const plain = differences({ ...project(flat), variants: { on: 0, names: ['A', 'B'], other: b } as Project['variants'] }, [flat, b], [box(-50, 200)], () => null).rows;
+  const plain = differences(project(flat), [of(flat), of(b)], [box(-50, 200)], () => null).rows;
   expect(plain.map((r) => r.label)).toEqual(['Hauteur', 'Emprise', 'Somme des planchers', 'Soleil au sol, parcelle', 'Soleil au sol, autour']);
 });

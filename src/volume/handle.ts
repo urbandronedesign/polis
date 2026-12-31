@@ -1,5 +1,6 @@
 /** The open workshop, as seen from outside it (the assistant). Null when it is closed. */
 
+import type { Card } from '../studies/shelf';
 import type { Model, Project } from './model';
 
 export interface SunReading {
@@ -17,7 +18,11 @@ export interface SunReading {
 export interface WorkshopHandle {
   parcelId: string;
   model: Model;
-  /** The drawing as it would be saved now. */
+  /** What must be in each place of the browser for these drawings: the truth, even when it is full (studies/kept.ts). */
+  kept?(): Record<string, string | null>;
+  /** « Volume » and the proposals; the first of the pair is the one shown. */
+  proposals?(): { open: Card; all: Card[] };
+  /** The drawing of « Volume » as it would be saved now, whichever is shown. */
   drawing(): { corners: string; project: Project };
   /** m² of the building outside the parcel. */
   outside(): number;

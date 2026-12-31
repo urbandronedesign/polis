@@ -4,7 +4,7 @@ import { clear, el } from '../../ui/dom';
 import { byId, grounded, ringsOf, signedLevel, type Block } from '../blocks';
 import type { Pt } from '../frame';
 import { keep } from '../../data/keep';
-import { atLevel, type LevelRule, type Model, type Project } from '../model';
+import { type LevelRule, type Model, type Project } from '../model';
 import { withGroups } from '../edits';
 import { idsOf } from '../ops';
 import { spacingOf, type Ground } from '../site3d';
@@ -25,6 +25,8 @@ export interface TerrainHost {
   view: HTMLElement;
   /** Another way, margin, bank or soil was chosen: the views must follow. */
   changed(): void;
+  /** The drawing set beside this one, in « Comparer ». */
+  beside(): { blocks: Block[]; z: number } | null;
   /** What the maps say of the ground here; asked again after a failure. */
   risks(): Promise<SiteRisks>;
   /** Existing buildings that stay. */
@@ -86,7 +88,7 @@ export function createTerrain(o: TerrainHost) {
     if (plot?.ground !== ground) plot = { ground, plot: plotOf(ground, o.land) };
     return plot.plot;
   }
-  /** Two of them: the variant shown and the other. */
+  /** Two of them: the drawing shown and the one set beside it. */
   let done: { blocks: Block[]; z: number; rules: Rules; plot: Plot; got: Finished | null }[] = [];
   function worked(blocks: Block[], z: number): Finished | null {
     const p = way === 'aucun' ? null : plotNow();
@@ -95,13 +97,13 @@ export function createTerrain(o: TerrainHost) {
     const had = done.find((d) => d.blocks === blocks && d.z === z && d.rules === rules && d.plot === p);
     if (had) return had.got;
     const got = gradeAll(p, platformsOf(blocks).map((x) => ({ ...x, level: z + x.level })), rules);
-    // The variant that waits is not worked out again at every step of the hand.
-    const other = model.project.variants?.other;
+    // The one beside is not worked out again at every step of the hand.
+    const other = o.beside()?.blocks;
     done = [{ blocks, z, rules, plot: p, got }, ...done.filter((d) => d.blocks === other && d.rules === rules && d.plot === p).slice(0, 1)];
     return got;
   }
   const finished = () => worked(model.project.blocks, model.project.baseZ);
-  const rival = () => { const v = model.project.variants; return v ? worked(v.other, v.z ?? model.project.baseZ) : null; };
+  const rival = () => { const d = o.beside(); return d && worked(d.blocks, d.z); };
   let mean: { blocks: Block[]; ground: Ground; z: number | null } | null = null;
   let stood = '';
   const onFloor = (blocks: Block[]) => blocks.filter((b) => standing([b]).length).map((b) => b.id);
@@ -131,8 +133,7 @@ export function createTerrain(o: TerrainHost) {
     const p = model.project;
     const same = (a: Block[], b: Block[]) => a.length === b.length && a.every((x, i) => x === b[i] || (x.id === b[i].id && x.from === b[i].from && x.ground === b[i].ground && x.fixed === b[i].fixed && x.air === b[i].air));
     // Nothing to undo when nothing changes.
-    if ((!patch.blocks || same(patch.blocks, p.blocks)) && (patch.baseZ ?? p.baseZ) === p.baseZ
-      && (!patch.variants || !p.variants || (same(patch.variants.other, p.variants.other) && (patch.variants.z ?? p.baseZ) === (p.variants.z ?? p.baseZ)))) { note = ''; return true; }
+    if ((!patch.blocks || same(patch.blocks, p.blocks)) && (patch.baseZ ?? p.baseZ) === p.baseZ) { note = ''; return true; }
     model.follow(null);
     const done = model.edit(patch);
     note = done ? '' : model.why();
@@ -184,20 +185,13 @@ export function createTerrain(o: TerrainHost) {
     store();
     follow(v === 'milieu');
     if (v !== 'milieu') return;
-    const { blocks, baseZ, variants } = model.project;
-    const several = stepped(blocks);
-    const z = several ? baseZ : middle(blocks);
-    // The rule is one for the project: the variant that waits goes to its own middle too.
+    const { blocks, baseZ } = model.project;
     const ground = o.ground();
-    const other = variants && ground && !stepped(variants.other) ? meanUnder(ground, standing(variants.other)) ?? variants.z ?? baseZ : variants?.z ?? baseZ;
-    const waits = variants && ground && stepped(variants.other) ? spread(variants.other, { ...staging(ground), z: other ?? baseZ }) : variants?.other;
-    if (several || (variants && waits !== variants.other)) {
-      const next = several && ground ? spread(blocks, staging(ground)) : blocks;
-      setHeights({ ...(several ? { blocks: next } : { baseZ: z ?? baseZ }), ...(variants ? { variants: { ...variants, other: waits!, z: other } } : {}) });
-    }
+    // For the drawing shown: a proposal that waits keeps the level it was judged at.
+    if (stepped(blocks)) { if (ground) setHeights({ blocks: spread(blocks, staging(ground)) }); return; }
+    const z = middle(blocks);
     if (z === null) note = 'Aucun volume ne pose sur le sol fini : le niveau reste où il est.';
-    if (several || (variants && waits !== variants.other)) return;
-    if ((z ?? baseZ) !== baseZ || (variants && other !== (variants.z ?? baseZ))) model.edit({ baseZ: z ?? baseZ, ...(variants ? { variants: { ...variants, z: other } } : {}) });
+    else if (z !== baseZ) model.edit({ baseZ: z });
   }
   /** IGN's ground has come, or a finer one in its place. A level that was saved is never moved without a word. */
   function arrived(): void {
@@ -210,7 +204,7 @@ export function createTerrain(o: TerrainHost) {
     const z = middle(model.project.blocks);
     if (z === null || Math.abs(z - model.project.baseZ) <= NEAR) return;
     if (was) {
-      model.edit(atLevel(model.project, z));
+      model.edit({ baseZ: z });
       note = 'Terrain plus fin reçu : le niveau du milieu a été recalculé.';
       return;
     }
@@ -242,7 +236,7 @@ export function createTerrain(o: TerrainHost) {
       else setHeights({ blocks: next });
     } else {
       const next = gather(p.blocks);
-      if (setHeights({ blocks: next, ...(level === 'milieu' ? atLevel(p, meanUnder(ground, standing(next)) ?? p.baseZ) : {}) })) stood = '';
+      if (setHeights({ blocks: next, ...(level === 'milieu' ? { baseZ: meanUnder(ground, standing(next)) ?? p.baseZ } : {}) })) stood = '';
     }
     o.changed();
     refresh(true);
@@ -287,7 +281,7 @@ export function createTerrain(o: TerrainHost) {
     // A single level: it comes down to that of the others.
     else if (!stepped(s.blocks)) {
       const next = gather(putAt(s.blocks, landed, 0));
-      if (setHeights({ blocks: next, ...(level === 'milieu' ? atLevel(model.project, meanUnder(ground, standing(next)) ?? model.project.baseZ) : {}) })) stood = '';
+      if (setHeights({ blocks: next, ...(level === 'milieu' ? { baseZ: meanUnder(ground, standing(next)) ?? model.project.baseZ } : {}) })) stood = '';
     }
     else if (v === 'suit') setHeights({ blocks: spread(down, staging(ground), ids) });
     else { const next = landed.length ? spread(down, staging(ground), landed) : down; setHeights({ blocks: next.map((b): Block => (ids.includes(b.id) ? { ...b, ground: true, fixed: true } : b)) }); }
@@ -298,7 +292,7 @@ export function createTerrain(o: TerrainHost) {
     model.preview(null);
     const was = level === 'milieu';
     if (was) choose('fixe');
-    if (!model.edit(atLevel(model.project, v))) return false;
+    if (!model.edit({ baseZ: v })) return false;
     if (was) queueMicrotask(() => { note = 'Niveau tapé : il ne suit plus le bâtiment.'; refresh(); });
     return true;
   });
@@ -511,7 +505,7 @@ export function createTerrain(o: TerrainHost) {
         : f!.on === 'air' ? `En l’air, à ${m(baseZ + s.b.from)} m (${off(s.b.from)}).`
           : [names.length > 1 && s.ids.length > idsOf(model.selected).length ? 'Groupés, ou portant le même volume : un seul niveau.' : '', ...gaps(blocks, s.b).map((g) => `${m(Math.abs(g.by))} m plus ${g.by > 0 ? 'haut' : 'bas'} que le volume ${g.which}${g.storeys === null ? '' : half(g.storeys)}.`)].filter(Boolean).join(' ');
   }
-  let shown = model.project.variants?.on;
+  let era = model.era;
   function refresh(force = false): void {
     const on = trialOn('terrain');
     // It can take back a solution that was shown: the drawing is read after it.
@@ -520,15 +514,15 @@ export function createTerrain(o: TerrainHost) {
     root.hidden = !on;
     if (!on) return;
     const ground = o.ground();
-    const { variants } = model.project;
-    // Another variant: what was said, and what stood on the ground, were about the first one.
-    if (variants?.on !== shown) { shown = variants?.on; stood = ''; note = ''; }
+    // Another drawing: what was said, and what stood on the ground, were about the first one.
+    const other = era !== model.era;
+    if (other) { era = model.era; stood = ''; note = ''; }
     // Set by an undo, the assistant or the other view: it follows no more, and says so.
     if (following && ground && !several && model.project === model.settled) {
       const z = followed(model.project.blocks);
       if (z !== null && Math.abs(z - model.project.baseZ) > NEAR) {
         choose('fixe');
-        note = 'Niveau changé : il ne suit plus le bâtiment.';
+        note = other ? 'Ce dessin garde son niveau, qui n’est pas le milieu de la pente : le niveau est maintenant fixe.' : 'Niveau changé : il ne suit plus le bâtiment.';
       }
     }
     if (way !== 'aucun' && ground) ask();
@@ -553,7 +547,7 @@ export function createTerrain(o: TerrainHost) {
     stepBox.hidden = !steps;
     for (const f of stepFields) put(f.box, String((steps ?? lastSteps)[f.key]));
     words.textContent = full ? 'Réglages du terrain non enregistrés : mémoire du navigateur pleine.'
-      : note || (!ground ? 'Terrain IGN non reçu : rien à terrasser.' : variants ? 'Chaque variante a son niveau ; la façon de terrasser et les talus sont les mêmes pour les deux.' : '');
+      : note || (!ground ? 'Terrain IGN non reçu : rien à terrasser.' : '');
     draw();
   }
 
@@ -626,7 +620,7 @@ export function createTerrain(o: TerrainHost) {
 
   return {
     root, refresh, follow: tell, arrived,
-    /** For the 3D view and the section; `rival`: the variant that waits. */
+    /** For the 3D view and the section; `rival`: the one set beside, in « Comparer ». */
     plot: plotNow, finished, rival, worked,
     /** The ground the project stands on: finished where it is worked, else IGN's. */
     ground: (mine = true): Ground | null => { const g = mine ? finished() : rival(); return g ? groundWith(g) : o.ground(); },

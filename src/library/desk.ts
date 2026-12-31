@@ -233,12 +233,12 @@ export function createDesk(host: Host, lib: Library, tell: () => void = () => {}
       const { raw, missing } = await prepare();
       if (signature(id) !== safe) { safe = signature(id); notes.push(await secure(id)); }
       if (signature(id) !== safe || host.dossier() !== d) throw new Error('Le travail a changé pendant l’ouverture. Rien n’a été remplacé : réessayez.');
-      const live = rawWork(id)[`polis.volume.${id}`];
+      const live = rawWork(id);
       await host.closeWorkshop();
       if (!replaceWork(id, raw)) {
         const open = openOn(id);
-        // The browser was too full for the last drawing: what it shows now is older than what was saved, and must not come over it.
-        if (open && state.is === 'open' && localStorage.getItem(`polis.volume.${id}`) !== live) setOpen(id, { ...open, base: 0, mark: undefined });
+        // The browser was too full for the last drawing, or for a proposal: what it shows now is older than what was saved, and must not come over it.
+        if (open && state.is === 'open' && Object.entries(live).some(([k, v]) => k !== `polis.open.${id}` && localStorage.getItem(k) !== v)) setOpen(id, { ...open, base: 0, mark: undefined });
         throw new Error(FULL);
       }
       choose(id);

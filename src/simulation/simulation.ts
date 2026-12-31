@@ -3,6 +3,7 @@
  * receives. The calculations are in engine.ts and run away from the page; this file only asks, shows and says.
  */
 
+import type { Plant } from '../volume/plant';
 import '../styles/simulation.css';
 import { inside } from '../volume/shape';
 import type { Pt, Frame } from '../volume/frame';
@@ -38,6 +39,8 @@ export interface SiteNow {
   showExisting: boolean;
   baseZ: number;
   blocks: Block[];
+  /** Planted in the drawing shown. */
+  plants?: Plant[];
   /** Imported models, as prisms. */
   models: { rings: Pt[][]; base: number; top: number; model?: string; standing?: boolean }[];
   /** The ground once the project is built, when the earth is moved (volume/terrain/); null when it is left as it is. */
@@ -771,7 +774,7 @@ export function createSimulation(o: SimulationOptions) {
       if (map !== 'jour') return { state: 'off', day };
       const l = last?.layers.find((x) => x.group === 'sol');
       const r = l && layer.cells(l.key);
-      if (!l || !r || last!.coarse || working || failed) return { state: 'waiting', day };
+      if (!l || !r || last!.coarse || last!.id !== lastJob?.id || working || failed) return { state: 'waiting', day };
       const on = (i: number) => inside([r.pos[3 * i], r.pos[3 * i + 1]], o.parcel);
       const free = meanOf('sol', on);
       const around = meanOf('sol', (i) => !on(i));

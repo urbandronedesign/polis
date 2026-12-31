@@ -298,7 +298,6 @@ describe('in the project file', () => {
     expect(refusal(moveBy(sunken, [1], 5, 0, 1), sunken)).toBeNull();
     const deep = shapeOf(sunken[0])!;
     expect(refusal([withShape(sunken[0], move(deep, [at(deep, 18, 0, -3), at(deep, 18, 12, -3)], [0, 0, -1]))], sunken)).toContain('sous le sol');
-    expect(refusal(sunken.map((o) => ({ ...o })), [b], sunken)).toBeNull();
     const t = solidOf(b);
     expect(refusal([withShape(b, move(t, [at(t, 18, 0, 9)], [6000, 0, 0]))])).toContain('Trop loin');
     expect(refusal([withShape(b, move(t, [4, 5, 6, 7], [0, 0, 3000]))])).toContain('Trop haut');

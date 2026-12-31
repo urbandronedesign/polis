@@ -3,7 +3,7 @@
 import { el } from '../../ui/dom';
 import { byId, uneven, type Block } from '../blocks';
 import type { Pt } from '../frame';
-import { atLevel, type Model } from '../model';
+import { type Model } from '../model';
 import { cubic, platformsOf, type Finished, type Plot } from './grade';
 import type { Rules, Snap, Soil, Steps } from './part';
 import { clashes, FLAT, free, propose, type Aim, type Solution } from './propose';
@@ -150,7 +150,7 @@ export function createOffer(o: OfferHost) {
     timer = window.setTimeout(go);
   }
 
-  const change = (s: Solution) => ({ ...atLevel(model.settled, s.level), ...(s.blocks && { blocks: s.blocks }) });
+  const change = (s: Solution) => ({ baseZ: s.level, ...(s.blocks && { blocks: s.blocks }) });
   function show(s: Solution): void {
     if (shown === s) return back();
     if (stale()) return o.redraw();

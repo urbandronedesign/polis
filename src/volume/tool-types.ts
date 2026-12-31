@@ -87,7 +87,7 @@ export const REST_HINT: Record<Rest, string> = {
   point: 'Touchez un point du scan. Glisser tourne la vue ; les outils de dessin attendent.',
   crop: 'Découpe du scan : dessinez-la sur le plan. Ici, glisser tourne la vue ; les outils de dessin attendent.',
   form: 'Modification de la forme : les outils de dessin attendent.',
-  compare: 'Comparaison de deux variantes : on regarde, on ne dessine pas.',
+  compare: 'Comparaison de deux dessins : on regarde, on ne dessine pas.',
 };
 
 /** A view and the pointer's ray in it, for a tool kept in its own file. */

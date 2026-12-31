@@ -471,6 +471,26 @@ it('a full browser: the drawing of the open workshop is saved, before the worksh
   }
 });
 
+it('a full browser, a proposal shown: when another project cannot be opened, the older proposals never come over the newer', async () => {
+  const b = new Browser();
+  const slot = `polis.etudes.${ID}`;
+  const studies = (levels: number) => JSON.stringify({ next: 2, open: 1, list: [{ id: 1, name: 'Tour', blocks: [{ id: 1, outline: [[0, 0], [9, 0], [9, 9]], holes: [], from: 0, levels, floorH: 3 }], z: 30, plants: [] }], bin: [] });
+  const { desk } = await sit(b, 'Ana', library, { closeWorkshop: async () => setWorkshopHandle(null) });
+  draw(1);
+  localStorage.setItem(slot, studies(5));
+  await desk.autosave();
+  const { id } = openOn(ID)!;
+  const other = [...(await library.read(id))].join('').replaceAll('Tour', 'T'.repeat(30));
+  // Nine storeys on screen; the browser could not keep them.
+  setWorkshopHandle({ parcelId: ID, kept: () => ({ [slot]: studies(9) }), drawing: () => JSON.parse(localStorage.getItem(`polis.volume.${ID}`)!) } as never);
+  b.room = [...b.local].reduce((s, [k, v]) => s + k.length + v.length, 0);
+  await expect(desk.openFile(await openPolis(new Blob([other])), 'Autre')).rejects.toThrow(/pleine/);
+  b.room = Infinity;
+  await desk.autosave();
+  const last = JSON.parse(await library.read(id)).parts.find((p: { name: string }) => p.name === 'etudes').data.list[0].blocks[0].levels;
+  expect([last, JSON.parse(localStorage.getItem(slot)!).list[0].blocks[0].levels]).toEqual([9, 5]);
+});
+
 it('a damaged drawing is set aside as it was, and it is said, before anything can write over it', async () => {
   const b = new Browser();
   at = b;

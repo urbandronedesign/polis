@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pt } from '../frame';
 import { differences } from '../compare';
-import { atLevel, createModel, oneBlock, type Project } from '../model';
-import { drop, duplicate, show } from '../variants';
+import { oneBlock, type Project } from '../model';
 import { readVariants } from '../variants-part';
 import { NONE, readTerrain } from './part';
 
@@ -24,49 +23,7 @@ describe('saved ground settings', () => {
   });
 });
 
-describe('a level for each variant', () => {
-  it('is shared until one of them is moved, and then follows its own', () => {
-    const m = createModel(start);
-    duplicate(m);
-    expect(m.project.variants!.z).toBeUndefined();
-    m.edit(atLevel(m.project, 103));
-    expect([m.project.baseZ, m.project.variants!.z]).toEqual([103, 100]);
-    show(m, 0);
-    expect([m.project.baseZ, m.project.variants!.z]).toEqual([100, 103]);
-    show(m, 1);
-    expect([m.project.baseZ, m.project.variants!.z]).toEqual([103, 100]);
-    drop(m, 1);
-    expect(m.project.baseZ).toBe(100);
-    expect(m.project.variants).toBeUndefined();
-    m.undo();
-    expect([m.project.baseZ, m.project.variants!.z]).toEqual([103, 100]);
-  });
-  it('as before, a level typed for both moves both', () => {
-    const m = createModel(start);
-    duplicate(m);
-    m.edit({ baseZ: 98 });
-    show(m, 0);
-    expect(m.project.baseZ).toBe(98);
-  });
-  it('does not follow the variant that slides beside it, in one step', () => {
-    const m = createModel(start);
-    duplicate(m);
-    m.follow((b) => 100 + b[0].outline[0][0]);
-    const was = m.project;
-    m.drag({ blocks: [{ ...start.blocks[0], outline: box(2) }] });
-    m.drag({ blocks: [{ ...start.blocks[0], outline: box(5) }] });
-    m.endDrag();
-    expect([m.project.baseZ, m.project.variants!.z]).toEqual([105, 100]);
-    m.undo();
-    expect(m.project).toBe(was);
-    // Brought back where it was: nothing to undo.
-    const steps = m.canRedo();
-    m.drag({ blocks: [{ ...start.blocks[0], outline: box(2) }] });
-    m.drag({ blocks: was.blocks });
-    m.endDrag();
-    expect(m.project).toBe(was);
-    expect(m.canRedo()).toBe(steps);
-  });
+describe('a level for each drawing', () => {
   it('is kept in the file, and left out when it is not a level', () => {
     const v = { on: 1, names: ['A', 'B'], other: start.blocks, z: 101.25 };
     expect(readVariants(JSON.parse(JSON.stringify(v)))!.z).toBe(101.25);
@@ -74,12 +31,12 @@ describe('a level for each variant', () => {
     expect('z' in readVariants({ ...v, z: undefined })!).toBe(false);
   });
   it('is compared, with the earth each one moves', () => {
-    const p: Project = { ...start, baseZ: 103, variants: { on: 1, names: ['A', 'B'], other: start.blocks, z: 100 } };
+    const at = (z: number) => ({ blocks: start.blocks, z, plants: [] });
     const asked: number[] = [];
-    const d = differences(p, [start.blocks, start.blocks], [box(0)], (_, __, z) => { asked.push(z!); return null; }, (_, z) => ({ dug: z, brought: 0 }));
+    const d = differences(start, [at(100), at(103)], [box(0)], (_, __, z) => { asked.push(z!); return null; }, (_, z) => ({ dug: z, brought: 0 }));
     expect(asked).toEqual([100, 103]);
     expect(d.rows.find((r) => r.label === 'Sol fini')).toMatchObject({ a: 100, b: 103 });
     expect(d.rows.find((r) => r.label === 'Déblai')).toMatchObject({ a: 100, b: 100 });
-    expect(differences(start, [start.blocks, start.blocks], [box(0)], () => null).rows.some((r) => r.label === 'Sol fini' || r.label === 'Déblai')).toBe(false);
+    expect(differences(start, [at(100), at(100)], [box(0)], () => null).rows.some((r) => r.label === 'Sol fini' || r.label === 'Déblai')).toBe(false);
   });
 });

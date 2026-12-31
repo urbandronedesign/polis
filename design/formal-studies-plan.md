@@ -1,6 +1,6 @@
 # Formal studies: plan
 
-*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Nothing is built yet.
+*31 December 2026. Asked for by the user: "a new context for formal studies and the ability to save multiple proposals then choose the best one". Steps 1a and 1b are built.
 Reviewed against the code and from the point of view of a studio teacher by an independent reviewer; the corrections are in.*
 
 **Goal.** Before one volume is developed, a student tries several forms on the same site, keeps each one, sets them side by side, and says which one is kept and why.
@@ -85,7 +85,14 @@ Reviewed against the code and from the point of view of a studio teacher by an i
 - One proposal that cannot be read is kept as it came, is said when the project opens, and never takes the others with it. A number is never given twice.
 - A file with proposals says version 4: an older Polis asks for an update. Without any, files are written exactly as before.
 - All proposals together hold 650,000 characters. What a newer Polis wrote there is kept whole; while it is, « Nouvelle » must be closed (step 1b), or there would be two lists.
-- Variants A and B become proposals 1 and 2 only if the result reads back the same. This is ready but not called yet: it goes with the new list of step 1b, or the two variants would vanish from the screen.
+- Variants A and B become proposals 1 and 2 only if the result reads back the same; else they stay in the project as they came, and it is said.
+
+**Step 1b as built** (31 December 2026). `studies/shelf.ts`, `kept.ts`, `list.ts`; `variants.ts` is gone.
+- « Propositions » in the list of the workshop: duplicate, start from nothing, open, name, compare with any other, delete, bring back.
+- An old project is converted with its first change, never by opening it only.
+- « Reprendre dans « Volume » » came early: without it, an old project could no longer change the drawing of « Volume » from its variants. « Retenir », with its reasons, stays in step 4.
+- The workshop opens again on the drawing that was shown. In step 2, « Volume » and « Études » each open their own.
+- The assistant reads the list and the figures of all of them; sun is read for the one shown only.
 
 **A stop after step 2:** two groups of students use it. If they never go back to the wall, it belongs inside « Volume ».
 

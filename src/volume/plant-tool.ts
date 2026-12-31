@@ -3,12 +3,11 @@
  * planter per model, so that every view shows the same tree picked and the same species to plant next.
  */
 
-import { keep } from '../data/keep';
 import { el } from '../ui/dom';
 import { usesFingers } from '../ui/touch';
 import type { Pt } from './frame';
-import type { Model, Project } from './model';
-import { KINDS, MAX_PLANTS, PLANT_LIMITS, coveredBy, kindOf, offLand, plantsOf, plantsSlot, readPlants, sizeOf, sizeText, treeOf, withPlants, writePlants, type Plant } from './plant';
+import type { Model } from './model';
+import { KINDS, MAX_PLANTS, PLANT_LIMITS, coveredBy, kindOf, offLand, plantsOf, sizeOf, sizeText, treeOf, type Plant } from './plant';
 import { inside } from './shape';
 import { HALF, groundAt, type Ground } from './site3d';
 import type { Tree } from './maquette';
@@ -40,13 +39,13 @@ function createPlanter(model: Model) {
     return site?.buildings().some((r) => inside(at, r)) ? 'Un bâtiment est ici : on plante au sol.' : null;
   };
   const round = (p: Pt): Pt => [Math.round(p[0] * 20) / 20, Math.round(p[1] * 20) / 20];
-  const put = (l: Plant[]): Done => (model.edit(withPlants(model.project, l)) ? null : model.why());
+  const put = (l: Plant[]): Done => (model.edit({ plants: l }) ? null : model.why());
 
-  // The same number is another tree in the other variant.
-  let variant = model.project.variants?.on;
+  // The same number is another tree in another drawing.
+  let era = model.era;
   model.subscribe(() => {
-    if (variant === model.project.variants?.on) return;
-    variant = model.project.variants?.on;
+    if (era === model.era) return;
+    era = model.era;
     if (picked !== null) { picked = null; tell(); }
   });
 
@@ -137,7 +136,7 @@ function createPlanter(model: Model) {
           if (!find(id)) return 'Cet arbre n’est plus là.';
           // Brought back, with nothing else moved meanwhile: the very same list, so that there is nothing to undo.
           const back = start && now.plants === mine && at[0] === p.at[0] && at[1] === p.at[1];
-          const plants = back ? start : withPlants(now, plantsOf(now).map((x) => (x.id === id ? { ...x, at: back ? p.at : at } : x))).plants;
+          const plants = back ? start : plantsOf(now).map((x) => (x.id === id ? { ...x, at } : x));
           mine = plants;
           return model.drag({ plants }) ? null : model.why();
         },
@@ -183,36 +182,6 @@ export function planterOf(model: Model): Planter {
   let p = planters.get(model);
   if (!p) planters.set(model, p = createPlanter(model));
   return p;
-}
-
-// --- kept in the browser -------------------------------------------------------
-
-/** What the drawing itself may hold of them is not trusted: only their own place is read, and checked. */
-export function withTrees(p: Project, parcelId: string): Project {
-  const { plants: _, ...rest } = p;
-  try {
-    const got = readPlants(JSON.parse(localStorage.getItem(plantsSlot(parcelId)) ?? 'null'));
-    if (got) return { ...rest, plants: got };
-  } catch { /* damaged: left where it is */ }
-  return rest;
-}
-/** Trees first, then drawing and variants by `keepWork`: all, or none. What could not be read at opening stays until trees are planted. */
-export function keepTrees(parcelId: string, opened: Project, keepWork: (p: Project) => boolean): (p: Project) => boolean {
-  const slot = plantsSlot(parcelId);
-  let had = !!opened.plants;
-  return (p) => {
-    const before = localStorage.getItem(slot);
-    const some = !!p.plants?.some((l) => l.length);
-    if (some) {
-      if (!keep(slot, JSON.stringify(writePlants(p.plants!)))) return false;
-    } else if (had) localStorage.removeItem(slot);
-    if (keepWork(p)) {
-      had ||= some;
-      return true;
-    }
-    if (before === null) localStorage.removeItem(slot); else keep(slot, before);
-    return false;
-  };
 }
 
 // --- the form ------------------------------------------------------------------

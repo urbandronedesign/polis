@@ -79,7 +79,7 @@ export interface Stage3D {
   volumes(): THREE.Mesh[];
   /** Called after each image; returns how to stop. */
   onDraw(f: () => void): () => void;
-  /** Two variants side by side: called before each half with « is it the project's? », then with true. Returns how to stop. */
+  /** Two drawings side by side: called before each half with « is it the project's? », then with true. Returns how to stop. */
   onSide(f: (mine: boolean) => void): () => void;
 }
 
@@ -143,7 +143,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
   const decor = new THREE.Group();
   const woods = new THREE.Group();
   scene.add(context, project, decor, woods);
-  /** The other variant, side by side with the project: one scene, one camera, drawn twice (compare.ts). */
+  /** Another drawing, side by side with the project: one scene, one camera, drawn twice (compare.ts). */
   const rivals = new THREE.Group();
   rivals.visible = false;
   scene.add(rivals);
@@ -215,8 +215,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
 
   // --- the ground that answers to the building -------------------------------
   let coarse: { mesh: THREE.Mesh; index: THREE.BufferAttribute } | null = null;
-  let soil: { plot(): Plot | null; finished(): Finished | null; /** The same for the other variant. */ rival(): Finished | null } | null = null;
-  /** The parcel's ground for one variant: its surface, its limit, its contour lines and its trees. */
+  let soil: { plot(): Plot | null; finished(): Finished | null; /** The same for the one beside. */ rival(): Finished | null } | null = null;
+  /** The parcel's ground for one drawing: its surface, its limit, its contour lines and its trees. */
   function createPiece() {
     const group = new THREE.Group();
     const lines = new THREE.Group();
@@ -697,7 +697,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
   });
 
-  /** Shows the other variant beside the project; null: the project alone. The section and the drawing tools wait meanwhile. */
+  /** Shows another drawing beside the project; null: the project alone. The section and the drawing tools wait meanwhile. */
   function setRival(next: typeof rival): void {
     const was = !!rival;
     rival = next;
@@ -709,7 +709,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     }
     update();
   }
-  /** Each variant has half of the view. */
+  /** Each of them has half of the view. */
   function shape(): void {
     camera.aspect = host.clientWidth / Math.max(1, host.clientHeight) / (rival ? 2 : 1);
     camera.updateProjectionMatrix();
@@ -742,7 +742,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     treeAt,
     setCut,
     faceCut,
-    /** The view is cut open now: not while two variants are compared. */
+    /** The view is cut open now: not while two drawings are compared. */
     cutShown: () => !!cut && !rival,
     /** Ground position of what is under a pixel of the page, taken just inside the face that is hit. */
     pointAt(x: number, y: number): Pt | null {

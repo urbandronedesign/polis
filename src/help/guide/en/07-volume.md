@@ -13,7 +13,7 @@ Neighbours and terrain come from the IGN after a few seconds. While « Chargemen
 | Area | Content |
 |---|---|
 | Top | Drawing tools, « Mesure » (measure), « Annuler » (undo), « Rétablir » (redo), « Enregistrer » (save), views « Plan », « 2D + 3D », « 3D », « Vue réaliste » (realistic view), « Coupe » (section) |
-| List on the left | Subjects: volumes, variants, trees, models, scans, site, data, sun, analyses, section, drawings |
+| List on the left | Subjects: volumes, proposals, trees, models, scans, site, data, sun, analyses, section, drawings |
 | Centre | The plan and the 3D view |
 | Right | Detail of the chosen subject |
 
@@ -116,7 +116,7 @@ For a leaning plane, pick three vertices first: « Couper par un plan » goes th
 
 A volume with a pitched roof opens with its ridge and slopes. At the first change, the roof becomes part of the shape: its slope settings no longer apply.
 
-**The shape is part of the project.** It is saved with it, in the `.polis` file and in each variant. Undo and redo work as elsewhere. An older version of Polis refuses to open a project that holds a shape, and asks for the update.
+**The shape is part of the project.** It is saved with it, in the `.polis` file and in each proposal. Undo and redo work as elsewhere. An older version of Polis refuses to open a project that holds a shape, and asks for the update.
 
 - The plan, sections, shadows, DXF and areas read the true shape. The areas count the storeys of the volume, cut inside the shape; what rises above the last storey is not counted.
 - Wind and water see it as a straight block. The ground follows the outline of the simple volume.
@@ -198,13 +198,24 @@ A long building in one piece needs a lot of earth. Pick it, then « Couper un vo
 
 > The usual mistake: reading the height of the building from ±0,00 and comparing it with the PLU. With several platforms, the height of the whole starts from the lowest one. Regulations may start elsewhere, for example from the natural ground: read how they define height.
 
-## Variants and trees {#volume-variants}
+## Proposals and trees {#volume-variants}
 
-### Variants A and B {#volume-compare}
+### Several proposals {#volume-compare}
 
-« Variantes » (variants): « Dupliquer en variante B » (duplicate as variant B) keeps A and lets you change the copy. Two variants at most. « Comparer » (compare) cuts the view in two with the same camera, date and hour, and a table of the B − A differences. Sun hours appear only if they were calculated for both, on the same day; otherwise « non calculé » (not calculated).
+Before you develop one volume, try several forms. « Propositions » (proposals), in the list on the left, shows the drawing « Volume » and your numbered proposals, with their height and the sum of their floors.
 
-Each variant has its own finished ground level and platforms. Removed buildings, rules and the way earth is worked are shared by both.
+- **« Dupliquer »** (duplicate): a copy of the drawing shown. Do it before you take another direction: the original is kept.
+- **« Partir de rien »** (start from nothing): the same site, without a volume.
+- **Touch a proposal** to show it. What you draw is saved in that one. Its name stays at the top of the workshop.
+- **« Comparer »** (compare): the view is cut in two with the same camera, date and hour, and a table of the differences. Choose the other drawing with « Comparer avec » (compare with). Sun hours appear only if they were calculated for both, on the same day; otherwise « non calculé » (not calculated).
+- **« Reprendre dans « Volume » »** (take into Volume): « Volume » becomes a copy of the proposal shown, which does not change. The drawing « Volume » had goes to the bin.
+- **« Supprimer »** (delete): the proposal goes to the project's « Corbeille » (bin). « Reprendre » puts it back in the list. « Vider la corbeille » (empty the bin) erases for good.
+
+A project keeps 12 proposals, fewer if they are very detailed. Undo does not go back beyond the last change of drawing. Polis does not rank the proposals and does not say which is best.
+
+Variants A and B of an older project become proposals 1 and 2. An older version of Polis cannot open a project that has proposals: it asks for the update.
+
+Each drawing has its own volumes, trees, finished ground level and platforms. Removed buildings, rules, imported models and the way earth is worked are shared by all.
 
 ### Trees {#volume-trees}
 

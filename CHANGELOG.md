@@ -2,6 +2,10 @@
 
 ## À venir
 
+- **Plusieurs propositions par projet**, à la place des variantes A et B : 12 au plus. « Dupliquer » ou « Partir de rien », nommer, afficher, supprimer. Chacune garde ses volumes, ses arbres, son niveau de sol et son « Annuler ».
+- **« Comparer »** met côte à côte deux dessins au choix.
+- **« Reprendre dans « Volume » »** copie une proposition dans le dessin du projet. Ce qui est supprimé ou remplacé va dans la « Corbeille » du projet.
+- Les variantes A et B d’un projet existant deviennent les propositions 1 et 2. Une version de Polis plus ancienne demande la mise à jour pour ouvrir un projet qui a des propositions.
 - **« Forme » construit** : « Extruder » (`E`), « Décaler » (`I`), « Chanfrein » (`Ctrl + B`), « Relier » (`J`), « Fusionner » (`M`), « Supprimer » (`X`) et « Point sur l’arête ».
 - **« Forme » affine** : « Glisser » (`G` deux fois) le long des arêtes, « Chanfrein » sur plusieurs arêtes et en plusieurs « Facettes » pour arrondir, « Couteau » (`K`) pour tracer une ligne ou une fenêtre sur une face.
 - **« Couper par un plan » et « Séparer »** (`P`) : un volume devient deux volumes ou plus, chacun avec ses étages.

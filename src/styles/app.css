@@ -448,6 +448,8 @@ select.inp {
 .vw-scene.comparing::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--hairline-2); pointer-events: none; }
 .cmp { position: absolute; z-index: 3; margin: 0; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-chip); }
 .cmp-name { top: 10px; padding: var(--sp-6) var(--sp-12); max-width: calc(50% - 20px); font-weight: 600; pointer-events: none; }
+.cmp-card .actions { align-items: center; }
+.cmp-card .actions .inp { width: auto; max-width: 260px; }
 .cmp-a { left: 10px; }
 .cmp-b { left: calc(50% + 10px); }
 .cmp-card { left: 50%; bottom: 34px; width: min(640px, calc(100% - 20px)); max-height: 60%; overflow: auto; transform: translateX(-50%); padding: var(--sp-10) var(--sp-12); box-shadow: var(--shadow); }
@@ -474,6 +476,9 @@ select.inp {
 .vw-credit[hidden] { display: none; }
 .vw-blocks { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-8); }
 .vw-block { display: flex; justify-content: space-between; gap: var(--sp-8); min-height: 36px; align-items: center; padding: var(--sp-4) 9px; border: 1px solid var(--hairline); border-radius: var(--r-chip); background: none; color: var(--ink); font: inherit; font-size: var(--text-m); cursor: pointer; }
+.vw-bin { margin-top: var(--sp-12); }
+.vw-bin > summary { min-height: 36px; align-content: center; cursor: pointer; }
+.vw-bin > .vw-block { margin-bottom: var(--sp-4); }
 .vw-block.on { background: var(--accent-tint); border-color: var(--accent); }
 .vw-tip {
   position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none; white-space: nowrap;

@@ -6,8 +6,7 @@
 import type { Pt } from './frame';
 import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, lowOf, refusal, ringsOf, settle, slabsOf, summitOf, topOf, type Block } from './blocks';
 import { withGroups } from './edits';
-import type { Variants } from './variants-part';
-import { followVariants, type Planted } from './plant';
+import type { Plant } from './plant';
 import { areaOutsideAll, setbackRegion, testSetback } from './shape';
 
 export interface Project {
@@ -19,14 +18,9 @@ export interface Project {
   testSides: number[];
   /** Neighbouring buildings taken away for the study (BD TOPO identifiers). */
   hidden?: string[];
-  /** The other variant (variants.ts). In memory only: it is kept and saved beside the drawing, never in it. */
-  variants?: Variants;
-  /** Trees planted by the student, for each variant (plant.ts). Kept beside the drawing too. */
-  plants?: Planted;
+  /** Trees planted by the student (plant.ts). In memory only: kept and saved beside the drawing, never in it. */
+  plants?: Plant[];
 }
-
-/** Another level for the drawing shown. The other variant keeps the one it had. */
-export const atLevel = (p: Project, z: number): Partial<Project> => ({ baseZ: z, ...(p.variants && p.variants.z === undefined && z !== p.baseZ ? { variants: { ...p.variants, z: p.baseZ } } : {}) });
 
 /** What is picked: a block, and possibly one of its floors and one wall of one of its rings. */
 export interface Pick {
@@ -54,6 +48,12 @@ export interface Model {
    */
   preview(patch: Partial<Project> | null): boolean;
   readonly selected: Pick | null;
+  /** Another drawing in the place of this one, with an « Annuler » of its own. False when a volume is held. */
+  load(p: Project): boolean;
+  /** Changes when another drawing is loaded: the same number is then another volume. */
+  readonly era: number;
+  /** One more reason to refuse a change, in words: the proposals must all be saved together (studies/shelf.ts). */
+  limit(f: ((patch: Partial<Project>) => string | null) | null): void;
   /** One undoable step. Refused (false, and `why` says it) when it touches a volume a finger holds, or could not be saved and opened again. */
   edit(patch: Partial<Project>): boolean;
   /** Live change during a drag; `endDrag` turns the whole drag into one step. Refused when it could not be saved. */
@@ -120,16 +120,16 @@ export function createModel(initial: Project): Model {
   const subs = new Set<() => void>();
   let no = '';
   const HELD = 'Quelqu’un tient ce volume.';
-  const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : p.blocks ? refusal(p.blocks, project.blocks, project.variants?.other) : null);
+  const unsaved = (p: Partial<Project>) => (p.baseZ !== undefined && !(p.baseZ >= -500 && p.baseZ <= 9000) ? 'Altitude impossible : de −500 à 9 000 m.' : (p.blocks && refusal(p.blocks, project.blocks)) || tooMuch?.(p) || null);
+  let tooMuch: ((patch: Partial<Project>) => string | null) | null = null;
+  let era = 0;
   let rule: LevelRule | null = null;
   /** After a change of the volumes only: a level given with them is kept. */
   const levelled = (p: Project, patch: Partial<Project>, was: Block[]): Project => {
     const z = rule && patch.blocks && patch.baseZ === undefined ? rule(p.blocks, before?.blocks, before?.blocks ?? was) : null;
     if (Array.isArray(z)) return z === p.blocks ? p : { ...p, blocks: z };
-    return z === null || z === p.baseZ ? p : { ...p, ...atLevel(p, z) };
+    return z === null || z === p.baseZ ? p : { ...p, baseZ: z };
   };
-  /** A level written down for the other variant while the hand moved changes nothing for it. */
-  const sameOther = (a: Project, b: Project): boolean => a.variants === b.variants || (!!a.variants && !!b.variants && a.variants.other === b.variants.other && a.variants.on === b.variants.on && a.variants.names === b.variants.names && (a.variants.z ?? a.baseZ) === (b.variants.z ?? b.baseZ));
   const holds = new Set<{ block: number; finger: boolean }>();
   const tell = () => subs.forEach((f) => f());
   const push = (p: Project) => {
@@ -168,7 +168,7 @@ export function createModel(initial: Project): Model {
       settleShown(patch);
       model.endDrag();
       push(project);
-      project = levelled({ ...project, ...followVariants(project, patch), ...(next ? { blocks: settle(next) } : {}) }, patch, project.blocks);
+      project = levelled({ ...project, ...patch, ...(next ? { blocks: settle(next) } : {}) }, patch, project.blocks);
       tell();
       return true;
     },
@@ -186,7 +186,7 @@ export function createModel(initial: Project): Model {
       before = null;
       if (!from || from === project) return;
       // Brought back to where it was: nothing to undo.
-      if ((Object.keys({ ...from, ...project }) as (keyof Project)[]).every((k) => (k === 'blocks' ? project.blocks.length === from.blocks.length && project.blocks.every((b, i) => b === from.blocks[i]) : k === 'variants' ? sameOther(project, from) : project[k] === from[k]))) {
+      if ((Object.keys({ ...from, ...project }) as (keyof Project)[]).every((k) => (k === 'blocks' ? project.blocks.length === from.blocks.length && project.blocks.every((b, i) => b === from.blocks[i]) : project[k] === from[k]))) {
         project = from;
         tell();
         return;
@@ -251,6 +251,15 @@ export function createModel(initial: Project): Model {
       return true;
     },
     follow(f) { rule = f; },
+    limit(f) { tooMuch = f; },
+    get era() { return era; },
+    load(p) {
+      if (holds.size) { no = HELD; return false; }
+      [project, under, before, selected, past, future] = [p, null, null, null, [], []];
+      era++;
+      tell();
+      return true;
+    },
     canUndo: () => (past.length > 0 || !!under) && !model.busy(),
     canRedo: () => future.length > 0 && !model.busy(),
     subscribe(f) { subs.add(f); return () => { subs.delete(f); }; },

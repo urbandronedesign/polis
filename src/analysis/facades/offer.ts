@@ -5,6 +5,7 @@
 
 import { offerShown, type Shown } from '../../document/facts';
 import { earthKey } from '../../simulation/earth';
+import { plantsSlot } from '../../volume/plant';
 import { readTerrain, terrainSlot } from '../../volume/terrain/part';
 import type { Options, SiteState } from './site';
 
@@ -26,13 +27,14 @@ const kept = new Map<string, Kept>();
 /** What a result depends on, taken when the calculation is asked for. */
 export interface Basis { drawn: string; all: string; models: boolean }
 export function basisOf(n: SiteState): Basis {
-  const drawn = JSON.stringify([n.baseZ, n.blocks]);
+  const drawn = JSON.stringify([n.baseZ, n.blocks, n.plants ?? []]);
   return { drawn, all: JSON.stringify([drawn, n.showExisting, n.models, earthKey(n.finished)]), models: n.models.length > 0 };
 }
 function savedDrawing(parcelId: string): string | null {
   try {
     const s = JSON.parse(localStorage.getItem(`polis.volume.${parcelId}`) ?? 'null') as { project?: { baseZ: number; blocks: unknown } } | null;
-    return s?.project ? JSON.stringify([s.project.baseZ, s.project.blocks]) : null;
+    const trees = JSON.parse(localStorage.getItem(plantsSlot(parcelId)) ?? 'null') as { a?: unknown } | null;
+    return s?.project ? JSON.stringify([s.project.baseZ, s.project.blocks, trees?.a ?? []]) : null;
   } catch {
     return null;
   }

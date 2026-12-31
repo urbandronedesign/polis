@@ -77,10 +77,12 @@ A distance and what it is measured between (« entre façade et limite », « en
 the street. None when another street, named or not, lies between. At more than 5° from square: « le long de la coupe ». Never from the project. « Retrait » (or « Débord ») is the
 project's own distance to that limit. Limit not met: no distance.
 
-## Variants and sloped roofs (not tested yet, 27 December 2026)
-**Variants.** Two at most, A and B (`variants.ts`). The one shown is the project's drawing; the other waits in `project.variants`, so every step (duplicate, switch, rename,
-delete) is undone like any other. Ground floor level, buildings taken away and confirmed rules are the parcel's: shared. Kept beside the drawing (`variants-part.ts`), never in it.
-**« Comparer »** (`compare.ts`): one 3D view cut in two halves, one camera, one date and hour; a table with the difference B − A. Nothing is drawn meanwhile. Sun hours
+## Proposals and sloped roofs
+**Proposals** (`src/studies/`, 31 December 2026; they replace variants A and B). `shelf.ts` holds « Volume » and up to 12 proposals; the model shows one of them, and
+`model.load` starts a new « Annuler ». `kept.ts` works out what must be in each place of the browser, for the browser and for the saved project alike. `list.ts` is the page « Propositions ».
+The name of the one shown is the title of the bar. Volumes, trees and ground level are its own; buildings taken away, rules and soil are the site's. Deleted: « Corbeille ».
+With « Au milieu », a proposal opened at another level keeps its level, and the ground becomes « Fixe »: it was judged there.
+**« Comparer »** (`compare.ts`): one 3D view cut in two halves, one camera, one date and hour; a table with the difference; the other drawing is chosen in the card. Nothing is drawn meanwhile. Sun hours
 only when both were worked out for the same day; « non calculé » otherwise.
 **Sloped roof** (`pitch.ts`, `pitch-geo.ts`; Modifier, « Toit en pente »): one or two planes over the last floor, by angle or height. `topOf` stays the eaves, `summitOf` is the ridge.
 A volume put on top makes the roof flat again. Not counted in floor areas, wind and particles; the shade it receives is drawn level on the plan. No hips, valleys or overhangs.
@@ -89,6 +91,6 @@ A volume put on top makes the roof flat again. Not counted in floor areas, wind 
 - « Planter » (toolbar, key A; also in the panel, for the plan alone): a tap on the ground plants, a tap on a planted tree picks it, a drag moves it, « Supprimer » removes it. One undo step each. Two fingers move the view.
 - Told apart by shape and colour: double ring and cross on plans, blue crown and a ring on the ground in 3D, « planté par vous » in words. Codes, counts and sources of existing trees never include them.
 - An empty size box means « taille supposée »: an order of size chosen by Polis, never shown as a fact.
-- Variants A and B each have their own list (`Project.plants`). Under a volume a tree is kept, dashed on the plan, neither drawn in 3D nor counted. Outside the parcel: allowed and said.
+- Each proposal has its own list (`Project.plants`). Under a volume a tree is kept, dashed on the plan, neither drawn in 3D nor counted. Outside the parcel: allowed and said.
 - Nothing is said about planting duties of the PLU.
 - Saved as the optional project part `plantations`, checked when read (`src/volume/plant.ts`).

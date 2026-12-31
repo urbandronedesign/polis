@@ -21,10 +21,10 @@ export interface Plant {
   h?: number;
   d?: number;
 }
-/** Trees of variant A, then of B. A project without variants uses the first list. */
+/** As saved: two lists since the time of variants A and B. « Volume » uses the first; those of a proposal are with it (studies/part.ts). */
 export type Planted = [Plant[], Plant[]];
 
-/** In one variant. */
+/** In one drawing. */
 export const MAX_PLANTS = 300;
 export const PLANT_LIMITS = { h: [1, 40], d: [0.5, 25] } as const;
 
@@ -79,13 +79,7 @@ export function treeOf(p: Plant): Tree {
 
 // --- the lists of a project --------------------------------------------------
 
-/** Of the variant shown. */
-export const plantsOf = (p: Pick<Project, 'plants' | 'variants'>): Plant[] => p.plants?.[p.variants?.on ?? 0] ?? [];
-/** What to give to `model.edit` or `model.drag`. */
-export function withPlants(p: Pick<Project, 'plants' | 'variants'>, list: Plant[]): { plants: Planted } {
-  const [a, b] = p.plants ?? [[], []];
-  return { plants: p.variants?.on ? [a, list] : [list, b] };
-}
+export const plantsOf = (p: Pick<Project, 'plants'>): Plant[] => p.plants ?? [];
 /** Under a volume: kept in the project, but it cannot stand there. A courtyard is open to the sky. */
 export const coveredBy = (at: Pt, blocks: Block[]): boolean => blocks.some((b) => inside(at, b.outline) && !b.holes.some((h) => inside(at, h)));
 export const standing = (plants: Plant[], blocks: Block[]): Plant[] => plants.filter((p) => !coveredBy(p.at, blocks));
@@ -131,13 +125,3 @@ export const plantsPart = {
   name: 'plantations', label: 'les arbres plantés dans le projet', version: 1, maxText: 100_000, slot: plantsSlot,
   read: (data: unknown): { a: Plant[]; b: Plant[] } | null => { const got = readPlants(data); return got && writePlants(got); },
 };
-
-/** A second variant starts with the trees of the first; when one is deleted, those of the other stay. */
-export function followVariants(was: Project, patch: Partial<Project>): Partial<Project> {
-  if (!('variants' in patch) || patch.plants || !was.plants || !!was.variants === !!patch.variants) return patch;
-  const [a, b] = was.plants;
-  if (patch.variants) return { ...patch, plants: [a, a] };
-  const shown = was.variants!.on;
-  // The volumes change only when the one deleted was the one shown.
-  return { ...patch, plants: [(patch.blocks ? 1 - shown : shown) ? b : a, []] };
-}

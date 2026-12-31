@@ -4,9 +4,8 @@
  */
 
 import type { Block } from '../volume/blocks';
-import type { Project } from '../volume/model';
-import { readPlantList, type Plant } from '../volume/plant';
-import { NAME_MAX, readBlocks } from '../volume/variants-part';
+import { readPlantList, type Plant, type Planted } from '../volume/plant';
+import { NAME_MAX, readBlocks, type Variants } from '../volume/variants-part';
 
 export interface Proposal {
   /** Its number, as people say it: « 2 · Cour ». Never given twice in a project. */
@@ -91,13 +90,13 @@ export const studiesPart = {
 };
 
 /** The same value, whatever the order of its fields. */
-const plain = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (obj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+export const plain = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (obj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
 /**
  * Variants A and B as proposals 1 and 2; the drawing itself is not touched. Null when there are none, or when what would be
  * written does not read back as exactly the same volumes and trees: the variants then stay as they are.
  */
-export function fromVariants({ blocks, baseZ, variants: v, plants }: Pick<Project, 'blocks' | 'baseZ' | 'variants' | 'plants'>): Studies | null {
+export function fromVariants({ blocks, baseZ, variants: v, plants }: { blocks: Block[]; baseZ: number; variants?: Variants; plants?: Planted }): Studies | null {
   if (!v) return null;
   const shown = { blocks, z: baseZ };
   const other = { blocks: v.other, z: v.z ?? baseZ };

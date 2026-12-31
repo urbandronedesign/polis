@@ -12,9 +12,8 @@ import { cutKey, storedCut } from '../realistic/cut';
 import { scanKey, storedScan } from '../splat/saved';
 import { openWorkshopHandle } from '../volume/handle';
 import { upgrade } from '../volume/model';
-import { readVariants, variantsPart, variantsSlot, type Variants } from '../volume/variants-part';
 import { pointInside, readDrawing, shapesGone, type Drawing, type ProjectFile } from './file';
-import { labels, partKeys, rawParts, storedParts, unreadParts, type Written } from './parts';
+import { labels, PARTS, partKeys, rawParts, storedParts, unreadParts, type Written } from './parts';
 import { openOn, workKeyOf, type Open } from './pointer';
 
 /** The text of each key, as the browser holds it. */
@@ -47,29 +46,28 @@ function liveDrawing(id: string): Drawing | null {
   return open?.parcelId === id ? open.drawing() : null;
 }
 /**
- * The other variant of the open workshop, when the browser could not keep it: the drawing above is then the one just shown, and
- * the variant kept is that same one, so the other would be lost. Undefined: what is kept is right (or damaged, and left alone).
+ * The optional parts that the open workshop holds and the browser could not keep: else a drawing would be there twice, and another
+ * nowhere. Empty when what is kept is right.
  */
-function liveVariants(id: string): Variants | null | undefined {
+function liveParts(id: string): Raw {
   const open = openWorkshopHandle();
-  const project = open?.parcelId === id ? open.model?.settled : undefined;
-  if (!project) return undefined;
-  const now = project.variants ?? null;
-  const text = localStorage.getItem(variantsSlot(id));
-  if (text === (now && JSON.stringify(now))) return undefined;
-  let kept: Variants | null = null;
-  try { kept = readVariants(JSON.parse(text ?? 'null')); } catch { /* damaged */ }
+  const kept = open?.parcelId === id ? open.kept?.() ?? {} : {};
   // Compared as they are read: the order of the fields does not count.
-  return JSON.stringify(kept) === JSON.stringify(readVariants(now)) ? undefined : now;
+  const read = (p: (typeof PARTS)[number], text: string | null) => { try { return JSON.stringify(p.read(JSON.parse(text ?? 'null'), p.version)); } catch { return ''; } };
+  return Object.fromEntries(PARTS.flatMap((p): [string, string | null][] => {
+    const key = p.slot(id);
+    if (!(key in kept)) return [];
+    const there = localStorage.getItem(key);
+    return kept[key] === there || (kept[key] !== null && there !== null && read(p, kept[key]) === read(p, there)) ? [] : [[key, kept[key]]];
+  }));
 }
 function partsNow(id: string): Written[] {
-  const parts = storedParts(id);
-  const other = liveVariants(id);
-  if (other === undefined) return parts;
-  const { name, version } = variantsPart;
+  const live = liveParts(id);
+  const mine = PARTS.filter((p) => p.slot(id) in live);
+  if (!mine.length) return storedParts(id);
   // One that this Polis cannot read is kept as it came.
-  const rest = parts.filter((w) => !(w.name === name && w.version === version && readVariants(w.data)));
-  return other ? [{ name, version, data: other }, ...rest] : rest;
+  const rest = storedParts(id).filter((w) => !mine.some((p) => p.name === w.name && w.version <= p.version && p.read(w.data, w.version) !== null));
+  return [...mine.flatMap((p): Written[] => { const text = live[p.slot(id)]; return text === null ? [] : [{ name: p.name, version: p.version, data: JSON.parse(text) }]; }), ...rest];
 }
 
 export function rawWork(id: string): Raw {
@@ -77,9 +75,7 @@ export function rawWork(id: string): Raw {
   const live = liveDrawing(id);
   // An empty workshop just opened is no work.
   if (live && (raw[drawingKey(id)] !== null || live.project.blocks.length)) raw[drawingKey(id)] = JSON.stringify(live);
-  const other = liveVariants(id);
-  if (other !== undefined) raw[variantsSlot(id)] = other && JSON.stringify(other);
-  return raw;
+  return { ...raw, ...liveParts(id) };
 }
 /** Changes with the work, not with its number in the library. */
 export const signature = (id: string): string => JSON.stringify([id, Object.entries(rawWork(id)).flatMap(([k, v]) => (

@@ -633,6 +633,9 @@ export function createTools(h: Stage) {
     });
   }
   setTool('push');
+  // Another drawing: what was begun, or pressed and not yet moved, belonged to the one before. The tool stays chosen.
+  let era = model.era;
+  const unload = model.subscribe(() => { if (era !== model.era) { era = model.era; setTool(tool); } });
   // The panel and the other view have the same button.
   const unplant = planter.subscribe(() => { if (planter.on !== (tool === 'plant')) setTool(planter.on ? 'plant' : 'push'); });
 
@@ -720,6 +723,7 @@ export function createTools(h: Stage) {
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onCancel);
       unplant();
+      unload();
       gestures.dispose();
       gizmo?.dispose();
       canvas.removeEventListener('pointerleave', onLeave);

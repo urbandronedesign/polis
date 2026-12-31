@@ -5,7 +5,6 @@ import { createModel, oneBlock, type Project } from './model';
 import { KINDS, MAX_PLANTS, coveredBy, createWoods, offLand, plantsOf, plantsPart, readPlants, sizeOf, treeOf, writePlants } from './plant';
 import { planterOf } from './plant-tool';
 import { codesOf, plantMarks, treeMarks } from './tree-draw';
-import { drawingOf, drop, duplicate, show } from './variants';
 
 const square = (x: number, y: number, s: number): Pt[] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const start = (): Project => ({ blocks: oneBlock(square(0, 0, 10), 2, 3), baseZ: 30, testRule: false, testSides: [] });
@@ -68,27 +67,11 @@ describe('planted trees', () => {
     expect(planter.words()).toMatch(/Hors de la parcelle/);
     expect(planter.facts()).toMatchObject({ count: 2, out: 1 });
   });
-  it('gives each variant its own trees', () => {
-    const { model, planter, list } = setup();
-    planter.plant([-5, -5]);
-    duplicate(model);
-    planter.plant([-5, 5]);
-    expect(list()).toHaveLength(2);
-    show(model, 0);
-    expect(list()).toHaveLength(1);
-    drop(model, 0);
-    expect(list()).toHaveLength(2);
-    model.undo();
-    expect(list()).toHaveLength(1);
-    drop(model, 1);
-    expect(list()).toHaveLength(1);
-    expect(drawingOf(model.project)).not.toHaveProperty('plants');
-  });
   it('reads back what it writes and refuses what is damaged', () => {
     const { model, planter } = setup();
     planter.plant([-5, -5]);
     planter.change({ h: 9 });
-    const text = JSON.parse(JSON.stringify(writePlants(model.project.plants!)));
+    const text = JSON.parse(JSON.stringify(writePlants([model.project.plants!, []])));
     expect(plantsPart.read(text)).toEqual(text);
     const one = text.a[0];
     for (const bad of [null, {}, { a: [] }, ...[{ at: [1e9, 0] }, { at: [null, 0] }, { h: 400 }, { d: '3' }, { id: 1.5 }, { kind: '<b>' }].map((x) => ({ a: [{ ...one, ...x }], b: [] })), { a: [one, one], b: [] },

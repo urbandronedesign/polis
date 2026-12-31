@@ -13,7 +13,7 @@ Les voisins et le terrain viennent de l’IGN et arrivent après quelques second
 | Zone | Contenu |
 |---|---|
 | En haut | Outils de dessin, « Mesure », « Annuler », « Rétablir », « Enregistrer », vues « Plan », « 2D + 3D », « 3D », « Vue réaliste », « Coupe » |
-| Liste à gauche | Les sujets : volumes, variantes, arbres, modèles, scans, site, données, soleil, analyses, coupe, dessins |
+| Liste à gauche | Les sujets : volumes, propositions, arbres, modèles, scans, site, données, soleil, analyses, coupe, dessins |
 | Au centre | Le plan et la vue 3D |
 | À droite | Le détail du sujet choisi |
 
@@ -126,7 +126,7 @@ Pour un plan penché, choisissez d’abord trois sommets : « Couper par un plan
 
 Un volume à toit en pente s’ouvre avec son faîtage et ses pentes. Au premier changement, le toit devient une partie de la forme : ses réglages de pente ne s’appliquent plus.
 
-**La forme fait partie du projet.** Elle est enregistrée avec lui, dans le fichier `.polis` et dans chaque variante. « Annuler » et « Rétablir » marchent comme ailleurs. Une version de Polis plus ancienne refuse d’ouvrir un projet qui contient une forme, et demande la mise à jour.
+**La forme fait partie du projet.** Elle est enregistrée avec lui, dans le fichier `.polis` et dans chaque proposition. « Annuler » et « Rétablir » marchent comme ailleurs. Une version de Polis plus ancienne refuse d’ouvrir un projet qui contient une forme, et demande la mise à jour.
 
 - Le plan, les coupes, les ombres, le DXF et les surfaces lisent la vraie forme. Les surfaces comptent les étages du volume, coupés dans la forme ; ce qui dépasse le dernier étage n’est pas compté.
 - Le vent et l’eau la voient comme un bloc droit. Le terrain suit le contour du volume simple.
@@ -208,13 +208,24 @@ Un bâtiment long tout d’un bloc demande beaucoup de terre. Choisissez-le, pui
 
 > L’erreur courante : lire la hauteur du bâtiment depuis le ±0,00 et la comparer au PLU. Avec plusieurs plateformes, la hauteur de l’ensemble part de la plus basse. Un règlement peut partir d’ailleurs, par exemple du terrain naturel : lisez sa définition de la hauteur.
 
-## Variantes et arbres {#volume-variants}
+## Propositions et arbres {#volume-variants}
 
-### Variantes A et B {#volume-compare}
+### Plusieurs propositions {#volume-compare}
 
-« Variantes » : « Dupliquer en variante B » garde A et vous laisse modifier la copie. Deux variantes au plus. « Comparer » coupe la vue en deux avec la même caméra, la même date et la même heure, et un tableau des écarts B − A. Les heures de soleil n’y sont que si elles ont été calculées pour les deux, le même jour ; sinon « non calculé ».
+Avant de développer un volume, essayez plusieurs formes. « Propositions », dans la liste à gauche, montre le dessin « Volume » et vos propositions numérotées, avec leur hauteur et la somme de leurs planchers.
 
-Chaque variante a son niveau de sol fini et ses plateformes. Les bâtiments enlevés, les règles et la façon de terrasser sont communs aux deux.
+- **Dupliquer** : une copie du dessin affiché. Faites-le avant de prendre une autre direction : l’original est gardé.
+- **Partir de rien** : le même site, sans volume.
+- **Touchez une proposition** pour l’afficher. Ce que vous dessinez est enregistré dans celle-là. Son nom reste en haut de l’atelier.
+- **Comparer** : la vue est coupée en deux, avec la même caméra, la même date et la même heure, et un tableau des écarts. Choisissez l’autre dessin avec « Comparer avec ». Les heures de soleil n’y sont que si elles ont été calculées pour les deux, le même jour ; sinon « non calculé ».
+- **Reprendre dans « Volume »** : « Volume » devient une copie de la proposition affichée, qui ne change pas. Le dessin que « Volume » avait va dans la corbeille.
+- **Supprimer** : la proposition va dans la « Corbeille » du projet. « Reprendre » la remet dans la liste. « Vider la corbeille » efface pour toujours.
+
+Un projet garde 12 propositions, moins si elles sont très détaillées. « Annuler » ne remonte pas au-delà du dernier changement de dessin. Polis ne classe pas les propositions et ne dit pas laquelle est la meilleure.
+
+Les variantes A et B d’un projet plus ancien deviennent les propositions 1 et 2. Une version de Polis plus ancienne ne peut pas ouvrir un projet qui a des propositions : elle demande la mise à jour.
+
+Chaque dessin a ses volumes, ses arbres, son niveau de sol fini et ses plateformes. Les bâtiments enlevés, les règles, les modèles importés et la façon de terrasser sont communs à tous.
 
 ### Arbres {#volume-trees}
 

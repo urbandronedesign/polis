@@ -56,15 +56,14 @@ const weight = (b: Block) => (b.shape ? 3 * b.shape.v.length : 0);
 /** How far under the ground a free shape goes. */
 const sunk = (b: Block) => (b.shape ? Math.max(0, Math.min(0, b.from) - lowestOf(b)) : 0);
 /**
- * Why these volumes cannot be kept, in words; null when they can. Those already in `was` or `beside` (the other variant) are not
- * looked at again. A free shape under the ground, or squeezed, is refused only when it gets worse: a platform that follows the slope can
+ * Why these volumes cannot be kept, in words; null when they can. Those already in `was` are not looked at again. A free shape under the ground, or squeezed, is refused only when it gets worse: a platform that follows the slope can
  * take it there by itself, and every way out must stay open. Without `was` it is not looked at.
  */
-export function refusal(blocks: Block[], given?: Block[], beside: Block[] = []): string | null {
+export function refusal(blocks: Block[], given?: Block[]): string | null {
   const was = given ?? [];
-  const before = [...was, ...beside].filter((b) => b.shape);
+  const before = was.filter((b) => b.shape);
   if (blocks.length > LIMITS.volumes && blocks.length > was.length) return `Trop de volumes : ${LIMITS.volumes} au plus dans un dessin.`;
-  const known = new Set([...was, ...beside]);
+  const known = new Set(was);
   let corners = 0;
   for (const b of blocks) {
     const rings = ringsOf(b);

@@ -5,6 +5,7 @@ import type { Pt } from './frame';
 import type { Tree } from './maquette';
 import { dropGroup, treeMeshes } from './maquette-scene';
 import type { Model } from './model';
+import type { Block } from './blocks';
 import { plantsOf, standing, treeOf, type Plant } from './plant';
 import { groundAt, type Ground } from './site3d';
 import type { Stage3D } from './scene3d';
@@ -57,7 +58,7 @@ export function baked(group: THREE.Group): { geo: THREE.BufferGeometry; colour: 
  * The trees in the workshop's 3D view, in a layer of their own: they are there in « Étude » as in « Maquette ».
  * `update` before the view redraws its shadows (scene.update).
  */
-export function createPlantLayer(stage: Stage3D, model: Model, ground: (mine: boolean) => Ground | null) {
+export function createPlantLayer(stage: Stage3D, model: Model, ground: (mine: boolean) => Ground | null, beside: () => { blocks: Block[]; plants: Plant[] } | null = () => null) {
   const mine = new THREE.Group();
   const other = new THREE.Group();
   other.visible = false;
@@ -81,9 +82,9 @@ export function createPlantLayer(stage: Stage3D, model: Model, ground: (mine: bo
   }
   function update(): void {
     const p = model.project;
-    const v = p.variants;
+    const v = beside();
     const a = fill(mine, absent ? [] : standing(plantsOf(p), p.blocks));
-    const b = fill(other, v ? standing(p.plants?.[1 - v.on] ?? [], v.other) : []);
+    const b = fill(other, v ? standing(v.plants, v.blocks) : []);
     if (a || b) stage.render();
   }
   const unside = stage.onSide((project) => { [mine.visible, other.visible] = [project, !project]; });
