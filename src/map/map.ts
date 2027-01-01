@@ -9,11 +9,16 @@
 import maplibregl, { type Map as MlMap, type StyleSpecification } from 'maplibre-gl';
 import type { Geometry } from '../data/apicarto';
 import { bbox } from '../data/geometry';
-import { getSettings } from '../config';
+import { getSettings, IGN_PLAN_DEFAULT } from '../config';
 import { periodTiles, type Period } from './history';
 import { createPress, isTouch } from '../ui/touch';
 import { ignorePalms } from './palm';
+import { createVectorPlan, type VectorPlan } from './vectorPlan';
+import { TRIAL_EVENT, trialOn } from '../volume/trials';
 import '../styles/map-credit.css';
+
+/** A plan of the school's own, typed in the settings, is never replaced. */
+const vectorWanted = () => trialOn('plan') && getSettings().basemapPlan === IGN_PLAN_DEFAULT;
 
 // Basemap tile URLs come from user settings (IGN plan/ortho + OSM by default,
 // or the studio's own WMTS/XYZ). {z}/{x}/{y} are filled by MapLibre.
@@ -28,7 +33,8 @@ function baseStyle(): StyleSpecification {
     },
     layers: [
       { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
-      { id: 'ign_plan', type: 'raster', source: 'ign_plan' },
+      // Hidden when the vector plan takes its place: `showBase` brings it back if that one does not come.
+      { id: 'ign_plan', type: 'raster', source: 'ign_plan', layout: { visibility: vectorWanted() ? 'none' : 'visible' } },
       { id: 'ign_ortho', type: 'raster', source: 'ign_ortho', layout: { visibility: 'none' } },
     ],
   };
@@ -60,6 +66,8 @@ export interface ParcelMap {
   showHistory(period: Period | null, opacity: number): void;
   fadeHistory(opacity: number): void;
   onPick(cb: (lon: number, lat: number) => void): void;
+  /** The vector plan was asked for and does not come: the images are shown instead. */
+  onPlanTrouble(cb: () => void): void;
   flyTo(lon: number, lat: number, zoom?: number): void;
 }
 
@@ -142,20 +150,34 @@ export function createMap(container: HTMLElement): ParcelMap {
     }));
   };
   credits();
-  const calmed = (id: string) => {
-    if (!map.getLayer(id)) return;
+  const lookOf = (id: string) => {
     const kind = id === 'ign_ortho' || id === HISTORY || (id === PRIVATE && own?.photo) ? 'photo' : 'plan';
     // A background the person chose keeps its own colours, unless a coloured surface lies over it.
     const chosen = id === PRIVATE;
     const night = !paper && document.documentElement.dataset.theme === 'dark' && !(chosen && kind === 'plan');
-    const how = { ...LIVELY, ...(night ? NIGHT[kind] : grey && (!chosen || paper) ? QUIET[kind] : {}) };
-    for (const [k, v] of Object.entries(how)) map.setPaintProperty(id, k, v);
+    return { ...LIVELY, ...(night ? NIGHT[kind] : grey && (!chosen || paper) ? QUIET[kind] : {}) };
+  };
+  const calmed = (id: string) => {
+    if (map.getLayer(id)) for (const [k, v] of Object.entries(lookOf(id))) map.setPaintProperty(id, k, v);
+  };
+
+  let vector: VectorPlan | null = null;
+  let planTrouble: (() => void) | null = null;
+  /** Vector names always face the bottom of the screen. For the person across the table, the images turn with theirs. */
+  const across = () => document.documentElement.hasAttribute('data-table') && Math.abs(map.getBearing()) > 90;
+  const showBase = () => {
+    vector?.want(vectorWanted());
+    const drawn = base === 'plan' && !!vector?.serves() && !across();
+    vector?.show(drawn);
+    const seen = { ign_plan: base === 'plan' && !drawn, ign_ortho: base === 'ortho', osm: base === 'osm', [PRIVATE]: base === 'private' };
+    for (const [id, on] of Object.entries(seen)) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   };
 
   const nights: ((dark: boolean) => void)[] = [];
   const isNight = () => !paper && !past && base !== 'ortho' && base !== 'private' && document.documentElement.dataset.theme === 'dark';
   const calmAll = () => {
     ['ign_plan', 'ign_ortho', 'osm', PRIVATE, HISTORY].forEach(calmed);
+    vector?.tone(lookOf('ign_plan'));
     nights.forEach((f) => f(isNight()));
   };
 
@@ -210,7 +232,12 @@ export function createMap(container: HTMLElement): ParcelMap {
     });
     map.addLayer({ id: FLOORS.top, type: 'background', layout: { visibility: 'none' } });
     ready = true;
+    vector = createVectorPlan(map, 'ign_ortho', showBase, () => planTrouble?.());
     calmAll();
+    showBase();
+    document.addEventListener(TRIAL_EVENT, showBase);
+    map.on('rotateend', showBase);
+    new MutationObserver(showBase).observe(document.documentElement, { attributeFilter: ['data-table'] });
     new MutationObserver(calmAll).observe(document.documentElement, { attributeFilter: ['data-theme'] });
     pending.splice(0).forEach((fn) => fn());
   });
@@ -265,12 +292,7 @@ export function createMap(container: HTMLElement): ParcelMap {
       credits();
       showLogo();
       whenReady(calmAll);
-      whenReady(() => {
-        map.setLayoutProperty('ign_plan', 'visibility', layer === 'plan' ? 'visible' : 'none');
-        map.setLayoutProperty('ign_ortho', 'visibility', layer === 'ortho' ? 'visible' : 'none');
-        map.setLayoutProperty('osm', 'visibility', layer === 'osm' ? 'visible' : 'none');
-        if (map.getLayer(PRIVATE)) map.setLayoutProperty(PRIVATE, 'visibility', layer === 'private' ? 'visible' : 'none');
-      });
+      whenReady(showBase);
     },
     showHistory(period, opacity) {
       past = !!period;
@@ -290,6 +312,7 @@ export function createMap(container: HTMLElement): ParcelMap {
         if (map.getLayer(HISTORY)) map.setPaintProperty(HISTORY, 'raster-opacity', opacity);
       });
     },
+    onPlanTrouble(cb) { planTrouble = cb; },
     onPick(cb) {
       map.on('click', (e) => cb(e.lngLat.lng, e.lngLat.lat));
       // Beside a palm that rests, the browser gives no click: a finger that lifts in place reads all the same.

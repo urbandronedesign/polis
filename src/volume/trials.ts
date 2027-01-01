@@ -1,13 +1,16 @@
-/** « Essais » (Réglages): features shown to the school before they are finished. On unless switched off, kept in this browser. */
+/** « Essais » (Réglages): features shown to the school before they are finished, kept in this browser. On unless switched off, but for those of `OFF`. */
 
-export type Trial = 'form' | 'terrain';
+/** `plan`: IGN's plan as vector tiles (src/map/vectorPlan.ts). */
+export type Trial = 'form' | 'terrain' | 'plan';
+const OFF: readonly Trial[] = ['plan'];
 export const TRIAL_EVENT = 'polis:trial';
 
 export function trialOn(name: Trial): boolean {
-  try { return localStorage.getItem(`polis.trial.${name}`) !== '0'; } catch { return true; }
+  const start = !OFF.includes(name);
+  try { const said = localStorage.getItem(`polis.trial.${name}`); return said === null ? start : said !== '0'; } catch { return start; }
 }
 /** Takes effect at once. */
 export function setTrial(name: Trial, on: boolean): void {
-  try { localStorage.setItem(`polis.trial.${name}`, on ? '1' : '0'); } catch { /* no storage: stays on */ }
+  try { localStorage.setItem(`polis.trial.${name}`, on ? '1' : '0'); } catch { /* no storage: stays as it starts */ }
   document.dispatchEvent(new CustomEvent(TRIAL_EVENT));
 }

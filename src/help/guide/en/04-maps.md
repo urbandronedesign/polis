@@ -6,6 +6,8 @@ The central map shows layers to read. The « Planches » (boards) step produces 
 
 The action line offers « Plan IGN » (IGN plan), « Photo » and « OSM ». « Cadrer la parcelle » (frame the parcel) and « Secteur » (area) set the view.
 
+**On trial: the drawn IGN plan.** « Réglages » (settings), « Essais » (trials), « Carte : plan IGN dessiné (vectoriel) ». It is the same IGN plan, lighter to load and sharp up close. It shows neither one-way streets nor the shadow of buildings, and hides a name when two get in each other's way. If IGN does not answer, Polis says so and brings the images back. After « Demi-tour » (half-turn) at the table, the images are used too, because their names turn with the map.
+
 ## Layers {#maps-layers}
 
 On the left, « Couches affichées » (layers shown) lists what is drawn. Open « Ajouter une couche » (add a layer) and tick. The cross removes a layer.

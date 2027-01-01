@@ -1,5 +1,9 @@
 # Nouveautés de Polis
 
+## À venir
+
+- **À l’essai : le plan IGN dessiné (vectoriel)**, à la place des images : plus léger à charger, net de près. Éteint au départ : « Réglages », « Essais ». Si l’IGN ne répond pas, les images reviennent. Les sens uniques et l’ombre des bâtiments n’y sont pas.
+
 ## 0.6.0
 
 Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).

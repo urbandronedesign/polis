@@ -241,6 +241,12 @@ export function openSettings(at?: 'chat'): void {
       el('input', { id: 'set-terrain', type: 'checkbox', checked: trialOn('terrain'), onchange: (e) => setTrial('terrain', (e.target as HTMLInputElement).checked) }),
       'Volume : terrain qui s’adapte au bâtiment'),
     el('p', { class: 'srcline' }, 'Allumés au départ, décochez pour les cacher. S’applique tout de suite. Les réglages du terrain et les formes sont enregistrés avec le projet.'),
+    el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
+      el('input', { id: 'set-plan', type: 'checkbox', checked: trialOn('plan'), 'aria-describedby': 'set-plan-note', onchange: (e) => setTrial('plan', (e.target as HTMLInputElement).checked) }),
+      'Carte : plan IGN dessiné (vectoriel), à la place des images'),
+    el('p', { id: 'set-plan-note', class: 'srcline' }, current.basemapPlan === DEFAULT_SETTINGS.basemapPlan
+      ? 'Éteint au départ. S’applique tout de suite. Plus léger à charger, net de près. Si l’IGN ne répond pas, les images reviennent. Après « Demi-tour » à la table, les images servent aussi : leurs noms tournent avec la carte.'
+      : 'Sans effet ici : un autre plan est réglé plus bas, dans « Fonds de carte ».'),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D (Google, par Cesium)'),
     cesium.box,

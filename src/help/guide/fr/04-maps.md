@@ -6,6 +6,8 @@ La carte du centre montre des couches à lire. L’étape « Planches » produit
 
 La ligne d’actions offre « Plan IGN », « Photo » et « OSM ». « Cadrer la parcelle » et « Secteur » règlent le cadrage.
 
+**À l’essai : le plan IGN dessiné.** « Réglages », « Essais », « Carte : plan IGN dessiné (vectoriel) ». C’est le même plan de l’IGN, plus léger à charger et net de près. Il ne montre ni les sens uniques ni l’ombre des bâtiments, et cache un nom quand deux se gênent. Si l’IGN ne répond pas, Polis le dit et remet les images. Après « Demi-tour » à la table, les images servent aussi, parce que leurs noms tournent avec la carte.
+
 ## Les couches {#maps-layers}
 
 À gauche, « Couches affichées » liste ce qui est dessiné. Ouvrez « Ajouter une couche » et cochez. La croix retire une couche.

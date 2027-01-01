@@ -850,6 +850,8 @@ document.querySelectorAll<HTMLButtonElement>('.rail-step').forEach((btn) => {
 
 // --- after a reload --------------------------------------------------------
 
+parcelMap.onPlanTrouble(() => screens.toast('Plan IGN dessiné indisponible : les images le remplacent. Pour réessayer, éteignez puis rallumez l’essai dans « Réglages ».', true));
+
 const last = readPlace();
 if (!last) void screens.show().catch((e: Error) => screens.toast(e.message, true)); // nothing under way: the projects first
 if (last) {
