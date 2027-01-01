@@ -13,6 +13,7 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 - **Public release: 0.6.0.** It was published on 31 December 2026 for Windows, Mac and Linux. All its builds passed.
 - **Main branch:** the release is `b2de556`. This page came after it.
 - **After 0.6.0:** the new text of the assistant for comparing volumes (section 5, point 3). It is on main, not in the published version.
+- **On trial since 1 January 2027: IGN's plan as vector tiles** (`f8ea842`, on main, not in the published version). Off at the start: « Réglages », « Essais ». Lighter to load and sharp up close; no one-way arrows or building shadows. After « Demi-tour » at the table, the images are used. Not tried on the real table yet: the owner then decides to keep it, change it or remove it. Code: [`src/map/vectorPlan.ts`](../src/map/vectorPlan.ts).
 - **Owner's test copy:** runs at `localhost:5173`, with everything that is in 0.6.0 and that new text. It stops when the session or the computer closes.
 
 ## 3. What was built lately
@@ -32,6 +33,15 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 **For Claude:**
 3. Fix the A3 document. In the « Servitudes » row, a very long line runs off the bottom of the page.
 4. Fix the badly encoded accents seen in that same row (« CafÃ©-bar » for « Café-bar »). They come from the source data. The document's sections are written in [`src/document/sections.ts`](../src/document/sections.ts); the exact place to correct is not found yet.
+
+**Before the next release: the GitHub security alerts** (read on 1 January 2027)
+- 31 alerts, two packages: `tar` (29) and `minimatch` (2). `npm audit` adds one for `semver`. All three come with `electron-builder` 26, which makes the installers. None is in the app that students use: `npm audit --omit=dev` finds 0.
+- The risk is for the computer that builds, if a download were booby-trapped. Low, but those builds make the public installers.
+- **Check whether `electron-builder` 27 is out** (`npm view electron-builder dist-tags`). Its alpha 18 already asks for corrected versions of the three. Do not release with an alpha.
+- If 27 is not out: force the corrected `tar` (8.2.1 or later) and `minimatch` (11.0.8 or later) with `overrides` in `package.json`. Not tried yet.
+- Either way, test the Windows, Mac and Linux installers before publishing.
+- Never run `npm audit fix --force`: it goes back to an older `electron-builder`.
+- Leave the alerts open on GitHub until then. Read the list again: new ones may have come.
 
 **Later, only when the owner says so:**
 - Step 7 of « Forme ».
@@ -68,7 +78,7 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
   - `npx vitest run --shard=1/2 --maxWorkers=3`
   - `npx vitest run --shard=2/2 --maxWorkers=3`
   - With 4 workers each, five timed tests failed from load. They passed again alone or with 3.
-- **How a release is made:**
+- **How a release is made** (first, the security alerts: section 4):
   1. In `CHANGELOG.md`, rename the section « À venir » to the version number.
   2. Set the version in `package.json`, and in `package-lock.json` (two places).
   3. Commit.
