@@ -1,8 +1,8 @@
 /** « Essais » (Réglages): features shown to the school before they are finished, kept in this browser. On unless switched off, but for those of `OFF`. */
 
-/** `plan`: IGN's plan as vector tiles (src/map/vectorPlan.ts). */
-export type Trial = 'form' | 'terrain' | 'plan';
-const OFF: readonly Trial[] = ['plan'];
+/** `plan`: IGN's plan as vector tiles (src/map/vectorPlan.ts). `recul`: the setback test drawn in another way (recul-layer.ts). */
+export type Trial = 'form' | 'terrain' | 'plan' | 'recul';
+const OFF: readonly Trial[] = ['plan', 'recul'];
 export const TRIAL_EVENT = 'polis:trial';
 
 export function trialOn(name: Trial): boolean {

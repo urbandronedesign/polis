@@ -27,6 +27,11 @@ the image behind can be any colour): a disc for a point, a square « + » for a 
 Lines: dashed = hidden area, dotted = part kept inside it, solid `--nogo` with a message = refused. No handle in the bottom 48px (map credit).
 The ground put back is plain, never textured: it must not pass for Google's image.
 
+## Drawn setback (`.rc-*`, `src/volume/recul-layer.ts`, on trial)
+Hatched strip on the ground (`--marginal`), what stands too near on the walls (`--nogo`, hatched), one label per chosen limit. The leaning
+limit shows on one side only, when its label is touched. Dashed = an exercise; solid is kept for a PLU rule the user confirmed (not built).
+The labels may stand in the centre of the view, against rule 2 above: each belongs to its limit. They say « essai », never « conforme ».
+
 ## Sun-hours legend (`.vw-legend`)
 A strip under both views, colours from least to most sun, each with its hours and share of the parcel. It wraps when the
 assistant is open.

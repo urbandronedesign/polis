@@ -597,6 +597,17 @@ select.inp {
 .gz-tip strong { font-size: var(--text-xl); }
 .gz-snap { padding-left: var(--sp-8); border-left: 3px solid var(--marginal); }
 .gz-limit { color: var(--muted); }
+.rc { position: absolute; inset: 0; z-index: 1; overflow: clip; pointer-events: none; }
+.rc[hidden] { display: none; }
+.rc-tag { position: absolute; top: 0; left: 0; display: grid; gap: 1px; min-height: 36px; padding: var(--sp-4) var(--sp-10); font: inherit; font-size: var(--text-s); line-height: 1.35; text-align: left; white-space: nowrap; color: var(--muted); background: var(--surface); border: 1px dashed var(--faint); border-radius: var(--r-chip); pointer-events: auto; cursor: pointer; }
+.rc-tag strong { font-size: var(--text-l); font-weight: 600; color: var(--ink); }
+.rc-tag.bad { border-color: var(--nogo); }
+.rc-tag.bad strong { color: var(--nogo); }
+.rc-tag:hover { background: var(--surface-2); }
+.rc-tag[aria-pressed='true'] { background: var(--accent-tint); border: 2px solid var(--accent); color: var(--ink); }
+.rc-tag[aria-pressed='true'] strong { color: var(--ink); }
+.rc-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+@media (pointer: coarse) { .rc-tag { min-height: 44px; } }
 .gz-tag { position: absolute; top: 0; left: 0; padding: 1px var(--sp-6); font-size: var(--text-m); color: var(--ink); background: var(--surface); border: 1px solid var(--hairline-2); border-radius: var(--r-chip); white-space: nowrap; }
 .gz-box, .gz-menu { position: absolute; top: 0; left: 0; z-index: 2; display: grid; gap: var(--sp-8); padding: var(--sp-10) var(--sp-12); pointer-events: auto; font-size: var(--text-m); color: var(--ink); background: var(--surface); border: 1px solid var(--faint); border-radius: var(--r-input); box-shadow: var(--shadow); }
 .gz-box { width: 230px; }

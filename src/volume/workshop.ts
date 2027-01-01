@@ -7,7 +7,7 @@ import { centroid } from '../data/geometry';
 import { filetText } from '../plu/parisRules';
 import { makeFrame, outerRings, polygons, signedArea, type Pt } from './frame';
 import { startOutline } from './shape';
-import { createModel, oneBlock, upgrade, type Project } from './model';
+import { createModel, mendRoofs, oneBlock, upgrade, type Project } from './model';
 import { outsideOf } from './blocks';
 import { createToolbar } from './toolbar';
 import { showKeys } from '../ui/keys';
@@ -70,14 +70,14 @@ import { hoursAt, type SunGrid } from './sunhours';
 const STYLE = 'polis.volume-style';
 const today = () => new Date().toLocaleDateString('sv');
 
-/** `moved`: the cadastre has changed the parcel's corners since; the drawing is kept, its position is to be checked. */
-function loadProject(key: string, corners: string): { project: Project; moved: boolean } | null {
+/** `lost`: sloped roofs that could not be read. `moved`: the cadastre has changed the parcel's corners since; the drawing is kept, its position is to be checked. */
+function loadProject(key: string, corners: string): { project: Project; moved: boolean; lost: number } | null {
   try {
     const s = JSON.parse(localStorage.getItem(key) ?? 'null') as { corners: string; project: Project } | null;
     if (!s) return null;
-    const project = upgrade(s.project);
+    const { project, lost } = mendRoofs(upgrade(s.project));
     // The test rule names sides of the old outline.
-    return s.corners === corners ? { project, moved: false } : { project: { ...project, testRule: false, testSides: [] }, moved: true };
+    return s.corners === corners ? { project, moved: false, lost } : { project: { ...project, testRule: false, testSides: [] }, moved: true, lost };
   } catch {
     return null;
   }
@@ -108,7 +108,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   let posed: Drawn | null = null;
   const beside = () => posed ?? shelf.beside()?.drawn ?? null;
 
-  const notice = el('span', { class: 'vw-notice', role: 'status' }, saved?.moved ? 'Limites cadastrales modifiées : vérifiez la position du dessin' : '');
+  const notice = el('span', { class: 'vw-notice', role: 'status' }, saved?.moved ? 'Limites cadastrales modifiées : vérifiez la position du dessin' : saved?.lost ? 'Un toit en pente illisible a été remplacé par un toit plat : refaites-le si besoin' : '');
 
   // --- screen ----------------------------------------------------------------
   const planBox = el('div', { class: 'vw-view vw-plan paper' });

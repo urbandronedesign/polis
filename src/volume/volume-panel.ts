@@ -9,8 +9,10 @@ import { MAX_LEVELS, type createModel, eavesOf, floorAreaOf, footprintOf, height
 import { idsOf } from './ops';
 import { PITCH_NOTE, pitchText } from './pitch';
 import { OUT_M2 } from './refs';
+import { gapsOf, wordsOf } from './recul';
 import { simple } from './shaped';
 import { edge, setWallLength, startOutline, stepWall } from './shape';
+import { trialOn } from './trials';
 
 export const n = (v: number, d = 2) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 /** One line of the panel: a name and its value. */
@@ -113,7 +115,14 @@ export function createVolumePanel(o: VolumeHost) {
     );
     if (p.testRule && !p.testSides.length) test.append(el('p', { class: 'srcline' }, 'Cliquez une limite de la parcelle sur le plan pour y appliquer le recul.'));
     if (tests.length && stepped) test.append(el('p', { class: 'srcline' }, 'H compté depuis la plateforme la plus basse. Un règlement peut partir du terrain naturel, parfois plus bas.'));
-    for (const t of tests) test.append(fact(`${t.name} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
+    if (trialOn('recul')) {
+      const gaps = gapsOf(p, parcel);
+      for (const g of gaps) {
+        const w = wordsOf(g);
+        test.append(fact(`Limite de ${n(edge(parcel, g.side).len, 1)} m`, w.short), el('p', { class: 'srcline' }, w.long));
+      }
+      if (gaps.length) test.append(el('p', { class: 'srcline' }, `Le tracé du cadastre n’est précis qu’à 1 à 3 m près : un petit écart ne prouve rien.${p.blocks.some((b) => b.roof) ? ' Un toit en pente n’est pas compté au-dessus de l’égout.' : ''}`));
+    } else for (const t of tests) test.append(fact(`${t.name} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
     restBox.append(test);
 
     o.drawn();

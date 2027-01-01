@@ -78,7 +78,7 @@ export function refusal(blocks: Block[], given?: Block[]): string | null {
       if (given && sunk(b) > Math.max(0, ...before.map(sunk)) + 0.002) return 'La forme libre descendrait sous le sol : remontez d’abord ses points les plus bas.';
       if (given && shortestOf(b) < Math.min(0.01, ...before.map(shortestOf)) - 1e-4) return 'Trop serré : deux sommets de la forme libre seraient au même endroit.';
     }
-    if (riseOf(b) > 30) return 'Toit trop haut : 30 m au plus de l’égout au faîtage. Réduisez l’angle ou la hauteur du toit.';
+    if (!(riseOf(b) <= 30)) return 'Toit trop haut : 30 m au plus de l’égout au faîtage. Réduisez l’angle ou la hauteur du toit.';
     if (b.from < -LIMITS.low) return `Trop bas : un volume part à ${LIMITS.low} m sous le sol fini au plus.`;
     if (!(b.from <= LIMITS.high)) return `Trop haut : un volume part à ${LIMITS.high} m du sol au plus.`;
     if (!(Number.isInteger(b.levels) && b.levels >= 1 && b.levels <= MAX_LEVELS && b.floorH >= 2 && b.floorH <= 8)) return `Des étages de 2 à 8 m, ${MAX_LEVELS} au plus.`;

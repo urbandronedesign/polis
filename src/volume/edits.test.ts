@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addBlock, areaOf, byId, ringsOf, topOf, type Block } from './blocks';
 import { align, array, bendWall, copyOf, courtyard, dig, distribute, mirror, moveBy, moveCorner, offset, setBack, setGroup, setHeight, split, stick, stretch, turn, unite } from './edits';
 import { ccw, signedArea, type Pt } from './frame';
-import { createModel, floorAreaOf, footprintOf, oneBlock } from './model';
+import { createModel, mendRoofs, floorAreaOf, footprintOf, oneBlock } from './model';
 import { COMMANDS, command, readValues, removePicked, type CommandContext, type Values } from './commands';
 import { readDrawing } from '../project/file';
 import { edge } from './shape';
@@ -213,6 +213,14 @@ it('a saved drawing keeps groups; older ones open as before, damaged groups are 
   expect(save(setGroup(three(), [1, 2], true)).map((b) => b.group)).toEqual([1, 1, undefined]);
   expect(save(three())).toEqual(three());
   expect(save(three().map((b) => ({ ...b, group: 'x' })))).toEqual(three());
+});
+it('a sloped roof that cannot be read is refused, and never stops a saved drawing from opening', () => {
+  const [b] = oneBlock(box(0, 0, 10, 8), 2, 3);
+  const wrong = { ...b, roof: { slopes: 2, angle: 35, dir: 0 } } as unknown as Block;
+  const start = { blocks: [b], baseZ: 0, testRule: false, testSides: [] };
+  expect(createModel(start).edit({ blocks: [wrong] })).toBe(false);
+  const { project, lost } = mendRoofs({ ...start, blocks: [wrong, { ...b, id: 2, roof: { slopes: 2, way: 0, by: 'angle', value: 30 } }] });
+  expect([lost, project.blocks[0].roof, project.blocks[1].roof?.value]).toEqual([1, undefined, 30]);
 });
 it('counts the ground covered after a cut and a courtyard as before', () => {
   const r = split(courtyard(oneBlock(box(0, 0, 20, 20), 2, 3), 1, 5)!, [1], [10, 0], [10, 20])!;

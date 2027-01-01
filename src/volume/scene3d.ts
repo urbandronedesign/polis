@@ -24,6 +24,8 @@ import { HORIZON } from '../studies/eye';
 import { axes, type Cut } from './section';
 import type { Solid } from './shade';
 import { createSoftLight } from './softlight';
+import { createRecul } from './recul-layer';
+import { trialOn } from './trials';
 
 const SUN_DISTANCE = 600;
 /** Half width (m) of the area that casts and receives shadows. */
@@ -131,7 +133,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     building: new THREE.MeshLambertMaterial({ color: colour('--accent') }),
     /** The other volumes, while the shape of one is edited. */
     behind: new THREE.MeshLambertMaterial({ color: colour('--accent').lerp(colour('--surface'), 0.6) }),
-    picked: new THREE.MeshBasicMaterial({ color: colour('--marginal'), polygonOffset: true, polygonOffsetFactor: -2 }),
+    /** Leaves the depth of the volume as it was: what `recul` paints still shows on a chosen roof. */
+    picked: new THREE.MeshBasicMaterial({ color: colour('--marginal'), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     line: new THREE.LineBasicMaterial({ color: colour('--accent') }),
     floor: new THREE.LineBasicMaterial({ color: colour('--surface') }),
     test: new THREE.LineBasicMaterial({ color: colour('--marginal') }),
@@ -645,7 +648,9 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       const m = shaped?.mesh ?? new THREE.Mesh(blockGeometry(b, y, !on.has(b.id)), form && into === project ? mats.behind : mats.building);
       m.castShadow = m.receiveShadow = true;
       m.userData.block = b.id;
-      into.add(m, shaped?.edges ?? blockLines(b, y, mats.floor));
+      const lines = shaped?.edges ?? blockLines(b, y, mats.floor);
+      lines.renderOrder = 1; // over what `recul` paints on the walls
+      into.add(m, lines);
       return m;
     });
     stale = true;
@@ -657,16 +662,18 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       build(rivals, rival.blocks, rival.z - z0);
       for (const r of flat) rivals.add(loop(r, rival.z - z0 + 0.08, mats.line));
     }
-    for (const t of rival ? [] : testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
+    recul.update(absent ? [] : p.blocks, !!rival, form?.id);
+    for (const t of rival || trialOn('recul') ? [] : testLevels(p, parcel)) for (const r of t.region) project.add(loop(r, y + t.z, mats.test), loop(r, y + t.top, mats.test));
     const s = model.selected;
+    const mark = (g: THREE.BufferGeometry) => { const k = new THREE.Mesh(g, mats.picked); k.renderOrder = 0.3; project.add(k); };
     for (const id of absent || rival || form ? [] : idsOf(s)) {
       const b = p.blocks.find((x) => x.id === id);
       if (!s || !b || s.corner !== undefined) continue;
-      if (s.wall === undefined) project.add(new THREE.Mesh(roofGeometry(b, y), mats.picked));
+      if (s.wall === undefined) mark(roofGeometry(b, y));
       else {
         const w = edge(ringsOf(b)[s.ring ?? 0], s.wall);
         const [z1, z2] = s.level === undefined ? [b.from, topOf(b)] : [b.from + s.level * b.floorH, b.from + (s.level + 1) * b.floorH];
-        project.add(new THREE.Mesh(wallFace(w.a, w.b, y + z1, y + z2), mats.picked));
+        mark(wallFace(w.a, w.b, y + z1, y + z2));
       }
     }
     drawTrees();
@@ -721,6 +728,8 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       return () => { sides.delete(f); };
     },
   };
+
+  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface') }, () => trialOn('recul'));
 
   const tools = createTools({
     canvas, model, parcel, land, hooks, show,
@@ -876,6 +885,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       dropGroup(decor);
       dropGroup(caps);
       tools.dispose();
+      recul.dispose();
       orbit.dispose();
       emptyGroup(context);
       emptyGroup(project);

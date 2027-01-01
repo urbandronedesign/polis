@@ -131,6 +131,8 @@ These are gross areas of the drawing: neither the regulatory floor area nor a ca
 
 « Cas d’essai de recul » (setback test case) applies a rule invented to try the tool. It is not the parcel’s PLU.
 
+**On trial: the drawn setback.** « Réglages » (settings), « Essais » (trials), « Volume : recul dessiné au sol et sur le bâtiment ». Show the test case, then click on the plan the boundaries it applies to. In the 3D view, a hatched strip on the ground shows the distance asked for, and whatever stands too close is coloured on the building. Each boundary has its label, for example « Manque 2,00 m » (2.00 m missing). Touch it to see the leaning limit on that side; touch it again to hide it.
+
 ## The building and the slope {#volume-terrain}
 
 « Terrain · essai » (ground, on trial) is in the detail of the project, on the right, above « Modifier ». It shows how much earth your building moves, and which walls it needs. It is a trial: « Réglages » (settings), « Essais » (trials) can hide it.

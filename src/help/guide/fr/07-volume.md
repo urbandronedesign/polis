@@ -141,6 +141,8 @@ Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire
 
 « Cas d’essai de recul » applique une règle inventée pour essayer l’outil. Ce n’est pas le PLU de la parcelle : ne la reprenez nulle part.
 
+**À l’essai : le recul dessiné.** « Réglages », « Essais », « Volume : recul dessiné au sol et sur le bâtiment ». Affichez le cas d’essai, puis cliquez sur le plan les limites où l’appliquer. Dans la vue 3D, une bande hachurée montre au sol la distance demandée, et ce qui est trop proche se colore sur le bâtiment. Chaque limite a son étiquette, par exemple « Manque 2,00 m ». Touchez-la pour voir la limite inclinée de ce côté ; touchez-la encore pour la cacher.
+
 ## Le bâtiment et la pente {#volume-terrain}
 
 « Terrain · essai » est dans le détail du projet, à droite, au-dessus de « Modifier ». Il montre combien de terre votre bâtiment déplace, et quels murs il demande. C’est un essai : « Réglages », « Essais » permet de le cacher.

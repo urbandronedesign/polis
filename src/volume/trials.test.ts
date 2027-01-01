@@ -11,7 +11,7 @@ it('trials are on until someone switches them off, and that choice is kept', () 
   expect([trialOn('form'), trialOn('terrain')]).toEqual([false, true]);
   setTrial('form', true);
   expect(trialOn('form')).toBe(true);
-  expect(trialOn('plan')).toBe(false);
+  expect([trialOn('plan'), trialOn('recul')]).toEqual([false, false]);
   setTrial('plan', true);
   expect(trialOn('plan')).toBe(true);
 });
