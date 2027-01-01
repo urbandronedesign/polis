@@ -15,6 +15,9 @@ import type { Project } from './model';
 import { castOnGround, onGround, onRoof, projectSolids, runOf, type Solid } from './shade';
 import { inside } from './shape';
 import { roofLines, type P3 } from './lod2';
+import { TEST, type Ask } from './recul';
+import { reculCut } from './recul-cut';
+import { placeFigure, textRect, type Figure, type Rect, type Seg } from './figure-places';
 import { axes, crossings, nearestOn, onBoard, outlines, sliceSite, type Cut } from './section';
 import { cubic, type Finished } from './terrain/grade';
 import { BROUGHT, DUG } from './terrain/mesh';
@@ -40,6 +43,9 @@ const EDGE = '#8f8878';
 /** Demolished: yellow, as on French permit drawings. */
 const GONE = '#c79a00';
 const GONE_FILL = '#fff3bf';
+/** The limit that a setback asks for, and what stands too near. */
+const ASKED = '#9a5b00';
+const NEAR = '#b3261e';
 /** Shadows by convention: from the north-west, at 45°. */
 export const CONVENTION: [number, number, number] = [-0.5, 0.5, Math.SQRT1_2];
 
@@ -175,6 +181,8 @@ export interface DrawingInput {
   mono?: boolean;
   /** Circles of the root zones, where the girth is known. */
   roots?: boolean;
+  /** Setbacks on the section (a trial, recul-cut.ts): the exercise, or the rules that were confirmed. */
+  recul?: { parcel: Pt[]; asks: Ask[] };
 }
 
 /** Volumes on a platform; none when the project has a single level. */
@@ -607,7 +615,9 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
   // The drawing sits in the middle, on five metres of earth, or what the names of the streets need.
   const tall = (highest - lowest) * mm * ex;
   const soilH = Math.min(area.h * 0.3, Math.max(5 * mm * ex, 15 * k));
-  const ground0 = Math.min(area.y + area.h - soilH, area.y + (area.h + tall - soilH + 9 * k) / 2);
+  // The setbacks are written above the letters A and A’.
+  const asked = !!o.recul?.asks.some((a) => a.need);
+  const ground0 = Math.min(area.y + area.h - soilH, Math.max(area.y + (area.h + tall - soilH + 9 * k) / 2, asked ? area.y + tall + 13.5 * k : 0));
   const X = (t: number) => area.x + area.w / 2 + (t - length / 2) * mm;
   const Y = (z: number) => ground0 - (z - lowest) * mm * ex;
   const deep = ground0 + soilH;
@@ -711,6 +721,7 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
     const hatch = (name: string, ink: string, lean: number) => `<pattern id="${id}${name}" width="${n(1.6 * k)}" height="${n(1.6 * k)}" patternUnits="userSpaceOnUse" patternTransform="rotate(${lean})"><rect width="${n(1.6 * k)}" height="${n(1.6 * k)}" fill="${ink}" fill-opacity="0.22"/><path d="M0 0V${n(1.6 * k)}" stroke="${ink}" stroke-width="${pen(0.35)}"/></pattern>`;
     return `<defs>${hatch('d', DUG, 45)}${hatch('r', BROUGHT, -45)}</defs><path d="${part(-1)}" fill="url(#${id}d)"/><path d="${part(1)}" fill="url(#${id}r)"/>`;
   })();
+  const letters: { s: string; x: number; y: number; on: number }[] = [];
   const was = !natural ? '' : (() => {
     const line = `<path d="M${natural.map(([t, z]) => `${n(X(t))} ${n(Y(z))}`).join('L')}" fill="none" stroke="${INK}" stroke-width="${pen(0.35)}" stroke-dasharray="${n(2 * k)} ${n(1.2 * k)}"/>`;
     // Named where they are farthest apart, and away from the building when they can be.
@@ -719,7 +730,9 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
     if (Math.abs(earth[i][1] - natural[i][1]) < 0.15) return line;
     const up = natural[i][1] > earth[i][1];
     const x = X(natural[i][0]);
-    return line + halo(x, Y(up ? natural[i][1] : earth[i][1]) - k, 2.3 * k, up ? 'TN' : 'TF', 'text-anchor="middle" font-weight="600"') + halo(x, Y(up ? earth[i][1] : natural[i][1]) + 2.8 * k, 2.3 * k, up ? 'TF' : 'TN', 'text-anchor="middle" font-weight="600"');
+    const [upper, lower] = up ? [natural[i][1], earth[i][1]] : [earth[i][1], natural[i][1]];
+    letters.push({ s: up ? 'TN' : 'TF', x, y: Y(upper) - k, on: Y(upper) }, { s: up ? 'TF' : 'TN', x, y: Y(lower) + 2.8 * k, on: Y(lower) });
+    return line;
   })();
   const cuts = `<path d="${outlines(neighbours).map((b) => { const z = n(Y(Math.min(b.z0, zAt(b.from), zAt(b.to)) - 0.3)); return `M${n(X(b.from))} ${z}${b.top.map(([t, h]) => `L${n(X(t))} ${n(Y(h))}`).join('')}L${n(X(b.to))} ${z}Z`; }).join('')}" fill="#4a4740" stroke-linejoin="round" stroke="${INK}" stroke-width="${pen(0.5)}"/>`;
   const old = sliceSite(cut, range, o.gone ?? [], { ...o.project, blocks: [] }, o.ground).neighbours;
@@ -729,6 +742,49 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
   const limits = crossings(o.parcel, cut.a, u).flat().filter((t) => t > range[0] && t < range[1])
     .map((t) => `<path d="M${n(X(t))} ${n(Y(zAt(t)) + 5 * k)}V${n(Y(highest) - 4 * k)}" stroke="${ACCENT}" stroke-width="${pen(0.25)}" stroke-dasharray="${n(3 * k)} ${n(k)} ${n(0.6 * k)} ${n(k)}"/>`).join('');
 
+  // Setbacks: the line in full when it was confirmed, dashed for the exercise; what is too near hatched, or its wall in red.
+  const head = Math.max(area.y + (asked ? 8 : 5) * k, Y(highest) - (asked ? 4.6 : 6) * k);
+  /** What the figures of the project keep off: words and, with the setbacks, their lines and red walls. */
+  const taken: Rect[] = [textRect(X(range[0]) + 2 * k, head, 3.4 * k, 'A', 1), textRect(X(range[1]) - 2 * k, head, 3.4 * k, 'A’', -1)];
+  const ruled: Seg[] = [];
+  const drawnAt = (l: Pt[], P: (p: Pt) => [number, number], half: number) => l.slice(1).forEach((q, i) => ruled.push([...P(l[i]), ...P(q), half]));
+  const recul = (() => {
+    const { parcel, asks } = o.recul ?? { parcel: [], asks: [] };
+    const blocks = o.project.blocks;
+    if (!asked) return '';
+    const base = floor + (blocks.length ? lowOf(blocks) : 0);
+    // A sloped roof is not counted above its eaves, as in the 3D view.
+    const solid = own.map((b): Pt[] => (b.line ? [[b.from, b.z0], [b.to, b.z0], [b.to, b.eaves], [b.from, b.eaves]] : b.ring));
+    const top = highest - base + (4 * k) / (mm * ex);
+    const id = `${ends0}-recul`;
+    const xy = ([t, h]: Pt): [number, number] => [X(t), Y(h ? base + h : Math.min(base, zAt(t)))];
+    const P = (p: Pt) => xy(p).map(n).join(' ');
+    const all = reculCut(asks, parcel, blocks, solid.map((r) => r.map(([t, z]): Pt => [t, z - base])), cut, range, top);
+    const used: [number, number, number, number][] = [];
+    const body = all.map((r, i) => {
+      const red = r.near.length ? `<clipPath id="${id}${i}"><path d="${r.near.map((q) => `M${q.map(P).join('L')}Z`).join('')}"/></clipPath><path clip-path="url(#${id}${i})" d="${solid.map((q) => `M${q.map(([t, z]) => `${n(X(t))} ${n(Y(z))}`).join('L')}Z`).join('')}" fill="url(#${id})"/>` : '';
+      const walls = r.walls.length ? `<path d="${r.walls.map((w) => `M${w.map(([t, h]) => `${n(X(t))} ${n(Y(base + h))}`).join('L')}`).join('')}" fill="none" stroke="${NEAR}" stroke-width="${pen(1.1)}"/>` : '';
+      const line = r.lines.length ? `<path d="${r.lines.map((l) => `M${l.map(P).join('L')}`).join('')}" fill="none" stroke="${ASKED}" stroke-width="${pen(0.4)}"${r.firm ? '' : ` stroke-dasharray="${n(1.6 * k)} ${n(k)}"`}/>` : '';
+      r.walls.forEach((w) => drawnAt(w, ([t, h]) => [X(t), Y(base + h)], 0.55 * k));
+      r.lines.forEach((l) => drawnAt(l, xy, 0.2 * k));
+      const words = r.labels.map((l) => {
+        const rule = r.firm ? `${fr(l.need)} m · ${l.who}` : `${l.who} : H/2, ${fr(l.need, 0)} m au moins`;
+        const said = l.beyond ? 'Franchit la limite' : l.lack ? `Manque ${fr(l.lack)} m sur cette coupe` : l.unsaid ? 'Baies des murs à préciser' : '';
+        const wide = Math.max(rule.length * 1.0, said.length * 1.15) * k;
+        // Towards the limit it speaks of, inside the drawing, and above the letters A and A’.
+        const x0 = Math.max(area.x + k, Math.min(area.x + area.w - wide - k, l.way < 0 ? X(l.t) - wide : X(l.t)));
+        let y = Math.max(area.y + 2 * k, head - 5.8 * k);
+        while (used.some((q) => x0 < q[2] && x0 + wide > q[0] && y - 2 * k < q[3] && y + 3 * k > q[1]) && y - 5.6 * k > area.y + 2 * k) y -= 5.6 * k;
+        used.push([x0, y - 2 * k, x0 + wide, y + 3 * k]);
+        taken.push([x0, y - 2 * k, x0 + wide, y + 3 * k]);
+        const [x, anchor] = l.way < 0 ? [x0 + wide, 'end'] : [x0, 'start'];
+        return halo(x, y, 1.9 * k, rule, `text-anchor="${anchor}"`) + (said ? halo(x, y + 2.5 * k, 2.1 * k, said, `text-anchor="${anchor}" font-weight="600" fill="${l.lack || l.beyond ? NEAR : INK}"`) : '');
+      }).join('');
+      return { under: red + walls + line, words };
+    });
+    return `<defs><pattern id="${id}" width="${n(1.4 * k)}" height="${n(1.4 * k)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${n(1.4 * k)}" height="${n(1.4 * k)}" fill="${NEAR}" fill-opacity="0.18"/><path d="M0 0V${n(1.4 * k)}" stroke="${NEAR}" stroke-width="${pen(0.5)}"/></pattern></defs><g id="${id}-g">${body.map((b) => b.under).join('')}${body.map((b) => b.words).join('')}</g>`;
+  })();
+
   // Altitudes of the ground, where they fit: both ends, the lowest and the highest point.
   const marks: { t: number; z: number }[] = [];
   const sorted = [...earth].sort((a, b) => a[1] - b[1]);
@@ -737,9 +793,12 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
   }
   const levels = marks.map(({ t, z }) => {
     const side = X(t) < area.x + 12 * k ? 'start' : X(t) > area.x + area.w - 12 * k ? 'end' : 'middle';
+    taken.push(textRect(X(t), Y(z) + 5 * k, 2.1 * k, fr(z, 1), side === 'start' ? 1 : side === 'end' ? -1 : 0));
     return `<path d="M${n(X(t))} ${n(Y(z) + 0.6 * k)}l${n(-k)} ${n(1.7 * k)}h${n(2 * k)}Z" fill="${INK}"/>` + text(X(t), Y(z) + 5 * k, 2.1 * k, fr(z, 1), `text-anchor="${side}"`);
   }).join('');
-  const roofs = outlines(neighbours).filter((b) => (b.to - b.from) * mm > 12 * k).map((b) => halo(X((b.from + b.to) / 2), Y(b.z1) - 1.1 * k, 2 * k, fr(b.z1, 1), 'text-anchor="middle"')).join('');
+  const roofed = outlines(neighbours).filter((b) => (b.to - b.from) * mm > 12 * k);
+  taken.push(...roofed.map((b) => textRect(X((b.from + b.to) / 2), Y(b.z1) - 1.1 * k, 2 * k, fr(b.z1, 1), 0)));
+  const roofs = roofed.map((b) => halo(X((b.from + b.to) / 2), Y(b.z1) - 1.1 * k, 2 * k, fr(b.z1, 1), 'text-anchor="middle"')).join('');
   const high = own.length ? Math.max(...own.map((b) => b.z1)) : 0;
   const mid = own.length ? (Math.min(...own.map((b) => b.from)) + Math.max(...own.map((b) => b.to))) / 2 : 0;
   // With several platforms the altitude stands over the highest volume.
@@ -753,25 +812,35 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
   const dx = X(beside > 0 ? right : left) + beside * 3 * k;
   const dim = `${fr(high - foot)} m`;
   const tick = (y: number) => `M${n(dx - k)} ${n(y)}h${n(2 * k)}M${n(dx - 0.7 * k)} ${n(y + 0.7 * k)}l${n(1.4 * k)} ${n(-1.4 * k)}`;
-  const size = own.length ? (beside
-    ? `<path d="M${n(dx)} ${n(Y(foot))}V${n(Y(high))}${tick(Y(foot))}${tick(Y(high))}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` + halo(dx + beside * 1.4 * k, (Y(foot) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, `text-anchor="${beside > 0 ? 'start' : 'end'}" font-weight="600"`)
-    : halo(X(mid), (Y(foot) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, 'text-anchor="middle" font-weight="600"')) + halo(X(peakAt), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 'text-anchor="middle"') : '';
   // The height of the project is written first: the names of the trees keep off it.
   const keep = (x: number, y: number, size: number, s: string, side: -1 | 0 | 1) => {
     const wide = s.length * 0.6 * size;
     const x0 = x - (side < 0 ? wide : side ? 0 : wide / 2);
     written.push([x0 - 0.4 * k, y - size, x0 + wide + 0.4 * k, y + 0.3 * k]);
   };
+  // On a short cut the figures of the project meet: each goes to the nearest free place (figure-places.ts).
+  const within: Rect = [X(range[0]), area.y, X(range[1]), Y(lowest) + k];
+  const solidly: Rect[] = [...outlines(neighbours).map((b): Rect => [X(b.from), Y(b.z1), X(b.to), deep]),
+    ...earth.slice(1).map(([t, z], i): Rect => [X(earth[i][0]), Math.min(Y(earth[i][1]), Y(z)), X(t), Math.max(Y(earth[i][1]), Y(z))])];
+  const figure = (f: Figure, more = '') => {
+    const at = placeFigure(f, k, within, taken, ruled, solidly);
+    taken.push(textRect(at.x, at.y, f.size, f.s, f.side));
+    keep(at.x, at.y, f.size, f.s, f.side);
+    const l = at.leader;
+    if (l) ruled.push(l);
+    return (l ? `<path d="M${n(l[0])} ${n(l[1])}L${n(l[2])} ${n(l[3])}" stroke="${INK}" stroke-width="${pen(0.13)}"/>` : '')
+      + halo(at.x, at.y, f.size, f.s, `text-anchor="${f.side < 0 ? 'end' : f.side ? 'start' : 'middle'}"${more}`);
+  };
+  const middle = (Y(foot) + Y(high)) / 2;
+  const size = !own.length ? '' : (beside ? `<path d="M${n(dx)} ${n(Y(foot))}V${n(Y(high))}${tick(Y(foot))}${tick(Y(high))}" stroke="${INK}" stroke-width="${pen(0.18)}"/>` : '')
+    + figure({ x: beside ? dx + beside * 1.4 * k : X(mid), y: middle + 0.8 * k, size: 2.3 * k, s: dim, side: beside, anchor: [beside ? dx : X(mid), middle] }, ' font-weight="600"')
+    + figure({ x: X(peakAt), y: Y(high) - 1.2 * k, size: 2 * k, s: `${fr(high)} NGF`, side: 0, anchor: [X(peakAt), Y(high)] });
   // One mark for each platform cut, on its floor line.
   const steps = [...new Map(own.filter((b) => several && b.foot).map((b) => [b.z0.toFixed(2), b])).values()].map((b) => {
     const x = X((b.from + b.to) / 2);
-    keep(x, Y(b.z0) - 0.8 * k, 1.9 * k, `${fr(b.z0)} (${signedLevel(b.z0 - floor)})`, 0);
-    return halo(x, Y(b.z0) - 0.8 * k, 1.9 * k, `${fr(b.z0)} (${signedLevel(b.z0 - floor)})`, 'text-anchor="middle"');
+    return figure({ x, y: Y(b.z0) - 0.8 * k, size: 1.9 * k, s: `${fr(b.z0)} (${signedLevel(b.z0 - floor)})`, side: 0, anchor: [x, Y(b.z0)] });
   }).join('');
-  if (own.length) {
-    keep(beside ? dx + beside * 1.4 * k : X(mid), (Y(foot) + Y(high)) / 2 + 0.8 * k, 2.3 * k, dim, beside);
-    keep(X(peakAt), Y(high) - 1.2 * k, 2 * k, `${fr(high)} NGF`, 0);
-  }
+  const names = letters.map((l) => figure({ x: l.x, y: l.y, size: 2.3 * k, s: l.s, side: 0, anchor: [l.x, l.on] }, ' font-weight="600"')).join('');
   /*
    * Streets: named under the ground, with a distance and what it is measured between. It is not « the width of the street »:
    * a garden may lie before the house opposite. None when another street, named or not, lies between the two.
@@ -849,9 +918,8 @@ export function sectionBody(o: SectionInput & { span?: [number, number] }, cut: 
     figures += text(rule - 1.8 * k, Y(z) + 0.7 * k, 1.9 * k, fr(z, 0), 'text-anchor="end"');
   }
   const side = X(range[0]) - area.x > 14 * k ? `<path d="${scale}" stroke="${INK}" stroke-width="${pen(0.18)}" fill="none"/>${figures}${text(rule - 1.8 * k, Y(highest) - 3 * k, 1.9 * k, 'm NGF', 'text-anchor="end"')}` : '';
-  const head = Math.max(area.y + 5 * k, Y(highest) - 6 * k);
   const ends = halo(X(range[0]) + 2 * k, head, 3.4 * k, 'A', 'font-weight="600"') + halo(X(range[1]) - 2 * k, head, 3.4 * k, 'A’', 'text-anchor="end" font-weight="600"');
-  return beyond + soil + moved + gone + cuts + ours + model + was + limits + levels + labels() + roofs + size + steps + streets + side + ends;
+  return beyond + soil + moved + gone + cuts + ours + model + was + names + limits + recul + levels + labels() + roofs + size + steps + streets + side + ends;
 }
 
 /** Trees a section shows: up to 25 m behind the line, and those before it whose crown it cuts. `a`: along it, `b`: behind it, m. */
@@ -956,7 +1024,15 @@ function sectionAround(o: DrawingInput, cut: Cut, ex: number, map: Area): Around
     ...(o.finished ? [[box('#cfc9bb', INK, 0.7), 'Terrain fini (TF)'], [`<path d="M0 1.9h7" stroke="${INK}" stroke-width="0.35" stroke-dasharray="2 1.2"/>`, 'Terrain naturel (TN)'], [box(DUG), 'Déblai (−)'], [box(BROUGHT), 'Remblai (+)']] as [string, string][] : [[box('#cfc9bb'), 'Terrain naturel'] as [string, string]]),
     ...(o.gone?.length ? [[`<rect width="7" height="3.8" fill="${GONE_FILL}" stroke="${GONE}" stroke-width="0.35" stroke-dasharray="1.6 1"/>`, 'Existant, supprimé dans ce dessin'] as [string, string]] : []),
   ];
+  const drawn = (o.recul?.asks ?? []).filter((a) => a.need);
+  const [firm, blank] = [drawn.some((a) => a.who !== TEST), [...new Set((o.recul?.asks ?? []).filter((a) => !a.need).map((a) => a.who.toLowerCase()))]];
+  if (drawn.length) rows.push([`<path d="M0 1.9h7" stroke="${ASKED}" stroke-width="0.4"${firm ? '' : ' stroke-dasharray="1.6 1"'}/>`, firm ? 'Recul retenu (PLU)' : 'Recul d’essai, inventé'],
+    drawn.some((a) => a.on) ? [`<path d="M0 1.9h7" stroke="${NEAR}" stroke-width="1.1"/>`, 'Mur visé, trop proche'] : [`<rect width="7" height="3.8" fill="${NEAR}" fill-opacity="0.18"/><path d="M0.5 3.8L4.3 0M3.2 3.8L7 0" stroke="${NEAR}" stroke-width="0.5"/>`, 'Partie trop proche']);
+  const quotes = [...new Set(drawn.flatMap((a) => a.title ?? []))];
   const notes = [
+    ...(drawn.length ? [firm ? 'Recul : distance mesurée d’équerre à la limite. Sur une coupe en biais, le trait paraît donc plus loin. Aide à la décision, pas un avis juridique ; cadastre précis à 1 à 3 m près.' : 'RECUL D’ESSAI : règle inventée, ce n’est pas le PLU de la parcelle.'] : []),
+    ...quotes.map((q) => `Règle retenue : ${q.replace(/\s+/g, ' ')}`),
+    ...(blank.length ? [`Recul non déterminé, non dessiné : ${blank.join(', ')}.`] : []),
     ...(ex > 1 ? [`HAUTEURS MULTIPLIÉES PAR ${ex} : l’échelle verticale est 1:${o.scale / ex}. Les pentes paraissent plus fortes qu’elles ne sont.`] : []),
     `A ${atThe(windOf([-u[0], -u[1]]))}, A’ ${atThe(windOf(u))}, regard ${towards(windOf(look))}. Altitudes en mètres NGF. ±0,00 du projet = ${fr(o.project.baseZ)} NGF.${platformsIn(o.project).length ? ' Hauteur cotée depuis la plateforme la plus basse des volumes coupés (à défaut, du projet).' : ''}`,
     ...(o.decor?.streets.length ? ['Sous une rue : la distance le long du trait entre ce qui la borde (façade ou limite de la parcelle), jardins et cours compris. Ce n’est pas la largeur légale de la rue.'] : []),

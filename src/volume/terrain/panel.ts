@@ -1,5 +1,6 @@
 /** « Terrain » of the workshop (a trial, src/volume/trials.ts): how the building meets the slope, at what level, and what it moves. */
 
+import { freeSpot, type Box } from '../free-spot';
 import { clear, el } from '../../ui/dom';
 import { byId, grounded, ringsOf, signedLevel, type Block } from '../blocks';
 import type { Pt } from '../frame';
@@ -556,7 +557,7 @@ export function createTerrain(o: TerrainHost) {
   const ring = el('div', { class: 'tr-pin', hidden: true, 'aria-hidden': 'true' });
   const marks = el('div', { 'aria-hidden': 'true' });
   o.view.append(marks, tip, ring);
-  let marked: { blocks: Block[]; z: number; list: { ring: Pt[]; z: number; tag: HTMLElement; w: number }[] } | null = null;
+  let marked: { blocks: Block[]; z: number; list: { ring: Pt[]; z: number; tag: HTMLElement; w: number; h: number }[] } | null = null;
   /** The altitude of each platform, under the nearest corner of its volume. */
   function tagLevels(): void {
     const { blocks, baseZ } = model.project;
@@ -569,24 +570,42 @@ export function createTerrain(o: TerrainHost) {
         const tag = old[i]?.tag ?? el('span', { class: 'tr-level mono' });
         const same = tag.textContent === text;
         if (!same) tag.textContent = text;
-        return { ring: ringsOf(b)[0], z: baseZ + b.from, tag, w: same ? old[i]?.w ?? 0 : 0 };
+        return { ring: ringsOf(b)[0], z: baseZ + b.from, tag, w: same ? old[i]?.w ?? 0 : 0, h: old[i]?.h ?? 0 };
       });
       marked = { blocks, z: baseZ, list };
       marks.replaceChildren(...list.map((x) => x.tag));
     }
-    const taken: { x: number; y: number; w: number }[] = [];
+    // The help message, read once before anything is written: no level may lie under it.
+    const view = o.view.getBoundingClientRect();
+    const rects = (of: string) => [...o.view.querySelectorAll<HTMLElement>(of)].flatMap((e): Box[] => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.height ? [{ x: r.left - view.left, y: r.top - view.top, w: r.width, h: r.height }] : [];
+    });
+    const hint = rects('.vw-tools > .vw-hint')[0];
+    const taken: Box[] = [];
+    const covered: Box[] = [];
+    const tags: HTMLElement[] = [];
+    const show = (tag: HTMLElement, at: Box) => { taken.push(at); tag.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`; };
     for (const x of marked.list) {
       const at = x.ring.reduce<{ x: number; y: number } | null>((low, p) => { const q = o.seen({ p, z: x.z }); return q && (!low || q.y > low.y) ? q : low; }, null);
       x.tag.hidden = !at;
       if (!at) continue;
       x.w ||= x.tag.offsetWidth;
-      const put = { x: at.x - x.w / 2, y: at.y + 6, w: x.w };
+      x.h ||= x.tag.offsetHeight;
+      const put = { x: at.x - x.w / 2, y: at.y + 6, w: x.w, h: x.h };
+      // Under the message: placed after the others, in the nearest clear place.
+      if (hint && put.x < hint.x + hint.w && hint.x < put.x + put.w && put.y < hint.y + hint.h && hint.y < put.y + put.h) {
+        covered.push(put);
+        tags.push(x.tag);
+        continue;
+      }
       // Two in the same place are read by nobody.
       x.tag.hidden = taken.some((t) => put.x < t.x + t.w + 4 && t.x < put.x + put.w + 4 && Math.abs(t.y - put.y) < 24);
-      if (x.tag.hidden) continue;
-      taken.push(put);
-      x.tag.style.transform = `translate(${put.x}px, ${put.y}px)`;
+      if (!x.tag.hidden) show(x.tag, put);
     }
+    if (!covered.length) return;
+    const held = rects('.vw-tools > *, .vc-handles button, .vw-credit');
+    covered.forEach((put, i) => show(tags[i], { ...put, ...freeSpot(put.x, put.y, put.w, put.h, view.width, view.height, [...held, ...taken], 4) }));
   }
   /** The ring on the place of the line that was touched last. */
   function place(): void {

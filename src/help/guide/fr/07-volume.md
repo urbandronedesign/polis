@@ -145,6 +145,8 @@ Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire
 
 **« Recul du PLU » : vos règles retenues.** Dans le même essai, ouvrez « Recul du PLU ». Choisissez « Limites sur voie » ou « Limites séparatives », puis cliquez sur le plan les limites concernées. Polis dessine en trait plein la distance que vous avez retenue dans « Règles », avec l’article et la citation. Les tirets restent réservés au cas d’essai ; un seul des deux s’affiche à la fois.
 
+**Le recul dans « Coupe ».** La coupe sous les vues, et la feuille « Dessins à l’échelle », montrent la limite demandée, son article et ce qui manque « sur cette coupe » : ce chiffre peut être plus petit que celui de la maquette, qui vaut pour tout le bâtiment. Ce qui est trop proche est hachuré en rouge ; quand la règle dépend des baies, seul le mur visé est en rouge. La distance est mesurée d’équerre à la limite : sur une coupe en biais, le trait paraît plus loin. Dans la vue 3D, les étiquettes sont raccourcies, touchez-en une pour la lire en entier ; celles des limites enlevées par la coupe disparaissent.
+
 - Sans règle retenue, l’étiquette dit « Non déterminé » et rien n’est dessiné.
 - Polis dessine une distance fixe. Une règle comme « H/2 » n’est pas calculée : lisez la citation quand l’étiquette porte « à lire ».
 - Si la règle dépend des baies, « Baies des murs » apparaît. Choisissez « Baies de pièces principales », « Autres baies » ou « Sans baie », puis touchez les murs dans la vue 3D ; une seconde touche enlève. Seuls les murs visés par la règle sont comparés, sur toute leur longueur. Un mur proche et non marqué donne « À préciser ». Les baies restent avec le volume ; après un découpage, il faut les redire.

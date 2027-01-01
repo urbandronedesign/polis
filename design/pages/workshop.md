@@ -35,6 +35,12 @@ label says « Non déterminé » and nothing is drawn. « à lire » on a label:
 The labels may stand in the centre of the view, against rule 2 above: each belongs to its limit. They say « essai » or the article, never « conforme ». They stand clear of the ground levels (`.tr-level`), and hide while walls are marked.
 A rule that names windows only measures the walls marked with them (`bays.ts`): while marking, large, small or no windows are drawn on the
 walls, so the kind never rests on colour. Near and unmarked: « À préciser », never red.
+- **Section** (`recul-cut.ts`, drawn by `drawings.ts`): distances square to the limit, never along the cut. Solid line confirmed, dashed exercise; volume too near
+  hatched red, or only its wall when the rule is about windows. The figure says « sur cette coupe ». The sheet carries the quote, the article and the disclaimer.
+- **Labels** take the nearest place clear of levels, section handles and line, tools, credit and the limit shown (`freeSpot`). Section open: figure alone, full text when
+  pressed; none for a limit that is cut away. The limit that is pressed shows through the volumes.
+- **Figures of a section** (height, altitude, platform marks, TN/TF) keep their place when clear; else the nearest free one, off the
+  setback lines and red walls, with a thin leader when far (`figure-places.ts`). In the 3D view no ground level lies under the help message.
 
 ## Sun-hours legend (`.vw-legend`)
 A strip under both views, colours from least to most sun, each with its hours and share of the parcel. It wraps when the

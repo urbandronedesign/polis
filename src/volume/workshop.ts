@@ -41,6 +41,7 @@ import { fetchSurvey, type Survey } from './roofs';
 import { limit, opened, usageText } from '../realistic/quota';
 import { setWorkshopHandle, STEP_EVENT, type WorkStep } from './handle';
 import { createPlan } from './plan2d';
+import { testAsks } from './recul';
 import { createReculPlu } from './recul-panel';
 import { createScene } from './scene3d';
 import { describeRoof, measuredShare, roofsFor } from './roof-data';
@@ -496,13 +497,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   reliefBox.onchange = () => cut.drawStrip();
 
   // --- section ---------------------------------------------------------------
+  const reculNow = () => (trialOn('recul') ? { parcel, asks: reculPlu.asks() ?? testAsks(model.project, parcel) } : undefined);
   const cut = createCutPanel({
     key: `polis.volume-cut.${dossier.parcel.id}`, parcel, land, facades: filets.map((f) => f.line), street: streetPoint, scene, plan, relief: reliefBox,
     floor: () => model.project.baseZ,
     solids: () => solidsOf(seen, showExisting),
     streets: () => (decor?.streets ?? []).map((s) => s.line),
     loadStreets: async () => (await getDecor()).streets.map((s) => s.line),
-    picture: (line, box, mm, ex) => sectionBody({ label: '', parcel: parts, project: model.project, solids: solidsOf(seen, showExisting), decor: shown, trees: shown ? treesNow(shown) : [], ground: site?.ground ?? null, finished: standsHere(), sun: [0, 0, 1], hour: '', models: modelsNow(), gone: goneNow(), pick: species }, line, box, mm, 5, ex),
+    picture: (line, box, mm, ex) => sectionBody({ label: '', parcel: parts, project: model.project, solids: solidsOf(seen, showExisting), decor: shown, trees: shown ? treesNow(shown) : [], ground: site?.ground ?? null, finished: standsHere(), sun: [0, 0, 1], hour: '', models: modelsNow(), gone: goneNow(), pick: species, recul: reculNow() }, line, box, mm, 5, ex),
     closed: () => closed,
     toggled: (on) => {
       cutToggle.setAttribute('aria-pressed', String(on));
@@ -524,7 +526,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     const input = {
       format, scale: Number(scaleBox.value) as DrawingScale, label: dossier.parcel.id, parcel: parts, project: model.project, solids: solidsOf(seen, showExisting),
       decor: got, trees: treesNow(got), ground: site.ground, finished: standsHere(), sun: shadeBox.value === 'convention' ? CONVENTION : sunVector(sunPosition(parisTime(day, minutes), lon, lat)),
-      place: address, ...titleBlock, models: modelsNow(), gone: goneNow(), cut: cut.on() ? cut.line() : null, winter: bareSeason(day), mono: monoBox.checked, roots: rootsOn,
+      place: address, ...titleBlock, models: modelsNow(), gone: goneNow(), cut: cut.on() ? cut.line() : null, recul: reculNow(), winter: bareSeason(day), mono: monoBox.checked, roots: rootsOn,
       hour: shadeBox.value === 'convention' ? null : `${new Date(`${day}T12:00`).toLocaleDateString('fr-FR')} à ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}, heure légale`,
     };
     const svg = kindBox.value === 'plan' ? planMasse(input) : siteSection(input, cut.line(), Number(reliefBox.value));

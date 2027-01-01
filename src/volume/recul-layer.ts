@@ -7,13 +7,15 @@
 import * as THREE from 'three';
 import { el } from '../ui/dom';
 import { wallsOf, type Bay } from './bays';
-import { lowOf, type Block } from './blocks';
+import { lowOf, topOf, type Block } from './blocks';
+import { freeSpot, type Box } from './free-spot';
 import type { Pt } from './frame';
 import { emptyGroup, fromPositions } from './mesh3d';
 import type { Model } from './model';
 import { blockGeometry, wallGeometry } from './pitch-geo';
 import { CLOSE, fieldOf, gapsOf, parallel, TEST, wallGap, wordsOf, type Ask, type Field } from './recul';
 import type { Stage3D } from './scene3d';
+import { axes, type Cut } from './section';
 import { edge } from './shape';
 
 const READ = `uniform sampler2D rcField; uniform vec4 rcBox; uniform float rcOn; uniform float rcNeed; uniform float rcFirm; uniform float rcLow; uniform vec3 rcInk; uniform vec3 rcPale; varying vec3 rcAt;
@@ -37,7 +39,7 @@ const BAYS_GLSL = `vec2 c = vec2(fract(rcU.x / (rcKind > 0.5 ? 1.8 : 3.0)) * (rc
 bool glass = rcKind < 0.5 ? c.x > 0.5 && c.x < 2.5 && c.y > 0.5 && c.y < min(2.4, rcFloor - 0.3) : rcKind < 1.5 && c.x > 0.6 && c.x < 1.2 && c.y > 1.3 && c.y < min(2.0, rcFloor - 0.3);
 diffuseColor.rgb = glass ? rcGlass : rcKind > 1.5 ? mix(rcPale, rcGlass, 0.35 * rcLine((rcU.x + rcU.y) * 0.9, 0.05)) : rcPale;`;
 
-export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: THREE.Material, ink: { limit: THREE.Color; missing: THREE.Color; pale: THREE.Color; glass: THREE.Color }, asked: () => Ask[], marking: () => Bay | null = () => null) {
+export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: THREE.Material, ink: { limit: THREE.Color; missing: THREE.Color; pale: THREE.Color; glass: THREE.Color }, asked: () => Ask[], marking: () => Bay | null = () => null, cut: () => Cut | null = () => null) {
   const shared = { rcField: { value: null as THREE.Texture | null }, rcBox: { value: new THREE.Vector4(0, 0, 1, 1) }, rcOn: { value: 0 }, rcNeed: { value: 3 }, rcFirm: { value: 0 }, rcLow: { value: 0 }, rcPale: { value: ink.pale } };
   /** Keeps the light, the shadows and the cut of three's own material. */
   const patch = (m: THREE.Material, rcInk: THREE.Color, code: string, key: string, own: Record<string, THREE.IUniform> = {}, more = '') => {
@@ -74,11 +76,15 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
     patch(m, ink.missing, BAYS_GLSL, 'recul-baies', { rcKind: { value: i }, rcGlass: { value: ink.glass }, rcFloor: floor }, 'varying vec2 rcU; uniform float rcKind; uniform float rcFloor; uniform vec3 rcGlass;');
     return [k, m];
   })) as Record<Bay, THREE.MeshLambertMaterial>;
-  const veil = new THREE.MeshBasicMaterial({ color: ink.limit, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
-  const dash = new THREE.LineDashedMaterial({ color: ink.limit, dashSize: 0.8, gapSize: 0.45 });
-  const solid = new THREE.LineBasicMaterial({ color: ink.limit });
+  const veil = new THREE.MeshBasicMaterial({ color: ink.limit, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false, depthTest: false });
+  // Seen through the volumes: on a narrow parcel the limit stands inside them.
+  const dash = new THREE.LineDashedMaterial({ color: ink.limit, dashSize: 0.8, gapSize: 0.45, depthTest: false });
+  const solid = new THREE.LineBasicMaterial({ color: ink.limit, depthTest: false });
   const group = new THREE.Group();
-  stage.scene.add(group);
+  /** Where the limit that is held meets the section. */
+  const met = new THREE.Group();
+  stage.scene.add(group, met);
+  let held3: { rows: [Pt, Pt, number][]; firm: boolean } | null = null;
   const over = el('div', { class: 'rc', hidden: true });
   stage.host.append(over);
 
@@ -122,10 +128,46 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
     }
     if (!faces.length) return;
     const sheet = new THREE.Mesh(fromPositions(faces), veil);
+    sheet.renderOrder = 3;
     const v = (p: Pt, z: number) => new THREE.Vector3(p[0], z, -p[1]);
     const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...rows.map((r) => v(r[0], r[2])), ...rows.reverse().map((r) => v(r[1], r[2]))]), firm ? solid : dash);
     rim.computeLineDistances();
+    rim.renderOrder = 4;
     group.add(sheet, rim);
+    held3 = { rows, firm };
+    cross();
+  }
+  /** Before the line of the cut, below zero; behind it, above. */
+  const behind = (c: Cut): ((p: Pt) => number) => { const { look } = axes(c); return (p: Pt) => (p[0] - c.a[0]) * look[0] + (p[1] - c.a[1]) * look[1]; };
+  function cross(): void {
+    emptyGroup(met);
+    const c = cut();
+    if (!c || !held3) return;
+    const side = behind(c);
+    const points = held3.rows.flatMap(([a, b, z]) => {
+      const [p, q] = [side(a), side(b)];
+      if (p > 0 === q > 0) return [];
+      const k = p / (p - q);
+      return [new THREE.Vector3(a[0] + k * (b[0] - a[0]), z, -(a[1] + k * (b[1] - a[1])))];
+    });
+    if (points.length < 2) return;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), held3.firm ? solid : dash);
+    line.computeLineDistances();
+    line.renderOrder = 4;
+    met.add(line);
+  }
+  /** What the section leaves of a limit; null when it is taken away. */
+  function left(i: number): [Pt, Pt] | null {
+    const { a, b } = edge(parcel, i);
+    const c = cut();
+    if (!c) return [a, b];
+    const side = behind(c);
+    const [p, q] = [side(a), side(b)];
+    if (p <= 0 && q <= 0) return null;
+    if (p > 0 && q > 0) return [a, b];
+    const k = p / (p - q);
+    const m: Pt = [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])];
+    return p > 0 ? [a, m] : [m, b];
   }
 
   /** Windows on the walls that were marked, in metres along and up each wall. */
@@ -150,6 +192,8 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
   function update(blocks: Block[], quiet: boolean, but: number | undefined): void {
     last = [blocks, quiet, but];
     emptyGroup(group);
+    emptyGroup(met);
+    held3 = null;
     const p = model.project;
     const asks = quiet ? [] : asked();
     const say = quiet ? null : marking();
@@ -192,7 +236,7 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
     }
     const held = set.find((a) => a.side === chosen);
     if (!held) chosen = null;
-    else lean(held.side, held.need!, firm, base, high);
+    else lean(held.side, held.need!, firm, base, Math.max(high, ...blocks.map((b) => topOf(b) - lowOf(blocks))));
     for (const [i, t] of tags) if (!sides.includes(i)) { t.remove(); tags.delete(i); }
     for (const a of asks) {
       const i = a.side;
@@ -221,22 +265,43 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
   function place(): void {
     if (hidden || gone) return;
     const [W, H] = [stage.host.clientWidth, stage.host.clientHeight];
-    const put: { x: number; y: number; w: number; h: number }[] = [];
-    // The levels of the ground (terrain/panel.ts) stay readable: these labels stand clear of them.
+    // Little height is left when the section is open: the figure alone, the rest in the label that is touched.
+    over.classList.toggle('tight', !!cut());
     const host = stage.host.getBoundingClientRect();
-    for (const t of stage.host.querySelectorAll<HTMLElement>('.tr-level:not([hidden])')) { const r = t.getBoundingClientRect(); if (r.width) put.push({ x: r.left - host.left, y: r.top - host.top, w: r.width, h: r.height }); }
+    /** What must stay readable or free to be touched: levels of the ground, handles of the section, tools and their hint, credit. */
+    const put: Box[] = [...stage.host.querySelectorAll<HTMLElement>('.tr-level, .vc-handles button, .vw-tools > *, .vw-credit')].flatMap((t) => {
+      const r = t.getBoundingClientRect();
+      return r.width && r.height ? [{ x: r.left - host.left, y: r.top - host.top, w: r.width, h: r.height }] : [];
+    });
+    // Nor over the limit that is shown, or the line of the section.
+    const c = cut();
+    const dot = (p: Pt, z: number) => {
+      if (c && behind(c)(p) < -0.01) return;
+      const v = new THREE.Vector3(p[0], z, -p[1]).project(stage.camera);
+      if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) put.push({ x: ((v.x + 1) / 2) * W - 2, y: ((1 - v.y) / 2) * H - 2, w: 4, h: 4 });
+    };
+    if (held3) {
+      const rows = held3.rows;
+      for (const [a, b, z] of [rows[0], rows[rows.length - 1]]) for (let k = 0; k <= 12; k++) dot([a[0] + ((b[0] - a[0]) * k) / 12, a[1] + ((b[1] - a[1]) * k) / 12], z);
+      rows.slice(1).forEach(([a, b, z], i) => { for (let k = 0, [p, q, y] = rows[i], n = Math.max(1, Math.ceil((z - y) / 2)); k < n; k++) for (const [s, t] of [[p, a], [q, b]]) dot([s[0] + ((t[0] - s[0]) * k) / n, s[1] + ((t[1] - s[1]) * k) / n], y + ((z - y) * k) / n); });
+    }
+    if (c) {
+      const { at, length } = axes(c);
+      for (let k = 0; k <= 40; k++) {
+        const q = at((length * k) / 40);
+        dot(q, model.project.baseZ - stage.datum());
+      }
+    }
     for (const [i, t] of tags) {
-      const { a, b, out } = edge(parcel, i);
-      const v = new THREE.Vector3((a[0] + b[0]) / 2 + out[0] * 5, model.project.baseZ - stage.datum(), -(a[1] + b[1]) / 2 - out[1] * 5).project(stage.camera);
-      t.style.visibility = Math.abs(v.z) < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 ? '' : 'hidden';
-      if (t.style.visibility) continue;
+      const s = left(i);
+      const { out } = edge(parcel, i);
+      const v = s && new THREE.Vector3((s[0][0] + s[1][0]) / 2 + out[0] * 5, model.project.baseZ - stage.datum(), -(s[0][1] + s[1][1]) / 2 - out[1] * 5).project(stage.camera);
+      t.style.visibility = v && Math.abs(v.z) < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 ? '' : 'hidden';
+      if (!v || t.style.visibility) continue;
       const [w, h] = [t.offsetWidth, t.offsetHeight];
-      const x = Math.max(8, Math.min(W - w - 8, ((v.x + 1) / 2) * W - w / 2));
-      // Above the hint and the credit of the map.
-      let y = Math.max(8, Math.min(H - h - 84, ((1 - v.y) / 2) * H - h / 2));
-      for (const q of [...put].sort((p, r) => p.y - r.y)) if (x < q.x + q.w + 4 && q.x < x + w + 4 && y < q.y + q.h + 8 && q.y < y + h + 8) y = q.y + q.h + 8;
-      put.push({ x, y, w, h });
-      t.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      const at = freeSpot(((v.x + 1) / 2) * W - w / 2, ((1 - v.y) / 2) * H - h / 2, w, h, W, H, put);
+      put.push({ ...at, w, h });
+      t.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
     }
   }
   let gone = false;
@@ -245,6 +310,8 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
 
   return {
     update,
+    /** The section moved. */
+    cross,
     /** The wall of this volume a ray meets first; null: a roof, or none. */
     wallAt(ray: THREE.Raycaster, id: number): number | null {
       const b = model.project.blocks.find((x) => x.id === id);
@@ -264,7 +331,8 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
       gone = true;
       stop();
       emptyGroup(group);
-      stage.scene.remove(group);
+      emptyGroup(met);
+      stage.scene.remove(group, met);
       over.remove();
       for (const f of fields.values()) f.t.dispose();
       for (const m of [paint, veil, dash, solid, ...near.values(), ...Object.values(shown)]) m.dispose();

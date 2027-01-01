@@ -440,6 +440,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
       settleGround();
       caps.add(capMeshes(line, solids, model.project, last.site?.ground ?? null, z0, finishedNow()));
     }
+    recul.cross();
     if (was !== !!cut) drawDecor();
     else drawTrees();
     render(true);
@@ -734,7 +735,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
   };
 
-  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface'), glass: colour('--ink') }, () => (trialOn('recul') ? limits() ?? testAsks(model.project, parcel) : []), () => (trialOn('recul') ? bays() : null));
+  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface'), glass: colour('--ink') }, () => (trialOn('recul') ? limits() ?? testAsks(model.project, parcel) : []), () => (trialOn('recul') ? bays() : null), () => cut?.line ?? null);
 
   const tools = createTools({
     canvas, model, parcel, land, hooks, show,

@@ -602,6 +602,8 @@ select.inp {
 .rc { position: absolute; inset: 0; z-index: 1; overflow: clip; pointer-events: none; }
 .rc[hidden] { display: none; }
 .rc-tag { position: absolute; top: 0; left: 0; display: grid; gap: 1px; min-height: 36px; padding: var(--sp-4) var(--sp-10); font: inherit; font-size: var(--text-s); line-height: 1.35; text-align: left; white-space: nowrap; color: var(--muted); background: var(--surface); border: 1px dashed var(--faint); border-radius: var(--r-chip); pointer-events: auto; cursor: pointer; }
+.rc.tight .rc-tag { align-content: center; }
+.rc.tight .rc-tag:not([aria-pressed='true']) span { display: none; }
 .rc-tag strong { font-size: var(--text-l); font-weight: 600; color: var(--ink); }
 .rc-tag.bad { border-color: var(--nogo); }
 .rc-tag.bad strong { color: var(--nogo); }

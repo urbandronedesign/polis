@@ -67,7 +67,7 @@ function nearest(p: Pt, parcel: Pt[]): { side: number; d: number } {
   return best;
 }
 /** From a point to one limit; below zero when it went out by that one. */
-function signed(p: Pt, parcel: Pt[], side: number): number {
+export function signed(p: Pt, parcel: Pt[], side: number): number {
   if (!inside(p, parcel)) {
     const n = nearest(p, parcel);
     if (n.side === side && n.d > CLOSE) return -n.d;
