@@ -1,5 +1,6 @@
 /** « Recul dessiné » (a trial): how far the volumes stand from the chosen limits. What is asked comes from outside: the invented test case of shape.ts, or the rules the person confirmed (limits.ts). */
 
+import { wallsOf, type Bay, type Wall } from './bays';
 import { lowOf, ringsOf, topOf, type Block } from './blocks';
 import type { Pt } from './frame';
 import type { Project } from './model';
@@ -15,6 +16,8 @@ export interface Ask {
   who: string;
   /** The rule in full, with its quote. */
   title?: string;
+  /** It only speaks of walls with such windows, or without: the others are not measured. Absent: of the whole building. */
+  on?: Bay[];
 }
 /** The exercise: dashed lines everywhere. */
 export const TEST = 'essai';
@@ -33,6 +36,10 @@ export interface Gap {
   has: number;
   /** What is missing; negative when there is room left. */
   lack: number;
+  /** The rule speaks of some walls only, and none of them looks at this limit. */
+  none?: true;
+  /** Walls nearer than what is asked, of which nobody said whether they have windows. */
+  unsaid?: number;
 }
 
 /** Less than this (m) is not missing: the drawing is kept to the millimetre. */
@@ -78,13 +85,30 @@ function pointsOf(b: Block): [number, number, number][] {
   }));
 }
 
+/** A wall looks at a limit unless it is nearly square to it, or turns its back. */
+const FACES = 0.17;
+/** How far a wall stands from a limit it looks at; null when it does not look at it. */
+export function wallGap(w: Wall, parcel: Pt[], side: number): number | null {
+  const { a, b, out } = edge(parcel, side);
+  if (w.out[0] * out[0] + w.out[1] * out[1] < FACES) return null;
+  return Math.min(...w.rings.flatMap((r) => r.map((p, i) => { const q = r[(i + 1) % r.length]; return Math.min(signed([p[0], p[1]], parcel, side), between([p[0], p[1]], [q[0], q[1]], a, b)); })));
+}
+
 /** For each limit where something is asked, the place that misses most, or the tightest one. A sloped roof is not counted above its eaves, as in `testLevels`. */
 export function gapsOf(blocks: Block[], parcel: Pt[], asks: Ask[]): Gap[] {
   if (!blocks.length) return [];
   const low = lowOf(blocks);
   const free = new Map(blocks.filter((b) => shapeOf(b)).map((b) => [b, pointsOf(b)]));
-  return asks.flatMap(({ side, need: asked, who }) => {
+  return asks.flatMap(({ side, need: asked, who, on }) => {
     if (!asked || side >= parcel.length) return [];
+    if (on) {
+      const need = asked(0);
+      const seen = blocks.flatMap(wallsOf).flatMap((w) => { const has = wallGap(w, parcel, side); return has === null ? [] : [{ w, has }]; });
+      const mine = seen.filter((s) => s.w.kind && on.includes(s.w.kind));
+      const has = Math.min(...mine.map((s) => s.has));
+      const unsaid = seen.filter((s) => !s.w.kind && need - s.has > CLOSE).length;
+      return [{ who, side, high: 0, need, has: mine.length ? has : 0, lack: mine.length ? need - has : -Infinity, ...(mine.length ? {} : { none: true as const }), ...(unsaid ? { unsaid } : {}) }];
+    }
     const { a, b: c } = edge(parcel, side);
     let worst: Gap = { who, side, high: 0, need: 0, has: 0, lack: -Infinity };
     const see = (high: number, has: number) => {
@@ -157,8 +181,11 @@ const m = (v: number) => `${v.toFixed(2).replace('.', ',')} m`;
 /** What is said of one limit, in the view and in the panel. A fact, never « conforme ». */
 export function wordsOf(g: Gap): { short: string; long: string; bad: boolean } {
   const bad = g.lack > CLOSE;
+  const rest = g.unsaid ? `${g.unsaid} mur${g.unsaid > 1 ? 's' : ''} à préciser` : '';
+  if (!bad && rest) return { short: 'À préciser', long: `${g.who} : ${rest} à moins de ${m(g.need)}`, bad };
+  if (g.none) return { short: 'Aucun mur visé', long: `${g.who} : aucun mur marqué ne regarde cette limite`, bad };
   // The height counts for the exercise only: what was confirmed is one distance.
-  const long = `${g.who} : ${m(Math.max(0, g.has))} sur ${m(g.need)}${g.who === TEST ? `, à ${m(g.high)} de haut` : ''}`;
-  if (g.has < -CLOSE) return { short: 'Franchit la limite', long: `${g.who} : ${m(-g.has)} au-delà, ${m(g.need)} demandés`, bad };
+  const long = `${g.who} : ${m(Math.max(0, g.has))} sur ${m(g.need)}${g.who === TEST ? `, à ${m(g.high)} de haut` : ''}${rest && ` · ${rest}`}`;
+  if (g.has < -CLOSE) return { short: 'Franchit la limite', long: `${g.who} : ${m(-g.has)} au-delà, ${m(g.need)} demandés${rest && ` · ${rest}`}`, bad };
   return { short: bad ? `Manque ${m(g.lack)}` : `Reste ${m(Math.max(0, -g.lack))}`, long, bad };
 }

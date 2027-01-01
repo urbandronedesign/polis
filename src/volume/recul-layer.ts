@@ -6,12 +6,13 @@
 
 import * as THREE from 'three';
 import { el } from '../ui/dom';
+import { wallsOf, type Bay } from './bays';
 import { lowOf, type Block } from './blocks';
 import type { Pt } from './frame';
 import { emptyGroup, fromPositions } from './mesh3d';
 import type { Model } from './model';
-import { blockGeometry } from './pitch-geo';
-import { fieldOf, gapsOf, parallel, TEST, wordsOf, type Ask, type Field } from './recul';
+import { blockGeometry, wallGeometry } from './pitch-geo';
+import { CLOSE, fieldOf, gapsOf, parallel, TEST, wallGap, wordsOf, type Ask, type Field } from './recul';
 import type { Stage3D } from './scene3d';
 import { edge } from './shape';
 
@@ -26,21 +27,53 @@ const GROUND = `if (rcOn > 0.5) {
 const BUILT = `if (rcDist().x >= (rcFirm > 0.5 ? 0.0 : max(3.0, (rcAt.y - rcLow) * 0.5)) - 0.01) discard;
 diffuseColor.rgb = mix(rcInk, rcPale, 0.6 * rcLine((rcAt.x + rcAt.y + rcAt.z) * 0.8, 0.13));`;
 
-export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: THREE.Material, ink: { limit: THREE.Color; missing: THREE.Color; pale: THREE.Color }, asked: () => Ask[]) {
+/** One wall before one limit, for a rule that only speaks of some walls. */
+const WALL = `vec2 p = vec2(rcAt.x, -rcAt.z); vec2 d = rcB - rcA; float t = clamp(dot(p - rcA, d) / dot(d, d), 0.0, 1.0);
+float off = distance(p, rcA + t * d); if (dot(p - rcA, rcOut) > 0.0 && t > 0.0 && t < 1.0) off = -off;
+if (off >= rcFar - 0.01) discard;
+diffuseColor.rgb = mix(rcInk, rcPale, 0.6 * rcLine((rcAt.x + rcAt.y + rcAt.z) * 0.8, 0.13));`;
+/** While walls are being marked: windows drawn on them, so the kind shows without its colour. 0 large, 1 small, 2 none. */
+const BAYS_GLSL = `vec2 c = vec2(fract(rcU.x / (rcKind > 0.5 ? 1.8 : 3.0)) * (rcKind > 0.5 ? 1.8 : 3.0), fract(rcU.y / rcFloor) * rcFloor);
+bool glass = rcKind < 0.5 ? c.x > 0.5 && c.x < 2.5 && c.y > 0.5 && c.y < min(2.4, rcFloor - 0.3) : rcKind < 1.5 && c.x > 0.6 && c.x < 1.2 && c.y > 1.3 && c.y < min(2.0, rcFloor - 0.3);
+diffuseColor.rgb = glass ? rcGlass : rcKind > 1.5 ? mix(rcPale, rcGlass, 0.35 * rcLine((rcU.x + rcU.y) * 0.9, 0.05)) : rcPale;`;
+
+export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: THREE.Material, ink: { limit: THREE.Color; missing: THREE.Color; pale: THREE.Color; glass: THREE.Color }, asked: () => Ask[], marking: () => Bay | null = () => null) {
   const shared = { rcField: { value: null as THREE.Texture | null }, rcBox: { value: new THREE.Vector4(0, 0, 1, 1) }, rcOn: { value: 0 }, rcNeed: { value: 3 }, rcFirm: { value: 0 }, rcLow: { value: 0 }, rcPale: { value: ink.pale } };
   /** Keeps the light, the shadows and the cut of three's own material. */
-  const patch = (m: THREE.Material, rcInk: THREE.Color, code: string, key: string) => {
+  const patch = (m: THREE.Material, rcInk: THREE.Color, code: string, key: string, own: Record<string, THREE.IUniform> = {}, more = '') => {
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, shared, { rcInk: { value: rcInk } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 rcAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nrcAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${READ}`).replace('#include <color_fragment>', `#include <color_fragment>\n${code}`);
+      Object.assign(s.uniforms, shared, { rcInk: { value: rcInk } }, own);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 rcAt;${more.includes('rcU') ? 'attribute vec2 rcUv; varying vec2 rcU;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nrcAt = (modelMatrix * vec4(transformed, 1.0)).xyz;${more.includes('rcU') ? 'rcU = rcUv;' : ''}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${READ}${more}`).replace('#include <color_fragment>', `#include <color_fragment>\n${code}`);
     };
     m.customProgramCacheKey = () => key;
     m.needsUpdate = true;
   };
   patch(ground, ink.limit, GROUND, 'recul-sol');
   const paint = new THREE.MeshLambertMaterial();
-  patch(paint, ink.missing, BUILT, 'recul-manque');
+  /** Of the rules that speak of the whole building. */
+  const wide = { value: null as THREE.Texture | null };
+  patch(paint, ink.missing, BUILT, 'recul-manque', { rcField: wide });
+  const near = new Map<number, THREE.MeshLambertMaterial>();
+  const nearOf = (side: number, far: number): THREE.Material => {
+    let m = near.get(side);
+    if (!m) {
+      const { a, b, out } = edge(parcel, side);
+      const rcFar = { value: far };
+      m = new THREE.MeshLambertMaterial();
+      patch(m, ink.missing, WALL, 'recul-mur', { rcA: { value: new THREE.Vector2(...a) }, rcB: { value: new THREE.Vector2(...b) }, rcOut: { value: new THREE.Vector2(...out) }, rcFar }, 'uniform vec2 rcA; uniform vec2 rcB; uniform vec2 rcOut; uniform float rcFar;');
+      m.userData.far = rcFar;
+      near.set(side, m);
+    }
+    (m.userData.far as { value: number }).value = far;
+    return m;
+  };
+  const floor = { value: 3 };
+  const shown = Object.fromEntries((['main', 'other', 'blind'] as const).map((k, i) => {
+    const m = new THREE.MeshLambertMaterial();
+    patch(m, ink.missing, BAYS_GLSL, 'recul-baies', { rcKind: { value: i }, rcGlass: { value: ink.glass }, rcFloor: floor }, 'varying vec2 rcU; uniform float rcKind; uniform float rcFloor; uniform vec3 rcGlass;');
+    return [k, m];
+  })) as Record<Bay, THREE.MeshLambertMaterial>;
   const veil = new THREE.MeshBasicMaterial({ color: ink.limit, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
   const dash = new THREE.LineDashedMaterial({ color: ink.limit, dashSize: 0.8, gapSize: 0.45 });
   const solid = new THREE.LineBasicMaterial({ color: ink.limit });
@@ -49,24 +82,26 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
   const over = el('div', { class: 'rc', hidden: true });
   stage.host.append(over);
 
-  let field: { of: string; f: Field } | null = null;
+  const fields = new Map<string, { f: Field; t: THREE.Texture }>();
   let chosen: number | null = null;
   let hidden = true;
   let last: [Block[], boolean, number | undefined] = [[], true, undefined];
   const tags = new Map<number, HTMLButtonElement>();
 
   /** `less`: for each limit, what is taken off the distance: all of it for a fixed rule, nothing for one that grows with the height. */
-  function measure(less: Map<number, number>): void {
-    const of = `${[...less]} ${parcel}`;
-    if (field?.of === of) return;
+  function measure(less: Map<number, number>): THREE.Texture {
+    const of = `${[...less]}`;
+    const old = fields.get(of);
+    if (old) return old.t;
     const f = fieldOf(parcel, less);
-    field = { of, f };
-    shared.rcField.value?.dispose();
     const t = new THREE.DataTexture(Uint16Array.from(f.data, (v) => THREE.DataUtils.toHalfFloat(v)), f.n, f.n, THREE.RGFormat, THREE.HalfFloatType);
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
-    shared.rcField.value = t;
+    // The ground's and the building's: two are in use at most.
+    if (fields.size > 3) { const [k, v] = [...fields][0]; v.t.dispose(); fields.delete(k); }
+    fields.set(of, { f, t });
     shared.rcBox.value.set(f.x0, f.y0, f.w, f.h);
+    return t;
   }
 
   /** From the ground to a little above the volumes. The exercise: upright to 6 m, then leaning in. */
@@ -93,28 +128,61 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
     group.add(sheet, rim);
   }
 
+  /** Windows on the walls that were marked, in metres along and up each wall. */
+  function drawBays(blocks: Block[], but: number | undefined): void {
+    const y = model.project.baseZ - stage.datum();
+    floor.value = blocks[0]?.floorH ?? 3;
+    for (const b of blocks) if (b.id !== but) for (const w of wallsOf(b)) {
+      if (!w.kind) continue;
+      const g = wallGeometry(b, y, w.face);
+      const at = g.attributes.position;
+      const along = w.rings[0].map((q) => -q[0] * w.out[1] + q[1] * w.out[0]);
+      const from = Math.min(...along);
+      g.setAttribute('rcUv', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [-at.getX(i) * w.out[1] - at.getZ(i) * w.out[0] - from, at.getY(i) - y - b.from]).flat(), 2));
+      const m = new THREE.Mesh(g, shown[w.kind]);
+      m.receiveShadow = true;
+      m.renderOrder = 0.5;
+      group.add(m);
+    }
+  }
+
   /** `quiet`: another drawing is beside, or a picture is being made. `but`: the volume whose shape is being edited, drawn elsewhere. */
   function update(blocks: Block[], quiet: boolean, but: number | undefined): void {
     last = [blocks, quiet, but];
     emptyGroup(group);
     const p = model.project;
     const asks = quiet ? [] : asked();
+    const say = quiet ? null : marking();
+    if (say) drawBays(blocks, but);
     const sides = asks.map((a) => a.side);
     hidden = !asks.length;
     const set = asks.filter((a) => a.need);
     const firm = asks.some((a) => a.who !== TEST);
     shared.rcOn.value = set.length ? 1 : 0;
     shared.rcFirm.value = firm ? 1 : 0;
-    over.hidden = hidden;
+    // The walls must be free to be touched: the panel says the same in the meantime.
+    over.hidden = hidden || !!say;
     if (hidden) return;
-    if (set.length) measure(new Map(set.map((a) => [a.side, firm ? a.need!(0) : 0])));
+    const less = (l: Ask[]) => new Map(l.map((a) => [a.side, firm ? a.need!(0) : 0]));
+    const whole = set.filter((a) => !a.on);
+    if (whole.length) wide.value = measure(less(whole));
+    if (set.length) shared.rcField.value = measure(less(set));
     const gaps = gapsOf(blocks, parcel, asks);
     const base = p.baseZ - stage.datum() + lowOf(blocks);
     shared.rcLow.value = base;
     // The exercise has the same width on every side: the one the highest point asks for.
     const high = Math.max(0, ...gaps.map((g) => g.high));
     shared.rcNeed.value = firm ? 0 : Math.max(3, ...gaps.map((g) => g.need));
-    if (gaps.some((g) => wordsOf(g).bad)) for (const b of blocks) {
+    // The windows are being said: nothing red over them.
+    if (!say) for (const a of set) if (a.on) for (const b of blocks) if (b.id !== but) for (const w of wallsOf(b)) {
+      const has = w.kind && a.on.includes(w.kind) ? wallGap(w, parcel, a.side) : null;
+      if (has === null || a.need!(0) - has <= CLOSE) continue;
+      const m = new THREE.Mesh(wallGeometry(b, p.baseZ - stage.datum(), w.face), nearOf(a.side, a.need!(0)));
+      m.receiveShadow = true;
+      m.renderOrder = 0.5;
+      group.add(m);
+    }
+    if (!say && whole.some((a) => gaps.some((g) => g.side === a.side && wordsOf(g).bad))) for (const b of blocks) {
       if (b.id === but) continue;
       // The same walls as on screen, so the same depth: painted over them, under the lines of the floors.
       const m = new THREE.Mesh(blockGeometry(b.roof ? { ...b, roof: undefined } : b, p.baseZ - stage.datum(), false), paint);
@@ -151,9 +219,12 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
   }
 
   function place(): void {
-    if (hidden) return;
+    if (hidden || gone) return;
     const [W, H] = [stage.host.clientWidth, stage.host.clientHeight];
     const put: { x: number; y: number; w: number; h: number }[] = [];
+    // The levels of the ground (terrain/panel.ts) stay readable: these labels stand clear of them.
+    const host = stage.host.getBoundingClientRect();
+    for (const t of stage.host.querySelectorAll<HTMLElement>('.tr-level:not([hidden])')) { const r = t.getBoundingClientRect(); if (r.width) put.push({ x: r.left - host.left, y: r.top - host.top, w: r.width, h: r.height }); }
     for (const [i, t] of tags) {
       const { a, b, out } = edge(parcel, i);
       const v = new THREE.Vector3((a[0] + b[0]) / 2 + out[0] * 5, model.project.baseZ - stage.datum(), -(a[1] + b[1]) / 2 - out[1] * 5).project(stage.camera);
@@ -163,22 +234,40 @@ export function createRecul(stage: Stage3D, model: Model, parcel: Pt[], ground: 
       const x = Math.max(8, Math.min(W - w - 8, ((v.x + 1) / 2) * W - w / 2));
       // Above the hint and the credit of the map.
       let y = Math.max(8, Math.min(H - h - 84, ((1 - v.y) / 2) * H - h / 2));
-      for (const q of [...put].sort((p, r) => p.y - r.y)) if (Math.abs(q.x - x) < Math.max(q.w, w) && y < q.y + q.h + 8 && q.y < y + h + 8) y = q.y + q.h + 8;
+      for (const q of [...put].sort((p, r) => p.y - r.y)) if (x < q.x + q.w + 4 && q.x < x + w + 4 && y < q.y + q.h + 8 && q.y < y + h + 8) y = q.y + q.h + 8;
       put.push({ x, y, w, h });
       t.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
   }
-  const stop = stage.onDraw(place);
+  let gone = false;
+  // Once every other label of this image is in its place.
+  const stop = stage.onDraw(() => queueMicrotask(place));
 
   return {
     update,
+    /** The wall of this volume a ray meets first; null: a roof, or none. */
+    wallAt(ray: THREE.Raycaster, id: number): number | null {
+      const b = model.project.blocks.find((x) => x.id === id);
+      if (!b) return null;
+      const m = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial());
+      let best: { face: number; d: number } | null = null;
+      for (const w of wallsOf(b)) {
+        m.geometry = wallGeometry(b, model.project.baseZ - stage.datum(), w.face);
+        const d = ray.intersectObject(m, false)[0]?.distance;
+        m.geometry.dispose();
+        if (d !== undefined && (!best || d < best.d)) best = { face: w.face, d };
+      }
+      m.material.dispose();
+      return best && best.face;
+    },
     dispose(): void {
+      gone = true;
       stop();
       emptyGroup(group);
       stage.scene.remove(group);
       over.remove();
-      shared.rcField.value?.dispose();
-      for (const m of [paint, veil, dash, solid]) m.dispose();
+      for (const f of fields.values()) f.t.dispose();
+      for (const m of [paint, veil, dash, solid, ...near.values(), ...Object.values(shown)]) m.dispose();
     },
   };
 }

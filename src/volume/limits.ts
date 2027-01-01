@@ -5,6 +5,7 @@
 
 import type { FactRule } from '../document/facts';
 import { onlyWhere, type PluRule, type RuleKey } from '../plu/rules';
+import type { Bay } from './bays';
 import type { Ask } from './recul';
 
 export type Kind = 'voie' | 'voisin';
@@ -47,6 +48,21 @@ const HEIGHT = /hauteur|moiti[ée]|\b[HL]\s*(?:\/|=|≥|>|\*|x\b)|prospect/i;
 /** The passage also lets one build on the limit itself: a wall standing there is then not « too close ». */
 const ON_LIMIT = /(?:\b(?:en|sur|jusqu['’]?\s?aux?|jusqu['’]?\s?[àa]\s+la|joignant)\s+(?:la\s+|les\s+|une\s+|l['’]une\s+des\s+)?limites?\b)|(?<!rapport\s)(?<!distance\s)[àa]\s+l['’]alignement|mitoyen/i;
 
+/**
+ * The walls a rule speaks of, when its own condition says it by their windows; null when it does not, or not clearly: the whole building
+ * is then measured, as before, and the condition is shown.
+ */
+export function baysAsked(rule: PluRule): Bay[] | null {
+  const said = onlyWhere(rule).replace(/[’]/g, "'").replace(/\s+/g, ' ');
+  if (!/\b(?:baies?|ouvertures?|fen[êe]tres?)\b/i.test(said) || /sauf|except|hormis|à l'exclusion/i.test(said)) return null;
+  const blind = /(?:sans|ne (?:comport|présent|poss[éè]d)\S*\s+(?:pas|aucune)(?:\s+d[e'])?)\s*(?:baies?|ouvertures?|fen[êe]tres?)|\baveugles?\b/i.test(said);
+  const none = /dont aucune/i.test(said);
+  const main = /pi[èe]ces? principales?/i.test(said);
+  if (blind) return none || main ? null : ['blind'];
+  if (!/(?:comport|présent|poss[éè]d|perc)\S*\s/i.test(said)) return null;
+  return main ? (none ? ['other'] : ['main']) : none ? null : ['main', 'other'];
+}
+
 /** What must be read beside the figure, in words. Empty does not mean « everywhere »: the quote is always shown. */
 export function cautions(k: KeptRule, plan: string | null): string[] {
   const where = onlyWhere(k.rule);
@@ -70,6 +86,7 @@ export function asksOf(l: Limits, kept: (key: RuleKey) => KeptRule | undefined, 
     const v = k?.rule.value;
     const firm = k && typeof v === 'number' && Number.isFinite(v) && v >= 0;
     const mine = firm ? [`${KINDS[kind].one}, art. ${short(k.fact.article)}`, k.rule.typed && 'saisie', k.rule.atTable && 'à la table', cautions(k, plan(KINDS[kind].key)).length && 'à lire'].filter(Boolean).join(' · ') : KINDS[kind].one;
-    return l[kind].map((side): Ask => ({ side, need: firm ? () => v : null, who: mine, ...(firm ? { title: `${k.fact.value}, art. ${k.fact.article} : « ${k.fact.quote} »` } : {}) }));
+    const on = firm ? baysAsked(k.rule) : null;
+    return l[kind].map((side): Ask => ({ side, need: firm ? () => v : null, who: mine, ...(on ? { on } : {}), ...(firm ? { title: `${k.fact.value}, art. ${k.fact.article} : « ${k.fact.quote} »` } : {}) }));
   });
 }

@@ -3,6 +3,7 @@
  * read it; every edit goes through it, so one undo reverses both views.
  */
 
+import { readBays } from './bays';
 import type { Pt } from './frame';
 import { MAX_LEVELS, byId, carriedBy, coverOf, floorsOf, lowOf, refusal, ringsOf, settle, slabsOf, summitOf, topOf, type Block } from './blocks';
 import { withGroups } from './edits';
@@ -97,7 +98,9 @@ export function upgrade(saved: Project | (Omit<Project, 'blocks'> & { outline: P
 }
 
 /** A sloped roof that cannot be read would stop the whole workshop: its volume stays, with a flat one (as `readDrawing` does for a file). `lost`: how many. */
-export function mendRoofs(p: Project): { project: Project; lost: number } {
+export function mendRoofs(read: Project): { project: Project; lost: number } {
+  // Marks of windows that cannot be read are only to be made again.
+  const p = read.blocks.some((b) => b.bays) ? { ...read, blocks: read.blocks.map((b) => (b.bays ? { ...b, bays: readBays(b.bays) } : b)) } : read;
   const bad = p.blocks.filter((b) => b.roof && !readPitch(b.roof));
   return bad.length ? { project: { ...p, blocks: p.blocks.map((b) => (bad.includes(b) ? { ...b, roof: undefined } : b)) }, lost: bad.length } : { project: p, lost: 0 };
 }

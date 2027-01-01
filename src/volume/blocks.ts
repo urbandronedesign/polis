@@ -5,6 +5,7 @@
  * so a drag can always be recomputed from where it started.
  */
 
+import type { BayMark } from './bays';
 import { signedArea, type Pt } from './frame';
 import { riseOf, type Pitch } from './pitch';
 import { SHAPE_KEPT, SHAPE_MAX, fits, floorRings, groundOf, lowestOf, peakOf, shortestOf, slabRings, torn, type Shape } from './shaped';
@@ -32,6 +33,8 @@ export interface Block {
   roof?: Pitch;
   /** A free shape made with « Forme » (shaped.ts), in place of the stacked floors. Absent: a simple volume. */
   shape?: Shape;
+  /** Walls with windows, or without, as the person marked them (bays.ts). */
+  bays?: BayMark[];
 }
 
 export const MAX_LEVELS = 20;
@@ -52,7 +55,7 @@ export const allRings = (blocks: Block[]): Pt[][] => blocks.flatMap(groundOf);
 export const byId = (blocks: Block[], id: number): Block | undefined => blocks.find((b) => b.id === id);
 
 /** A corner of a shape takes the room of three in a file, with its faces. */
-const weight = (b: Block) => (b.shape ? 3 * b.shape.v.length : 0);
+const weight = (b: Block) => (b.shape ? 3 * b.shape.v.length : 0) + (b.bays?.length ?? 0) * 2;
 /** How far under the ground a free shape goes. */
 const sunk = (b: Block) => (b.shape ? Math.max(0, Math.min(0, b.from) - lowestOf(b)) : 0);
 /**

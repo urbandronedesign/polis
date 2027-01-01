@@ -32,7 +32,9 @@ Hatched strip on the ground (`--marginal`), what stands too near on the walls (`
 limit shows on one side only, when its label is touched. Dashed = an exercise; solid = a PLU rule the
 user confirmed, along the limits they marked (`limits.ts`, `recul-panel.ts`). Only one of the two shows at a time. No confirmed rule: the
 label says « Non déterminé » and nothing is drawn. « à lire » on a label: the quote holds more than the figure.
-The labels may stand in the centre of the view, against rule 2 above: each belongs to its limit. They say « essai » or the article, never « conforme ».
+The labels may stand in the centre of the view, against rule 2 above: each belongs to its limit. They say « essai » or the article, never « conforme ». They stand clear of the ground levels (`.tr-level`), and hide while walls are marked.
+A rule that names windows only measures the walls marked with them (`bays.ts`): while marking, large, small or no windows are drawn on the
+walls, so the kind never rests on colour. Near and unmarked: « À préciser », never red.
 
 ## Sun-hours legend (`.vw-legend`)
 A strip under both views, colours from least to most sun, each with its hours and share of the parcel. It wraps when the

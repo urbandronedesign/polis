@@ -4,6 +4,7 @@
  * A rule typed by a person is in it with its proof; it is checked and confirmed again where the file is opened.
  */
 
+import { readBays } from '../volume/bays';
 import { blankBrief, BRIEF_MAX, type Brief, type BriefUse } from '../brief/brief';
 import type { Geometry, Position } from '../data/apicarto';
 import { readTyped, type TypedRule } from '../plu/typed';
@@ -75,7 +76,8 @@ function block(v: unknown, up: number): Block {
   const b: Block = { id: id as number, outline: ring(outline), holes: (holes as unknown[]).map(ring), from: from as number, levels: levels as number, floorH: floorH as number, ...(ground === true ? { ground } : {}), ...(ground === true && fixed === true ? { fixed } : {}), ...(air === true && ground !== true ? { air } : {}), ...(num(group, 1, 1e9) && Number.isInteger(group) ? { group } : {}), ...(pitch ? { roof: pitch } : {}) };
   // So is a shape, but it is said (`shapesLost`): it was drawn by hand.
   const own = v.shape === undefined ? null : readShape(v.shape, b);
-  return own ? { ...b, shape: own } : b;
+  const bays = readBays(v.bays);
+  return { ...b, ...(own ? { shape: own } : {}), ...(bays ? { bays } : {}) };
 }
 
 const mm = (v: number) => Math.round(v * 1000) / 1000;

@@ -617,7 +617,7 @@ export function createTools(h: Stage) {
     canvas.style.cursor = (isDrawTool() || tool === 'measure' || tool === 'plant') && !aiming() ? 'crosshair' : '';
     h.drawButtons(isDrawTool() && !aiming());
     hooks.onTool(t);
-    hooks.onHint(aiming() ? REST_HINT[(['compare', 'form', 'point', 'crop'] as const).find((w) => waits.has(w))!] : idleHint());
+    hooks.onHint(aiming() ? REST_HINT[(['compare', 'form', 'point', 'crop', 'baies'] as const).find((w) => waits.has(w))!] : idleHint());
     hooks.onMeasure('');
   }
   if (h.over && h.screen && h.onDraw) {

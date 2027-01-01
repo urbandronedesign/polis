@@ -1,5 +1,6 @@
 /** 3D view (three.js). Same model, true metres; three's axes are x = east, y = up, z = south. */
 
+import type { Bay } from './bays';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -89,9 +90,9 @@ export interface Stage3D {
 
 /**
  * `street`: a point on the street side when known; the first view comes from there. `limits`: what the confirmed rules ask along
- * the limits that were marked; null while they are not shown.
+ * the limits that were marked; null while they are not shown. `bays`: walls are being marked with this kind of windows.
  */
-export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks, streetWay?: () => Promise<Pt | null>, land: Pt[][] = [parcel], limits: () => Ask[] | null = () => null) {
+export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks, streetWay?: () => Promise<Pt | null>, land: Pt[][] = [parcel], limits: () => Ask[] | null = () => null, bays: () => Bay | null = () => null) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -733,7 +734,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
   };
 
-  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface') }, () => (trialOn('recul') ? limits() ?? testAsks(model.project, parcel) : []));
+  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface'), glass: colour('--ink') }, () => (trialOn('recul') ? limits() ?? testAsks(model.project, parcel) : []), () => (trialOn('recul') ? bays() : null));
 
   const tools = createTools({
     canvas, model, parcel, land, hooks, show,
@@ -816,6 +817,16 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     faceCut,
     /** The view is cut open now: not while two drawings are compared. */
     cutShown: () => !!cut && !rival,
+    /** The wall of a drawn volume under a pixel of the page, when nothing stands before it. `block` alone: its roof. */
+    wallAt(x: number, y: number): { block: number; face: number | null } | null {
+      if (rival) return null;
+      const b = canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), camera);
+      if (cut && cut.plane.distanceToPoint(ray.ray.origin) < 0) ray.near = ray.ray.distanceToPlane(cut.plane) ?? Infinity;
+      const block = ray.intersectObjects([...volumes, ...around()], false)[0]?.object.userData.block as number | undefined;
+      return block === undefined ? null : { block, face: recul.wallAt(ray, block) };
+    },
     /** Ground position of what is under a pixel of the page, taken just inside the face that is hit. */
     pointAt(x: number, y: number): Pt | null {
       if (rival) return null;

@@ -147,6 +147,7 @@ Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire
 
 - Sans règle retenue, l’étiquette dit « Non déterminé » et rien n’est dessiné.
 - Polis dessine une distance fixe. Une règle comme « H/2 » n’est pas calculée : lisez la citation quand l’étiquette porte « à lire ».
+- Si la règle dépend des baies, « Baies des murs » apparaît. Choisissez « Baies de pièces principales », « Autres baies » ou « Sans baie », puis touchez les murs dans la vue 3D ; une seconde touche enlève. Seuls les murs visés par la règle sont comparés, sur toute leur longueur. Un mur proche et non marqué donne « À préciser ». Les baies restent avec le volume ; après un découpage, il faut les redire.
 - Si l’article permet de construire en limite, un mur posé sur la limite peut être permis même si l’étiquette dit « Manque ».
 - Aide à la décision, pas un avis juridique.
 

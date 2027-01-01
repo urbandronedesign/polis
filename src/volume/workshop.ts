@@ -228,10 +228,17 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   };
   /** The setbacks that were confirmed, along the limits the person marks (a trial). */
   const reculPlu = createReculPlu({
-    dossier, model, parcel, corners, changed: () => refresh(),
+    dossier, model, parcel, corners, changed: () => { aimWalls(); refresh(); },
+    showScene: () => { if (views.dataset.mode === 'plan') modes[1].click(); },
     showPlan: () => { if (views.dataset.mode === 'scene') modes[1].click(); },
     say: (text) => { notice.textContent = text; },
   });
+  /** While walls are marked, a touch marks: the tools rest. */
+  function aimWalls(): void {
+    const on = !!reculPlu.bay();
+    scene.tools.setAiming('baies', on);
+    views.classList.toggle('picking', picking || on);
+  }
   const plan = createPlan(planBox, model, {
     recul: reculPlu,
     parcel,
@@ -255,7 +262,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   sceneBox.append(toolbar.root, toolbar.turn);
   let scene: ReturnType<typeof createScene>;
   try {
-    scene = createScene(sceneBox, model, parcel, streetPoint, { ...toolbar.hooks, onHint: (t) => { if (!form?.on()) toolbar.hooks.onHint(t); } }, streetWay, land, () => reculPlu.asks());
+    scene = createScene(sceneBox, model, parcel, streetPoint, { ...toolbar.hooks, onHint: (t) => { if (!form?.on()) toolbar.hooks.onHint(t); } }, streetWay, land, () => reculPlu.asks(), () => reculPlu.bay());
     toolbar.connect(scene.tools);
   } catch {
     plan.dispose();
@@ -390,7 +397,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     views.addEventListener('pointerleave', off);
     views.addEventListener('wheel', off, { passive: true });
     const read = createPress();
-    views.addEventListener('pointerdown', (e) => read.down(e, !picking && !scan.takes(e)), true);
+    views.addEventListener('pointerdown', (e) => read.down(e, !picking && !reculPlu.bay() && !scan.takes(e)), true);
     // A click keeps the card in the panel; on a touch screen it is the only way to read a tree.
     views.addEventListener('pointerup', (e) => {
       if (!read.up(e) || !shown || !cardOn) return;
@@ -644,7 +651,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       cut.refresh();
       groundChanged(); // the plan's contours are those of the state shown
     },
-    busy: () => picking || scan.aiming() || toolbar.busy(),
+    busy: () => picking || !!reculPlu.bay() || scan.aiming() || toolbar.busy(),
     onShown: (on) => scene.setMapped(on),
     onMap: () => {
       compare.close(); // a map would cover both halves
@@ -658,7 +665,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   /** Data on the model (src/dataviz3d): one theme at a time. */
   const data = attach({
     frame, stage: scene.stage, views, dossier, transit,
-    busy: () => picking || scan.aiming() || toolbar.busy(),
+    busy: () => picking || !!reculPlu.bay() || scan.aiming() || toolbar.busy(),
     onTheme: () => {
       compare.close();
       simulation.setMap('');
@@ -670,7 +677,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   const analyses = createAnalyses({
     frame, stage: scene.stage, views, dossier, parcel,
     now: () => ({ site: seen, showExisting, baseZ: model.project.baseZ, blocks: model.project.blocks, plants: model.project.plants, models: modelsNow().flatMap((m) => m.solids()), finished: finishedNow() }),
-    busy: () => picking || scan.aiming() || toolbar.busy(),
+    busy: () => picking || !!reculPlu.bay() || scan.aiming() || toolbar.busy(),
     onStart: () => {
       compare.close();
       data.set('');
@@ -717,7 +724,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     say: (text, bad) => toolbar.say(text, bad),
     changed: () => showForm(),
     keys: () => showKeys('forme'),
-    off: () => (picking || scan.aiming() || toolbar.busy() ? 'Terminez d’abord l’outil en cours.' : compare.isOpen() ? 'Fermez d’abord la comparaison.' : null),
+    off: () => (picking || reculPlu.bay() || scan.aiming() || toolbar.busy() ? 'Terminez d’abord l’outil en cours.' : compare.isOpen() ? 'Fermez d’abord la comparaison.' : null),
   });
   const bar = formBar(shaping, () => showKeys('forme'));
   toolsPlace.append(bar.open, bar.row);
@@ -1043,10 +1050,11 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
     model.edit({ hidden: now.size ? [...now] : undefined });
   }
   const pressed = createPress();
-  views.addEventListener('pointerdown', (e) => pressed.down(e, picking && !scan.takes(e)), true);
+  views.addEventListener('pointerdown', (e) => pressed.down(e, (picking || !!reculPlu.bay()) && !scan.takes(e)), true);
   views.addEventListener('pointerup', (e) => {
     if (!pressed.up(e)) return;
     const t = e.target as Element;
+    if (reculPlu.bay()) { if (sceneBox.contains(t) && t.tagName === 'CANVAS') reculPlu.touch(scene.wallAt(e.clientX, e.clientY)); return; }
     const p = sceneBox.contains(t) && t.tagName === 'CANVAS' ? scene.pointAt(e.clientX, e.clientY) : planBox.contains(t) ? plan.at(e.clientX, e.clientY) : null;
     if (p) void take(p);
   }, true);
@@ -1067,7 +1075,8 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       el('div', { class: 'actions' },
         el('button', { class: `btn${picking ? ' on' : ''}`, 'aria-pressed': String(picking), onclick: () => {
           picking = !picking;
-          views.classList.toggle('picking', picking);
+          if (picking) reculPlu.rest();
+          views.classList.toggle('picking', picking || !!reculPlu.bay());
           drawSite();
         } }, picking ? 'Terminer' : 'Choisir sur le plan ou la 3D'),
         mine ? el('button', { class: 'btn', onclick: () => model.edit({ hidden: undefined }) }, `Tout remettre (${mine})`) : null),

@@ -83,6 +83,13 @@ export function blockGeometry(b: Block, y: number, under: boolean): THREE.Buffer
   g.userData.under = under;
   return g;
 }
+/** One wall alone (`face`: bays.ts), with the very triangles of `blockGeometry`: painted over it, neither shows through. */
+export function wallGeometry(b: Block, y: number, face: number): THREE.BufferGeometry {
+  const s = shapeOf(b);
+  if (s) return fromPositions(toView(cornersOf(s, (f) => f === face), y));
+  const walls = ringsOf(b).flatMap((r) => r.map((a, i): [Pt, Pt] => [a, r[(i + 1) % r.length]]));
+  return fromPositions(quad(...walls[face], y + b.from, y + topOf(b)));
+}
 /** Its roof alone, `off` metres above itself. */
 export const roofGeometry = (b: Block, y: number, off = 0): THREE.BufferGeometry => {
   const s = shapeOf(b);

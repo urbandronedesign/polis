@@ -92,8 +92,8 @@ export function mirrored(b: Block, next: Block, f: (p: Pt) => Pt): Block {
   const s = shapeOf(b);
   return s ? withShape(next, { ...s, v: s.v.map(([x, y, z]): P3 => [...f([x, y]), z]), f: s.f.map((q) => q.map((r) => [...r].reverse())) }) : next;
 }
-/** A piece of a volume: were it by chance as regular as the whole, the shape would be squeezed into it. */
-export const torn = <T extends Pick<Block, 'shape'>>(b: T): T => (b.shape ? { ...b, shape: { ...b.shape, on: { ...b.shape.on, levels: 0 } } } : b);
+/** A piece of a volume. Its walls are others: which have windows is to be said again. And were it by chance as regular as the whole, the shape would be squeezed into it. */
+export const torn = <T extends Pick<Block, 'shape' | 'bays'>>(b: T): T => (b.shape || b.bays ? { ...b, bays: undefined, ...(b.shape ? { shape: { ...b.shape, on: { ...b.shape.on, levels: 0 } } } : {}) } : b);
 
 // --- what the drawings and the figures read -------------------------------------
 

@@ -137,6 +137,7 @@ These are gross areas of the drawing: neither the regulatory floor area nor a ca
 
 - With no confirmed rule, the label says « Non déterminé » (not determined) and nothing is drawn.
 - Polis draws one fixed distance. A rule such as « H/2 » is not calculated: read the quote when the label says « à lire » (to be read).
+- If the rule depends on windows, « Baies des murs » (windows) appears. Choose « Baies de pièces principales » (main-room windows), « Autres baies » (other windows) or « Sans baie » (no window), then touch the walls in the 3D view; touch again to undo. Only the walls the rule speaks of are compared, along their whole length. A near wall with no mark gives « À préciser » (to be specified). Marks stay with the volume; after cutting a volume, set them again.
 - If the article allows building on the boundary, a wall standing on it may be allowed even if the label says « Manque ».
 - Decision support, not legal advice.
 

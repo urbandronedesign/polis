@@ -4,6 +4,7 @@
  * identical floors: nothing here needs a solid modeller, and nothing pretends to be one.
  */
 
+import { carriedBays } from './bays';
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts';
 import { carriedPitch } from './pitch';
 import { SHAPE_KEPT, mirrored, torn } from './shaped';
@@ -34,7 +35,7 @@ export function withGroups(blocks: Block[], ids: number[]): number[] {
 const rebuilt = (b: Block, f: (p: Pt) => Pt, flips = false): Block => {
   const turn = (r: Pt[]) => { const q = r.map(f); return flips ? q.reverse() : q; };
   const next = { ...b, outline: turn(b.outline), holes: b.holes.map(turn), ...(b.roof ? { roof: carriedPitch(b.roof, f) } : {}) };
-  return flips ? mirrored(b, next, f) : next;
+  return carriedBays(b, flips ? mirrored(b, next, f) : next, f);
 };
 
 /**
