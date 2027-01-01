@@ -196,7 +196,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   function drawPlants(): void {
     for (const t of plantsOf(model.project)) {
       const [x, y, r] = [X(t.at), Y(t.at), Math.max(5, (sizeOf(t).crown / 2) * scale)];
-      const k = `p-plant${coveredBy(t.at, model.project.blocks) ? ' covered' : ''}${planter.on && planter.picked === t.id ? ' on' : ''}`;
+      const k = `p-plant${coveredBy(t.at, model.project.blocks) ? ' covered' : ''}${planter.picked === t.id ? ' on' : ''}`;
       add(front, 'circle', { cx: x, cy: y, r, class: k });
       if (r > 9) add(front, 'circle', { cx: x, cy: y, r: r - 3, class: `${k} inner` });
       add(front, 'path', { d: `M${x - 4} ${y}h8M${x} ${y - 4}v8`, class: `${k} inner` });
@@ -290,7 +290,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   type Grip = { cut?: string; side?: string; block?: string; ring?: string; wall?: string; body?: string; plant?: string };
   let owner: number | null = null;
   let letGo: (() => void) | null = null;
-  /** « Planter »: where a press on free ground began. A tree is planted there if it lifts without having moved. */
+  /** « Planter »: where a press on free ground began. If it lifts without having moved, a tree is planted there, or let go with the other tools. */
   let seed: Pt | null = null;
 
   /** Why a pull goes no further. */
@@ -384,7 +384,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     } else {
       const c = [cx, cy];
       const [x0, y0] = [e.clientX, e.clientY];
-      if (planter.on && (isTouch(e) || e.button === 0)) seed = [x0, y0];
+      if (isTouch(e) || e.button === 0) seed = [x0, y0];
       move = (m) => {
         cx = c[0] - (m.clientX - x0) / scale;
         cy = c[1] + (m.clientY - y0) / scale;
@@ -395,7 +395,9 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
   }
   /** The press that lifts here was a tap on free ground. */
   function sow(e: PointerEvent): void {
-    if (seed && Math.hypot(e.clientX - seed[0], e.clientY - seed[1]) < slop(e)) say(planter.plant(world(e)));
+    if (!seed || Math.hypot(e.clientX - seed[0], e.clientY - seed[1]) >= slop(e)) return;
+    if (planter.on) say(planter.plant(world(e)));
+    else planter.pick(null);
   }
   const stop = () => {
     move = null;
@@ -416,10 +418,17 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     const id = planter.at(world(e), reach / scale);
     return id === null ? {} : { plant: String(id) };
   }
+  /** With the other tools: a planted tree can be taken too, unless volumes are being picked or limits marked. */
+  function treeOr(e: PointerEvent, own: Grip): Grip {
+    if (own.cut || e.shiftKey || data.many?.() || data.recul?.marking()) return own;
+    const t = plantAt(e, isTouch(e) && !own.body && !own.wall ? REACH : 10);
+    return t.plant ? t : own;
+  }
   /** What is under a finger, 22 px around: a line is thinner than a fingertip. */
   function gripAt(e: PointerEvent): Grip {
     const own = (e.target as SVGElement).dataset as Grip;
     if (planter.on) return plantAt(e, REACH);
+    if (treeOr(e, own).plant) return treeOr(e, own);
     if (own.cut || own.side) return own;
     const p = world(e);
     /** Pixels from the finger to a line. */
@@ -536,12 +545,13 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     if (!isTouch(e) && owner !== null) return;
     svg.setPointerCapture(e.pointerId);
     if (isTouch(e)) touchDown(e);
-    else begin(e, planter.on ? plantAt(e, 10) : (e.target as SVGElement).dataset as Grip);
+    else begin(e, planter.on ? plantAt(e, 10) : treeOr(e, (e.target as SVGElement).dataset as Grip));
   });
   svg.addEventListener('pointermove', (e) => {
     if (isTouch(e)) return touchMove(e);
     if (owner !== null && owner !== e.pointerId) return;
     if (move) return move(e);
+    svg.classList.toggle('overplant', !planter.on && !!treeOr(e, (e.target as SVGElement).dataset as Grip).plant);
     const b = svg.getBoundingClientRect();
     onHover(world(e), e.clientX - b.left, e.clientY - b.top);
   });

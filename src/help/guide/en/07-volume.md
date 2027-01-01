@@ -261,7 +261,7 @@ Each drawing has its own volumes, trees, finished ground level and platforms. Re
 
 ### Trees {#volume-trees}
 
-« Planter »: a tap on the ground plants, a tap on a planted tree picks it, a drag moves it. An empty box for height or crown means « taille supposée » (assumed size): an order of magnitude, not data. Planted trees are blue.
+« Planter »: a tap on the ground plants, a tap on a planted tree picks it, a drag moves it. Once a tree is planted, « Planter » is not needed: with « Pousser-tirer » or « Déplacer », or on the plan, tap it to pick it. A coloured ring surrounds it and the panel opens to change its species, height and crown. Drag it to move it; « Supprimer » (or `Suppr`, the Delete key) removes it. « Annuler » goes back. Existing trees cannot be changed. An empty box for height or crown means « taille supposée » (assumed size): an order of magnitude, not data. Planted trees are blue.
 
 « Arbres existants » (existing trees) shows the known trees, their species and the published protections. Private trees are often missing. What each protection requires is in the document: read it.
 

@@ -32,18 +32,19 @@ export function createPlantPick({ h, ray, aim, onPlane }: Pointing, planter: Ret
   }
   /** The planted tree under the pointer: near its trunk, or on its crown, unless a building stands before it. */
   function plantNear(e: PointerEvent): { id: number; at: Pt } | null {
-    if (!h.screen) return null;
+    const trees = planter.absent ? [] : planter.trees();
+    if (!h.screen || !trees.length) return null;
     aim(e);
     const eye = ray.ray.origin.clone();
     const wall = ray.intersectObjects([...h.volumes(), ...h.context().filter((o) => o.castShadow)], false)[0]?.distance ?? Infinity;
     let best: { id: number; at: Pt } | null = null;
     let d = isTouch(e) ? 22 : 10;
-    for (const t of planter.trees()) {
+    for (const t of trees) {
       const z = planter.level(t.at);
       const r = t.crown?.radius ?? 0;
       const mid = new THREE.Vector3(t.at[0], h.base() + z + t.height * 0.64, -t.at[1]);
       const [foot, heart] = [h.screen(t.at, z), h.screen(t.at, z + t.height * 0.64)];
-      if (!foot || !heart || mid.distanceTo(eye) - r > wall) continue;
+      if (!foot || !heart || mid.distanceTo(eye) - (planter.on ? r : 0) > wall) continue; // volumes are taken too: the nearer wins
       const k = Math.min(offLine([e.clientX, e.clientY], foot, heart), Math.max(0, Math.hypot(heart[0] - e.clientX, heart[1] - e.clientY) - (0.7 * r) / h.pixelSize(mid)));
       if (k < d) [best, d] = [{ id: t.planted!.id, at: t.at }, k];
     }

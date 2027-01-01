@@ -41,6 +41,30 @@ describe('planted trees', () => {
     expect(list()).toHaveLength(0);
     expect(model.canUndo()).toBe(false);
   });
+  it('can be picked, moved, changed and removed once « Planter » is off, one thing chosen at a time', () => {
+    const { model, planter, list } = setup();
+    planter.setOn(true);
+    planter.plant([-5, -5]);
+    planter.setOn(false);
+    expect(planter.picked).toBeNull();
+    model.select({ block: 1 });
+    planter.pick(planter.at([-5, -5], 1));
+    expect([planter.picked, model.selected]).toEqual([1, null]);
+    const held = planter.grab(1, false)!;
+    held.to([-9, -5]);
+    held.end();
+    expect(planter.change({ kind: 'quercus robur', h: 9 })).toBeNull();
+    expect(list()).toEqual([{ id: 1, at: [-9, -5], kind: 'quercus robur', h: 9 }]);
+    model.select({ block: 1 });
+    expect(planter.picked).toBeNull();
+    planter.pick(1);
+    planter.setAbsent(true);
+    expect([planter.picked, planter.at([-9, -5], 1)]).toEqual([null, null]);
+    planter.setAbsent(false);
+    planter.pick(1);
+    expect(planter.remove()).toBeNull();
+    expect(list()).toHaveLength(0);
+  });
   it('leaves no undo step for a tree brought back, nor for a mere tap', () => {
     const { model, planter } = setup();
     planter.plant([-5, -5]);

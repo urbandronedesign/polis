@@ -439,6 +439,7 @@ select.inp {
 .p-plant.covered { stroke-dasharray: 3 3; fill-opacity: 0.05; }
 .p-plant.on { stroke: var(--marginal); stroke-width: 2.6; }
 .vplan.planting { cursor: crosshair; }
+.vplan.overplant, .vplan.overplant * { cursor: grab; }
 .vw-plant[hidden] { display: none; }
 .vw-tools > .vw-plant { gap: var(--sp-6) var(--sp-14); padding: var(--sp-8); max-width: 620px; }
 .vw-tools > .vw-plant .srcline { flex-basis: 100%; margin: 0; }

@@ -57,7 +57,7 @@ export function createToolbar(model: Model, parcel: Pt[], land?: Pt[][], frame?:
   floor.setAttribute('aria-pressed', 'false');
   const erase = button('Supprimer', 'Suppr', ICON.delete, () => {
     if (model.busy()) return;
-    if (!planter.on) return void removePicked(model);
+    if (!planter.on && planter.picked === null) return void removePicked(model);
     const wrong = planter.remove();
     say(wrong ?? `Arbre retiré.${usesFingers() ? ' « Annuler » pour revenir.' : ' Ctrl+Z pour annuler.'}`, !!wrong);
   });
@@ -154,20 +154,26 @@ export function createToolbar(model: Model, parcel: Pt[], land?: Pt[][], frame?:
   const root = el('div', { class: 'vw-tools' }, frame ? null : row, frame ? null : trees.root, frame ? null : list, ends, hint);
 
   let project = model.project;
+  let chosen: number | null = null;
   const state = () => {
-    erase.disabled = (planter.on ? planter.picked === null : !model.selected) || model.busy();
+    // A planted tree touched with any tool: its form, as with « Planter ».
+    const now = planter.picked;
+    trees.root.hidden = !planter.on && now === null;
+    if (now !== chosen && now !== null && !planter.on) { frame?.open('plant'); say(planter.told()); }
+    else if (now === null && chosen !== null && !planter.on && tools && !tools.resting()) say(tools.idleHint());
+    chosen = now;
+    erase.disabled = (planter.on || now !== null ? planter.picked === null : !model.selected) || model.busy();
     refreshCommands();
     if (model.project === project) return;
     // The drawing changed (an undo, another view…): what was said about the last step no longer holds.
     project = model.project;
     if (tools && !tools.resting() && (planter.on || !tools.busy())) {
-      say(tools.idleHint());
+      say(now !== null && !planter.on ? planter.told() : tools.idleHint());
       hooks.onMeasure('');
     }
   };
   const hooks: ToolHooks = {
     onTool(t) {
-      trees.root.hidden = t !== 'plant';
       if (t === 'plant') frame?.open('plant');
       for (const x of picks) {
         x.b.classList.toggle('on', x.t === t);

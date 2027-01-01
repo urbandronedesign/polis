@@ -271,7 +271,7 @@ Chaque dessin a ses volumes, ses arbres, son niveau de sol fini et ses plateform
 
 ### Arbres {#volume-trees}
 
-« Planter » : un toucher au sol plante, un toucher sur un arbre planté le choisit, un glissement le déplace. Une case vide de hauteur ou de couronne veut dire « taille supposée » : un ordre de grandeur, pas une donnée. Les arbres plantés sont en bleu.
+« Planter » : un toucher au sol plante, un toucher sur un arbre planté le choisit, un glissement le déplace. Une fois l’arbre planté, pas besoin de « Planter » : avec « Pousser-tirer » ou « Déplacer », ou sur le plan, touchez-le pour le choisir. Un cercle de couleur l’entoure et le panneau s’ouvre pour changer l’essence, la hauteur et la couronne. Glissez-le pour le déplacer ; « Supprimer » (ou `Suppr`) le retire. « Annuler » revient en arrière. Les arbres existants ne se modifient pas. Une case vide de hauteur ou de couronne veut dire « taille supposée » : un ordre de grandeur, pas une donnée. Les arbres plantés sont en bleu.
 
 « Arbres existants » montre les arbres connus, leurs essences et les protections publiées. Des arbres privés manquent souvent. Ce que chaque protection impose est dans le document : lisez-le.
 

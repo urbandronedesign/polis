@@ -28,6 +28,8 @@ function createPlanter(model: Model) {
   const subs = new Set<() => void>();
   const tell = () => subs.forEach((f) => f());
   let on = false;
+  /** The view shows the site without the project: nothing of it can be taken. */
+  let absent = false;
   let picked: number | null = null;
   let next: Next = { kind: 'tilia cordata' };
   let site: PlantSite | null = null;
@@ -44,9 +46,10 @@ function createPlanter(model: Model) {
   // The same number is another tree in another drawing.
   let era = model.era;
   model.subscribe(() => {
-    if (era === model.era) return;
+    // Outside « Planter » one thing at a time is chosen: a volume, or a tree.
+    const other = era !== model.era || (!on && !!model.selected);
     era = model.era;
-    if (picked !== null) { picked = null; tell(); }
+    if (other && picked !== null) { picked = null; tell(); }
   });
 
   const self = {
@@ -63,7 +66,13 @@ function createPlanter(model: Model) {
     pick(id: number | null): void {
       if (picked === id) return;
       picked = id;
+      if (id !== null && !on) model.select(null);
       tell();
+    },
+    get absent() { return absent; },
+    setAbsent(v: boolean): void {
+      absent = v;
+      if (v && !on) self.pick(null);
     },
     plant(at: Pt): Done {
       const l = list();
@@ -109,6 +118,7 @@ function createPlanter(model: Model) {
     /** The planted tree under a point of the ground: within its trunk's reach, else within its crown. The nearest wins. */
     at(p: Pt, reach: number): number | null {
       let [best, far]: [number | null, number] = [null, Infinity];
+      if (absent) return null;
       for (const t of list()) {
         const d = Math.hypot(t.at[0] - p[0], t.at[1] - p[1]);
         if (d < far && d <= Math.max(reach, sizeOf(t).crown / 4)) [best, far] = [t.id, d];
@@ -162,6 +172,10 @@ function createPlanter(model: Model) {
       const p = find(picked);
       if (!p) return '';
       return `${kindOf(p.kind).name}, ${sizeText(p)}.${site && offLand(p.at, site.land) ? ' Hors de la parcelle.' : ''}`;
+    },
+    /** The same, with what can be done to it. */
+    told(): string {
+      return `${self.words()} ${usesFingers() ? 'Glissez-le pour le déplacer.' : 'Tirez-le pour le déplacer, Suppr le retire.'} Essence et taille : dans le panneau.`;
     },
     /** How many, and what must be said of them. */
     facts(): { count: number; out: number; covered: number; supposed: number } {
@@ -243,11 +257,11 @@ export function plantSection(model: Model): { root: HTMLElement; dispose(): void
     go.textContent = planter.on ? 'Terminer' : 'Planter';
     go.classList.toggle('on', planter.on);
     go.setAttribute('aria-pressed', String(planter.on));
-    form.root.hidden = !planter.on;
+    form.root.hidden = !planter.on && planter.picked === null;
     const { count, out, covered, supposed } = planter.facts();
     const s = (n: number) => (n > 1 ? 's' : '');
     facts.replaceChildren(
-      el('p', { class: 'srcline' }, planter.on ? PLANT_HINT() : count ? `${count} arbre${s(count)} dans ce projet, en bleu comme votre volume. Les arbres existants gardent leur dessin.` : 'Aucun. Plantez des arbres dans votre projet, sur le plan ou au sol de la vue 3D.'),
+      el('p', { class: 'srcline' }, planter.on ? PLANT_HINT() : count ? `${count} arbre${s(count)} dans ce projet, en bleu comme votre volume. ${usesFingers() ? 'Touchez' : 'Cliquez'} un arbre planté pour le déplacer, le modifier ou le supprimer. Les arbres existants gardent leur dessin.` : 'Aucun. Plantez des arbres dans votre projet, sur le plan ou au sol de la vue 3D.'),
       ...(supposed ? [el('p', { class: 'srcline' }, `${supposed} avec une taille supposée.`)] : []),
       ...(out ? [el('p', { class: 'vw-alert' }, `${out} arbre${s(out)} hors de la parcelle.`)] : []),
       ...(covered ? [el('p', { class: 'vw-alert' }, `${covered} arbre${s(covered)} sous un volume : ni dessiné${s(covered)} en 3D, ni compté${s(covered)}. Déplacez-${covered > 1 ? 'les' : 'le'} sur le plan.`)] : []));

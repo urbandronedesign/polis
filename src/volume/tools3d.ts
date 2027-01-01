@@ -442,6 +442,7 @@ export function createTools(h: Stage) {
       return;
     }
     if (tool === 'plant') { lift(e); return; } // free ground: the camera has the press, and a tap plants
+    if (!e.shiftKey && !many && lift(e)) return clearMarks(); // a planted tree before a volume, with the usual tools too
     aim(e);
     const hit = volumeHit();
     if (!hit) return;
@@ -502,7 +503,8 @@ export function createTools(h: Stage) {
       if (drawing) drawing.end = target(e);
       return preview();
     }
-    if (!e.buttons) hover(e);
+    if (e.buttons) return;
+    if (!many && !e.shiftKey && plantNear(e)) { clearMarks(); canvas.style.cursor = 'grab'; } else hover(e);
   };
   /** Where a drawing would start, without complaining about walls. */
   function quietBegin(e: PointerEvent): Drawing | null {
@@ -531,13 +533,13 @@ export function createTools(h: Stage) {
     release();
     if (!still || e.button !== 0) return;
     if (tool === 'measure') return measure.click(e);
+    if (tree) return hooks.onHint(tool === 'plant' ? planter.words() : planter.told());
     if (tool === 'plant') {
-      if (tree) return hooks.onHint(planter.words());
       const at = soil(e);
       return hooks.onHint(typeof at === 'string' ? at : planter.plant(at) ?? `Planté : ${planter.words()}`);
     }
     if (!p) {
-      if (!many) model.select(null); // a click beside the building
+      if (!many) { model.select(null); planter.pick(null); } // a click beside the building
       return;
     }
     const id = p.hit.block.id;
@@ -608,6 +610,7 @@ export function createTools(h: Stage) {
     if (turning) { turning = false; hooks.onTurning?.(false); }
     tool = t;
     planter.setOn(t === 'plant');
+    if (isDrawTool() || t === 'measure') planter.pick(null);
     drawing = null;
     drawRefs = caught = null;
     measure.clear();
@@ -675,7 +678,7 @@ export function createTools(h: Stage) {
     cancel() {
       if (gestures.live()) { gizmo ? gizmo.cancel() : gestures.drop(); drag = null; return; }
       if (measure.count()) { measure.clear(); hooks.onDrawing?.(0); hooks.onMeasure(''); hooks.onHint(idleHint()); return; }
-      if (tool === 'plant' && planter.picked !== null) return planter.pick(null);
+      if (planter.picked !== null) return planter.pick(null);
       if (!drawing?.pts.length && tool === 'push') { setMany(false); model.select(null); }
       setTool(drawing?.pts.length ? tool : 'push');
     },
@@ -687,7 +690,7 @@ export function createTools(h: Stage) {
     busy: () => !!drawing?.pts.length || tool === 'measure' || tool === 'plant',
     /** A typed measure, exact. Returns what is wrong, or null when done. */
     typed(text: string): string | null {
-      if (tool === 'plant') return 'Tapez la hauteur et la couronne de l’arbre dans leurs cases.';
+      if (planter.picked !== null || tool === 'plant') return 'Tapez la hauteur et la couronne de l’arbre dans leurs cases.';
       if (drawing?.pts.length && tool === 'rect') {
         const [w, d] = readSizes(text) ?? [0, 0];
         if (!(w >= 0.5 && d >= 0.5)) return 'Tapez deux longueurs, par exemple « 12,50 × 8 ».';

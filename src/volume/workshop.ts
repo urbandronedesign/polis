@@ -946,7 +946,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       ['projet', '', '', [bar.panel, volumes.top, groundBox, modify, volumes.rest]],
       ['propositions', 'Propositions', ' ', [proposals.root]],
       ['etude', '', '', [studies.panel]],
-      ['plantes', 'Arbres plantés', '', [toolbar.trees, plants.root]]]],
+      ['plantes', 'Arbres plantés', '', [plants.root]]]],
     ['Modèles et scans', [
       ['modeles', 'Modèles importés', 'Rhino, Blender', [imports.root]],
       ['scan', 'Scan 3D', 'Splats gaussiens, pour regarder', [scan.root]]]],

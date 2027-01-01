@@ -1,5 +1,11 @@
 # Nouveautés de Polis
 
+## À venir
+
+### Amélioré
+
+- **Arbres plantés** : touchez un arbre planté, sur le plan ou en 3D, pour le déplacer, changer son essence et sa taille, ou le supprimer, sans reprendre « Planter ».
+
 ## 0.7.0
 
 Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).

@@ -111,6 +111,7 @@ or a brief is never taken for a proposal. An old sun figure is muted and says «
 
 ## Trees planted by the student (not tried in a browser yet)
 - « Planter » (toolbar, key A; also in the panel, for the plan alone): a tap on the ground plants, a tap on a planted tree picks it, a drag moves it, « Supprimer » removes it. One undo step each. Two fingers move the view.
+- Also with « Pousser-tirer », « Déplacer » and on the plan: a tap picks a planted tree (ring in `--marginal`), opens « Arbres plantés », a drag moves it. A volume or a tree is chosen, never both. Not while several volumes are picked or limits marked.
 - Told apart by shape and colour: double ring and cross on plans, blue crown and a ring on the ground in 3D, « planté par vous » in words. Codes, counts and sources of existing trees never include them.
 - An empty size box means « taille supposée »: an order of size chosen by Polis, never shown as a fact.
 - Each proposal has its own list (`Project.plants`). Under a volume a tree is kept, dashed on the plan, neither drawn in 3D nor counted. Outside the parcel: allowed and said.
