@@ -1,6 +1,6 @@
 # Nouveautés de Polis
 
-## À venir
+## 0.7.0
 
 - **À l’essai : le plan IGN dessiné (vectoriel)**, à la place des images : plus léger à charger, net de près. Éteint au départ : « Réglages », « Essais ». Si l’IGN ne répond pas, les images reviennent. Les sens uniques et l’ombre des bâtiments n’y sont pas.
 - **À l’essai : le recul dessiné autrement**, dans « Volume », « Cas d’essai de recul » : une bande hachurée au sol, la partie du bâtiment trop proche en couleur, et une étiquette par limite (« Manque 2,00 m »). Touchez une étiquette pour voir la limite inclinée. Éteint au départ : « Réglages », « Essais ». Le cas d’essai, inventé, est en tirets. **« Recul du PLU »** dessine en trait plein les reculs que vous avez retenus dans « Règles », avec leur article et leur citation : indiquez sur le plan les limites sur voie et les limites séparatives. Sans règle retenue, Polis écrit « non déterminé » et ne dessine rien. Quand la règle dépend des baies (« façade comportant des baies… »), touchez dans la vue 3D les murs qui en ont : seuls ceux-là sont comparés à la distance. Les étiquettes de recul ne se posent plus sur les niveaux du sol. Dans « Coupe », le recul est aussi dessiné sur la coupe et sur sa feuille imprimée, avec l’article ; les étiquettes restent à l’écart des poignées, et la limite touchée se voit à travers les volumes.
