@@ -405,6 +405,8 @@ select.inp {
 .p-side { stroke: var(--marginal); stroke-opacity: 0.35; stroke-width: 10; cursor: pointer; }
 .p-side.on { stroke-opacity: 1; stroke-width: 5; }
 .p-test { fill: none; stroke: var(--marginal); stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
+.p-side.still { pointer-events: none; cursor: default; }
+.p-test.firm { stroke-dasharray: none; stroke-width: 2; }
 .p-dim, .p-note { font-family: var(--font-mono); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--sunken); stroke-width: 3px; }
 .p-dim { font-size: var(--text-s); fill: var(--ink); }
 .p-note { font-size: var(--text-xs); fill: var(--ink); }
@@ -603,7 +605,9 @@ select.inp {
 .rc-tag strong { font-size: var(--text-l); font-weight: 600; color: var(--ink); }
 .rc-tag.bad { border-color: var(--nogo); }
 .rc-tag.bad strong { color: var(--nogo); }
-.rc-tag:hover { background: var(--surface-2); }
+.rc-tag.firm { border-style: solid; }
+.rc-tag:disabled { cursor: default; }
+.rc-tag:hover:enabled { background: var(--surface-2); }
 .rc-tag[aria-pressed='true'] { background: var(--accent-tint); border: 2px solid var(--accent); color: var(--ink); }
 .rc-tag[aria-pressed='true'] strong { color: var(--ink); }
 .rc-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }

@@ -3,7 +3,7 @@
 ## À venir
 
 - **À l’essai : le plan IGN dessiné (vectoriel)**, à la place des images : plus léger à charger, net de près. Éteint au départ : « Réglages », « Essais ». Si l’IGN ne répond pas, les images reviennent. Les sens uniques et l’ombre des bâtiments n’y sont pas.
-- **À l’essai : le recul dessiné autrement**, dans « Volume », « Cas d’essai de recul » : une bande hachurée au sol, la partie du bâtiment trop proche en couleur, et une étiquette par limite (« Manque 2,00 m »). Touchez une étiquette pour voir la limite inclinée. Éteint au départ : « Réglages », « Essais ». La règle reste inventée.
+- **À l’essai : le recul dessiné autrement**, dans « Volume », « Cas d’essai de recul » : une bande hachurée au sol, la partie du bâtiment trop proche en couleur, et une étiquette par limite (« Manque 2,00 m »). Touchez une étiquette pour voir la limite inclinée. Éteint au départ : « Réglages », « Essais ». Le cas d’essai, inventé, est en tirets. **« Recul du PLU »** dessine en trait plein les reculs que vous avez retenus dans « Règles », avec leur article et leur citation : indiquez sur le plan les limites sur voie et les limites séparatives. Sans règle retenue, Polis écrit « non déterminé » et ne dessine rien.
 - **« Volume »** s’ouvre même si un toit en pente enregistré est illisible : il devient un toit plat, et Polis le dit.
 - **Document d’analyse** : plusieurs servitudes ou prescriptions sont maintenant une liste, et une longue ligne continue sur la colonne ou la page suivante au lieu d’être coupée en bas. Les accents mal codés à la source (« CafÃ©-bar ») sont réparés.
 

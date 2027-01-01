@@ -143,6 +143,13 @@ Ce sont des surfaces brutes du dessin : ni la surface de plancher réglementaire
 
 **À l’essai : le recul dessiné.** « Réglages », « Essais », « Volume : recul dessiné au sol et sur le bâtiment ». Affichez le cas d’essai, puis cliquez sur le plan les limites où l’appliquer. Dans la vue 3D, une bande hachurée montre au sol la distance demandée, et ce qui est trop proche se colore sur le bâtiment. Chaque limite a son étiquette, par exemple « Manque 2,00 m ». Touchez-la pour voir la limite inclinée de ce côté ; touchez-la encore pour la cacher.
 
+**« Recul du PLU » : vos règles retenues.** Dans le même essai, ouvrez « Recul du PLU ». Choisissez « Limites sur voie » ou « Limites séparatives », puis cliquez sur le plan les limites concernées. Polis dessine en trait plein la distance que vous avez retenue dans « Règles », avec l’article et la citation. Les tirets restent réservés au cas d’essai ; un seul des deux s’affiche à la fois.
+
+- Sans règle retenue, l’étiquette dit « Non déterminé » et rien n’est dessiné.
+- Polis dessine une distance fixe. Une règle comme « H/2 » n’est pas calculée : lisez la citation quand l’étiquette porte « à lire ».
+- Si l’article permet de construire en limite, un mur posé sur la limite peut être permis même si l’étiquette dit « Manque ».
+- Aide à la décision, pas un avis juridique.
+
 ## Le bâtiment et la pente {#volume-terrain}
 
 « Terrain · essai » est dans le détail du projet, à droite, au-dessus de « Modifier ». Il montre combien de terre votre bâtiment déplace, et quels murs il demande. C’est un essai : « Réglages », « Essais » permet de le cacher.

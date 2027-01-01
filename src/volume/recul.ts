@@ -1,12 +1,28 @@
-/** « Recul dessiné » (a trial): how far the volumes stand from the chosen limits. The rule is the invented test case of shape.ts, never the PLU. */
+/** « Recul dessiné » (a trial): how far the volumes stand from the chosen limits. What is asked comes from outside: the invented test case of shape.ts, or the rules the person confirmed (limits.ts). */
 
 import { lowOf, ringsOf, topOf, type Block } from './blocks';
 import type { Pt } from './frame';
 import type { Project } from './model';
-import { edge, inside, testSetback } from './shape';
+import { edge, inside, intersectRings, setbackRegion, testSetback } from './shape';
 import { shapeOf } from './shaped';
 
+/** What is asked along one limit. */
+export interface Ask {
+  side: number;
+  /** Metres asked at a height; null: not determined, nothing is measured or drawn. */
+  need: ((high: number) => number) | null;
+  /** Before the figures: « essai », « Voie, art. UB.6 ». */
+  who: string;
+  /** The rule in full, with its quote. */
+  title?: string;
+}
+/** The exercise: dashed lines everywhere. */
+export const TEST = 'essai';
+export const testAsks = (p: Pick<Project, 'testRule' | 'testSides'>, parcel: Pt[]): Ask[] =>
+  (p.testRule ? p.testSides.filter((i) => i < parcel.length).map((side) => ({ side, need: testSetback, who: TEST })) : []);
+
 export interface Gap {
+  who: string;
   /** Number of the limit: `parcel[side]` to the next corner. */
   side: number;
   /** Height (m) of the place that stands worst, from the lowest platform. */
@@ -62,36 +78,36 @@ function pointsOf(b: Block): [number, number, number][] {
   }));
 }
 
-/** For each chosen limit, the place that misses most, or the tightest one. Empty while the test is off. A sloped roof is not counted above its eaves, as in `testLevels`. */
-export function gapsOf(p: Pick<Project, 'blocks' | 'testRule' | 'testSides'>, parcel: Pt[]): Gap[] {
-  if (!p.testRule || !p.blocks.length) return [];
-  const low = lowOf(p.blocks);
-  const free = new Map(p.blocks.filter((b) => shapeOf(b)).map((b) => [b, pointsOf(b)]));
-  return p.testSides.filter((i) => i < parcel.length).map((side) => {
+/** For each limit where something is asked, the place that misses most, or the tightest one. A sloped roof is not counted above its eaves, as in `testLevels`. */
+export function gapsOf(blocks: Block[], parcel: Pt[], asks: Ask[]): Gap[] {
+  if (!blocks.length) return [];
+  const low = lowOf(blocks);
+  const free = new Map(blocks.filter((b) => shapeOf(b)).map((b) => [b, pointsOf(b)]));
+  return asks.flatMap(({ side, need: asked, who }) => {
+    if (!asked || side >= parcel.length) return [];
     const { a, b: c } = edge(parcel, side);
-    let worst: Gap = { side, high: 0, need: 0, has: 0, lack: -Infinity };
+    let worst: Gap = { who, side, high: 0, need: 0, has: 0, lack: -Infinity };
     const see = (high: number, has: number) => {
-      const need = testSetback(high);
-      if (need - has > worst.lack) worst = { side, high, need, has, lack: need - has };
+      const need = asked(high);
+      if (need - has > worst.lack) worst = { who, side, high, need, has, lack: need - has };
     };
-    for (const b of p.blocks) {
+    for (const b of blocks) {
       const points = free.get(b);
       if (points) { for (const [x, y, z] of points) see(z - low, signed([x, y], parcel, side)); continue; }
       // Upright walls: the top is the worst.
       const has = Math.min(...ringsOf(b).flatMap((r) => r.map((q, i) => Math.min(signed(q, parcel, side), between(q, r[(i + 1) % r.length], a, c)))));
       see(topOf(b) - low, has);
     }
-    return worst;
+    return [worst];
   });
 }
 
-/** Distances around the parcel, for the graphics card: to the nearest chosen limit, then to any limit (negative outside). First row in the south. */
+/** Distances around the parcel, for the graphics card: to the nearest chosen limit less what is always asked there, then to any limit (negative outside). First row in the south. */
 export interface Field { x0: number; y0: number; w: number; h: number; n: number; data: Float32Array }
-export function fieldOf(parcel: Pt[], sides: number[], n = 256, around = 12): Field {
+export function fieldOf(parcel: Pt[], chosen: Map<number, number>, n = 256, around = 12): Field {
   const [xs, ys] = [parcel.map((p) => p[0]), parcel.map((p) => p[1])];
   const [x0, y0] = [Math.min(...xs) - around, Math.min(...ys) - around];
   const [w, h] = [Math.max(...xs) + around - x0, Math.max(...ys) + around - y0];
-  const chosen = new Set(sides);
   const data = new Float32Array(n * n * 2);
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const p: Pt = [x0 + ((c + 0.5) * w) / n, y0 + ((r + 0.5) * h) / n];
@@ -100,10 +116,11 @@ export function fieldOf(parcel: Pt[], sides: number[], n = 256, around = 12): Fi
     parcel.forEach((a, side) => {
       const d = toSegment(p, a, parcel[(side + 1) % parcel.length]);
       if (d < any.d) any = { side, d };
-      if (chosen.has(side) && d < to) to = d;
+      const less = chosen.get(side);
+      if (less !== undefined && d - less < to) to = d - less;
     });
     const out = !inside(p, parcel);
-    data[(r * n + c) * 2] = out && chosen.has(any.side) ? -any.d : to;
+    data[(r * n + c) * 2] = out && chosen.has(any.side) ? -any.d - chosen.get(any.side)! : to;
     data[(r * n + c) * 2 + 1] = out ? -any.d : any.d;
   }
   return { x0, y0, w, h, n, data };
@@ -130,11 +147,18 @@ export function parallel(parcel: Pt[], side: number, d: number): [Pt, Pt] | null
   return best && (best.map((t): Pt => [o[0] + dir[0] * t, o[1] + dir[1] * t]) as [Pt, Pt]);
 }
 
+/** What the distances leave of the parcel, seen from above. For distances that do not grow with the height. */
+export const leftBy = (parcel: Pt[], asks: Ask[]): Pt[][] => {
+  const set = asks.filter((a) => a.need && a.need(0) > 0);
+  return set.length ? set.reduce<Pt[][]>((left, a) => intersectRings(left, setbackRegion(parcel, [a.side], a.need!(0))), [parcel]) : [];
+};
+
 const m = (v: number) => `${v.toFixed(2).replace('.', ',')} m`;
-/** What is said of one limit, in the view and in the panel. A fact about an exercise, never « conforme ». */
+/** What is said of one limit, in the view and in the panel. A fact, never « conforme ». */
 export function wordsOf(g: Gap): { short: string; long: string; bad: boolean } {
   const bad = g.lack > CLOSE;
-  const long = `essai : ${m(Math.max(0, g.has))} sur ${m(g.need)}, à ${m(g.high)} de haut`;
-  if (g.has < -CLOSE) return { short: 'Franchit la limite', long: `essai : ${m(-g.has)} au-delà, ${m(g.need)} demandés`, bad };
+  // The height counts for the exercise only: what was confirmed is one distance.
+  const long = `${g.who} : ${m(Math.max(0, g.has))} sur ${m(g.need)}${g.who === TEST ? `, à ${m(g.high)} de haut` : ''}`;
+  if (g.has < -CLOSE) return { short: 'Franchit la limite', long: `${g.who} : ${m(-g.has)} au-delà, ${m(g.need)} demandés`, bad };
   return { short: bad ? `Manque ${m(g.lack)}` : `Reste ${m(Math.max(0, -g.lack))}`, long, bad };
 }

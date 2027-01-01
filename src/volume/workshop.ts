@@ -41,6 +41,7 @@ import { fetchSurvey, type Survey } from './roofs';
 import { limit, opened, usageText } from '../realistic/quota';
 import { setWorkshopHandle, STEP_EVENT, type WorkStep } from './handle';
 import { createPlan } from './plan2d';
+import { createReculPlu } from './recul-panel';
 import { createScene } from './scene3d';
 import { describeRoof, measuredShare, roofsFor } from './roof-data';
 import { importSection } from '../import/section';
@@ -225,7 +226,14 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       tip.style.transform = `translate(${Math.min(x + 14, host.clientWidth - 130)}px, ${Math.max(4, y - 34)}px)`;
     };
   };
+  /** The setbacks that were confirmed, along the limits the person marks (a trial). */
+  const reculPlu = createReculPlu({
+    dossier, model, parcel, corners, changed: () => refresh(),
+    showPlan: () => { if (views.dataset.mode === 'scene') modes[1].click(); },
+    say: (text) => { notice.textContent = text; },
+  });
   const plan = createPlan(planBox, model, {
+    recul: reculPlu,
     parcel,
     land,
     get site() { return seen; },
@@ -247,7 +255,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
   sceneBox.append(toolbar.root, toolbar.turn);
   let scene: ReturnType<typeof createScene>;
   try {
-    scene = createScene(sceneBox, model, parcel, streetPoint, { ...toolbar.hooks, onHint: (t) => { if (!form?.on()) toolbar.hooks.onHint(t); } }, streetWay, land);
+    scene = createScene(sceneBox, model, parcel, streetPoint, { ...toolbar.hooks, onHint: (t) => { if (!form?.on()) toolbar.hooks.onHint(t); } }, streetWay, land, () => reculPlu.asks());
     toolbar.connect(scene.tools);
   } catch {
     plan.dispose();
@@ -565,7 +573,7 @@ export function openWorkshop(dossier: ParcelDossier, onClose: () => void, onSave
       steps();
       terrain.refresh();
     },
-    levelElsewhere: () => trialOn('terrain'), footing: (b) => terrain.footing(b),
+    levelElsewhere: () => trialOn('terrain'), footing: (b) => terrain.footing(b), plu: reculPlu,
   });
   function steps(): void {
     const s = form?.on() ? form.state() : { canUndo: model.canUndo(), canRedo: model.canRedo() };

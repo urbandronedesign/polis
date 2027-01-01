@@ -9,7 +9,8 @@ import { MAX_LEVELS, type createModel, eavesOf, floorAreaOf, footprintOf, height
 import { idsOf } from './ops';
 import { PITCH_NOTE, pitchText } from './pitch';
 import { OUT_M2 } from './refs';
-import { gapsOf, wordsOf } from './recul';
+import { gapsOf, testAsks, wordsOf } from './recul';
+import type { ReculPlu } from './recul-panel';
 import { simple } from './shaped';
 import { edge, setWallLength, startOutline, stepWall } from './shape';
 import { trialOn } from './trials';
@@ -31,6 +32,8 @@ export interface VolumeHost {
   drawn(): void;
   /** The level of the lowest floor is set in « Terrain ». */
   levelElsewhere(): boolean;
+  /** The confirmed setbacks, drawn in place of the exercise. */
+  plu: ReculPlu;
   /** What a volume stands on, when they are at several levels. */
   footing(b: Block): string | null;
 }
@@ -106,24 +109,27 @@ export function createVolumePanel(o: VolumeHost) {
         deliberate(el('button', { class: 'btn', disabled: model.busy() }, 'Repartir d’un rectangle'), 'Remplacer tout le dessin par un rectangle', () => model.edit({ blocks: oneBlock(startOutline(parcel), 4, 3) })),
         deliberate(el('button', { class: 'btn', disabled: !p.blocks.length || model.busy() }, 'Tout effacer'), 'Effacer tous les volumes', () => model.edit({ blocks: [] }))));
 
+    const shownTest = p.testRule && !o.plu.asks();
     const tests = testLevels(p, parcel);
-    const test = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, 'Cas d’essai de recul'), el('span', { class: 'rstatus' }, p.testRule ? 'affiché' : 'masqué')));
-    test.open = p.testRule;
+    const test = el('details', { class: 'rule' }, el('summary', {}, el('span', {}, 'Cas d’essai de recul'), el('span', { class: 'rstatus' }, shownTest ? 'affiché' : 'masqué')));
+    test.open = shownTest;
     test.append(
       el('p', { class: 'srcline' }, 'L ≥ H/2, minimum 3 m. Règle inventée pour tester l’outil : ce n’est pas le PLU de cette parcelle.'),
-      el('button', { class: 'btn', onclick: () => model.edit({ testRule: !p.testRule }) }, p.testRule ? 'Masquer' : 'Afficher'),
+      el('button', { class: 'btn', onclick: () => { const on = shownTest; if (!on) o.plu.giveWay(); if (p.testRule === on) model.edit({ testRule: !on }); } }, shownTest ? 'Masquer' : 'Afficher'),
     );
-    if (p.testRule && !p.testSides.length) test.append(el('p', { class: 'srcline' }, 'Cliquez une limite de la parcelle sur le plan pour y appliquer le recul.'));
+    if (shownTest && !p.testSides.length) test.append(el('p', { class: 'srcline' }, 'Cliquez une limite de la parcelle sur le plan pour y appliquer le recul.'));
     if (tests.length && stepped) test.append(el('p', { class: 'srcline' }, 'H compté depuis la plateforme la plus basse. Un règlement peut partir du terrain naturel, parfois plus bas.'));
     if (trialOn('recul')) {
-      const gaps = gapsOf(p, parcel);
+      const gaps = o.plu.asks() ? [] : gapsOf(p.blocks, parcel, testAsks(p, parcel));
       for (const g of gaps) {
         const w = wordsOf(g);
         test.append(fact(`Limite de ${n(edge(parcel, g.side).len, 1)} m`, w.short), el('p', { class: 'srcline' }, w.long));
       }
       if (gaps.length) test.append(el('p', { class: 'srcline' }, `Le tracé du cadastre n’est précis qu’à 1 à 3 m près : un petit écart ne prouve rien.${p.blocks.some((b) => b.roof) ? ' Un toit en pente n’est pas compté au-dessus de l’égout.' : ''}`));
     } else for (const t of tests) test.append(fact(`${t.name} · recul ${n(t.setback)} m`, t.excess > 0.05 ? `dépasse de ${n(t.excess, 1)} m²` : 'tient dans l’essai'));
-    restBox.append(test);
+    const brush = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.brush : undefined;
+    restBox.append(test, o.plu.section() ?? '');
+    if (brush) restBox.querySelector<HTMLElement>(`[data-brush="${brush}"]`)?.focus();
 
     o.drawn();
   }

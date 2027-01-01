@@ -20,6 +20,7 @@ import { sunsPart } from '../studies/suns';
 import type { Asset } from '../library/asset';
 import type { Pt } from '../volume/frame';
 import { plantsPart } from '../volume/plant';
+import { limitsPart } from '../volume/limits';
 import { terrainPart } from '../volume/terrain/part';
 import { variantsPart } from '../volume/variants-part';
 
@@ -51,7 +52,7 @@ const cutLine: Part<{ a: Pt; b: Pt }> = {
   },
 };
 
-export const PARTS: Part[] = [cutLine, fieldPart, synthesisPart, documentPart, variantsPart, existingPart, plantsPart, terrainPart, studiesPart, eyePart, sunsPart];
+export const PARTS: Part[] = [cutLine, fieldPart, synthesisPart, documentPart, variantsPart, existingPart, plantsPart, terrainPart, studiesPart, eyePart, sunsPart, limitsPart];
 
 const MAX_PARTS = 40;
 /** Together, what is kept without being understood: as much as the text of a whole project, so nothing is dropped for its size. */

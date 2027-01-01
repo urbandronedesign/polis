@@ -133,6 +133,13 @@ These are gross areas of the drawing: neither the regulatory floor area nor a ca
 
 **On trial: the drawn setback.** « Réglages » (settings), « Essais » (trials), « Volume : recul dessiné au sol et sur le bâtiment ». Show the test case, then click on the plan the boundaries it applies to. In the 3D view, a hatched strip on the ground shows the distance asked for, and whatever stands too close is coloured on the building. Each boundary has its label, for example « Manque 2,00 m » (2.00 m missing). Touch it to see the leaning limit on that side; touch it again to hide it.
 
+**« Recul du PLU » (PLU setback): the rules you confirmed.** In the same trial, open « Recul du PLU ». Choose « Limites sur voie » (street boundaries) or « Limites séparatives » (neighbour boundaries), then click those boundaries on the plan. Polis draws the distance you confirmed in « Règles » with a solid line, with its article and quote. Dashes are kept for the test case; only one of the two shows at a time.
+
+- With no confirmed rule, the label says « Non déterminé » (not determined) and nothing is drawn.
+- Polis draws one fixed distance. A rule such as « H/2 » is not calculated: read the quote when the label says « à lire » (to be read).
+- If the article allows building on the boundary, a wall standing on it may be allowed even if the label says « Manque ».
+- Decision support, not legal advice.
+
 ## The building and the slope {#volume-terrain}
 
 « Terrain · essai » (ground, on trial) is in the detail of the project, on the right, above « Modifier ». It shows how much earth your building moves, and which walls it needs. It is a trial: « Réglages » (settings), « Essais » (trials) can hide it.

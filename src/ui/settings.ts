@@ -251,7 +251,7 @@ export function openSettings(at?: 'chat'): void {
     el('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' },
       el('input', { id: 'set-recul', type: 'checkbox', checked: trialOn('recul'), 'aria-describedby': 'set-recul-note', onchange: (e) => setTrial('recul', (e.target as HTMLInputElement).checked) }),
       'Volume : recul dessiné au sol et sur le bâtiment'),
-    el('p', { id: 'set-recul-note', class: 'srcline' }, 'Éteint au départ. S’applique tout de suite, dans « Volume », « Cas d’essai de recul ». La règle reste inventée : ce n’est pas le PLU.'),
+    el('p', { id: 'set-recul-note', class: 'srcline' }, 'Éteint au départ. S’applique tout de suite, dans « Volume ». Trait plein : les reculs que vous avez retenus (« Recul du PLU »). Tirets : la règle inventée (« Cas d’essai de recul »).'),
 
     el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'Vue réaliste 3D (Google, par Cesium)'),
     cesium.box,

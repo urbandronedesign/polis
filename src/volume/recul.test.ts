@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { oneBlock } from './model';
-import { fieldOf, gapsOf, parallel, wordsOf } from './recul';
+import { fieldOf, gapsOf, leftBy, parallel, testAsks, wordsOf } from './recul';
 import { withShape } from './shaped';
 import { move, solidOf } from './forme/solid';
 import type { Block } from './blocks';
@@ -9,7 +9,7 @@ import type { Pt } from './frame';
 const box = (x0: number, y0: number, x1: number, y1: number): Pt[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 /** 18 × 28 m; side 1 is in the east, side 3 in the west. */
 const parcel = box(-9, -14, 9, 14);
-const at = (blocks: Block[], testSides = [1, 3]) => gapsOf({ blocks, testRule: true, testSides }, parcel);
+const at = (blocks: Block[], testSides = [1, 3]) => gapsOf(blocks, parcel, testAsks({ testRule: true, testSides }, parcel));
 
 describe('distances to the chosen limits', () => {
   it('four storeys of 3 m ask for 6 m: the west has 4, the east 3', () => {
@@ -46,13 +46,13 @@ describe('distances to the chosen limits', () => {
     expect(east.lack).toBeCloseTo(-3, 1);
   });
   it('nothing while the test is off, or with no volume', () => {
-    expect(gapsOf({ blocks: oneBlock(box(-5, -5, 5, 5), 2, 3), testRule: false, testSides: [1] }, parcel)).toEqual([]);
+    expect(gapsOf(oneBlock(box(-5, -5, 5, 5), 2, 3), parcel, testAsks({ testRule: false, testSides: [1] }, parcel))).toEqual([]);
     expect(at([])).toEqual([]);
   });
 });
 
 it('the distances given to the graphics card', () => {
-  const f = fieldOf(parcel, [1]);
+  const f = fieldOf(parcel, new Map([[1, 0]]));
   const read = (x: number, y: number) => {
     const k = Math.floor(((y - f.y0) / f.h) * f.n) * f.n + Math.floor(((x - f.x0) / f.w) * f.n);
     return [f.data[k * 2], f.data[k * 2 + 1]];
@@ -70,4 +70,12 @@ it('the line inside a limit stops with the parcel', () => {
   const wedge: Pt[] = [[0, 0], [10, 0], [0, 10]];
   const [p, q] = parallel(wedge, 0, 4)!;
   expect(Math.abs(p[0] - q[0])).toBeCloseTo(6, 6);
+});
+
+it('fixed distances, one for each limit: the card and the plan agree', () => {
+  const f = fieldOf(parcel, new Map([[1, 4], [3, 2]]));
+  const at = (x: number) => f.data[(Math.floor(((0 - f.y0) / f.h) * f.n) * f.n + Math.floor(((x - f.x0) / f.w) * f.n)) * 2];
+  expect([at(4.5) > 0, at(5.5) < 0, at(-6.5) > 0, at(-7.5) < 0]).toEqual([true, true, true, true]);
+  const [left] = leftBy(parcel, [{ side: 1, need: () => 4, who: 'a' }, { side: 3, need: () => 2, who: 'b' }, { side: 0, need: null, who: 'c' }]);
+  expect([Math.min(...left.map((p) => p[0])), Math.max(...left.map((p) => p[0])), Math.min(...left.map((p) => p[1]))].map((v) => Math.round(v * 100) / 100)).toEqual([-7, 5, -14]);
 });

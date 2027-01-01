@@ -25,6 +25,7 @@ import { axes, type Cut } from './section';
 import type { Solid } from './shade';
 import { createSoftLight } from './softlight';
 import { createRecul } from './recul-layer';
+import { testAsks, type Ask } from './recul';
 import { trialOn } from './trials';
 
 const SUN_DISTANCE = 600;
@@ -86,8 +87,11 @@ export interface Stage3D {
   onSide(f: (mine: boolean) => void): () => void;
 }
 
-/** `street`: a point on the street side when known; the first view comes from there. */
-export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks, streetWay?: () => Promise<Pt | null>, land: Pt[][] = [parcel]) {
+/**
+ * `street`: a point on the street side when known; the first view comes from there. `limits`: what the confirmed rules ask along
+ * the limits that were marked; null while they are not shown.
+ */
+export function createScene(host: HTMLElement, model: Model, parcel: Pt[], street: Pt | undefined, hooks: ToolHooks, streetWay?: () => Promise<Pt | null>, land: Pt[][] = [parcel], limits: () => Ask[] | null = () => null) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -729,7 +733,7 @@ export function createScene(host: HTMLElement, model: Model, parcel: Pt[], stree
     },
   };
 
-  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface') }, () => trialOn('recul'));
+  const recul = createRecul(stage, model, parcel, mats.ground, { limit: colour('--marginal'), missing: colour('--nogo'), pale: colour('--surface') }, () => (trialOn('recul') ? limits() ?? testAsks(model.project, parcel) : []));
 
   const tools = createTools({
     canvas, model, parcel, land, hooks, show,

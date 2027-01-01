@@ -9,6 +9,7 @@ import { filetKindOf, filetLine } from './filets';
 import { togglePick } from './commands';
 import { idsOf } from './ops';
 import { testLevels, type Model } from './model';
+import { leftBy, type Ask } from './recul';
 import type { Pt } from './frame';
 import type { Ground, Site3D } from './site3d';
 import type { SunGrid } from './sunhours';
@@ -32,6 +33,8 @@ export interface PlanData {
   /** The ground shadows fall on: the finished one where the project stands on it. */
   soil?(): Ground | null;
   filets: { line: Pt[]; name: string }[];
+  /** Limits marked « voie » or « séparative » (recul-panel.ts), and the distances asked there. */
+  recul?: { asks(): Ask[] | null; kindOf(side: number): 'voie' | 'voisin' | null; marking(): boolean; tap(side: number): void };
   /** « Plusieurs » is on: a volume touched is added to those picked. */
   many?(): boolean;
 }
@@ -200,18 +203,38 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
     }
   }
 
+  /** The limits marked « voie » or « séparative »; while marking, every limit, over the walls that would take the click. */
+  function drawLimits(marking: boolean): void {
+    data.parcel.forEach((a, i) => {
+      const b = data.parcel[(i + 1) % data.parcel.length];
+      const kind = data.recul!.kindOf(i);
+      if (!kind && !marking) return;
+      const at = { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b) };
+      add(front, 'line', { ...at, class: `p-side${kind ? ' on' : ''}${marking ? '' : ' still'}`, ...(marking ? { 'data-side': i } : {}) });
+      // Never by the colour alone. Towards one end: the lengths of the walls are written in the middle.
+      const long = Math.hypot(at.x2 - at.x1, at.y2 - at.y1);
+      if (!kind || long < 46) return;
+      const { out } = edge(data.parcel, i);
+      const t = long > 140 ? 0.2 : 0.5;
+      add(front, 'text', { x: Math.min(w - 42, Math.max(42, at.x1 + (at.x2 - at.x1) * t + out[0] * 30)), y: at.y1 + (at.y2 - at.y1) * t - out[1] * 18 + 4, class: 'p-note' }, kind === 'voie' ? 'voie' : 'séparative');
+    });
+  }
+
   function drawFront(): void {
     front.replaceChildren();
     drawCut();
     const p = model.project;
-    const tests = testLevels(p, data.parcel);
+    const firm = data.recul?.asks() ?? null;
+    const marking = !!data.recul?.marking();
+    const tests = firm ? [] : testLevels(p, data.parcel);
     const top = tests[tests.length - 1];
     if (top) for (const r of top.region) add(front, 'polygon', { points: pts(r), class: 'p-test' });
-    data.parcel.forEach((a, i) => {
+    if (firm) for (const r of leftBy(data.parcel, firm)) add(front, 'polygon', { points: pts(r), class: 'p-test firm' });
+    if (!firm && !marking && p.testRule) data.parcel.forEach((a, i) => {
       const b = data.parcel[(i + 1) % data.parcel.length];
-      const on = p.testSides.includes(i);
-      if (p.testRule) add(front, 'line', { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b), class: on ? 'p-side on' : 'p-side', 'data-side': i });
+      add(front, 'line', { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b), class: p.testSides.includes(i) ? 'p-side on' : 'p-side', 'data-side': i });
     });
+    if (firm && !marking) drawLimits(false);
     // Lower volumes first, so the ones on top stay reachable.
     const s = model.selected;
     for (const b of [...p.blocks].sort((a, c) => a.from - c.from)) {
@@ -237,6 +260,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       }));
     }
     drawPlants();
+    if (marking) drawLimits(true);
   }
 
   function fit(): void {
@@ -328,6 +352,7 @@ export function createPlan(host: HTMLElement, model: Model, data: PlanData, onHo
       };
     } else if (t.side) {
       const i = Number(t.side);
+      if (data.recul?.marking()) return data.recul.tap(i);
       const s = model.project.testSides;
       model.edit({ testSides: s.includes(i) ? s.filter((k) => k !== i) : [...s, i] });
     } else if (t.wall) {
