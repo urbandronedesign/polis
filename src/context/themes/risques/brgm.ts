@@ -7,6 +7,7 @@
  * - some layers exist as pictures only. Asked in SVG, they come back as exact outlines.
  */
 
+import { mendAccents } from '../../../data/accents';
 import type { Geometry } from '../../../data/apicarto';
 import { polygons, type Frame, type Pt } from '../../../volume/frame';
 import type { Box, Poly } from '../../geo';
@@ -111,11 +112,7 @@ const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', 
 /** Plain text of an XML value. Some departments sent their accents encoded twice. */
 export function plain(s: string): string {
   const t = s.replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, e: string) => ENTITY[e]);
-  let out = t;
-  if (/[ÃÂ][\u0080-\u00bf]/.test(t) && [...t].every((c) => c.charCodeAt(0) < 256)) {
-    try { out = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(t, (c) => c.charCodeAt(0))); } catch { /* keep as sent */ }
-  }
-  return out.replace(/'/g, '’').replace(/\s+/g, ' ').trim();
+  return mendAccents(t).replace(/'/g, '’').replace(/\s+/g, ' ').trim();
 }
 
 /** `box`: west, south, east, north in degrees. */

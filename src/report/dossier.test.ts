@@ -43,6 +43,15 @@ function confirmedRule(): PluRule {
 
 const NOW = new Date(Date.UTC(2026, 6, 10, 9, 0));
 
+it('several servitudes are a list, which can go on to the next column; one stays a row', () => {
+  const d = dossier([]);
+  d.tierA.servitudes = ['AC1 · Maison, rue du Lac', 'AC4 · Site'];
+  const blocks = buildDossier(d, null, NOW).sections.flatMap((s) => s.blocks);
+  expect(blocks).toContainEqual({ kind: 'kv', label: 'Servitudes (SUP)', value: '2' });
+  expect(blocks).toContainEqual({ kind: 'list', items: d.tierA.servitudes });
+  expect(blocks).toContainEqual({ kind: 'kv', label: 'Prescriptions', value: 'EBC' });
+});
+
 describe('buildDossier + renderers', () => {
   it('includes confirmed rules with their citation', () => {
     const model = buildDossier(dossier([confirmedRule()]), null, NOW);

@@ -31,8 +31,7 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 2. Two students try « Forme ».
 
 **For Claude:**
-3. Fix the A3 document. In the « Servitudes » row, a very long line runs off the bottom of the page.
-4. Fix the badly encoded accents seen in that same row (« CafÃ©-bar » for « Café-bar »). They come from the source data. The document's sections are written in [`src/document/sections.ts`](../src/document/sections.ts); the exact place to correct is not found yet.
+3. Nothing urgent. The two « Servitudes » faults of the A3 document (row cut at the bottom, broken accents) were corrected on 1 January 2027: `split()` in [`src/document/pages.ts`](../src/document/pages.ts) and [`src/data/accents.ts`](../src/data/accents.ts).
 
 **Before the next release: the GitHub security alerts** (read on 1 January 2027)
 - 31 alerts, two packages: `tar` (29) and `minimatch` (2). `npm audit` adds one for `semver`. All three come with `electron-builder` 26, which makes the installers. None is in the app that students use: `npm audit --omit=dev` finds 0.
@@ -88,5 +87,4 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 
 ## 8. Unknown or not checked
 
-- The exact cause of the two « Servitudes » faults.
 - How « Études » and « Forme » feel to students: nobody has tried them yet.

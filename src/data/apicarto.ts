@@ -6,6 +6,7 @@
  * carrying the document/partition so the PLU sheet can show its source.
  */
 
+import { mendAccents } from './accents';
 import { cached } from './cache';
 import { containsPoint, coveredShare, distanceToM } from './geometry';
 
@@ -359,19 +360,20 @@ export function formatShare(share: number): string {
 }
 
 export interface PrescriptionProps { libelle?: string; txt?: string | null; typepsc?: string }
-export function prescriptionLabel({ libelle, txt, typepsc }: PrescriptionProps): string {
+export function prescriptionLabel({ libelle: sent, txt: value, typepsc }: PrescriptionProps): string {
+  const [libelle, txt] = [sent && mendAccents(sent), value && mendAccents(value)];
   const name = libelle?.replace(/\s+/g, ' ').trim() || `prescription type ${typepsc ?? '?'}`;
   // `txt` often holds the value itself: "Hauteur" + "Secteur C4", "R+1+C".
   return txt && !name.endsWith(txt) ? `${name} (${txt})` : name;
 }
 export interface ServitudeProps { suptype?: string; nomsuplitt?: string | null; typeass?: string | null }
 export const servitudeLabel = ({ suptype, nomsuplitt, typeass }: ServitudeProps): string =>
-  [suptype?.toUpperCase(), nomsuplitt?.replace(/_/g, ' '), typeass].filter(Boolean).join(' · ') || 'servitude';
+  mendAccents([suptype?.toUpperCase(), nomsuplitt?.replace(/_/g, ' '), typeass].filter(Boolean).join(' · ')) || 'servitude';
 
 /** Prescriptions (EBC, emplacements réservés, hauteurs…) of every geometry type. */
 export function prescriptionsForParcel(parcel: ParcelFeature): Promise<LayerFacts> {
   return readLayers<PrescriptionProps>(
-    'presc2',
+    'presc3',
     parcel,
     [
       { layer: 'prescription-surf', name: 'surfaciques', surface: true },
@@ -386,7 +388,7 @@ export function prescriptionsForParcel(parcel: ParcelFeature): Promise<LayerFact
 /** Servitudes d'utilité publique (SUP) whose assiette meets the parcel. */
 export function servitudesForParcel(parcel: ParcelFeature): Promise<LayerFacts> {
   return readLayers<ServitudeProps>(
-    'sup2',
+    'sup3',
     parcel,
     [
       { layer: 'assiette-sup-s', name: 'surfaciques', surface: true },

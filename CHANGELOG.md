@@ -3,6 +3,7 @@
 ## À venir
 
 - **À l’essai : le plan IGN dessiné (vectoriel)**, à la place des images : plus léger à charger, net de près. Éteint au départ : « Réglages », « Essais ». Si l’IGN ne répond pas, les images reviennent. Les sens uniques et l’ombre des bâtiments n’y sont pas.
+- **Document d’analyse** : plusieurs servitudes ou prescriptions sont maintenant une liste, et une longue ligne continue sur la colonne ou la page suivante au lieu d’être coupée en bas. Les accents mal codés à la source (« CafÃ©-bar ») sont réparés.
 
 ## 0.6.0
 

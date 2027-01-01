@@ -65,6 +65,10 @@ function ruleCite(rule: PluRule): string | undefined {
   return parts || undefined;
 }
 
+/** One is a fact in a row; several, up to fifty around a historic centre, are their number and a list. */
+const listed = (label: string, items: string[]): Block[] =>
+  items.length > 1 ? [{ kind: 'kv', label, value: String(items.length) }, { kind: 'list', items }] : [{ kind: 'kv', label, value: items[0] }];
+
 /** Build the dossier model from the parcel dossier + (optional) site data. */
 export function buildDossier(
   dossier: ParcelDossier,
@@ -116,9 +120,9 @@ export function buildDossier(
         zoneBlocks.push({ kind: 'kv', label: `${c.label} (calcul indicatif)`, value: c.value ?? '— non calculé', source: `${c.detail} · art. ${c.article}` });
     }
     if (tierA.prescriptions.length)
-      zoneBlocks.push({ kind: 'kv', label: 'Prescriptions', value: tierA.prescriptions.join(', ') });
+      zoneBlocks.push(...listed('Prescriptions', tierA.prescriptions));
     if (tierA.servitudes.length)
-      zoneBlocks.push({ kind: 'kv', label: 'Servitudes (SUP)', value: tierA.servitudes.join(', ') });
+      zoneBlocks.push(...listed('Servitudes (SUP)', tierA.servitudes));
     sections.push({ heading: 'Zonage (Tier A · cité)', blocks: zoneBlocks });
 
     // 3. Règlement (Tier B) — confirmed with citations, undetermined listed honestly

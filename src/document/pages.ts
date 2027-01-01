@@ -78,17 +78,24 @@ const make = (doc: Document, html: string): HTMLElement => {
 
 /** Cuts `node` so that what stays fits: whole sentences first, then words. Returns the rest, or null when nothing can stay. */
 function split(node: HTMLElement, fits: () => boolean, hard: boolean): HTMLElement | null {
-  const inner = node.classList.contains('num') ? (node.lastElementChild as HTMLElement) : node;
+  const [num, kv] = ['num', 'kv'].map((c) => node.classList.contains(c));
+  const textOf = (n: HTMLElement) => (num ? (n.lastElementChild as HTMLElement) : kv ? n.querySelector<HTMLElement>('.v')! : n);
+  const inner = textOf(node);
   const rest = node.cloneNode(true) as HTMLElement;
-  const into = node.classList.contains('num') ? (rest.lastElementChild as HTMLElement) : rest;
+  const into = textOf(rest);
   into.replaceChildren();
   rest.classList.add('cont');
-  if (node.classList.contains('num')) rest.firstElementChild!.textContent = '';
-  const back = () => { inner.append(...into.childNodes); };
+  if (num) rest.firstElementChild!.textContent = '';
+  // The source of a fact is under its last line, its name at the head of each piece.
+  const source = kv ? node.querySelector('.src') : null;
+  source?.remove();
+  if (kv && !node.classList.contains('cont')) rest.firstElementChild!.append(' (suite)');
+  const back = () => { inner.append(...into.childNodes); if (source) node.append(source); };
   while (inner.childNodes.length > 1 && !fits()) into.prepend(inner.lastChild!);
   if (fits() && into.textContent!.trim()) return rest;
   back();
   if (!hard) return null;
+  source?.remove();
   // One sentence longer than a whole column.
   const words = (inner.textContent ?? '').split(/(?<=\s)/);
   const [head, tail] = [node.ownerDocument.createElement('span'), node.ownerDocument.createElement('span')];
@@ -99,9 +106,12 @@ function split(node: HTMLElement, fits: () => boolean, hard: boolean): HTMLEleme
     head.textContent = words.slice(0, mid).join('');
     if (fits()) lo = mid; else hi = mid - 1;
   }
+  // Only its source is too long: a word goes with it.
+  if (source && lo === words.length && lo > 1) lo--;
   head.textContent = words.slice(0, lo).join('');
   tail.textContent = words.slice(lo).join('');
   into.replaceChildren(tail);
+  if (!tail.textContent && source) node.append(source);
   return tail.textContent ? rest : null;
 }
 
@@ -183,8 +193,9 @@ export async function layOut(doc: Document, m: DocModel, s: Settings, assets: As
     for (const img of node.querySelectorAll('img')) await img.decode().catch(() => {});
     for (let guard = 0; over(col!) && guard < 60; guard++) {
       const c = col!;
-      const alone = c.children.length === 1;
-      const rest = u.keep || !node.matches('p,.li,.num,blockquote') || node.matches('.mention') ? null : split(node, () => !over(c), alone);
+      // With its titles at the most: a new column would hold no more.
+      const alone = [...c.children].slice(0, -1).every((x) => x.matches('h2,h3,h2 + .small'));
+      const rest = u.keep || !node.matches('p,.li,.num,.kv,blockquote') || node.matches('.mention') ? null : split(node, () => !over(c), alone);
       if (rest) {
         mark(c);
         next().append(rest);
