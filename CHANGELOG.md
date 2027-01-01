@@ -2,11 +2,50 @@
 
 ## 0.7.0
 
+Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
+
+### Nouveau, à l’essai
+
+Ces deux essais sont éteints au départ : « Réglages », puis « Essais ».
+
 - **À l’essai : le plan IGN dessiné (vectoriel)**, à la place des images : plus léger à charger, net de près. Éteint au départ : « Réglages », « Essais ». Si l’IGN ne répond pas, les images reviennent. Les sens uniques et l’ombre des bâtiments n’y sont pas.
 - **À l’essai : le recul dessiné autrement**, dans « Volume », « Cas d’essai de recul » : une bande hachurée au sol, la partie du bâtiment trop proche en couleur, et une étiquette par limite (« Manque 2,00 m »). Touchez une étiquette pour voir la limite inclinée. Éteint au départ : « Réglages », « Essais ». Le cas d’essai, inventé, est en tirets. **« Recul du PLU »** dessine en trait plein les reculs que vous avez retenus dans « Règles », avec leur article et leur citation : indiquez sur le plan les limites sur voie et les limites séparatives. Sans règle retenue, Polis écrit « non déterminé » et ne dessine rien. Quand la règle dépend des baies (« façade comportant des baies… »), touchez dans la vue 3D les murs qui en ont : seuls ceux-là sont comparés à la distance. Les étiquettes de recul ne se posent plus sur les niveaux du sol. Dans « Coupe », le recul est aussi dessiné sur la coupe et sur sa feuille imprimée, avec l’article ; les étiquettes restent à l’écart des poignées, et la limite touchée se voit à travers les volumes.
+
+### Corrigé
+
 - **Lisibilité** : sur une coupe courte les cotes ne se recouvrent plus, et en 3D les niveaux du sol restent hors du message d’aide.
 - **« Volume »** s’ouvre même si un toit en pente enregistré est illisible : il devient un toit plat, et Polis le dit.
 - **Document d’analyse** : plusieurs servitudes ou prescriptions sont maintenant une liste, et une longue ligne continue sur la colonne ou la page suivante au lieu d’être coupée en bas. Les accents mal codés à la source (« CafÃ©-bar ») sont réparés.
+
+### À savoir
+
+- **Un recul dessiné n’est pas un avis juridique.** Polis ne compare que la distance que vous avez retenue, mesurée depuis le cadastre, précis à 1 à 3 m près. Une règle comme « H/2 » n’est pas calculée.
+- Les deux essais n’ont pas encore été utilisés sur une vraie table tactile.
+- Un Polis plus ancien ouvre vos projets, mais il oublie les baies marquées sur les murs s’il enregistre. Mettez tous vos ordinateurs à jour.
+
+Si vous avez déjà Polis sous Windows ou Linux, il vous propose cette version quelques secondes après son ouverture. Vos projets et vos réglages sont gardés.
+
+### Installer
+
+| Votre ordinateur | Fichier |
+|---|---|
+| Windows | `Polis-Windows.exe` |
+| Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
+| Mac Intel (**ouverte en test automatique, pas encore essayée sur un vrai Mac Intel**) | `Polis-Mac-Intel.dmg` |
+| Linux | `Polis-Linux.AppImage` |
+
+Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
+
+- **Windows** : cliquez « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** : glissez Polis dans Applications et ouvrez-le. Après le refus, allez dans Réglages Système, « Confidentialité et sécurité », puis cliquez « Ouvrir quand même ».
+- **Linux** : rendez le fichier exécutable, puis ouvrez-le.
+
+### Limites sur Mac et Linux
+
+- **La version pour Mac Intel n’a pas encore été essayée sur un vrai Mac Intel** : elle s’est ouverte avec la carte en test automatique, sur un Mac à puce Apple. Si elle ne marche pas chez vous, dites-le nous.
+- La clé Cesium, celles de l’assistant et celles des fonds de carte ne sont pas enregistrées : il faut les redonner à chaque ouverture.
+- Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
+- Les autres versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.
 
 ## 0.6.0
 
