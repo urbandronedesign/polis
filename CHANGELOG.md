@@ -1,10 +1,42 @@
 # Nouveautés de Polis
 
-## À venir
+## 0.7.1
+
+Licence : usage éducatif et non commercial seulement (voir le fichier LICENSE).
 
 ### Amélioré
 
 - **Arbres plantés** : touchez un arbre planté, sur le plan ou en 3D, pour le déplacer, changer son essence et sa taille, ou le supprimer, sans reprendre « Planter ».
+- Le formulaire de l’arbre n’apparaît plus deux fois dans le panneau.
+
+### À savoir
+
+- Les arbres existants (ville, OpenStreetMap, LiDAR) ne se modifient pas.
+- Essayé à la souris seulement : pas encore avec les doigts ni sur une vraie table tactile. Dans « Vue réaliste », l’arbre choisi n’a pas de cercle de couleur.
+
+Si vous avez déjà Polis sous Windows ou Linux, il vous propose cette version quelques secondes après son ouverture. Vos projets et vos réglages sont gardés.
+
+### Installer
+
+| Votre ordinateur | Fichier |
+|---|---|
+| Windows | `Polis-Windows.exe` |
+| Mac récent (puce Apple M1 ou plus) | `Polis-Mac-Apple.dmg` |
+| Mac Intel (**ouverte en test automatique, pas encore essayée sur un vrai Mac Intel**) | `Polis-Mac-Intel.dmg` |
+| Linux | `Polis-Linux.AppImage` |
+
+Polis n’est pas signé : votre ordinateur affiche un avertissement la première fois.
+
+- **Windows** : cliquez « Informations complémentaires », puis « Exécuter quand même ».
+- **Mac** : glissez Polis dans Applications et ouvrez-le. Après le refus, allez dans Réglages Système, « Confidentialité et sécurité », puis cliquez « Ouvrir quand même ».
+- **Linux** : rendez le fichier exécutable, puis ouvrez-le.
+
+### Limites sur Mac et Linux
+
+- **La version pour Mac Intel n’a pas encore été essayée sur un vrai Mac Intel** : elle s’est ouverte avec la carte en test automatique, sur un Mac à puce Apple. Si elle ne marche pas chez vous, dites-le nous.
+- La clé Cesium, celles de l’assistant et celles des fonds de carte ne sont pas enregistrées : il faut les redonner à chaque ouverture.
+- Les fichiers Blender (`.blend`) ne s’importent que sous Windows.
+- Les autres versions sont construites et ouvertes automatiquement, mais personne ne les a encore utilisées pour un vrai travail.
 
 ## 0.7.0
 

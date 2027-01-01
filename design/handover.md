@@ -10,10 +10,10 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 
 ## 2. Where things stand (31 December 2026)
 
-- **Public release: 0.7.0** (tag `v0.7.0`, 1 January 2027), for Windows, Mac and Linux. It follows 0.6.0 (31 December 2026).
+- **Public release: 0.7.1** (tag `v0.7.1`, 1 January 2027), for Windows, Mac and Linux. It follows 0.7.0 (same day) and lets planted trees be picked, moved, changed and removed at any time.
 - **On trial since 1 January 2027: the setback drawn in « Volume » and on its section** (in 0.7.0). Off at the start: « Réglages », « Essais ». Dashed for the invented test case, solid for the setbacks confirmed in « Règles » (one fixed distance: « H/2 » is not calculated). Not tried on the real table yet. Code: [`src/volume/recul-layer.ts`](../src/volume/recul-layer.ts), [`src/volume/limits.ts`](../src/volume/limits.ts).
 - **On trial since 1 January 2027: IGN's plan as vector tiles** (in 0.7.0). Off at the start: « Réglages », « Essais ». Lighter to load and sharp up close; no one-way arrows or building shadows. After « Demi-tour » at the table, the images are used. Not tried on the real table yet: the owner then decides to keep it, change it or remove it. Code: [`src/map/vectorPlan.ts`](../src/map/vectorPlan.ts).
-- **Owner's test copy:** runs at `localhost:5173`, with the same features as 0.7.0. It stops when the session or the computer closes.
+- **Owner's test copy:** runs at `localhost:5173`, with the same features as 0.7.1. It stops when the session or the computer closes.
 
 ## 3. What was built lately
 
@@ -21,7 +21,7 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 - **« Forme »** (shape editing in the workshop). Steps 1 to 6 are built. Step 7 (open and cut free shapes, import simple Rhino or Blender models) is **not started**. Plan: [`design/shape-editing-plan.md`](shape-editing-plan.md).
 - **Terracing (« gradins »)**: steps D1 to D7 are built. Plan: [`design/platforms-plan.md`](platforms-plan.md).
 - **Earthworks, step 1** is built: soil choice, bank limits, check list with sources. Steps 2 to 6 are not started. Plan: [`design/earthworks-rules-plan.md`](earthworks-rules-plan.md).
-- Changes are listed in [`CHANGELOG.md`](../CHANGELOG.md). The top section is 0.7.0.
+- Changes are listed in [`CHANGELOG.md`](../CHANGELOG.md). The top section is 0.7.1.
 
 ## 4. What to do next, in order
 
@@ -32,7 +32,7 @@ The steps run in this order. Site analysis first: **Site**, **Règles** (PLU), *
 **For Claude:**
 3. Nothing urgent. The two « Servitudes » faults of the A3 document (row cut at the bottom, broken accents) were corrected on 1 January 2027: `split()` in [`src/document/pages.ts`](../src/document/pages.ts) and [`src/data/accents.ts`](../src/data/accents.ts).
 
-**Before each release: the GitHub security alerts** (last done on 1 January 2027, for 0.7.0)
+**Before each release: the GitHub security alerts** (last done on 1 January 2027, for 0.7.1)
 - The 31 alerts were on `tar` and `minimatch`, used by `electron-builder` 26, which makes the installers. `overrides` in `package.json` now force corrected versions of both, and of `semver`: `npm audit` finds 0.
 - **When `electron-builder` 27 is out** (`npm view electron-builder dist-tags`; on 1 January 2027 still an alpha): move to it and take these `overrides` away.
 - Read the list again: new alerts may have come. After any change there, run the « Release » workflow by hand first: it builds and opens the three apps and publishes nothing.
